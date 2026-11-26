@@ -123,6 +123,11 @@ func _ready() -> void:
 	_apply_speed()
 	_consume_events()  # BUILD_STARTED from set_spawner
 	hud.refresh()
+	if ProtoView.active():  # LT-64 proto: angled view (throwaway)
+		var pv := ProtoView.new()
+		pv.name = "ProtoView"
+		pv.game = self
+		add_child(pv)
 
 
 func _process(delta: float) -> void:

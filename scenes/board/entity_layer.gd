@@ -90,6 +90,9 @@ func _draw() -> void:
 	if not has_sim():
 		return
 	var s := game.snapshot
+	if ProtoView.active():
+		_proto_draw(s)
+		return
 	_draw_auras(s)
 	for t in s.towers:
 		_draw_tower(t)
@@ -286,57 +289,61 @@ func _draw_enemies(s: SimSnapshot) -> void:
 	# LT-23 Q10: the smoothed madness grade tints and outlines every enemy alike.
 	var mad := game.sanity_fx.madness if game.sanity_fx != null else 0.0
 	for e in s.enemies:
-		var p := e.position(alpha)
-		board.last_pos[e.id] = p
-		var px := view.cell_to_world(p)
-		var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
-		var body: float = look["radius"]
-		var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
-		var base_color: Color = look["color"]
-		var color := base_color.lerp(COLOR_ENEMY_MAD, mad)
-		if e.revealed:
-			color = Color(REVEALED_BODY, REVEALED_ALPHA)
-		var dip := fl * board.flicker_dip(e.id) if fl > 0.0 else 0.0
-		color.a *= 1.0 - dip
-		if dip > 0.5:  # a torn frame: a faint double a few pixels off
-			var ghost := color
-			# LT-40: fade the double in over dip 0.5..0.7 instead of popping in at full alpha.
-			ghost.a = 0.35 * clampf((dip - 0.5) / 0.2, 0.0, 1.0)
-			draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), ghost)
-		var marks := e.markers
-		if marks.has("slow"):  # ground ring under the body
-			var sc := Color(WARD_COLOR, color.a)
-			for i in 6:
-				var st := i * TAU / 6.0
-				draw_arc(px, view.cells_to_px(MARK_SLOW_CELLS + dr), st, st + TAU / 12.0, 4, sc, 2.0)
-		draw_circle(px, view.cells_to_px(body), color)
-		if look["ring"]:  # LT-104: a dark rim (an enemy look's `ring`)
-			draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a), 2.0)
-		if marks.has("bleed"):  # two red drops dripping below the body
-			for i in 2:
-				var ph := fposmod(board.time / BLEED_DROP_SECONDS + i * 0.5, 1.0)
-				var dc := Color(MARK_BLEED, color.a * (1.0 - ph * 0.7))
-				draw_circle(px + Vector2(view.cells_to_px(i - 0.5) * 0.22, view.cells_to_px(0.3 + dr + 0.2 * ph)),
-					view.cells_to_px(0.09), dc)
-		if mad > 0.0:
-			draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a * mad), 3.0)
-		if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
-			draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
-				Color(Board.BANISH_COLOR, 0.85 * color.a), 2.0)
-		if marks.has("vuln"):  # body outline
-			draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(MARK_VULN, color.a), 2.0)
-		if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body
-			var mc := Color(REVEALED_MARK, 1.0 - dip)
-			draw_arc(px, view.cells_to_px(REVEALED_RING_CELLS + dr), 0, TAU, 24, mc, 3.0)
-			var d := view.cell_to_world(Vector2(1, -1).normalized()) * REVEALED_SLASH_CELLS
-			draw_line(px - d, px + d, mc, 3.0)
-		if game.sim.debug_is_fake_id(e.id):
-			draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, COLOR_DEBUG_FAKE, 2.0)
-		var w := view.cells_to_px(0.6)
-		var bar := Rect2(px + Vector2(-w * 0.5, -view.cells_to_px(0.4 + dr)), Vector2(w, 4))
-		draw_rect(bar, Color(COLOR_HP_BACK, 1.0 - dip))
-		bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
-		draw_rect(bar, Color(COLOR_HP, 1.0 - dip))
+		_draw_enemy(e, fl, mad)
+
+
+func _draw_enemy(e: EnemyRecord, fl: float, mad: float) -> void:
+	var p := e.position(alpha)
+	board.last_pos[e.id] = p
+	var px := view.cell_to_world(p)
+	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
+	var body: float = look["radius"]
+	var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
+	var base_color: Color = look["color"]
+	var color := base_color.lerp(COLOR_ENEMY_MAD, mad)
+	if e.revealed:
+		color = Color(REVEALED_BODY, REVEALED_ALPHA)
+	var dip := fl * board.flicker_dip(e.id) if fl > 0.0 else 0.0
+	color.a *= 1.0 - dip
+	if dip > 0.5:  # a torn frame: a faint double a few pixels off
+		var ghost := color
+		# LT-40: fade the double in over dip 0.5..0.7 instead of popping in at full alpha.
+		ghost.a = 0.35 * clampf((dip - 0.5) / 0.2, 0.0, 1.0)
+		draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), ghost)
+	var marks := e.markers
+	if marks.has("slow"):  # ground ring under the body
+		var sc := Color(WARD_COLOR, color.a)
+		for i in 6:
+			var st := i * TAU / 6.0
+			draw_arc(px, view.cells_to_px(MARK_SLOW_CELLS + dr), st, st + TAU / 12.0, 4, sc, 2.0)
+	draw_circle(px, view.cells_to_px(body), color)
+	if look["ring"]:  # LT-104: a dark rim (an enemy look's `ring`)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a), 2.0)
+	if marks.has("bleed"):  # two red drops dripping below the body
+		for i in 2:
+			var ph := fposmod(board.time / BLEED_DROP_SECONDS + i * 0.5, 1.0)
+			var dc := Color(MARK_BLEED, color.a * (1.0 - ph * 0.7))
+			draw_circle(px + Vector2(view.cells_to_px(i - 0.5) * 0.22, view.cells_to_px(0.3 + dr + 0.2 * ph)),
+				view.cells_to_px(0.09), dc)
+	if mad > 0.0:
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a * mad), 3.0)
+	if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
+		draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
+			Color(Board.BANISH_COLOR, 0.85 * color.a), 2.0)
+	if marks.has("vuln"):  # body outline
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(MARK_VULN, color.a), 2.0)
+	if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body
+		var mc := Color(REVEALED_MARK, 1.0 - dip)
+		draw_arc(px, view.cells_to_px(REVEALED_RING_CELLS + dr), 0, TAU, 24, mc, 3.0)
+		var d := view.cell_to_world(Vector2(1, -1).normalized()) * REVEALED_SLASH_CELLS
+		draw_line(px - d, px + d, mc, 3.0)
+	if game.sim.debug_is_fake_id(e.id):
+		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, COLOR_DEBUG_FAKE, 2.0)
+	var w := view.cells_to_px(0.6)
+	var bar := Rect2(px + Vector2(-w * 0.5, -view.cells_to_px(0.4 + dr)), Vector2(w, 4))
+	draw_rect(bar, Color(COLOR_HP_BACK, 1.0 - dip))
+	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
+	draw_rect(bar, Color(COLOR_HP, 1.0 - dip))
 
 
 ## LT-52 (P10): each circle's leash ring (faint), then every live ally at its interpolated
@@ -368,3 +375,86 @@ func _draw_allies(s: SimSnapshot) -> void:
 		draw_rect(bar, COLOR_HP_BACK)
 		bar.size.x = w * clampf(a.hp / a.max_hp, 0.0, 1.0) if a.max_hp > 0.0 else 0.0
 		draw_rect(bar, ALLY_HP)
+
+
+## LT-64 proto (throwaway): auras flat on the ground, then towers and enemies y-sorted by
+## their foot point, each drawn upright through ProtoView.figure_matrix. (c) swaps in the
+## procedural angled art. b2 skips auras and allies (this layer draws on the root canvas).
+func _proto_draw(s: SimSnapshot) -> void:
+	var pv := ProtoView.inst
+	if pv == null:
+		return
+	var b2 := ProtoView.mode == "b2"
+	var c := ProtoView.mode == "c"
+	if not b2:
+		_draw_auras(s)
+	board.last_pos.clear()
+	var fl := board.flicker_strength()
+	var mad := game.sanity_fx.madness if game.sanity_fx != null else 0.0
+	var items: Array = []
+	for t in s.towers:
+		items.append([view.cell_centre(t.cell) + Vector2(0, view.cells_to_px(0.5)), t])
+	for e in s.enemies:
+		var p := e.position(alpha)
+		board.last_pos[e.id] = p
+		var px := view.cell_to_world(p)
+		var r := view.cells_to_px(LookCatalog.enemy_row(LookCatalog.enemy_look(e))["radius"])
+		items.append([px if c else px + Vector2(0, r), e])
+	items.sort_custom(func(x: Array, y: Array) -> bool: return x[0].y < y[0].y)
+	for it: Array in items:
+		var f: Vector2 = it[0]
+		if c and it[1] is EnemyRecord:  # foot shadow lies on the ground
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			draw_circle(f, view.cells_to_px(0.28), Color(0, 0, 0, 0.45))
+		draw_set_transform_matrix(pv.figure_matrix(f))
+		if it[1] is TowerRecord:
+			if c:
+				_draw_tower_box(it[1], f)
+			else:
+				_draw_tower(it[1])
+		elif c:
+			_draw_enemy_c(it[1], f, mad)
+		else:
+			_draw_enemy(it[1], fl, mad)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if not b2:
+		_draw_allies(s)
+
+
+## (c) placeholder: a box (front face + top face) ~1.5 cells tall standing on foot `f`.
+func _draw_tower_box(t: TowerRecord, f: Vector2) -> void:
+	var w := view.cells_to_px(0.85)
+	var front := view.cells_to_px(0.85)
+	var top := front * 0.75
+	var base := plate_color(t)
+	var ac := attack_color(Board.shot_kind(t))
+	var fr := Rect2(f.x - w * 0.5, f.y - front, w, front)
+	var tr := Rect2(f.x - w * 0.5, f.y - front - top, w, top)
+	draw_rect(fr, base.darkened(0.45))
+	draw_rect(tr, base.lightened(0.1))
+	draw_rect(fr, ac, false, 2.0)
+	draw_rect(tr, ac, false, 2.0)
+	draw_string(ThemeDB.fallback_font, fr.get_center() + Vector2(-6, 6), t.def.glyph,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ac)
+	if t.lit:
+		draw_circle(tr.get_center(), 3.5, LIT_MARK_COLOR)
+
+
+## (c) placeholder: a tall ellipse standing on foot `f`, HP bar above it.
+func _draw_enemy_c(e: EnemyRecord, f: Vector2, mad: float) -> void:
+	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
+	var r := view.cells_to_px(look["radius"])
+	var color: Color = (look["color"] as Color).lerp(COLOR_ENEMY_MAD, mad)
+	var ctr := f - Vector2(0, r * 1.4)
+	var pts := PackedVector2Array()
+	for i in 20:
+		var a := i * TAU / 20.0
+		pts.append(ctr + Vector2(cos(a) * r * 0.8, sin(a) * r * 1.4))
+	draw_colored_polygon(pts, color)
+	pts.append(pts[0])
+	draw_polyline(pts, COLOR_ENEMY_OUTLINE, 1.5)
+	var w := view.cells_to_px(0.6)
+	var bar := Rect2(f + Vector2(-w * 0.5, -r * 2.8 - 7), Vector2(w, 4))
+	draw_rect(bar, COLOR_HP_BACK)
+	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
+	draw_rect(bar, COLOR_HP)

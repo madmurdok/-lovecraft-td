@@ -94,7 +94,7 @@ var _mouse_in_window := true  ## LT-66 §6.2: no edge pan while the cursor is ou
 
 
 func _ready() -> void:
-	position = view.origin()
+	transform = ProtoView.board_xform(view)  # LT-64 proto (baseline: origin + pan)
 	view.panned.connect(_on_panned)
 	map_layer = MapLayer.new()
 	map_layer.view = view
@@ -130,7 +130,7 @@ func sync_map() -> void:
 
 ## LT-66 §6.1: the board node follows the pan, so every layer, Lighting and the sea move.
 func _on_panned() -> void:
-	position = view.origin()
+	transform = ProtoView.board_xform(view)  # LT-64 proto (baseline: origin + pan)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -312,6 +312,16 @@ class MapLayer extends Node2D:
 					color = Board.COLOR_PATH
 			view.fill_cell(self, c, color)  # fill, then line, per cell (LT-108 §3 site 1)
 			view.outline_cell(self, c, Board.COLOR_GRID, 1.0)
+			if ProtoView.active() and ProtoView.mode == "c" and color != Board.COLOR_WATER:
+				var poly := view.cell_polygon(c)  # LT-64 proto (c): a darker front-face strip
+				var lo := Vector2(INF, -INF)
+				var hi := Vector2(-INF, -INF)
+				for q in poly:
+					lo.x = minf(lo.x, q.x)
+					hi.x = maxf(hi.x, q.x)
+					hi.y = maxf(hi.y, q.y)
+				draw_rect(Rect2(lo.x, hi.y - view.cells_to_px(0.18), hi.x - lo.x,
+					view.cells_to_px(0.18)), color.darkened(0.5))
 		view.fill_cell(self, m.spawn, Board.COLOR_START, 4.0)
 		view.fill_cell(self, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
 		draw_string(ThemeDB.fallback_font, view.cell_centre(m.lighthouse) + Vector2(-7, 8), "L",

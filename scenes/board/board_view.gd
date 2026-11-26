@@ -57,6 +57,11 @@ func origin() -> Vector2:
 ## fits in `visible` the pan is 0 there; otherwise the map grown by PAN_MARGIN keeps covering
 ## `visible`.
 func clamp_pan(p: Vector2, visible: Rect2) -> Vector2:
+	if ProtoView.active():  # LT-64 proto: b2 never pans; a / c pan loosely
+		if ProtoView.mode == "b2" or grid == null:
+			return Vector2.ZERO
+		var lim := world_rect_for(grid).size * ProtoView.zoom
+		return p.clamp(-lim, lim)
 	if grid == null:
 		return Vector2.ZERO
 	var b := world_rect_for(grid)
@@ -89,6 +94,8 @@ func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 
 ## LT-66 §4: a screen point -> cell units (the inverse of cell_to_screen for points).
 func screen_to_cells(screen_pos: Vector2) -> Vector2:
+	if ProtoView.active():  # LT-64 proto: the inverse of the board's transform
+		return (ProtoView.board_xform(self).affine_inverse() * screen_pos) / CELL
 	return (screen_pos - origin()) / CELL
 
 
@@ -99,6 +106,8 @@ func cell_to_world(p_cells: Vector2) -> Vector2:
 
 ## Cell units -> screen (for UI overlays that point at the board).
 func cell_to_screen(p_cells: Vector2) -> Vector2:
+	if ProtoView.active():
+		return ProtoView.board_xform(self) * cell_to_world(p_cells)
 	return origin() + cell_to_world(p_cells)
 
 
