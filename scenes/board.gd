@@ -365,6 +365,8 @@ class MapLayer extends Node2D:
 		var bounds := m.grid.bounds()
 		var sea := view.ground_rect(bounds).grow_individual(
 			play.size.x, play.size.y, play.size.x, play.size.y)
+		if view.proj != null:  # LT-128 §1: b2 draws only Board3D's margin; SeaPlane is past it
+			sea = view.ground_rect(bounds).grow(view.cells_to_px(Board3D.SUB_MARGIN) + 1.0)
 		draw_rect(sea, Board.COLOR_WATER)
 		if tris != null:
 			tris.draw(self)

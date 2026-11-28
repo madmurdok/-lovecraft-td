@@ -186,6 +186,8 @@ func ease_night(delta: float) -> void:
 
 func _apply_night() -> void:
 	modulate_node.color = ambient(night)
+	if game.board_3d != null:  # LT-128 §1: the sea past the board, as the darkened water
+		game.board_3d.sea_material.albedo_color = Board.COLOR_WATER * ambient(night)
 	for b: PointLight2D in beams:
 		b.energy = BEAM_ENERGY * night
 		b.visible = night > 0.0

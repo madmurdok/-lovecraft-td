@@ -34,6 +34,7 @@ var sandbox: bool:
 		debug.sandbox = v
 
 var board: Board
+var board_3d: Board3D  ## LT-128: the b2 ground in 3D; null in the flat view
 ## LT-84: the board overlay's selection; the panels write it, the board redraws on change.
 var selection := SelectionModel.new()
 var lighting: Lighting  ## LT-8: darkness, beam, tower lights, sea fog (visual only)
@@ -86,9 +87,12 @@ func _ready() -> void:
 	board.cell_clicked.connect(_on_cell_clicked)
 	board.outside_clicked.connect(close_panels)
 	board.enemy_clicked.connect(_on_enemy_clicked)
+	if debug.view == DebugArgs.VIEW_B2:
+		_add_board_3d()
 	lighting = Lighting.new()
 	lighting.name = "Lighting"
-	lighting.setup(self, self)
+	# LT-128 §1: under b2 the darkness is the board SubViewport's (figures: a later slice)
+	lighting.setup(self, board_3d.viewport if board_3d != null else self)
 	board.ground_root.add_child(lighting)  # LT-128 §1: lights and fog lie on the ground
 	sanity_fx = SanityFx.new()
 	sanity_fx.name = "SanityFx"
@@ -123,6 +127,26 @@ func _ready() -> void:
 	_apply_speed()
 	_consume_events()  # BUILD_STARTED from set_spawner
 	hud.refresh()
+
+
+## LT-128 §2 (b2): the projection with the debug tilt/fov, a fixed boot fit of the map into
+## the play rect left of the side panel (the camera slice replaces it), then Board3D, which
+## takes over board.ground_root.
+func _add_board_3d() -> void:
+	var proj := BoardProjection.new()
+	proj.viewport_size = BoardProjection.base_size()
+	if debug.tilt >= 0.0:
+		proj.tilt_deg = debug.tilt
+	if debug.fov > 0.0:
+		proj.fov_deg = debug.fov
+	var fit_rect := BoardView.play_rect()
+	fit_rect.size.x -= SidePanel.PANEL_W
+	proj.fit(board.view.grid.bounds(), fit_rect)
+	board.view.proj = proj
+	board_3d = Board3D.new(board)
+	board_3d.scale_override = debug.board_scale
+	add_child(board_3d)
+	move_child(board_3d, board.get_index())
 
 
 func _process(delta: float) -> void:

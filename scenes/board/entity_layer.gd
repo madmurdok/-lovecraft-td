@@ -173,6 +173,13 @@ func _draw_figures(s: SimSnapshot) -> void:
 		figs.append([view.depth(p), Fig.ALLY, i, a, p])
 	figs.sort_custom(figure_before)
 	for f in figs:
+		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (b2 only: 1
+		# at identity, where no transform is set). Text scales with it for now.
+		var p: Vector2 = f[3].centre if f[1] == Fig.TOWER else f[4]
+		var k := view.figure_scale(p)
+		if k != 1.0:
+			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else body_anchor(p)
+			draw_set_transform(a * (1.0 - k), 0.0, Vector2(k, k))
 		match f[1]:
 			Fig.TOWER:
 				_draw_tower(f[3])
@@ -180,6 +187,8 @@ func _draw_figures(s: SimSnapshot) -> void:
 				_draw_enemy(f[3], f[4])
 			Fig.ALLY:
 				_draw_ally(f[3], f[4])
+		if k != 1.0:
+			draw_set_transform(Vector2.ZERO)
 
 
 ## LT-126: the figure order, a strict total order on [depth, Fig, snapshot index, ...]:
