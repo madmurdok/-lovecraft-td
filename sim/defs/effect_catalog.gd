@@ -53,17 +53,19 @@ const ROWS := {
 	"banish_max_hp": {"requires": ["banish_cells"]},
 	"banish_immune_seconds": {"requires": ["banish_cells"]},
 	# LT-52: a unit with no HP never appears, one that cannot move never engages, one with
-	# no lifetime never makes room.
+	# no lifetime never makes room; LT-133: one with no contact never holds, one with no
+	# leash never engages (both were code defaults, now written in data).
 	"summon_max": {"mode": Mode.SUMMON, "whole": true,
-		"requires": ["summon_hp", "summon_lifetime", "summon_speed"]},
+		"requires": ["summon_hp", "summon_lifetime", "summon_speed", "summon_contact",
+			"summon_leash"]},
 	"summon_hp": {"requires": ["summon_max"]},
 	"summon_dps": {"power": "mult", "requires": ["summon_max"]},
 	"summon_lifetime": {"requires": ["summon_max"]},
 	"summon_speed": {"requires": ["summon_max"]},
 	"summon_flying": {"flag": true, "requires": ["summon_max"]},
-	# LT-103 Q2: a unit's hold distance in cells; absent = TowerDef.DEFAULT_SUMMON_CONTACT.
+	# LT-103 Q2: a unit's hold distance in cells; LT-133: required with summon_max.
 	"summon_contact": {"requires": ["summon_max"]},
-	# LT-103 Q2: whom a unit engages, cells from its summon spot; absent = range + 1.
+	# LT-103 Q2: whom a unit engages, cells from its summon spot; LT-133: required.
 	"summon_leash": {"requires": ["summon_max"]},
 	# LT-70 §3: support levels only (Level.parse), light or shadow, not both.
 	"casts_light": {"flag": true, "not_with": ["banish_cells", "summon_max"]},

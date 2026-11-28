@@ -408,7 +408,7 @@ func _cast_banish(t: SimTower, s: TowerDef.Level) -> void:
 
 
 ## LT-52 (§2.2): a Summoning Circle with fewer than summon_max live units summons one at
-## its centre (spawn_ally: leash Level.summon_leash, default range + 1; hold distance
+## its centre (spawn_ally: leash Level.summon_leash; hold distance
 ## Level.summon_contact, LT-103 Q2; lifetime summon_lifetime) and spends the
 ## cooldown. At its maximum it does not summon and stays ready, so a unit gone frees a
 ## slot at once. A circle lit (or, LT-70, shadowed) at summon time gives the unit

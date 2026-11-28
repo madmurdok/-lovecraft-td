@@ -6,7 +6,6 @@ extends RefCounted
 
 ## LT-82: the constants moved with their code; kept here for existing callers.
 const IMMUNITY_KEYS: PackedStringArray = CombatSystem.IMMUNITY_KEYS
-const ALLY_CONTACT := AllySystem.ALLY_CONTACT
 
 var state: SimState
 var config: GameConfig
@@ -887,8 +886,7 @@ func snapshot(prev: SimSnapshot = null) -> SimSnapshot:
 
 
 func spawn_ally(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,
-		flying: bool, lifetime_ticks: int, leash: float,
-		contact := AllySystem.ALLY_CONTACT) -> int:
+		flying: bool, lifetime_ticks: int, leash: float, contact: float) -> int:
 	return _ally.spawn(tower, source, at, hp, dps, speed, flying, lifetime_ticks, leash, contact)
 
 

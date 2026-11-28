@@ -145,7 +145,7 @@ func _figure_board(v: BoardView) -> FigureBoard:
 	_game.sim.step()
 	_game.sim.spawn_enemy("cultist")
 	_game.sim.spawn_enemy("cultist")
-	assert_int(_game.sim.spawn_ally(0, CIRCLE, ALLY_AT, 100.0, 1.0, 0.0, false, 0, 3.0)) \
+	assert_int(_game.sim.spawn_ally(0, CIRCLE, ALLY_AT, 100.0, 1.0, 0.0, false, 0, 3.0, 0.4)) \
 		.is_greater(0)
 	GameFixture.sync(_game)
 	var b := FigureBoard.new(v)

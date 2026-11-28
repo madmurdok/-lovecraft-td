@@ -17,7 +17,7 @@ var drops: Dictionary[String, int] = {}
 var flying: bool  ## ignores the path, flies straight to the lighthouse
 var horror_drain: float  ## sanity per second near towers, >= 0 (GDD §5.3)
 ## LT-52 (LT-46 §7 Q3): damage per second it deals to an allied unit holding it, >= 0;
-## optional in enemies.json, default leak_damage x 10.
+## set in enemies.json; absent = 0 (no leak_damage default).
 var contact_dps: float
 ## Trait id (TraitCatalog) -> parameters (String -> float), e.g.
 ## "pack": {"min": 4, "max": 6, "spacing_s": 0.5}. JSON key order.
@@ -62,7 +62,8 @@ static func parse(r: ConfigReader, id: String, obj: Dictionary, path: String) ->
 			r.error(dp, "weights must sum to > 0")
 	e.flying = r.opt_bool(obj, "flying", path, false)
 	e.horror_drain = r.opt_number(obj, "horror_drain", path, 0.0, 0.0)
-	e.contact_dps = r.opt_number(obj, "contact_dps", path, e.leak_damage * 10.0, 0.0)
+	# LT-133: the value lives in data; absent = 0 (neutral: the enemy never hurts a unit).
+	e.contact_dps = r.opt_number(obj, "contact_dps", path, 0.0, 0.0)
 	var traits: Variant = r.opt_object(obj, "traits", path)
 	if traits != null:
 		var tp := ConfigReader.join(path, "traits")
