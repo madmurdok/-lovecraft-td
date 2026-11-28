@@ -12,26 +12,26 @@ extends GdUnitTestSuite
 ##  T8: generate returns the last attempt's map when the cap is hit
 ##      -> test_impossible_params_hit_the_cap fails (map not null).
 
-## sha256 of canonical(), p1_small, computed by running the code (LT-141/S12, island fit on the
-## islands, square corner touch, F-side funnel zone), never typed. GENERATE seed 2 passes on
-## attempt 0 (its generate digest is its attempt-0 digest); seeds 5 and 12 need retries, so the
-## retry path stays pinned.
+## sha256 of canonical(), p1_small, computed by running the code (LT-141/S22, rules R1-R5 of
+## §8.2 and the Q-C3 / Q-C4 thresholds), never typed. GENERATE seed 2 passes on attempt 0 (its
+## generate digest is its attempt-0 digest); seeds 12 and 24 need retries, so the retry path
+## stays pinned.
 const ATTEMPT0_DIGESTS := {
-	1: "7ee9c3d2578b3eaf239c2b9bcbc36a893e347bc3547dd2005e3db09a273d920a",
-	2: "56873d0dba6dbdf5ce90de01c385ea7cdf41d5091d89ef9ec6ff60220b42e6b6",
-	3: "ddc55e9a2b596878b31f84005713358f6d5e624f2976856ef77bd95e0594ca38",
+	1: "fa4f7398f383f84a4e91ae1cf03c8d5c93090bcae3f8003f92503d6ea164141d",
+	2: "d0a8eeb7c26972796f7d95bb36421f6da8b896adf55262da432a7980d2cbf57e",
+	3: "97daf2384f19e95f514a9b1674ad0986406cfd6a128f8791c38c0c7ceeed2ab7",
 }
 const GENERATE_DIGESTS := {
-	2: "56873d0dba6dbdf5ce90de01c385ea7cdf41d5091d89ef9ec6ff60220b42e6b6",
-	5: "c60b79b176832a5fe3ca28ec76053853c32a5a5881fbc40d45b848e7f20c223c",
-	12: "e6785778b8838dc8bcc18a2f1548c85071f58504cfb4084dbfe751cb10c03277",
+	2: "d0a8eeb7c26972796f7d95bb36421f6da8b896adf55262da432a7980d2cbf57e",
+	12: "c7e21133b5ae5a6ad9472b1008df2e1f1cbff6465856e0892c7ca9d9b7dd2d22",
+	24: "5ae05525baedfc51b5856287cecd3322bb76ac4416baa01c2a5e9180076b2b1d",
 }
 ## Attempts generate needed for the GENERATE seeds (same run). A metric-only change (e.g.
 ## choke_e) can keep the accepted map's digest but move the attempt count (LT-130/S26 F2).
-const GENERATE_ATTEMPTS := {2: 1, 5: 6, 12: 4}
+const GENERATE_ATTEMPTS := {2: 1, 12: 3, 24: 4}
 ## Chokepoint segments per route of the accepted map (same run; LT-141 §2.1). The metric
 ## thresholds (choke_k, choke_e) change these even when the map and the attempt count stay the same.
-const GENERATE_CHOKES := {2: [4], 5: [6], 12: [3]}
+const GENERATE_CHOKES := {2: [4], 12: [5], 24: [4]}
 const T := GenMap.Terrain
 ## Structure test: attempt 0 of seeds 1..STRUCT_SEEDS, for p1_small and p1_large each.
 const STRUCT_SEEDS := 25
@@ -217,13 +217,14 @@ func _pocket_problems(m: GenMap, p: MapGenParams, pocket: Array, in_pocket: Dict
 # --- island generator structure (LT-141 §1.3, §6) ----------------------------------------------
 
 ## Attempt 0 of seeds 1..STRUCT_SEEDS_ISLAND of p1_small that lay out completely (no layout
-## error, every drawn entry placed), found by running the code (LT-141/S14). The layout is the
+## error, every drawn entry placed), found by running the code (LT-141/S22; seeds 7 hex and 17
+## square stop at S5). The layout is the
 ## same at every share (the draw sequence does not depend on it up to step 10). Pinning the
 ## list also pins the square corner-touch rule: without it the square mesh splits and the
 ## layouts reject S1 / S2.
 const COMPLETE_SEEDS := {
-	"hex": [2, 10, 14, 17],
-	"square": [2, 9, 10, 11],
+	"hex": [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+	"square": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20],
 }
 const STRUCT_SEEDS_ISLAND := 20
 const SHARES := [0, 50, 100]
@@ -539,7 +540,7 @@ func test_check_bounds() -> void:
 		"attempt_cap": {"attempt_cap": 1001},
 		"sea_max": {"sea_max": 19},
 		"route_jitter_pct": {"route_jitter_pct": -1},
-		"c4_lmin": {"c4_lmin": 41},
+		"c4_lmin": {"c4_lmin": 53},
 		"c7_hud_rows": {"c7_hud_rows": 16},
 		"choke_k": {"choke_k": -1},
 		"grid_kind": {"grid_kind": "tri"},
@@ -555,7 +556,7 @@ func test_check_bounds() -> void:
 
 func test_check_edges_are_accepted() -> void:
 	for d: Dictionary in [{"attempt_cap": 1000}, {"sea_max": 18}, {"route_jitter_pct": 0},
-			{"c4_lmin": 40}, {"c7_hud_rows": 15}, {"choke_k": 0}]:
+			{"c4_lmin": 52}, {"c7_hud_rows": 15}, {"choke_k": 0}]:
 		var parsed := MapGenParams.from_dict(d)
 		assert_array(parsed["errors"]).override_failure_message(str(d)).is_empty()
 

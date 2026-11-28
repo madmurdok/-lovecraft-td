@@ -11,9 +11,9 @@ const KEYS: PackedStringArray = [
 	"rock_share_pct", "island_spacing", "size_rounds", "l_zone_x", "route_jitter_pct",
 	"loop_len_max", "funnel_steps", "loops_min", "loops_max", "pockets_min",
 	"pockets_max", "pocket_len_min", "pocket_len_max", "pocket_sea_steps", "island_min",
-	"island_max", "attempt_cap", "tower_range", "choke_k", "choke_e",
+	"island_max", "attempt_cap", "terminal_tries", "tower_range", "choke_k", "choke_e",
 	"c1_m", "c1_s", "c2_g", "floor_cells", "c3_share_pct", "c4_lmin", "c4_lmax",
-	"c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
+	"c4_lmax_square", "c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
 ]
 
 ## Knobs that are counts, distances or thresholds: a negative value has no meaning (and a
@@ -50,6 +50,7 @@ var pocket_sea_steps := 4  ## a pocket mouth is within this many steps of the se
 var island_min := 4  ## islands smaller than this merge into a neighbouring island (or dissolve)
 var island_max := 12  ## islands larger than this are split
 var attempt_cap := 50
+var terminal_tries := 8  ## steps 7-9 (terminals, graph, Rq) tried this many times per mesh (R4)
 
 # --- metric (LT-18 §8) --------------------------------------------------------------------
 var tower_range := 3.0  ## R: the rifleman L1 range in cells
@@ -59,10 +60,11 @@ var c1_m := 2  ## M: spaced chokepoints per route
 var c1_s := 6  ## S: their spacing in route cells
 var c2_g := 8  ## G: longest blind stretch
 var floor_cells := 6  ## flood floor in route cells from L (LT-18 §6.2, §13)
-var c3_share_pct := 50  ## max share of route cells common to every route
+var c3_share_pct := 100  ## max share of route cells common to every route (100 = no cap, Q-C3)
 var c4_lmin := 20  ## route length bounds, in steps
-var c4_lmax := 40
-var c4_ratio_pct := 140  ## longest * 100 <= shortest * c4_ratio_pct
+var c4_lmax := 52  ## on hex (Q-C4)
+var c4_lmax_square := 60  ## c4_lmax on a square grid (walks are Manhattan, Q-C4)
+var c4_ratio_pct := 200  ## longest * 100 <= shortest * c4_ratio_pct (Q-C4)
 var c5_d := 4  ## D: detour around one barricade, in cells
 var c6_extra := 3  ## some route cell at cost >= floor_cells + c6_extra cells
 var c7_hud_rows := 0  ## P1 proxy for LT-64: no ISLAND in the top text rows ...
@@ -155,8 +157,8 @@ func check() -> PackedStringArray:
 		out.append("entries_max: at most height (one band per entry)")
 	if sea_max > width - 6:
 		out.append("sea_max: at most width - 6 (entries and the funnel east of L)")
-	if funnel_steps < 1 or attempt_cap < 1:
-		out.append("funnel_steps, attempt_cap: at least 1")
+	if funnel_steps < 1 or attempt_cap < 1 or terminal_tries < 1:
+		out.append("funnel_steps, attempt_cap, terminal_tries: at least 1")
 	if rock_share_pct < 0 or rock_share_pct > 100:
 		out.append("rock_share_pct: in 0..100")
 	if island_spacing < 2:
@@ -168,8 +170,8 @@ func check() -> PackedStringArray:
 	if attempt_cap > MapRng.ATTEMPT_STRIDE:
 		out.append("attempt_cap: at most %d (attempt seeds of two map seeds would collide)"
 			% MapRng.ATTEMPT_STRIDE)
-	if c4_lmin < 0 or c4_lmax < c4_lmin:
-		out.append("c4_lmin / c4_lmax: need 0 <= c4_lmin <= c4_lmax")
+	if c4_lmin < 0 or c4_lmax < c4_lmin or c4_lmax_square < c4_lmin:
+		out.append("c4_lmin / c4_lmax / c4_lmax_square: need 0 <= c4_lmin <= c4_lmax, c4_lmax_square")
 	if c7_hud_rows >= height:
 		out.append("c7_hud_rows: below height")
 	for key in NON_NEGATIVE:
@@ -180,6 +182,11 @@ func check() -> PackedStringArray:
 	if tower_range <= 0.0:
 		out.append("tower_range: positive")
 	return out
+
+
+## The C4 upper bound for this grid kind: c4_lmax_square on "square", else c4_lmax.
+func lmax() -> int:
+	return c4_lmax_square if grid_kind == "square" else c4_lmax
 
 
 static func _check_range(out: PackedStringArray, name: String, lo: int, hi: int, least: int) -> void:

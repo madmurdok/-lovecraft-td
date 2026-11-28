@@ -294,12 +294,12 @@ func test_c3_one_entry_is_not_applicable() -> void:
 # --- C4 ----------------------------------------------------------------------------------------
 
 func test_c4_lengths_and_ratio() -> void:
-	var p := MapGenParams.p1_small()  # 20..40, longest * 100 <= shortest * 140
-	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 28]), p)).is_true()
-	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 29]), p)).is_false()
+	var p := MapGenParams.p1_small()  # hex 20..52, longest * 100 <= shortest * 200
+	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 40]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 41]), p)).is_false()
 	assert_bool(ChokepointMetric.c4_lengths(_ints([19]), p)).is_false()
-	assert_bool(ChokepointMetric.c4_lengths(_ints([41]), p)).is_false()
-	assert_bool(ChokepointMetric.c4_lengths(_ints([40]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_false()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([52]), p)).is_true()
 
 
 # --- T7 / C5 -----------------------------------------------------------------------------------

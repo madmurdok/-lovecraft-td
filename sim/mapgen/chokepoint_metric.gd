@@ -98,7 +98,7 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 		rep.fail("C3", c3["detail"])
 	if not c4_lengths(rep.lengths, p):
 		rep.fail("C4", "lengths %s outside [%d, %d] or ratio over %d %%"
-			% [rep.lengths, p.c4_lmin, p.c4_lmax, p.c4_ratio_pct])
+			% [rep.lengths, p.c4_lmin, p.lmax(), p.c4_ratio_pct])
 	for ri in rep.routes.size():
 		if not c5_passes(rep.detour_deltas[ri], p.c5_d):
 			rep.fail("C5", "route %d detours %s (need one finite >= %d)"
@@ -355,13 +355,13 @@ static func c3_convergence(m: GenMap, routes: Array, chokes: Array, field: Route
 	return out
 
 
-## C4: every length in [Lmin, Lmax], and longest * 100 <= shortest * c4_ratio_pct.
+## C4: every length in [c4_lmin, lmax()] (c4_lmax_square on square), and longest * 100 <= shortest * c4_ratio_pct.
 static func c4_lengths(lengths: Array[int], p: MapGenParams) -> bool:
 	if lengths.is_empty():
 		return false
 	var lo: int = lengths.min()
 	var hi: int = lengths.max()
-	return lo >= p.c4_lmin and hi <= p.c4_lmax and hi * 100 <= lo * p.c4_ratio_pct
+	return lo >= p.c4_lmin and hi <= p.lmax() and hi * 100 <= lo * p.c4_ratio_pct
 
 
 ## C5: per chokepoint (segment representative) of `route`, the extra cells the route's entry

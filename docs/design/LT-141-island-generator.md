@@ -175,6 +175,8 @@ share (nested closures), and none sticks at 0 or 100 % inside the range.
 | `l_zone_x` (new) | 3 | `L` text x range |
 | `route_jitter_pct` (new) | 40 | per-segment weight jitter |
 | `loop_len_max` (new) | 16 | longest required loop path, cells (the minimum follows from the delta rule) |
+| `terminal_tries` (new, §8.2 R4) | 8 | steps 7-9 tried this many times per mesh |
+| `c4_lmax_square` (new, §8.4 Q-C4) | 60 | `c4_lmax` on a square grid (`MapGenParams.lmax()`); `c4_lmax` 52, `c4_ratio_pct` 200, `c3_share_pct` 100 |
 | kept | | `funnel_steps`, `loops_min/max`, `pockets_*`, `pocket_*`, `entries_*`, `sea_*`, `island_min/max`, `attempt_cap`, every §8 threshold |
 | dropped | | `wide_pct`, `waypoint_jitter`, `island_seed_div` |
 
@@ -580,6 +582,14 @@ hex large and hex small sit at 28-30 % and hex large p95 at 210 ms: on the line,
 
 Not gameplay, no question: R1 (inlets only when a band has no mesh coast cell), R4 (retries), R5
 (spurs). `D` stays 4 (Q2).
+
+**Decided (owner, S21 -> S22):** Q-R2 "К любой части сети (Recommended)": loops may end on any
+part of the required network. Q-R3 "Добавить зону (Recommended)": the D-zone closes bypass
+segments at every share. Q-C3 "Убрать потолок (Recommended)": the shared last chokepoint stays,
+no shared-share cap (`c3_share_pct` 100). Q-C4 "lmax 52/60, отношение 200 % (Recommended)":
+`c4_lmax` 52 hex, `c4_lmax_square` 60, `c4_ratio_pct` 200. R1, R4 (8 tries), R5 go in as
+proposed; R5 keeps runs with a cell in the L zone and undoes the pruning when the L zone would
+end empty (S22, the S4 finding).
 
 ### 8.5 Edit map (code slice, line ranges at 282f07b)
 

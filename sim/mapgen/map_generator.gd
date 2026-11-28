@@ -11,6 +11,8 @@ const T := GenMap.Terrain
 const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "C1", "C2", "C3",
 	"C4", "C5", "C6", "C7"]
 const NONE := SegmentGraph.NONE
+## R3: at most this many segments join the D-zone per corridor (a guard; S21 never needed it).
+const D_ZONE_ROUNDS := 40
 
 
 ## What generate() hands back. Never a failing map: `map` is null when the cap was hit.
@@ -78,8 +80,9 @@ static func check(m: GenMap, p: MapGenParams) -> ChokepointMetric.MetricReport:
 	return ChokepointMetric.evaluate(m, p, RouteField.build(m))
 
 
-## One attempt, no metric (§1.2 steps 1-11). A layout that cannot go on stops early with
-## GenMap.layout_error set (or with too few entries placed: S2).
+## One attempt, no metric (§1.2 steps 1-11, LT-141 §8.2 R1-R5). A layout that cannot go on
+## stops early with GenMap.layout_error set (or with too few entries placed: S2); steps 7-9
+## are retried on the same mesh up to terminal_tries times first (R4).
 static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	var rng := MapRng.new(attempt_seed_value)
 	var m := GenMap.blank(p.grid_kind, p.width, p.height)  # 1. all ISLAND
@@ -105,14 +108,28 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 		if m.terrain[i] == T.CHANNEL:
 			all_channel.append(i)
 	_thin(m, adj, all_channel)  # 6.
-	if not _terminals(m, rng, p, adj):  # 7.
-		return m
-	var sg := SegmentGraph.build(m)  # 8.
-	var weights := PackedInt64Array()
-	for s in sg.segments:
-		weights.append(s.cells.size() * (100 + rng.randi_range(0, p.route_jitter_pct)))
-	var req := _required(m, rng, p, sg, weights)  # 9.
-	if m.layout_error != "":
+	_prune_spurs(m, p, adj)  # 6b.
+	# 7-9 up to terminal_tries times on the same mesh (R4): the RNG continues, the terrain and
+	# the GenMap extras are restored between tries; the last try's error counts. S4 stops at
+	# once (no L candidate: a retry cannot help).
+	var saved := m.terrain.duplicate()
+	var sg: SegmentGraph
+	var req: Dictionary
+	for tri in p.terminal_tries:
+		if tri > 0:
+			_restore(m, saved)
+		if not _terminals(m, rng, p, adj):  # 7.
+			if m.layout_error.begins_with("S4"):
+				return m
+			continue
+		sg = SegmentGraph.build(m)  # 8.
+		var weights := PackedInt64Array()
+		for s in sg.segments:
+			weights.append(s.cells.size() * (100 + rng.randi_range(0, p.route_jitter_pct)))
+		req = _required(m, rng, p, sg, weights)  # 9.
+		if m.layout_error == "":
+			break
+	if m.layout_error != "" or m.entries.size() < m.entries_drawn:
 		return m
 	_close(m, rng, p, sg, req)  # 10.
 	for c in g.cells():  # 11. the C7 zone (P1 proxy) becomes ROCK
@@ -120,6 +137,21 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 				or g.steps(c, m.lighthouse) <= p.c7_l_cover):
 			m.set_kind(c, T.ROCK)
 	return m
+
+
+## R4: the terrain back to `saved` (the mesh after step 6b) and the GenMap extras of steps 7-9
+## cleared, before the next terminal try.
+static func _restore(m: GenMap, saved: PackedByteArray) -> void:
+	m.terrain = saved.duplicate()
+	m.entries.clear()
+	m.lighthouse = GenMap.NO_CELL
+	m.pockets.clear()
+	m.links.clear()
+	m.funnel = GenMap.NO_CELL
+	m.trunk.clear()
+	m.required = PackedByteArray()
+	m.entries_drawn = 0
+	m.layout_error = ""
 
 
 ## Step 3, dart throwing: the pool is the land cells in ascending index; draw one, append it,
@@ -507,6 +539,84 @@ static func _thin(m: GenMap, adj: Array[PackedInt64Array], start: PackedInt64Arr
 				SegmentGraph.heap_push(heap, j)
 
 
+## Step 6b: dead-end runs of the mesh that can never be a pocket close to ROCK: a run from a
+## dead-end cell along chain cells to a node, with no cell next to SEA (coast lines stay: entry
+## candidates), shorter than pocket_len_min or with its mouth (the cell at the node) farther
+## than pocket_sea_steps from the sea. Their spurs made the run's node a junction, and
+## adjacent junctions merged into node clusters that left too few corridor nodes for a loop
+## (LT-141 S17). Then thinning around the freed nodes; repeated until nothing changes. Runs
+## with a cell in the L zone stay (L is drawn there, step 7); when the L zone still ends with
+## no mesh cell, the mesh goes back to how it was before the pruning (no S4 from pruning).
+static func _prune_spurs(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array]) -> void:
+	var before := m.terrain.duplicate()
+	var cells := m.grid.cells()
+	var sea := _sea_distance(m, adj)
+	var changed := true
+	while changed:
+		changed = false
+		var walk := _walk_flags(m)
+		var freed := PackedInt64Array()
+		for i in m.grid.cell_count():
+			if m.terrain[i] != T.CHANNEL or _walk_degree(adj, walk, i) != 1:
+				continue
+			var run := PackedInt64Array([i])
+			var prev := -1
+			var cur := i
+			var node := -1
+			var coast := false
+			while true:
+				for j in adj[cur]:
+					coast = coast or m.terrain[j] == T.SEA
+				var nxt := -1
+				for j in adj[cur]:
+					if walk[j] == 1 and j != prev:
+						nxt = j
+						break
+				if nxt < 0:
+					break
+				if _walk_degree(adj, walk, nxt) != 2 or m.terrain[nxt] != T.CHANNEL:
+					node = nxt
+					break
+				prev = cur
+				cur = nxt
+				run.append(cur)
+			if node < 0 or coast or _walk_degree(adj, walk, node) < 3:
+				continue
+			var l_zone := false
+			for c in run:
+				l_zone = l_zone or _in_l_zone(m, p, cells, c)
+			if l_zone:
+				continue
+			if run.size() >= p.pocket_len_min and sea[run[run.size() - 1]] <= p.pocket_sea_steps:
+				continue
+			for c in run:
+				m.terrain[c] = T.ROCK
+				walk[c] = 0
+			freed.append(node)
+			changed = true
+		_thin(m, adj, freed)
+	for i in m.grid.cell_count():
+		if m.terrain[i] == T.CHANNEL and _in_l_zone(m, p, cells, i):
+			return
+	m.terrain = before
+
+
+## Whether grid index `i` lies in the L zone: text x in [1, l_zone_x], y in the middle half.
+@warning_ignore("integer_division")
+static func _in_l_zone(m: GenMap, p: MapGenParams, cells: Array[Vector2i], i: int) -> bool:
+	var t := m.grid.text_of(cells[i])
+	var h := p.height
+	return t.x >= 1 and t.x <= p.l_zone_x and t.y >= h / 4 and t.y <= h - 1 - h / 4
+
+
+## The walkable neighbours of `c` under `walk`.
+static func _walk_degree(adj: Array[PackedInt64Array], walk: PackedByteArray, c: int) -> int:
+	var n := 0
+	for j in adj[c]:
+		n += walk[j]
+	return n
+
+
 ## Whether the cells `w` (walkable neighbours of `c`) form one group under SegmentGraph.linked.
 static func _stays_linked(adj: Array[PackedInt64Array], walk: PackedByteArray, c: int,
 		w: PackedInt64Array) -> bool:
@@ -539,7 +649,9 @@ static func _walk_flags(m: GenMap) -> PackedByteArray:
 
 ## Step 7: L = a drawn mesh cell with text x in [1, l_zone_x], y in the middle half (none: S4);
 ## k = randi_range(entries_min, entries_max) row bands, per band one drawn mesh cell next to SEA
-## (none, or next to a placed entry: nothing placed, S2); then thinning around the terminals.
+## and not next to a placed entry; when the band has none, one drawn inlet (R1, _inlet_ok: an
+## ISLAND cell next to SEA and to the mesh); none of either: nothing placed, S2. Then thinning
+## around the terminals.
 ## False when the attempt cannot go on.
 @warning_ignore("integer_division")
 static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
@@ -549,9 +661,7 @@ static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
 	var h := p.height
 	var lc := PackedInt64Array()
 	for i in g.cell_count():
-		var t := g.text_of(cells[i])
-		if m.terrain[i] == T.CHANNEL and t.x >= 1 and t.x <= p.l_zone_x and t.y >= h / 4 \
-				and t.y <= h - 1 - h / 4:
+		if m.terrain[i] == T.CHANNEL and _in_l_zone(m, p, cells, i):
 			lc.append(i)
 	if lc.is_empty():
 		m.layout_error = "S4: no mesh cell in the L zone"
@@ -565,23 +675,33 @@ static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
 		var lo := band * h / k
 		var hi := (band + 1) * h / k - 1
 		var ec := PackedInt64Array()
+		var inlets := PackedInt64Array()
 		for i in g.cell_count():
 			var y := g.text_of(cells[i]).y
-			if m.terrain[i] != T.CHANNEL or y < lo or y > hi:
+			if y < lo or y > hi or (m.terrain[i] != T.CHANNEL and m.terrain[i] != T.ISLAND):
 				continue
+			var at_sea := false
+			var at_mesh := false
+			var at_entry := false
 			for j in adj[i]:
-				if m.terrain[j] == T.SEA:
+				at_sea = at_sea or m.terrain[j] == T.SEA
+				at_mesh = at_mesh or m.terrain[j] == T.CHANNEL
+				at_entry = at_entry or m.terrain[j] == T.ENTRY
+			if not at_sea or at_entry:
+				continue
+			if m.terrain[i] == T.CHANNEL:
+				ec.append(i)
+			elif at_mesh:
+				inlets.append(i)
+		if ec.is_empty():
+			for i in inlets:
+				if _inlet_ok(m, p, adj, i):
 					ec.append(i)
-					break
 		if ec.is_empty():
 			continue
 		var e := ec[rng.pick(ec.size())]
-		var free := true
-		for j in adj[e]:
-			free = free and m.terrain[j] != T.ENTRY
-		if free:
-			m.terrain[e] = T.ENTRY
-			m.entries.append(cells[e])
+		m.terrain[e] = T.ENTRY
+		m.entries.append(cells[e])
 	if m.entries.size() < k:
 		return false  # S2
 	var around := PackedInt64Array()
@@ -596,10 +716,67 @@ static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
 	return true
 
 
+## R1: whether ISLAND cell `i` can become an ENTRY inlet: its island has more than island_min
+## cells and stays one piece without it (so islands stay in range and none splits), and the
+## mesh around it stays thin with it walkable (no chain cell within 2 steps fails §1.1).
+static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array], i: int) -> bool:
+	var n := m.grid.cell_count()
+	var seen := _bytes(n)
+	var comp := PackedInt64Array([i])
+	seen[i] = 1
+	var head := 0
+	while head < comp.size():
+		var cur := comp[head]
+		head += 1
+		for j in adj[cur]:
+			if seen[j] == 0 and m.terrain[j] == T.ISLAND:
+				seen[j] = 1
+				comp.append(j)
+	if comp.size() <= p.island_min:
+		return false
+	var rest := _bytes(n)  # the island without i, from i's first island neighbour
+	rest[i] = 1
+	var part := PackedInt64Array()
+	for j in adj[i]:
+		if m.terrain[j] == T.ISLAND:
+			part.append(j)
+			rest[j] = 1
+			break
+	head = 0
+	while head < part.size():
+		var cur := part[head]
+		head += 1
+		for j in adj[cur]:
+			if rest[j] == 0 and m.terrain[j] == T.ISLAND:
+				rest[j] = 1
+				part.append(j)
+	if part.size() != comp.size() - 1:
+		return false
+	var was := m.terrain[i]
+	m.terrain[i] = T.ENTRY
+	var walk := _walk_flags(m)
+	var ok := true
+	var near := PackedInt64Array()
+	for j in adj[i]:
+		near.append(j)
+		near.append_array(adj[j])
+	for c in near:
+		if not ok or m.terrain[c] != T.CHANNEL:
+			continue
+		var w := PackedInt64Array()
+		for j in adj[c]:
+			if walk[j] == 1:
+				w.append(j)
+		ok = not (w.size() == 2 and SegmentGraph.linked(adj, walk, c, w[0], w[1]))
+	m.terrain[i] = was
+	return ok
+
+
 ## Step 9: trunk, corridors, required loops, pockets on the mesh graph. Sets GenMap.funnel,
 ## trunk, links, pockets, required; S1 / S5 / S6 go to layout_error. Returns what step 10
 ## needs: "rq", "funnel", "pocket" (PackedByteArray by segment number), "close_node",
-## "terminal" (PackedByteArray by node number).
+## "terminal" (PackedByteArray by node number), "protect" (PackedInt64Array: per corridor in
+## entry order, the corridor segment its required loop protects, R2).
 @warning_ignore("integer_division")
 static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		weights: PackedInt64Array) -> Dictionary:
@@ -613,7 +790,7 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	var close_node := _bytes(nn)
 	var terminal := _bytes(nn)
 	var out := {"rq": rq, "funnel": funnel, "pocket": pocket, "close_node": close_node,
-		"terminal": terminal}
+		"terminal": terminal, "protect": PackedInt64Array()}
 	var cellw := PackedInt64Array()  # a segment walked = its cells + the step into the next node
 	for s in sg.segments:
 		cellw.append(s.cells.size() + 1)
@@ -711,16 +888,19 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 			if g.steps(c, m.lighthouse) <= p.funnel_steps - 1:
 				in_zone[v] = 1
 	var total := maxi(rng.randi_range(p.loops_min, p.loops_max), corridors.size())
+	var protect := PackedInt64Array()  # per corridor: the segment its loop protects (R2, R3)
 	for li in total:
 		var ci := li % corridors.size()
-		var loops := _loop_candidates(sg, corridors[ci], corridor_nodes[ci], rq, rq_node, funnel,
-			in_zone, cellw, p)
+		var loops := _ear_candidates(m, sg, corridors[ci], corridor_nodes[ci],
+			g.index(m.entries[ci]), rq, rq_node, funnel, in_zone, f, p)
 		if loops.is_empty():
 			if li < corridors.size():
 				m.layout_error = "S5: corridor %d has no loop candidate" % ci
 				return out
 			continue
 		var chosen: Array = loops[rng.pick(loops.size())]
+		if li < corridors.size():
+			protect.append(chosen[3])
 		for k: int in chosen[2]:
 			rq[k] = 1
 			rq_node[sg.segments[k].a] = 1
@@ -764,6 +944,7 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		if drawn[1] != NONE:
 			close_node[drawn[1]] = 1
 		m.pockets.append(drawn[2])
+	out["protect"] = protect
 	# the viewer's Rq shade
 	m.required = _bytes(g.cell_count())
 	for k in ns:
@@ -777,48 +958,242 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	return out
 
 
-## Loop candidates of one corridor: for each pair of corridor nodes a < b outside the funnel
-## zone (ascending), the shortest path in cells between them through segments not in Rq and
-## outside the funnel zone, not passing other Rq nodes; kept when it is >= c5_d cells longer
-## than the corridor between a and b and at most loop_len_max cells. [a, b, segment path] each.
-static func _loop_candidates(sg: SegmentGraph, corridor: PackedInt64Array,
-		nodes: PackedInt64Array, rq: PackedByteArray, rq_node: PackedByteArray,
-		funnel: PackedByteArray, in_zone: PackedByteArray, cellw: PackedInt64Array,
-		p: MapGenParams) -> Array:
-	var cum := {}  # lookup only: node -> cells from the corridor's entry
-	var run := 0
-	cum[nodes[0]] = 0
-	for i in corridor.size():
-		run += cellw[corridor[i]]
-		cum[nodes[i + 1]] = run
-	var ends := PackedInt64Array()
-	for v in nodes:
-		if in_zone[v] == 0:
-			ends.append(v)
-	ends.sort()
-	var allowed := _bytes(rq.size(), 1)
-	for k in rq.size():
+## Cells walkable by BFS over `mask` (1 = open) from `src` grid indexes; -1 unreached.
+static func _bfs(adj: Array[PackedInt64Array], mask: PackedByteArray, src: PackedInt64Array,
+		parent: PackedInt64Array = PackedInt64Array()) -> PackedInt64Array:
+	var dist := PackedInt64Array()
+	dist.resize(mask.size())
+	dist.fill(-1)
+	var want_parent := parent.size() == mask.size()
+	var q := PackedInt64Array()
+	for s in src:
+		if mask[s] == 1 and dist[s] < 0:
+			dist[s] = 0
+			q.append(s)
+	var head := 0
+	while head < q.size():
+		var u := q[head]
+		head += 1
+		for v in adj[u]:
+			if mask[v] == 1 and dist[v] < 0:
+				dist[v] = dist[u] + 1
+				if want_parent:
+					parent[v] = u
+				q.append(v)
+	return dist
+
+
+## The node cell of `v` next to segment k's end at v (grid index).
+static func _end_cell(sg: SegmentGraph, k: int, v: int) -> int:
+	var s := sg.segments[k]
+	var c: Vector2i = s.cells[0] if s.a == v else s.cells[s.cells.size() - 1]
+	for x: Vector2i in sg.node_cells[v]:
+		if sg.grid.steps(x, c) == 1:
+			return sg.grid.index(x)
+	return sg.grid.index(sg.node_cells[v][0])
+
+
+## R2, the loop candidates of one corridor (ears): from each corridor node a outside the funnel
+## zone, simple paths (DFS, (node, length) labels pruned) through segments not in Rq and not in
+## the funnel zone, interior nodes off Rq, ending at the first Rq node b != a (any part of Rq:
+## its own corridor, another corridor, an earlier loop, F; never another funnel-zone node), at
+## most loop_len_max walked cells (node clusters crossed by grid steps). Kept when, over the Rq
+## cells plus the ear (BFS from the entry and from L), the ear is no shortcut for the entry and
+## blocking the corridor segment leaving a toward F (the protected segment) makes the entry
+## walk >= c5_d more cells, finite. The shortest kept ear per (a, b) (the first found on a
+## tie); a ascending along the corridor, then b ascending. [a, b, segment path, protected
+## segment] each.
+static func _ear_candidates(m: GenMap, sg: SegmentGraph, corridor: PackedInt64Array,
+		nodes: PackedInt64Array, entry_cell: int, rq: PackedByteArray, rq_node: PackedByteArray,
+		funnel: PackedByteArray, in_zone: PackedByteArray, f: int, p: MapGenParams) -> Array:
+	var g := m.grid
+	var nn := sg.node_ids.size()
+	var ns := rq.size()
+	var allowed := _bytes(ns, 1)
+	var mask := _bytes(g.cell_count())
+	for k in ns:
 		if rq[k] == 1 or funnel[k] == 1:
 			allowed[k] = 0
+		if rq[k] == 1:
+			for c in sg.segments[k].cells:
+				mask[g.index(c)] = 1
+	for v in nn:
+		if rq_node[v] == 1:
+			for c: Vector2i in sg.node_cells[v]:
+				mask[g.index(c)] = 1
+	var lc := g.index(m.lighthouse)
+	var d_e := _bfs(sg.adj, mask, PackedInt64Array([entry_cell]))
+	var d_l := _bfs(sg.adj, mask, PackedInt64Array([lc]))
+	var x0 := d_e[lc]
+	var lmax := p.loop_len_max
+	var cells := g.cells()
 	var out: Array = []
-	for ai in ends.size():
-		var a := ends[ai]
-		var r := sg.dijkstra(a, cellw, allowed, rq_node)
-		var dist: PackedInt64Array = r["dist"]
-		for bi in range(ai + 1, ends.size()):
-			var b := ends[bi]
-			var d := dist[b]
-			if d < 0:
+	for idx in corridor.size():
+		var a := nodes[idx]
+		if in_zone[a] == 1:
+			continue
+		var raw: Array = []  # [b, plen, ca, cb, path], in DFS order
+		var seen := _bytes(nn)
+		var label := _bytes(nn * (lmax + 1))
+		seen[a] = 1
+		var ctx := {"f": f, "allowed": allowed, "rq_node": rq_node, "in_zone": in_zone,
+			"seen": seen, "label": label, "lmax": lmax, "raw": raw, "cells": cells}
+		for k in sg.node_segs[a]:
+			if allowed[k] == 0:
 				continue
-			var along := absi(int(cum[a]) - int(cum[b]))
-			if d - along >= p.c5_d and d <= p.loop_len_max:
-				out.append([a, b, sg.path_to(a, b, r["via"])])
+			var v := sg.other_end(k, a)
+			if v == NONE or v == a or seen[v] == 1:
+				continue
+			var nl := sg.segments[k].cells.size() + 1
+			if nl > lmax:
+				continue
+			seen[v] = 1
+			_ear_dfs(sg, ctx, v, _end_cell(sg, k, v), nl, PackedInt64Array([k]),
+				_end_cell(sg, k, a))
+			seen[v] = 0
+		if raw.is_empty():
+			continue
+		var minus := mask.duplicate()
+		for c in sg.segments[corridor[idx]].cells:
+			minus[g.index(c)] = 0
+		var e_m := _bfs(sg.adj, minus, PackedInt64Array([entry_cell]))
+		var l_m := _bfs(sg.adj, minus, PackedInt64Array([lc]))
+		var best_len := PackedInt64Array()  # per node b: the shortest kept ear, -1 none
+		best_len.resize(nn)
+		best_len.fill(-1)
+		var best_path: Array[PackedInt64Array] = []
+		best_path.resize(nn)
+		for r: Array in raw:
+			var b: int = r[0]
+			var plen: int = r[1]
+			var ca: int = r[2]
+			var cb: int = r[3]
+			var x := _min_pos(x0, _min_pos(_sum3(d_e[ca], plen, d_l[cb]), _sum3(d_e[cb], plen, d_l[ca])))
+			if x != x0:
+				continue
+			var y := _min_pos(e_m[lc], _min_pos(_sum3(e_m[ca], plen, l_m[cb]),
+				_sum3(e_m[cb], plen, l_m[ca])))
+			if y < 0 or y - x < p.c5_d:
+				continue
+			if best_len[b] < 0 or plen < best_len[b]:
+				best_len[b] = plen
+				best_path[b] = r[4]
+		for b in nn:
+			if best_len[b] >= 0:
+				out.append([a, b, best_path[b], corridor[idx]])
 	return out
 
 
+## R2 DFS step: at node u, entered at cell cin after plen walked cells; an Rq node ends the
+## ear (recorded in ctx "raw" unless it is a funnel-zone node other than F), else every allowed
+## segment to an unseen node within loop_len_max, each (node, length) label once.
+static func _ear_dfs(sg: SegmentGraph, ctx: Dictionary, u: int, cin: int, plen: int,
+		path: PackedInt64Array, ca: int) -> void:
+	var rq_node: PackedByteArray = ctx["rq_node"]
+	if rq_node[u] == 1:
+		var in_zone: PackedByteArray = ctx["in_zone"]
+		if in_zone[u] == 1 and u != ctx["f"]:
+			return
+		var raw: Array = ctx["raw"]
+		raw.append([u, plen, ca, cin, path.duplicate()])
+		return
+	var allowed: PackedByteArray = ctx["allowed"]
+	var seen: PackedByteArray = ctx["seen"]
+	var label: PackedByteArray = ctx["label"]
+	var lmax: int = ctx["lmax"]
+	var cells: Array[Vector2i] = ctx["cells"]
+	for k in sg.node_segs[u]:
+		if allowed[k] == 0:
+			continue
+		var v := sg.other_end(k, u)
+		if v == NONE or v == u or seen[v] == 1:
+			continue
+		var cout := _end_cell(sg, k, u)
+		var nl := plen + sg.grid.steps(cells[cin], cells[cout]) + sg.segments[k].cells.size() + 1
+		if nl > lmax:
+			continue
+		var li := v * (lmax + 1) + nl
+		if label[li] == 1:
+			continue
+		label[li] = 1
+		seen[v] = 1
+		path.append(k)
+		_ear_dfs(sg, ctx, v, _end_cell(sg, k, v), nl, path, ca)
+		path.resize(path.size() - 1)
+		seen[v] = 0
+
+
+static func _sum3(x: int, y: int, z: int) -> int:
+	return -1 if x < 0 or y < 0 or z < 0 else x + y + z
+
+
+static func _min_pos(x: int, y: int) -> int:
+	if x < 0:
+		return y
+	if y < 0:
+		return x
+	return mini(x, y)
+
+
+## R3, the D-zone, share-independent: with every optional segment open (funnel zone closed),
+## per corridor in entry order, while blocking its protected segment leaves the entry a detour
+## < c5_d (or a shortest walk avoids it), the first optional segment on the shortest walk
+## avoiding it (BFS parents) joins the zone; at most D_ZONE_ROUNDS per corridor. Returns
+## PackedByteArray by segment number, 1 = in the zone (closed at every share).
+static func _d_zone(m: GenMap, p: MapGenParams, sg: SegmentGraph, rq: PackedByteArray,
+		funnel: PackedByteArray, protect: PackedInt64Array) -> PackedByteArray:
+	var g := m.grid
+	var zone := _bytes(rq.size())
+	var mask := _bytes(g.cell_count())
+	for i in g.cell_count():
+		if m.terrain[i] == T.CHANNEL or m.terrain[i] == T.ENTRY or m.terrain[i] == T.LIGHTHOUSE:
+			mask[i] = 1
+	for k in rq.size():
+		if funnel[k] == 1:
+			for c in sg.segments[k].cells:
+				mask[g.index(c)] = 0
+	var lc := g.index(m.lighthouse)
+	var all_cells := g.cells()
+	for ci in protect.size():
+		if ci >= m.entries.size():
+			break
+		var ec := g.index(m.entries[ci])
+		var sk := protect[ci]
+		for _r in D_ZONE_ROUNDS:
+			var base := _bfs(sg.adj, mask, PackedInt64Array([ec]))
+			var minus := mask.duplicate()
+			for c in sg.segments[sk].cells:
+				minus[g.index(c)] = 0
+			var parent := PackedInt64Array()
+			parent.resize(mask.size())
+			parent.fill(-1)
+			var bd := _bfs(sg.adj, minus, PackedInt64Array([ec]), parent)
+			if base[lc] < 0 or bd[lc] < 0 or bd[lc] - base[lc] >= p.c5_d:
+				break
+			var walk := PackedInt64Array()
+			var cur := lc
+			while cur != -1:
+				walk.append(cur)
+				cur = parent[cur]
+			walk.reverse()
+			var hit := -1
+			for c in walk:
+				var k := sg.seg_of(all_cells[c])
+				if k != NONE and rq[k] == 0 and funnel[k] == 0 and zone[k] == 0:
+					hit = k
+					break
+			if hit < 0:
+				break
+			zone[hit] = 1
+			for c in sg.segments[hit].cells:
+				mask[g.index(c)] = 0
+	return zone
+
+
 ## Step 10, the share draw and close: one draw per optional segment (not Rq, not funnel zone)
-## in ascending number, whatever the share, closing it when <= rock_share_pct; the funnel zone
-## and the pockets' far nodes close; then, to a fixpoint, an open non-Rq segment with a dead
+## in ascending number, whatever the share, closing it when <= rock_share_pct; the funnel zone,
+## the D-zone (R3, computed from the open mesh, so closed sets nest across shares) and the
+## pockets' far nodes close; then, to a fixpoint, an open non-Rq segment with a dead
 ## end (no node, a closed node, or a non-terminal node where it is the only open segment)
 ## closes and a non-terminal node with no open segment closes; open pieces cut off from L close.
 ## Closed cells become ROCK; then the open node cells are trimmed (_trim_corners).
@@ -831,6 +1206,7 @@ static func _close(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	var funnel: PackedByteArray = req["funnel"]
 	var terminal: PackedByteArray = req["terminal"]
 	var close_node: PackedByteArray = req["close_node"]
+	var zone := _d_zone(m, p, sg, rq, funnel, req["protect"])  # R3, before the share draw
 	var open := _bytes(ns, 1)
 	for k in ns:
 		if rq[k] == 1 or funnel[k] == 1:
@@ -838,7 +1214,7 @@ static func _close(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		if rng.randi_range(1, 100) <= p.rock_share_pct:
 			open[k] = 0
 	for k in ns:
-		if funnel[k] == 1:
+		if funnel[k] == 1 or zone[k] == 1:
 			open[k] = 0
 	var node_open := _bytes(nn, 1)
 	for v in nn:
