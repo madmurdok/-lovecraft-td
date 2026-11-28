@@ -480,6 +480,34 @@ func test_g11_the_sim_is_trig_free() -> void:
 		"trig in sim/ (cross-platform determinism): " + ", ".join(hits)).is_empty()
 
 
+## G17 (LT-133): balance values live in data, not as sim constants. The three code defaults
+## that moved to data (summon contact 0.4, ally contact, exit_sanity 20) stay gone from the sim's
+## code lines (comments and strings blanked).
+const G17_DENY := "\\b(DEFAULT_SUMMON_CONTACT|ALLY_CONTACT|DEFAULT_EXIT_SANITY)\\b"
+
+
+func test_g17_removed_balance_constants_stay_gone() -> void:
+	var scan := SimBoundaryTest.new()
+	var hits: Array[String] = []
+	var files: Array[String] = scan._gd_files("res://sim")
+	for f in files:
+		hits.append_array(scan._find(f, scan._code_lines(FileAccess.get_file_as_string(f)),
+			G17_DENY))
+	var probes := ["const DEFAULT_SUMMON_CONTACT := 0.4", "var c := ALLY_CONTACT",
+		"x = DEFAULT_EXIT_SANITY"]
+	var probe_hits := 0
+	for p: String in probes:
+		probe_hits += scan._find("probe.gd", scan._code_lines(p), G17_DENY).size()
+	var clean := scan._find("near.gd", scan._code_lines("# ALLY_CONTACT was\nx = MY_ALLY_CONTACT_2"),
+		G17_DENY)
+	scan.free()
+	assert_int(files.size()).is_greater(20)
+	assert_int(probe_hits).is_equal(probes.size())
+	assert_array(clean).is_empty()
+	assert_array(hits).override_failure_message(
+		"balance constant back in sim/: " + ", ".join(hits)).is_empty()
+
+
 ## G6 (LT-78, B8): the UI follows sim events. Four static scans (comments and strings blanked).
 ## G6a: `drain_events(` is called only in scenes/game.gd, tools/ and tests/ (and defined in
 ## sim/): one consumer per drain. G6b: every SimEvent.Type is named as `SimEvent.Type.<KEY>`

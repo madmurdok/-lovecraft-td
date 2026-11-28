@@ -101,6 +101,14 @@ func test_an_explicit_contact_dps_overrides_the_default() -> void:
 		assert_float(r.config.enemies["cultist"].contact_dps).is_equal(10.0)
 
 
+func test_an_absent_contact_dps_is_the_neutral_zero() -> void:
+	var r := load_json_edit(E, func(d: Dictionary) -> void:
+		d["enemies"]["cultist"].erase("contact_dps"))
+	_ok(r)
+	assert_float(r.config.enemies["cultist"].contact_dps).is_equal(0.0)
+	assert_float(r.config.enemies["shoggoth"].contact_dps).is_equal(50.0)
+
+
 func test_a_negative_contact_dps_is_rejected() -> void:
 	var r := load_json_edit(E, func(d: Dictionary) -> void:
 		d["enemies"]["cultist"]["contact_dps"] = -1)
@@ -126,6 +134,46 @@ func test_a_summoning_level_needs_unit_hp_lifetime_and_speed() -> void:
 	for key: String in ["summon_hp", "summon_lifetime", "summon_speed"]:
 		var r := _sc(func(t: Dictionary) -> void: t["levels"][0]["effects"].erase(key))
 		assert_rejected(r, T, SCP + ".levels[0].effects.summon_max", "needs %s" % key)
+
+
+## LT-133: contact and leash are required data (no code default): a missing, zero or negative
+## one is refused at summon_max; both present (the shipped rows) are accepted.
+func test_a_summoning_level_needs_contact_and_leash() -> void:
+	_ok(_sc(func(t: Dictionary) -> void: pass))
+	for key: String in ["summon_contact", "summon_leash"]:
+		for v: Variant in [null, 0, -1]:
+			var r := _sc(func(t: Dictionary) -> void:
+				if v == null:
+					t["levels"][0]["effects"].erase(key)
+				else:
+					t["levels"][0]["effects"][key] = v)
+			assert_bool(has_error(r, T, SCP + ".levels[0].effects.summon_max",
+				"needs %s > 0" % key)).override_failure_message("%s = %s" % [key, v]).is_true()
+
+
+## LT-133: every summoner row of the live data and of the golden fixture carries both keys,
+## at the values the code used to default (contact 0.4, leash range + 1).
+func test_every_summoner_row_in_data_carries_contact_and_leash() -> void:
+	for dir: String in ["res://data", "res://tests/fixtures/golden_data"]:
+		var r := ConfigLoader.load_dir(dir)
+		_ok(r)
+		var rows := 0
+		for id: String in r.config.towers:
+			var t: TowerDef = r.config.towers[id]
+			var levels: Array[TowerDef.Level] = []
+			levels.append_array(t.levels)
+			levels.append_array(t.branches.values())
+			for l in levels:
+				if not l.is_summon():
+					continue
+				rows += 1
+				var tag := "%s %s" % [dir, id]
+				assert_bool(l.effects.has("summon_contact")).override_failure_message(tag).is_true()
+				assert_bool(l.effects.has("summon_leash")).override_failure_message(tag).is_true()
+				assert_float(l.summon_contact()).override_failure_message(tag).is_equal(0.4)
+				assert_float(l.summon_leash()).override_failure_message(tag) \
+					.is_equal(l.range_cells + 1.0)
+		assert_int(rows).override_failure_message(dir).is_greater(0)
 
 
 func test_a_summoning_level_has_no_damage_or_shot_shape_of_its_own() -> void:
