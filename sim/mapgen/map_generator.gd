@@ -132,11 +132,41 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	if m.layout_error != "" or m.entries.size() < m.entries_drawn:
 		return m
 	_close(m, rng, p, sg, req)  # 10.
-	for c in g.cells():  # 11. the C7 zone (P1 proxy) becomes ROCK
+	_c7(m, p, touch)  # 11.
+	return m
+
+
+## Step 11, the C7 zone (P1 proxy): ISLAND cells in it become ROCK; then every piece the cut
+## leaves under island_min (an ISLAND component, by touch, touching a cut cell) dissolves into
+## ROCK too. Step 5b runs before L exists, so it never sees these pieces (review F3: square large
+## seed 5 left a 1-cell piece meeting the cut at a corner). ROCK, not CHANNEL: the network is
+## final here, and a merge would need walkable bridge cells.
+static func _c7(m: GenMap, p: MapGenParams, touch: Array[PackedInt64Array]) -> void:
+	var g := m.grid
+	var cut := _bytes(g.cell_count())
+	var any_cut := false
+	for c in g.cells():
 		if m.kind_at(c) == T.ISLAND and (g.text_of(c).y < p.c7_hud_rows
 				or g.steps(c, m.lighthouse) <= p.c7_l_cover):
 			m.set_kind(c, T.ROCK)
-	return m
+			cut[g.index(c)] = 1
+			any_cut = true
+	if not any_cut:
+		return
+	for comp in _land_components(m, touch):
+		if comp.size() >= p.island_min:
+			continue
+		var cut_piece := false
+		for i in comp:
+			for j in touch[i]:
+				if cut[j] == 1:
+					cut_piece = true
+					break
+			if cut_piece:
+				break
+		if cut_piece:
+			for i in comp:
+				m.terrain[i] = T.ROCK
 
 
 ## R4: the terrain back to `saved` (the mesh after step 6b) and the GenMap extras of steps 7-9
@@ -1193,6 +1223,85 @@ static func _d_zone(m: GenMap, p: MapGenParams, sg: SegmentGraph, rq: PackedByte
 	return zone
 
 
+## R3, second clause: with every optional segment open but the zone, every route (RouteField,
+## the game's tie rule) must equal its route with Rq only (share 100); else an equal or shorter
+## walk through optional cells moves the route at low shares (S27: square small seed 15 took a
+## 2-cell optional link onto another corridor, hex small seed 9 a node-cluster cell that an open
+## optional branch keeps from the trim). Per round the first route that differs adds one segment
+## to `zone`: the first optional one on it from the first differing cell on, else the lowest
+## optional one with a cell touching that cell (the branch keeping it). Both ends are settled
+## with _settle on m.terrain, restored after. Closed sets nest (N_100 <= N_s <= N_0 by cells), so
+## equal routes at share 0 give equal routes at every share. At most D_ZONE_ROUNDS rounds.
+static func _route_zone(m: GenMap, sg: SegmentGraph, req: Dictionary,
+		zone: PackedByteArray) -> void:
+	var g := m.grid
+	var ns := sg.segments.size()
+	var rq: PackedByteArray = req["rq"]
+	var funnel: PackedByteArray = req["funnel"]
+	var saved := m.terrain.duplicate()
+	var rq_only := _bytes(ns)
+	for k in ns:
+		if rq[k] == 1 or funnel[k] == 1:
+			rq_only[k] = 1
+	var base := _settled_routes(m, sg, req, rq_only, zone, saved)
+	for _r in D_ZONE_ROUNDS:
+		var now := _settled_routes(m, sg, req, _bytes(ns, 1), zone, saved)
+		var walk := PackedInt64Array()
+		var first := -1
+		for e in base.size():
+			var a: PackedInt64Array = base[e]
+			var b: PackedInt64Array = now[e]
+			if a == b:
+				continue
+			walk = b
+			first = 0
+			while first < a.size() and first < b.size() and a[first] == b[first]:
+				first += 1
+			break
+		if first < 0:
+			break
+		var hit := -1
+		var all_cells := g.cells()
+		for j in range(first, walk.size()):
+			var k := sg.seg_of(all_cells[walk[j]])
+			if k != NONE and rq[k] == 0 and funnel[k] == 0 and zone[k] == 0:
+				hit = k
+				break
+		if hit < 0 and first < walk.size():
+			var adj := sg.adj
+			var c := walk[first]
+			for k in ns:
+				if rq[k] == 1 or funnel[k] == 1 or zone[k] == 1:
+					continue
+				for sc in sg.segments[k].cells:
+					var i := g.index(sc)
+					if i == c or adj[c].has(i):
+						hit = k
+						break
+				if hit >= 0:
+					break
+		if hit < 0:
+			break
+		zone[hit] = 1
+
+
+## The routes (grid indexes, entry order) of m after _settle with `open`, terrain restored to
+## `saved` after.
+static func _settled_routes(m: GenMap, sg: SegmentGraph, req: Dictionary, open: PackedByteArray,
+		zone: PackedByteArray, saved: PackedByteArray) -> Array[PackedInt64Array]:
+	var g := m.grid
+	_settle(m, sg, req, open.duplicate(), zone)
+	var field := RouteField.build(m)
+	var out: Array[PackedInt64Array] = []
+	for e in m.entries:
+		var r := PackedInt64Array()
+		for c in field.route(e):
+			r.append(g.index(c))
+		out.append(r)
+	m.terrain = saved.duplicate()
+	return out
+
+
 ## Step 10, the share draw and close: one draw per optional segment (not Rq, not funnel zone)
 ## in ascending number, whatever the share, closing it when <= rock_share_pct; the funnel zone,
 ## the D-zone (R3, computed from the open mesh, so closed sets nest across shares) and the
@@ -1202,6 +1311,25 @@ static func _d_zone(m: GenMap, p: MapGenParams, sg: SegmentGraph, rq: PackedByte
 ## Closed cells become ROCK; then the open node cells are trimmed (_trim_corners).
 static func _close(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		req: Dictionary) -> void:
+	var ns := sg.segments.size()
+	var rq: PackedByteArray = req["rq"]
+	var funnel: PackedByteArray = req["funnel"]
+	var zone := _d_zone(m, p, sg, rq, funnel, req["protect"])  # R3, before the share draw
+	_route_zone(m, sg, req, zone)
+	var open := _bytes(ns, 1)
+	for k in ns:
+		if rq[k] == 1 or funnel[k] == 1:
+			continue
+		if rng.randi_range(1, 100) <= p.rock_share_pct:
+			open[k] = 0
+	_settle(m, sg, req, open, zone)
+
+
+## Step 10 after the draw: `open` (by segment number, 1 = open after the draw) loses the funnel
+## zone and the D-zone, then pruning to a fixpoint, the pieces cut off from L, ROCK seams and the
+## node-cluster trim (see _close). Changes only m.terrain (and `open`).
+static func _settle(m: GenMap, sg: SegmentGraph, req: Dictionary, open: PackedByteArray,
+		zone: PackedByteArray) -> void:
 	var g := m.grid
 	var ns := sg.segments.size()
 	var nn := sg.node_ids.size()
@@ -1209,13 +1337,6 @@ static func _close(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	var funnel: PackedByteArray = req["funnel"]
 	var terminal: PackedByteArray = req["terminal"]
 	var close_node: PackedByteArray = req["close_node"]
-	var zone := _d_zone(m, p, sg, rq, funnel, req["protect"])  # R3, before the share draw
-	var open := _bytes(ns, 1)
-	for k in ns:
-		if rq[k] == 1 or funnel[k] == 1:
-			continue
-		if rng.randi_range(1, 100) <= p.rock_share_pct:
-			open[k] = 0
 	for k in ns:
 		if funnel[k] == 1 or zone[k] == 1:
 			open[k] = 0

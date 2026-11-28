@@ -883,11 +883,11 @@ func test_r3_d_zone_closes_a_short_bypass_of_the_protected_segment() -> void:
 
 
 ## Seeds (small, attempt 0, complete layouts that also pass the metric at share 100) for the R3
-## structure test. Hex 9 and square 15 are left out: their routes move at shares 0 / 50 (an
-## optional segment gives a cheaper walk than the corridor), see the S24 report.
+## structure test. Hex 9 and square 15 pin the route clause (S27): an open optional segment gave
+## an equal-length walk that the route's tie rule took at shares 0 / 50.
 const R3_SEEDS := {
-	"hex": [1, 2, 3, 4, 5, 6, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20],
-	"square": [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 20],
+	"hex": [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 20],
+	"square": [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
 }
 
 
@@ -982,6 +982,21 @@ func test_square_seed_18_has_no_corner_touching_oversized_island() -> void:
 		var p := _island_params("square", share)
 		var m := _island_attempt("square", 18, share)
 		assert_bool(_complete(m)).override_failure_message("share %d: %s" % [share, m.layout_error]).is_true()
+		var problems := _island_shape_problems(m, p)
+		assert_array(problems).override_failure_message("share %d: %s" % [share, problems]).is_empty()
+
+
+## Review F3 (the old C7 filter in _island_shape_problems let square fragments through): on
+## square a fragment cut off by step 11 along a diagonal can sit 3 steps from L. Square large seed
+## 5 (attempt 0) left a 1-cell piece at (2, 9); step 11 now dissolves such pieces, so every island
+## clear of C7 is inside [4, 12] at every share.
+func test_square_c7_cut_fragments_fail_on_large_seed_5() -> void:
+	for share: int in SHARES:
+		var p := MapGenParams.p1_large()
+		p.grid_kind = "square"
+		p.rock_share_pct = share
+		var m := MapGenerator.attempt(MapRng.attempt_seed(5, 0), p)
+		assert_bool(_complete(m)).override_failure_message(m.layout_error).is_true()
 		var problems := _island_shape_problems(m, p)
 		assert_array(problems).override_failure_message("share %d: %s" % [share, problems]).is_empty()
 

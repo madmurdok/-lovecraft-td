@@ -121,7 +121,9 @@ A probe on the current code: C5 already stops after **1.3 field builds per map**
     a node with no open incident segment closes; **stub pruning**: repeatedly close an open stub
     that is not a pocket (dead ends exist only where pockets were drawn); `_thin` once more
     (node-cluster corners). Closed cells become ROCK seams.
-11. **C7 zone**: ISLAND cells in the zone become ROCK (LT-130 §10 item 4).
+11. **C7 zone**: ISLAND cells in the zone become ROCK (LT-130 §10 item 4); every piece the cut
+    leaves under `island_min` (by touch) dissolves into ROCK too (S27: step 5b runs before `L`
+    exists, so square large seed 5 kept a 1-cell piece meeting the cut at a corner).
 12. **Structural checks** in `MapGenerator.check`: `S2`, `S4`, `S5`, `S6`, then **`S3` thin**
     (`SegmentGraph.thin_violations(m)` empty: a bug catcher, never tuning), then `RouteField.build`,
     `S1`, the metric.
@@ -488,7 +490,11 @@ rules (R1-R5) and two LT-18 §8 thresholds that LT-18 leaves to the lab (C3 shar
   segment open, per corridor (entry order), while blocking its protected segment leaves a detour
   `< D` (or a shortest walk avoids it), the first optional segment on the shortest walk avoiding
   it joins the zone; the zone is closed at every share. No draw, computed before the share draw,
-  so the draw sequence and the nesting of closed sets hold. Effect: routes follow their corridors
+  so the draw sequence and the nesting of closed sets hold. Second clause (S27): with every
+  optional segment open but the zone, while a route (RouteField's tie rule, after step 10's
+  pruning and trim) differs from its Rq-only route, the first optional segment on it from the
+  first differing cell, else the lowest optional segment touching that cell, joins the zone
+  (equal-length walks moved routes on hex small 9 and square small 15). Effect: routes follow their corridors
   at every share (probe: the same route cells at share 50 with R3 as at share 100), so C3/C4 no
   longer move with the share; share 0 keeps ~90 % of its open cells (hex large median 139 -> 125
   channel cells; share 50: 98 -> 93). Without R3, C5 alone rejects 34-40 % on hex (§8.3 row R-noZ).
