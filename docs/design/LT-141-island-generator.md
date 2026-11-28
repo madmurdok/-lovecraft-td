@@ -382,6 +382,9 @@ Controls (revert in code, the named test must fail), 8:
    stubs); share 100 leaves exactly `Rq` open" fails.
 4. **Nesting**: the share draw happens only for segments still open after earlier closes (a
    conditional draw) -> test "closed set at 25 is a subset of the closed set at 50, same seed" fails.
+   Nesting holds **per segment** (the set of closed segment ids), not per cell: `_trim_corners`
+   may keep a different node-corner cell when a different segment set is closed (S13 review: hex
+   p1_small seed 1 attempt 1, 1 of 288 share pairs), so the test compares segment ids only.
 5. Required loops skipped -> structure test "every corridor has a loop; at share 100 every route has
    a non-cut segment" fails.
 6. Funnel zone left open -> structure test "every route enters the trunk at `F`" fails at share 0.
