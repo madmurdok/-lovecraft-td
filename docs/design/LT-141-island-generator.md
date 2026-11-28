@@ -120,11 +120,14 @@ A probe on the current code: C5 already stops after **1.3 field builds per map**
     with the share (25 % closes a subset of what 50 % closes). Then: funnel-zone segments close;
     a node with no open incident segment closes; **stub pruning**: repeatedly close an open stub
     that is not a pocket (dead ends exist only where pockets were drawn); `_thin` once more
-    (node-cluster corners). Closed cells become ROCK seams.
+    (node-cluster corners). Closed cells become ROCK seams. The trim is not monotone in the open
+    set (a cluster cell with more open neighbours is easier to remove), so R3's third clause
+    (§8.2) closes the optional branches of every route node cluster where the trim could pick
+    between two equal-length cells; routes then match their corridors at every share (S30).
 11. **C7 zone**: ISLAND cells in the zone become ROCK (LT-130 §10 item 4); every piece the cut
     leaves under `island_min` (by touch) dissolves into ROCK too (S27: step 5b runs before `L`
     exists, so square large seed 5 kept a 1-cell piece meeting the cut at a corner).
-12. **Structural checks** in `MapGenerator.check`: `S2`, `S4`, `S5`, `S6`, then **`S3` thin**
+12. **Structural checks** in `MapGenerator.check`: `S2`, `S4`, `S5`, `S6`, `S7`, then **`S3` thin**
     (`SegmentGraph.thin_violations(m)` empty: a bug catcher, never tuning), then `RouteField.build`,
     `S1`, the metric.
 
@@ -494,7 +497,17 @@ rules (R1-R5) and two LT-18 §8 thresholds that LT-18 leaves to the lab (C3 shar
   optional segment open but the zone, while a route (RouteField's tie rule, after step 10's
   pruning and trim) differs from its Rq-only route, the first optional segment on it from the
   first differing cell, else the lowest optional segment touching that cell, joins the zone
-  (equal-length walks moved routes on hex small 9 and square small 15). Effect: routes follow their corridors
+  (equal-length walks moved routes on hex small 9 and square small 15). Third clause (S30): equal
+  routes at shares 0 and 100 do not give equal routes between them, because the node-cluster trim
+  is not monotone in the open set. So when routes agree, a route step `a -> c -> b` through a
+  node-cluster cell `c` with a twin `x` (a walkable share-0 cell next to both `a` and `b`: a square
+  2x2 block, a hex triangle pair) is an equal-length walk whose winner the trim picks by
+  which cluster branches are open (square large seeds 36, 53, 58 at shares 50-60); every optional
+  segment of `c`'s node, and of `x`'s node or segment, joins the zone, and the rounds go on. A
+  trim can drop a route cell, or open an equal tie, only through such a twin (S30 probe: 0 diffs over shares
+  0-100 step 10, 60 seeds x 2 attempts, all 4 presets; before: hex large 2/119, square large
+  3/119). No segment to add while a route differs, or `D_ZONE_ROUNDS` rounds used up: reject `S7`
+  (never silent). Effect: routes follow their corridors
   at every share (probe: the same route cells at share 50 with R3 as at share 100), so C3/C4 no
   longer move with the share; share 0 keeps ~90 % of its open cells (hex large median 139 -> 125
   channel cells; share 50: 98 -> 93). Without R3, C5 alone rejects 34-40 % on hex (§8.3 row R-noZ).

@@ -8,8 +8,8 @@ extends RefCounted
 
 const T := GenMap.Terrain
 ## Reject codes in report order: structural, then the §8 rules.
-const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "C1", "C2", "C3",
-	"C4", "C5", "C6", "C7"]
+const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "C1", "C2",
+	"C3", "C4", "C5", "C6", "C7"]
 const NONE := SegmentGraph.NONE
 ## R3: at most this many segments join the D-zone per corridor (a guard; S21 never needed it).
 const D_ZONE_ROUNDS := 40
@@ -1229,9 +1229,11 @@ static func _d_zone(m: GenMap, p: MapGenParams, sg: SegmentGraph, rq: PackedByte
 ## 2-cell optional link onto another corridor, hex small seed 9 a node-cluster cell that an open
 ## optional branch keeps from the trim). Per round the first route that differs adds one segment
 ## to `zone`: the first optional one on it from the first differing cell on, else the lowest
-## optional one with a cell touching that cell (the branch keeping it). Both ends are settled
-## with _settle on m.terrain, restored after. Closed sets nest (N_100 <= N_s <= N_0 by cells), so
-## equal routes at share 0 give equal routes at every share. At most D_ZONE_ROUNDS rounds.
+## optional one with a cell touching that cell (the branch keeping it). When none differs, the
+## third clause (_close_corner_twins) may add segments and the rounds go on: share 0 and 100
+## alone do not pin the trim at the shares between (S30). Both ends are settled with _settle on
+## m.terrain, restored after. No segment to add while a route differs, or D_ZONE_ROUNDS rounds
+## used up: S7 (never silent).
 static func _route_zone(m: GenMap, sg: SegmentGraph, req: Dictionary,
 		zone: PackedByteArray) -> void:
 	var g := m.grid
@@ -1243,25 +1245,34 @@ static func _route_zone(m: GenMap, sg: SegmentGraph, req: Dictionary,
 	for k in ns:
 		if rq[k] == 1 or funnel[k] == 1:
 			rq_only[k] = 1
-	var base := _settled_routes(m, sg, req, rq_only, zone, saved)
+	var all_cells := g.cells()
+	_settle(m, sg, req, rq_only, zone)
+	var base := _routes(m)
+	m.terrain = saved.duplicate()
 	for _r in D_ZONE_ROUNDS:
-		var now := _settled_routes(m, sg, req, _bytes(ns, 1), zone, saved)
+		_settle(m, sg, req, _bytes(ns, 1), zone)
+		var now := _routes(m)
+		var walk0 := _walk_flags(m)
+		m.terrain = saved.duplicate()
 		var walk := PackedInt64Array()
 		var first := -1
+		var moved := -1
 		for e in base.size():
 			var a: PackedInt64Array = base[e]
 			var b: PackedInt64Array = now[e]
 			if a == b:
 				continue
 			walk = b
+			moved = e
 			first = 0
 			while first < a.size() and first < b.size() and a[first] == b[first]:
 				first += 1
 			break
 		if first < 0:
-			break
+			if not _close_corner_twins(sg, req, zone, now, walk0):
+				return
+			continue
 		var hit := -1
-		var all_cells := g.cells()
 		for j in range(first, walk.size()):
 			var k := sg.seg_of(all_cells[walk[j]])
 			if k != NONE and rq[k] == 0 and funnel[k] == 0 and zone[k] == 0:
@@ -1281,16 +1292,53 @@ static func _route_zone(m: GenMap, sg: SegmentGraph, req: Dictionary,
 				if hit >= 0:
 					break
 		if hit < 0:
-			break
+			m.layout_error = "S7: route from entry %d moves at share 0, no segment to close" % moved
+			return
 		zone[hit] = 1
+	m.layout_error = "S7: routes still move after %d route-zone rounds" % D_ZONE_ROUNDS
 
 
-## The routes (grid indexes, entry order) of m after _settle with `open`, terrain restored to
-## `saved` after.
-static func _settled_routes(m: GenMap, sg: SegmentGraph, req: Dictionary, open: PackedByteArray,
-		zone: PackedByteArray, saved: PackedByteArray) -> Array[PackedInt64Array]:
+## R3, third clause (S30): a route step a -> c -> b through a node-cluster cell c with a "twin" x,
+## a walkable share-0 cell other than c next to both a and b (a square 2x2 block, a hex
+## triangle pair), gives an equal-length walk a -> x -> b. Which of c and x the trim
+## keeps depends on which optional branches of the cluster are open (square large seeds 36, 53,
+## 58 moved at shares 50-60), so every optional segment of c's node, and of x's node or x's own
+## segment, joins `zone`: the cluster then looks the same at every share. True when one joined.
+## `routes` and `walk0` are of the share-0 settle.
+static func _close_corner_twins(sg: SegmentGraph, req: Dictionary, zone: PackedByteArray,
+		routes: Array[PackedInt64Array], walk0: PackedByteArray) -> bool:
+	var rq: PackedByteArray = req["rq"]
+	var funnel: PackedByteArray = req["funnel"]
+	var adj := sg.adj
+	var all_cells := sg.grid.cells()
+	var added := false
+	for r in routes:
+		for j in range(1, r.size() - 1):
+			var c := r[j]
+			var v := sg.node_of(all_cells[c])
+			if v == NONE:
+				continue
+			var a := r[j - 1]
+			var b := r[j + 1]
+			for x in adj[a]:
+				if x == c or walk0[x] == 0 or not adj[b].has(x):
+					continue
+				var segs := PackedInt64Array(sg.node_segs[v])
+				var vx := sg.node_of(all_cells[x])
+				if vx != NONE and vx != v:
+					segs.append_array(sg.node_segs[vx])
+				elif vx == NONE and sg.seg_of(all_cells[x]) != NONE:
+					segs.append(sg.seg_of(all_cells[x]))
+				for k in segs:
+					if rq[k] == 0 and funnel[k] == 0 and zone[k] == 0:
+						zone[k] = 1
+						added = true
+	return added
+
+
+## The routes (grid indexes, entry order) of m as it stands (RouteField, the game's tie rule).
+static func _routes(m: GenMap) -> Array[PackedInt64Array]:
 	var g := m.grid
-	_settle(m, sg, req, open.duplicate(), zone)
 	var field := RouteField.build(m)
 	var out: Array[PackedInt64Array] = []
 	for e in m.entries:
@@ -1298,7 +1346,6 @@ static func _settled_routes(m: GenMap, sg: SegmentGraph, req: Dictionary, open: 
 		for c in field.route(e):
 			r.append(g.index(c))
 		out.append(r)
-	m.terrain = saved.duplicate()
 	return out
 
 
@@ -1308,7 +1355,8 @@ static func _settled_routes(m: GenMap, sg: SegmentGraph, req: Dictionary, open: 
 ## pockets' far nodes close; then, to a fixpoint, an open non-Rq segment with a dead
 ## end (no node, a closed node, or a non-terminal node where it is the only open segment)
 ## closes and a non-terminal node with no open segment closes; open pieces cut off from L close.
-## Closed cells become ROCK; then the open node cells are trimmed (_trim_corners).
+## Closed cells become ROCK; then the open node cells are trimmed (_trim_corners). S7 from
+## _route_zone stops here.
 static func _close(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		req: Dictionary) -> void:
 	var ns := sg.segments.size()
@@ -1316,6 +1364,8 @@ static func _close(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	var funnel: PackedByteArray = req["funnel"]
 	var zone := _d_zone(m, p, sg, rq, funnel, req["protect"])  # R3, before the share draw
 	_route_zone(m, sg, req, zone)
+	if m.layout_error != "":
+		return
 	var open := _bytes(ns, 1)
 	for k in ns:
 		if rq[k] == 1 or funnel[k] == 1:
