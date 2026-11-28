@@ -396,3 +396,36 @@ Controls (revert in code, the named test must fail), 8:
 Segment grouping (`choke_segments`) and C3 by segment id are pinned by S4 fixtures without a control
 (one-line rules; the C1/C3 fixtures fail on any grouping change). LT-130's T1, T2, T8 stay valid
 and are re-run only if their code changes.
+
+## 7. Measurements (S16)
+
+Tip f247961, hex only (`mapgen-report.sh` has no grid switch; `--params` could set `grid_kind`, not run). 1000 seeds from 1,
+attempt cap 50, no code changes. Each screenshot is one window with seeds 1-20 side by side.
+
+| Preset | Share | Reject (attempts) | Seeds w/o map | Top codes (share of attempts) | segs / chokes per route (median) | cut (median) | detour (median) | C5 per map | attempt() / check() ms | ms p95 (mean) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| large | 25 | 90.1 % | 1.0 % | S5 36, S2 22, C5 16 | 6 / 6 | 0 | 6 | 2 | 33.3 / 10.2 | 1232 (435) |
+| large | 50 | 89.4 % | 0.5 % | S5 36, S2 22, C3 12, C5 13 | 5 / 5 | 0 | 6 | 2 | 37.0 / 10.8 | 1392 (447) |
+| large | 100 | 89.0 % | 0.1 % | S5 36, S2 22, C4 15, C3 13 | 4 / 4 | 33 | 7 | 2 | 30.0 / 7.7 | 989 (342) |
+| small | 25 | 90.9 % | 0.7 % | S5 57, S2 14, S1 9 | 4 / 4 | 0 | 6 | 2 | 18.9 / 2.9 | 672 (237) |
+| small | 50 | 89.9 % | 0.3 % | S5 57, S2 14, S1 9 | 4 / 4 | 0 | 7 | 2 | 20.1 / 3.0 | 686 (229) |
+| small | 100 | 88.6 % | 0.1 % | S5 57, S2 14, S1 9 | 3 / 3 | 0 | 7 | 2 | 19.0 / 2.7 | 542 (191) |
+
+"cut" is the report's median cut figure per route; "ms" is per accepted map including rejected attempts.
+Raw: C1 stays under 1.5 %, C3/C4 vary with share (large C4 9 -> 15 % from 25 to 100).
+
+Machine: load average 6.3 at the start (large 50), falling to 3.6-3.9 for the later runs (`uptime` is the first line of each log);
+`real` ~= `user` (e.g. 460.5 s / 446.3 s), so the runs were CPU-bound, not waiting; sys ~1-2 s. The load was
+moderate, so treat ms as indicative (the earlier runs may be inflated), not exact.
+
+Reading:
+1. Targets fail at every share: reject rate ~89-91 % (target < 30 %) and large p95 540-1400 ms (target < 200 ms); first-attempt pass 9-12 %.
+   Share barely moves either; the lever is `S5` (36 % large, 57 % small) and `S2` (22 % / 14 %), not the share.
+2. Share changes the structure only at the top: chokepoint segments per route fall 6 -> 5 -> 4 (large) as share rises, and the median cut
+   is 0 at 25 and 50, 33 at 100 on large; on small it stays 0. Detour is flat (6-7). No 25/50/100 value brackets a sensible spot on
+   the reject/time targets, so the bisect step was not run.
+3. Fewest cap failures and fastest at 100 (large 1 cap failure, p95 989 vs 1392 at 50), but that is the cheapest, not a verified-best, share; the owner picks.
+
+Screenshots (`docs/design/LT-141/`, seeds 1-20 each; next to LT-130's `docs/design/LT-130/p1-*.png`):
+[large 0](LT-141/p1-large-s1-20-share0.png), [large 50](LT-141/p1-large-s1-20-share50.png), [large 100](LT-141/p1-large-s1-20-share100.png),
+[small 0](LT-141/p1-small-s1-20-share0.png), [small 50](LT-141/p1-small-s1-20-share50.png), [small 100](LT-141/p1-small-s1-20-share100.png).
