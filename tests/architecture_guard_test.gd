@@ -508,6 +508,187 @@ func test_g18_removed_balance_constants_stay_gone() -> void:
 		"balance constant back in sim/: " + ", ".join(hits)).is_empty()
 
 
+## G17 (LT-132, architecture review 2026-11-27 M1): block import directions. Every .gd file
+## under G17_SOURCE_DIRS belongs to the block of its directory (G17_BLOCK_OF_DIR; a new folder
+## fails until it is listed). Each global class name on a code line (comments and strings
+## blanked) whose class lives in another block is an edge; an edge must be in G17_ALLOW
+## (block -> blocks it may name) or G17_ALLOW_CLASS (one class across an otherwise closed edge),
+## or be listed in G17_KNOWN_VIOLATIONS. That list only shrinks: an entry that no longer occurs
+## fails too, so fixing a leak means deleting its row. Seeded from the edges of release-0.16.0
+## (LT-134 layout); tests/sim_layout_test.gd pins a stricter subset (bottom blocks, defs) and
+## agrees with this table. Not covered: the per-guard *_DIRS scopes (each is a guard's own scan
+## scope, some include tests/; folding them into this table would couple unrelated guards).
+const G17_SOURCE_DIRS := ["res://sim", "res://scenes", "res://ui", "res://tools", "res://io"]
+const G17_BLOCK_OF_DIR := {
+	"res://sim": "sim", "res://sim/kernel": "sim/kernel", "res://sim/api": "sim/api",
+	"res://sim/grid": "sim/grid", "res://sim/defs": "sim/defs", "res://sim/rules": "sim/rules",
+	"res://sim/mapgen": "sim/mapgen", "res://sim/core": "sim/core",
+	"res://sim/core/systems": "sim/core/systems", "res://sim/core/traits": "sim/core/traits",
+	"res://sim/view": "sim/view",
+	"res://scenes": "scenes", "res://scenes/board": "scenes/board",
+	"res://ui": "ui", "res://ui/text": "ui/text", "res://ui/model": "ui/model",
+	"res://tools": "tools", "res://tools/bot": "tools", "res://tools/golden": "tools",
+	"res://tools/mapgen": "tools", "res://tools/proto": "tools",
+	"res://io": "io",
+}
+## Blocks that are only edge targets (not scanned): a class below one of these roots.
+const G17_TARGET_ROOTS := {"res://tests/": "tests", "res://addons/": "addons"}
+const G17_ALLOW := {
+	"sim/kernel": [],
+	"sim/api": [],
+	"sim/grid": [],
+	"sim/defs": ["sim/kernel", "sim/grid", "sim/core/traits"],  # defs -> traits: LT-134 Q3a
+	"sim": ["sim/kernel", "sim/defs"],
+	"sim/rules": ["sim", "sim/kernel", "sim/grid", "sim/defs"],
+	"sim/mapgen": ["sim/kernel", "sim/grid"],
+	"sim/core": ["sim", "sim/kernel", "sim/api", "sim/grid", "sim/defs", "sim/rules",
+		"sim/core/systems", "sim/core/traits"],
+	"sim/core/systems": ["sim", "sim/kernel", "sim/api", "sim/grid", "sim/defs", "sim/rules",
+		"sim/core", "sim/core/traits"],
+	"sim/core/traits": ["sim/kernel", "sim/defs", "sim/core", "sim/core/systems"],
+	"sim/view": ["sim/kernel", "sim/api", "sim/defs", "sim/core"],
+	"io": ["sim", "sim/kernel"],
+	"ui/model": ["sim", "sim/defs", "sim/rules"],
+	"ui/text": ["io", "sim", "sim/api", "sim/defs", "ui/model"],
+	"ui": ["sim", "sim/api", "sim/defs", "sim/view", "ui/model", "ui/text"],
+	"scenes/board": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules", "sim/view"],
+	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
+		"ui/text"],
+	"tools": ["io", "sim", "sim/api", "sim/core", "sim/defs", "sim/grid", "sim/mapgen",
+		"sim/rules", "tests"],
+}
+## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
+const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"]}
+## [from file, class it names, why it must go]. Shrink-only: delete a row when its edge is fixed.
+const G17_KNOWN_VIOLATIONS := [
+	["res://sim/core/simulation.gd", "SimSnapshot", "Fable L4/M7: facade builds the read model"],
+	["res://sim/core/simulation.gd", "EnemyRecord", "Fable L4/M7: facade builds the read model"],
+	["res://sim/core/simulation.gd", "TowerRecord", "Fable L4/M7: facade builds the read model"],
+	["res://sim/core/simulation.gd", "AllyRecord", "Fable L4/M7: facade builds the read model"],
+	["res://scenes/board/board_layer.gd", "Board", "Fable L6: board layer knows its parent"],
+	["res://scenes/board/board_layer.gd", "Game", "Fable L6 / Opus L15: layer derives Game"],
+	["res://scenes/board/entity_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
+	["res://scenes/board/fx_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
+	["res://scenes/board/look_catalog.gd", "Board", "Opus L12: look catalog reads Board colours"],
+	["res://scenes/board/overlay_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
+	["res://scenes/board/phantom_layer.gd", "Board", "Fable L6: board layer knows its parent"],
+	["res://ui/crew_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/hud.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/lighthouse_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/monster_card.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/sanity_bar.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/side_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/tower_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/tower_picker.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
+	["res://ui/tower_panel.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
+	["res://ui/tower_picker.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
+	["res://ui/hud.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
+	["res://ui/side_panel.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
+	["res://ui/lighthouse_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],
+	["res://ui/tower_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],
+	["res://ui/crew_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
+	["res://ui/hud.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
+	["res://ui/lighthouse_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
+	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
+	["res://ui/text/command_text.gd", "Simulation",
+		"needs owner decision: reads Simulation.COMMANDS (Fable M7 forbids, Opus M10 allows)"],
+	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
+	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
+	["res://tools/proto/map_viewer.gd", "DebugArgs",
+		"needs owner decision: Opus B11 says tools never name scenes/; DebugArgs is a CLI helper"],
+]
+
+
+## The G17 block of a script path: its directory's block, a target-only root's block, or "".
+func _g17_block_of(path: String) -> String:
+	var dir := path.get_base_dir()
+	if G17_BLOCK_OF_DIR.has(dir):
+		return G17_BLOCK_OF_DIR[dir]
+	for root: String in G17_TARGET_ROOTS:
+		if path.begins_with(root):
+			return G17_TARGET_ROOTS[root]
+	return ""
+
+
+## Global class name -> its block ("?<dir>" when its directory is in no block).
+func _g17_class_blocks() -> Dictionary:
+	var out := {}
+	for c: Dictionary in ProjectSettings.get_global_class_list():
+		var p := str(c["path"])
+		var b := _g17_block_of(p)
+		out[str(c["class"])] = b if b != "" else "?" + p.get_base_dir()
+	return out
+
+
+## {"file|Class": ["file:line: Class (from -> to)", ...]} for every edge of `text` (a file of
+## block `from`) that neither G17_ALLOW nor G17_ALLOW_CLASS permits.
+func _g17_edges(scan: SimBoundaryTest, file: String, from: String, text: String,
+		class_blocks: Dictionary) -> Dictionary:
+	var re := RegEx.create_from_string("\\b(?:" + "|".join(class_blocks.keys()) + ")\\b")
+	var allowed: Array = G17_ALLOW.get(from, [])
+	var allowed_classes: Array = G17_ALLOW_CLASS.get(from, [])
+	var out := {}
+	for entry: Array in scan._code_lines(text):
+		for m in re.search_all(entry[1]):
+			var cls := m.get_string()
+			var to: String = class_blocks[cls]
+			if to == from or allowed.has(to) or allowed_classes.has(cls):
+				continue
+			var key := file + "|" + cls
+			if not out.has(key):
+				out[key] = []
+			out[key].append("%s:%d: %s (%s -> %s)" % [file, entry[0], cls, from, to])
+	return out
+
+
+## Edges in `found` (as _g17_edges returns) not in `known` ([file, class, why] rows), and the
+## `known` rows that `found` no longer contains.
+func _g17_unexpected_and_stale(found: Dictionary, known: Array) -> Dictionary:
+	var known_keys := {}
+	for row: Array in known:
+		known_keys[row[0] + "|" + row[1]] = true
+	var unexpected: Array[String] = []
+	for key: String in found:
+		if not known_keys.has(key):
+			unexpected.append_array(found[key])
+	var stale: Array[String] = []
+	for row: Array in known:
+		if not found.has(row[0] + "|" + row[1]):
+			stale.append("%s no longer names %s (%s)" % row)
+	return {"unexpected": unexpected, "stale": stale}
+
+
+func test_g17_block_import_directions() -> void:
+	var scan := SimBoundaryTest.new()
+	var class_blocks := _g17_class_blocks()
+	var found := {}
+	var unmapped: Array[String] = []
+	var walked := 0
+	for dir: String in G17_SOURCE_DIRS:
+		for f in scan._gd_files(dir):
+			walked += 1
+			var from := _g17_block_of(f)
+			if not G17_ALLOW.has(from):
+				unmapped.append(f)
+				continue
+			found.merge(_g17_edges(scan, f, from, FileAccess.get_file_as_string(f), class_blocks))
+	var probe := _g17_edges(scan, "res://sim/kernel/probe.gd", "sim/kernel",
+		"var s: Simulation", class_blocks)
+	scan.free()
+	var r := _g17_unexpected_and_stale(found, G17_KNOWN_VIOLATIONS)
+	assert_int(walked).is_greater(100)
+	assert_str(class_blocks.get("Simulation", "")).is_equal("sim/core")
+	assert_array(probe.keys()).is_equal(["res://sim/kernel/probe.gd|Simulation"])
+	assert_array(unmapped).override_failure_message(
+		"G17: file in a folder with no block (add it to G17_BLOCK_OF_DIR and G17_ALLOW): "
+		+ ", ".join(unmapped)).is_empty()
+	assert_array(r["unexpected"]).override_failure_message(
+		"G17: edge outside the block allow table: " + "; ".join(r["unexpected"])).is_empty()
+	assert_array(r["stale"]).override_failure_message(
+		"G17: known violation fixed, delete its G17_KNOWN_VIOLATIONS row: "
+		+ "; ".join(r["stale"])).is_empty()
+
+
 ## G6 (LT-78, B8): the UI follows sim events. Four static scans (comments and strings blanked).
 ## G6a: `drain_events(` is called only in scenes/game.gd, tools/ and tests/ (and defined in
 ## sim/): one consumer per drain. G6b: every SimEvent.Type is named as `SimEvent.Type.<KEY>`
