@@ -694,6 +694,88 @@ func test_g17_block_import_directions() -> void:
 		+ "; ".join(r["stale"])).is_empty()
 
 
+## G17 self-checks: the scanner and the judge on synthetic inputs (the real tree is the test above).
+const G17_FIXTURE_CLASSES := {
+	"Simulation": "sim/core", "SimTime": "sim/kernel", "ConfigReader": "sim/kernel",
+	"SimSnapshot": "sim/view", "SimEvent": "sim/api", "Game": "scenes", "Board": "scenes/board",
+	"Stray": "?res://stray",
+}
+
+
+func _g17_fixture_edges(from: String, text: String) -> Dictionary:
+	var scan := SimBoundaryTest.new()
+	var out := _g17_edges(scan, "res://x/probe.gd", from, text, G17_FIXTURE_CLASSES)
+	scan.free()
+	return out
+
+
+func test_g17_ignores_class_names_in_comments_and_strings() -> void:
+	var text := "# Simulation lives here\nvar s := \"Simulation\"\nvar t := 1 # Simulation"
+	assert_dict(_g17_fixture_edges("sim/kernel", text)).is_empty()
+
+
+func test_g17_unknown_edge_is_reported_with_file_line_class_and_blocks() -> void:
+	var found := _g17_fixture_edges("sim/kernel", "var a := 1\nvar s: Simulation")
+	assert_array(found.keys()).is_equal(["res://x/probe.gd|Simulation"])
+	var r := _g17_unexpected_and_stale(found, [])
+	assert_array(r["unexpected"]).is_equal(
+		["res://x/probe.gd:2: Simulation (sim/kernel -> sim/core)"])
+	assert_array(r["stale"]).is_empty()
+
+
+func test_g17_word_boundary_does_not_match_longer_names() -> void:
+	assert_dict(_g17_fixture_edges("sim/kernel", "var a: MySimulation\nvar b: SimulationX")) \
+		.is_empty()
+
+
+func test_g17_allowed_edges_pass() -> void:
+	assert_dict(_g17_fixture_edges("ui", "var a: SimSnapshot\nvar b: SimEvent")).is_empty()
+	assert_dict(_g17_fixture_edges("sim/core", "var a: Simulation\nvar b: SimTime")).is_empty()
+
+
+func test_g17_class_exception_passes_only_for_its_listed_blocks() -> void:
+	for from: String in ["scenes", "scenes/board", "ui"]:
+		assert_dict(_g17_fixture_edges(from, "var t: SimTime")).is_empty()
+	assert_array(_g17_fixture_edges("ui/text", "var t: SimTime").keys()) \
+		.is_equal(["res://x/probe.gd|SimTime"])
+	# per class, not per block: a sibling class of the same kernel block still fails
+	assert_array(_g17_fixture_edges("ui", "var c: ConfigReader").keys()) \
+		.is_equal(["res://x/probe.gd|ConfigReader"])
+
+
+func test_g17_a_class_in_an_unmapped_folder_is_never_allowed() -> void:
+	for from: String in G17_ALLOW:
+		assert_dict(_g17_fixture_edges(from, "var s: Stray")).is_not_empty()
+
+
+func test_g17_a_script_in_an_unmapped_folder_has_no_block() -> void:
+	assert_str(_g17_block_of("res://newfolder/x.gd")).is_empty()
+	assert_bool(G17_ALLOW.has(_g17_block_of("res://newfolder/x.gd"))).is_false()
+	assert_str(_g17_block_of("res://ui/hud.gd")).is_equal("ui")
+	assert_str(_g17_block_of("res://tests/a.gd")).is_equal("tests")
+
+
+func test_g17_known_row_that_no_longer_occurs_is_stale() -> void:
+	var found := _g17_fixture_edges("sim/kernel", "var s: Simulation")
+	var known := [
+		["res://x/probe.gd", "Simulation", "present"],
+		["res://x/probe.gd", "Game", "gone"],
+	]
+	var r := _g17_unexpected_and_stale(found, known)
+	assert_array(r["unexpected"]).is_empty()
+	assert_array(r["stale"]).is_equal(["res://x/probe.gd no longer names Game (gone)"])
+
+
+func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
+	var found := _g17_fixture_edges("sim/kernel", "var s: Simulation\nvar g: Game")
+	var known := [["res://other/file.gd", "Simulation", "other file"],
+		["res://x/probe.gd", "Game", "own row"]]
+	var r := _g17_unexpected_and_stale(found, known)
+	assert_array(r["unexpected"]).is_equal(
+		["res://x/probe.gd:1: Simulation (sim/kernel -> sim/core)"])
+	assert_array(r["stale"]).is_equal(["res://other/file.gd no longer names Simulation (other file)"])
+
+
 ## G6 (LT-78, B8): the UI follows sim events. Four static scans (comments and strings blanked).
 ## G6a: `drain_events(` is called only in scenes/game.gd, tools/ and tests/ (and defined in
 ## sim/): one consumer per drain. G6b: every SimEvent.Type is named as `SimEvent.Type.<KEY>`
