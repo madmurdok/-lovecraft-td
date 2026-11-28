@@ -82,6 +82,7 @@ const BANISH_COLOR := Color(2.0, 2.1, 2.6)
 ## LT-66 §4: a click this close (cells) to a drawn enemy's centre picks it: max(look
 ## radius, 0.5), and LookCatalog.RADIUS_MAX is 0.5, so 0.5 covers every body.
 const PICK_RADIUS := maxf(LookCatalog.RADIUS_MAX, 0.5)
+const PICK_FLOOR_PX := 14.0  ## LT-128 §5: b2 floor of the enemy pick reach (base px)
 
 var game: Game
 var alpha := 0.0  ## render interpolation between the last two ticks
@@ -152,8 +153,11 @@ func _add_ground(upright: BoardLayer, layer_name: String) -> GroundLayer:
 ## Hands the sim's current map to the map layer; it redraws only if the map changed.
 func sync_map() -> void:
 	if game != null and game.snapshot != null and map_layer != null:
+		var changed := view.grid != game.snapshot.map.grid
 		view.grid = game.snapshot.map.grid
 		map_layer.set_map(game.snapshot.map)
+		if changed and view.proj != null:  # LT-128 §4: a new map is fitted at zoom 1
+			camera.fit()
 
 
 ## LT-66 §6.1: the board node follows the pan, so every layer, Lighting and the sea move.
@@ -170,7 +174,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mm != null \
 				and not (mm.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)):
 			return
-		if mb == null and mm == null and not (event is InputEventPanGesture):
+		if mb == null and mm == null and not (event is InputEventPanGesture) \
+				and not (event is InputEventMagnifyGesture):  # LT-128 Q1: b2 pinch zoom
 			return
 		if game != null and camera.input(game.make_input_local(event)):
 			get_viewport().set_input_as_handled()
@@ -179,12 +184,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	sync_map()
 	var p := (game.make_input_local(mb) as InputEventMouseButton).position
+	# LT-128 §5: upright first (enemy body, then tower glyph), then the ground cell.
 	var enemy := enemy_at_screen(p)  # LT-66 §4: a monster wins inside its pick radius
 	if enemy != 0:
 		get_viewport().set_input_as_handled()
 		enemy_clicked.emit(enemy)
 		return
-	var cell := view.cell_at_screen(p)
+	var cell := tower_at_screen(p)
+	if cell == BoardView.OFF_BOARD:
+		cell = view.cell_at_screen(p)
 	if cell != BoardView.OFF_BOARD:
 		get_viewport().set_input_as_handled()
 		cell_clicked.emit(cell)
@@ -203,18 +211,48 @@ func _unhandled_input(event: InputEvent) -> void:
 func enemy_at_screen(p: Vector2) -> int:
 	if game == null or game.snapshot == null:
 		return 0
-	var reach := view.cells_to_px(PICK_RADIUS)
+	var base_reach := view.cells_to_px(PICK_RADIUS)
 	var best := 0
-	var best_d := reach * reach
+	var best_d := INF
 	var o := view.origin()
 	for id: int in last_pos:
 		var d := p.distance_squared_to(o + entity_layer.body_anchor(last_pos[id]))
-		if d > best_d or (d == best_d and best != 0 and id > best):
+		var reach := base_reach
+		if view.proj != null:  # LT-128 §5: the drawn body's size, floored for far rows
+			reach = maxf(base_reach * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
+		if d > reach * reach or d > best_d or (d == best_d and best != 0 and id > best):
 			continue
 		if game.snapshot.enemy(id) == null:  # drawn last frame, gone since
 			continue
 		best = id
 		best_d = d
+	return best
+
+
+## LT-128 §5 step 2: the cell of the (non-post) tower whose upright letter plate
+## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn) contains
+## screen point `p`; the nearest (largest depth, drawn last) wins. OFF_BOARD when none. On a
+## far row the plate is taller than the cell, so without it a click on the glyph would pick
+## the cell behind. At the identity view the plate lies inside its own cell.
+func tower_at_screen(p: Vector2) -> Vector2i:
+	if game == null or game.snapshot == null or view.grid == null:
+		return BoardView.OFF_BOARD
+	var best := BoardView.OFF_BOARD
+	var best_depth := -INF
+	var local := p - view.origin()
+	for t in game.snapshot.towers:
+		if t.post:
+			continue
+		var k := view.figure_scale(t.centre)
+		var a := entity_layer.tower_anchor(t.cell)
+		var plate := Rect2(a + EntityLayer.LETTER_PLATE.position * k,
+			EntityLayer.LETTER_PLATE.size * k)
+		if not plate.has_point(local):
+			continue
+		var dep := view.depth(t.centre)
+		if dep > best_depth:
+			best = t.cell
+			best_depth = dep
 	return best
 
 

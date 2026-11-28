@@ -129,9 +129,9 @@ func _ready() -> void:
 	hud.refresh()
 
 
-## LT-128 §2 (b2): the projection with the debug tilt/fov, a fixed boot fit of the map into
-## the play rect left of the side panel (the camera slice replaces it), then Board3D, which
-## takes over board.ground_root.
+## LT-128 §2 (b2): the projection with the debug tilt/fov, the camera's §4 fit (zoom 1) for
+## V as the day starts (the play rect left of the side panel, so SidePanel.sync_visible
+## needs no ease), then Board3D, which takes over board.ground_root.
 func _add_board_3d() -> void:
 	var proj := BoardProjection.new()
 	proj.viewport_size = BoardProjection.base_size()
@@ -139,10 +139,11 @@ func _add_board_3d() -> void:
 		proj.tilt_deg = debug.tilt
 	if debug.fov > 0.0:
 		proj.fov_deg = debug.fov
-	var fit_rect := BoardView.play_rect()
-	fit_rect.size.x -= SidePanel.PANEL_W
-	proj.fit(board.view.grid.bounds(), fit_rect)
 	board.view.proj = proj
+	var v := BoardView.play_rect()
+	v.end.x = minf(v.end.x, SidePanel.panel_rect().position.x)
+	board.camera.visible_rect = v
+	board.camera.fit()
 	board_3d = Board3D.new(board)
 	board_3d.scale_override = debug.board_scale
 	add_child(board_3d)

@@ -95,6 +95,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	get_viewport().size_changed.connect(_resize)
+	view.panned.connect(_sync_camera)  # LT-128 §4: a camera move shows in the same frame
 	_resize()
 	_sync_camera()
 

@@ -14,6 +14,7 @@ const DEFAULT_FOV := 35.0  ## vertical degrees (§0 proposed start; the sweep pi
 const NEAR := 0.05
 const FAR := 2000.0
 const UP := Vector3(0, 0, -1)  ## screen-up is the far row
+const FIT_EPS := 1e-3  ## cells: a map this much wider than the footprint still fits (fit's tolerance)
 
 var tilt_deg := DEFAULT_TILT
 var fov_deg := DEFAULT_FOV
@@ -93,8 +94,9 @@ func screen_bbox(r: Rect2) -> Rect2:
 	return Rect2(lo, hi - lo)
 
 
-## A fixed boot fit (S3; the camera slice replaces it): the smallest distance at which the
-## ground rect `bounds` (cells) fits inside `rect` (base units), its bbox centred there.
+## §4 fit (zoom 1): the smallest distance at which the ground rect `bounds` (cells) fits
+## inside `rect` (base units, V), its bbox centred there. BoardCamera.fit calls it, then
+## sets the target through clamp_target.
 func fit(bounds: Rect2, rect: Rect2) -> void:
 	var lo := 1.0
 	var hi := 1000.0
@@ -108,6 +110,62 @@ func fit(bounds: Rect2, rect: Rect2) -> void:
 			lo = distance
 	distance = hi
 	_centre_on(bounds, rect.get_center())
+
+
+## LT-128 §4 pan bounds: the target `t` clamped, at the current distance, for the map
+## `bounds` (cells), the visible rect `v` (base units) and `margin` cells of sea slack. Pure
+## (the target is restored). The camera has no yaw, so a screen row of V sees one ground z
+## and a target move slides the footprint rigidly; per axis, as the flat clamp:
+## - z: when the map's depth fits V's rows it is centred (its far and near rows centred on
+##   V's centre row); otherwise the ground under V's top/bottom stays within the map grown
+##   by `margin`;
+## - x, at the lowest row of V that shows the map (the narrowest footprint, so a near
+##   corner can still be reached): when the map's width fits that row it is centred;
+##   otherwise the row's ends stay within the map grown by `margin`.
+## At zoom 1 (fit) both axes fit, so every t gives the fit target: no pan.
+func clamp_target(t: Vector2, bounds: Rect2, v: Rect2, margin: float) -> Vector2:
+	var keep := target
+	target = Vector2.ZERO
+	var a_top := ground_hit(Vector2(v.get_center().x, v.position.y)).y
+	var a_bot := ground_hit(Vector2(v.get_center().x, v.end.y)).y
+	var out := t
+	if bounds.size.y <= a_bot - a_top + FIT_EPS:
+		out.y = _centre_rows(bounds, v, a_top, a_bot)
+	else:
+		out.y = clampf(t.y, bounds.position.y - margin - a_top, bounds.end.y + margin - a_bot)
+	target = Vector2(0, out.y)
+	var y_row := v.end.y
+	if bounds.end.y < out.y + a_bot:  # the near row is above V's bottom (in front of us)
+		y_row = to_screen(Vector3(0, 0, bounds.end.y)).y
+	var l := ground_hit(Vector2(v.position.x, y_row)).x
+	var r := ground_hit(Vector2(v.end.x, y_row)).x
+	if bounds.size.x <= r - l + FIT_EPS:
+		out.x = bounds.get_center().x - (l + r) * 0.5
+	else:
+		out.x = clampf(t.x, bounds.position.x - margin - l, bounds.end.x + margin - r)
+	target = keep
+	return out
+
+
+## The target z that centres the far and near rows of `bounds` on V's centre row (they fit
+## between V's top and bottom, whose ground z at target 0 are a_top, a_bot). Bisection: a
+## larger target z moves every row up the screen.
+func _centre_rows(bounds: Rect2, v: Rect2, a_top: float, a_bot: float) -> float:
+	var lo := bounds.end.y - a_bot  # the near row on V's bottom
+	var hi := bounds.position.y - a_top  # the far row on V's top
+	if hi <= lo:
+		return (lo + hi) * 0.5
+	var cy := v.get_center().y
+	for i in 40:
+		var m := (lo + hi) * 0.5
+		target = Vector2(0, m)
+		var mid := (to_screen(Vector3(0, 0, bounds.position.y)).y
+			+ to_screen(Vector3(0, 0, bounds.end.y)).y) * 0.5
+		if mid > cy:
+			lo = m
+		else:
+			hi = m
+	return (lo + hi) * 0.5
 
 
 ## Moves the target so the bbox of `bounds` is centred on screen point `c`: a pan by v

@@ -42,7 +42,7 @@ const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map's edge (px) a pan
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
 var pan := Vector2.ZERO  ## LT-66 §6.1: screen offset of the map (base units); set_pan only
 ## LT-128 §2: the b2 camera; null is the identity (flat) view. Under b2 the pan lives in
-## proj.target (the camera slice), so pan stays 0 and origin() is ORIGIN.
+## proj.target (set_target, clamp_target), so pan stays 0 and origin() is ORIGIN.
 var proj: BoardProjection
 
 
@@ -86,7 +86,7 @@ func origin() -> Vector2:
 ## fits in `visible` the pan is 0 there; otherwise the map grown by PAN_MARGIN keeps covering
 ## `visible`.
 func clamp_pan(p: Vector2, visible: Rect2) -> Vector2:
-	if grid == null or proj != null:  # LT-128: b2 pans the camera target (camera slice)
+	if grid == null or proj != null:  # LT-128: b2 pans the camera target (clamp_target)
 		return Vector2.ZERO
 	var b := project_rect(grid.bounds())
 	b.position += ORIGIN
@@ -106,6 +106,24 @@ func set_pan(p: Vector2) -> void:
 	if p == pan:
 		return
 	pan = p
+	panned.emit()
+
+
+## LT-128 §4 (b2): the camera target `t` (cells) clamped for the visible rect `visible` at
+## the current distance: BoardProjection.clamp_target with PAN_MARGIN as cells of slack.
+func clamp_target(t: Vector2, visible: Rect2) -> Vector2:
+	if grid == null or proj == null:
+		return t
+	return proj.clamp_target(t, grid.bounds(), visible, px_to_cells(PAN_MARGIN))
+
+
+## LT-128 §4 (b2): stores the camera target (cells) and distance (callers clamp first) and
+## emits `panned` when either changed: the b2 counterpart of set_pan.
+func set_target(t: Vector2, distance: float) -> void:
+	if proj == null or (t == proj.target and distance == proj.distance):
+		return
+	proj.target = t
+	proj.distance = distance
 	panned.emit()
 
 
