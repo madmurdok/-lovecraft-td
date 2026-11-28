@@ -555,7 +555,7 @@ const G17_ALLOW := {
 	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
 		"ui/text"],
 	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here.
-	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/rules", "tests"],
+	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/rules", "sim/view", "tests"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
 const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"]}
