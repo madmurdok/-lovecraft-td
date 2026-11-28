@@ -60,7 +60,7 @@ func preview_cast(t: TowerRecord) -> String:
 	if sel.cast.is_empty() or sel.range_cells <= 0.0 or not has_sim():
 		return ""
 	var s := game.snapshot
-	if s.phase != SimState.Phase.BUILD or not s.map.grid.contains(sel.cell) \
+	if s.phase != SimEnums.Phase.BUILD or not s.map.grid.contains(sel.cell) \
 			or t.cell == sel.cell:
 		return ""
 	var covered := LightRules.covers(s.map.grid, sel.cell, sel.range_cells, t.centre)

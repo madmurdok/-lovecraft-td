@@ -61,7 +61,7 @@ const ROWS := {
 	"summon_lifetime": {"requires": ["summon_max"]},
 	"summon_speed": {"requires": ["summon_max"]},
 	"summon_flying": {"flag": true, "requires": ["summon_max"]},
-	# LT-103 Q2: a unit's hold distance in cells; absent = AllySystem.ALLY_CONTACT.
+	# LT-103 Q2: a unit's hold distance in cells; absent = TowerDef.DEFAULT_SUMMON_CONTACT.
 	"summon_contact": {"requires": ["summon_max"]},
 	# LT-103 Q2: whom a unit engages, cells from its summon spot; absent = range + 1.
 	"summon_leash": {"requires": ["summon_max"]},

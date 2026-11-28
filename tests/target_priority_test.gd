@@ -273,7 +273,7 @@ func test_outcome_reached_comes_first_even_for_an_unknown_tower() -> void:
 	var sim := _rich(tsim())
 	var t := build(sim, RIFLE)
 	var sign := build(sim, SIGN, SIGN_CELL)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	_assert_refused(sim, t.id, "strongest", R.OUTCOME_REACHED)
 	_assert_refused(sim, 9999, "strongest", R.OUTCOME_REACHED)
 	_assert_refused(sim, sign.id, "weakest", R.OUTCOME_REACHED)
@@ -318,21 +318,21 @@ func test_an_unknown_mode_is_bad_priority() -> void:
 
 func test_applied_in_phase_none_build_wave_and_madness() -> void:
 	var none := tsim()
-	assert_int(none.state.phase).is_equal(SimState.Phase.NONE)
+	assert_int(none.state.phase).is_equal(SimEnums.Phase.NONE)
 	_assert_applied(none, build(none, RIFLE), "strongest")
 	var sim := wsim([[group("cultist", 3, 1.0)]], 2)
 	sim.state.gold = 10000
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	var t := build(sim, RIFLE)
 	_assert_applied(sim, t, "fastest")
 	assert_int(sim.call_wave()).is_equal(R.OK)
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	_assert_applied(sim, t, "strongest")
 	sim.state.sanity = 0.0
 	sim.state.sanity_state = sim.sanity_state_for(0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	_assert_applied(sim, t, "first")
 
 

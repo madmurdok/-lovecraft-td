@@ -10,7 +10,7 @@ func test_run_starts_in_build_with_the_config_timer() -> void:
 	for secs: int in [7, 25]:
 		var sim := wsim([[group("cultist", 1)]], secs)
 		var ticks := SimTime.ticks(secs)
-		assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+		assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 		assert_int(sim.state.wave_index).is_equal(0)
 		assert_int(sim.state.waves_total).is_equal(1)
 		assert_int(sim.state.build_ticks_left).is_equal(ticks)
@@ -35,12 +35,12 @@ func test_timer_counts_down_one_per_step_and_expiry_starts_wave_one() -> void:
 	run(sim, 1)
 	assert_int(sim.state.build_ticks_left).is_equal(n - 1)
 	var early := run(sim, n - 2)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(sim.state.build_ticks_left).is_equal(1)
 	assert_array(of_type(early, SimEvent.Type.WAVE_STARTED)).is_empty()
 	var ev := run(sim, 1)
 	assert_int(sim.state.tick).is_equal(n)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_int(sim.state.wave_index).is_equal(1)
 	assert_int(sim.state.build_ticks_left).is_equal(0)
 	var started := of_type(ev, SimEvent.Type.WAVE_STARTED)
@@ -133,12 +133,12 @@ func test_wave_stays_open_while_a_real_enemy_lives_then_clears() -> void:
 	run(sim, SimTime.ticks(1))
 	var open := run(sim, 20)
 	assert_array(of_type(open, SimEvent.Type.WAVE_CLEARED)).is_empty()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	kill_real(sim)
 	sim.drain_events()
 	var ev := run(sim, 1)
 	assert_int(of_type(ev, SimEvent.Type.WAVE_CLEARED).size()).is_equal(1)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 
 
 func test_unspawned_delayed_group_holds_the_wave_open() -> void:
@@ -148,7 +148,7 @@ func test_unspawned_delayed_group_holds_the_wave_open() -> void:
 	kill_real(sim)
 	var ev := run(sim, SimTime.ticks(3.0) - 2)  # everything spawned so far is dead
 	assert_array(of_type(ev, SimEvent.Type.WAVE_CLEARED)).is_empty()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	run(sim, 2)
 	assert_int(sim.state.enemies.size()).is_equal(1)  # the hybrid is out now
 	kill_real(sim)
@@ -225,8 +225,8 @@ func test_last_wave_pays_bonus_clears_and_wins_in_the_same_tick() -> void:
 		SimEvent.Type.OUTCOME])
 	assert_int(ev.back().tick).is_equal(sim.state.tick)
 	assert_dict(of_type(ev, SimEvent.Type.OUTCOME)[0].data).is_equal({"result": "won"})
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.DONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.DONE)
 	assert_int(sim.state.gold).is_equal(gold + bonus_for(sim, 1))
 
 
@@ -237,15 +237,15 @@ func test_lighthouse_falling_on_the_clearing_tick_loses_without_bonus() -> void:
 	all.append_array(run(sim, SimTime.ticks(1)))
 	for i in 600:
 		all.append_array(run(sim, 1))
-		if sim.state.outcome != SimState.Outcome.NONE:
+		if sim.state.outcome != SimEnums.Outcome.NONE:
 			break
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	assert_int(sim.state.lighthouse_hp).is_equal(0)
 	assert_array(of_type(all, SimEvent.Type.WAVE_CLEARED)).is_empty()
 	for e in of_type(all, SimEvent.Type.GOLD_CHANGED):
 		assert_str(e.data["reason"]).is_not_equal("wave_bonus")
 	assert_int(sim.state.gold).is_equal(gold)
-	assert_int(sim.state.phase).is_not_equal(SimState.Phase.DONE)
+	assert_int(sim.state.phase).is_not_equal(SimEnums.Phase.DONE)
 
 
 func test_leaks_still_pay_the_full_wave_bonus() -> void:
@@ -269,7 +269,7 @@ func test_everything_is_frozen_after_the_outcome() -> void:
 	run(sim, SimTime.ticks(1))
 	kill_real(sim)
 	run(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	var tick := sim.state.tick
 	var gold := sim.state.gold
 	assert_array(run(sim, 50)).is_empty()
@@ -289,7 +289,7 @@ func test_start_wave_outside_build_is_a_no_op() -> void:
 	director.start_wave(sim, false)
 	director.start_wave(sim, true)
 	assert_int(sim.state.wave_index).is_equal(1)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_array(sim.drain_events()).is_empty()
 
 
@@ -297,6 +297,6 @@ func test_scripted_spawner_sims_keep_phase_none() -> void:
 	var sim := tsim()
 	sim.set_spawner(ScriptedSpawner.new([[3, "cultist"]]))
 	run(sim, 10)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.NONE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.NONE)
 	assert_int(sim.state.wave_index).is_equal(0)
 	assert_int(sim.state.build_ticks_left).is_equal(0)

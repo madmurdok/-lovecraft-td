@@ -8,7 +8,7 @@ extends RefCounted
 
 
 ## LT-52 (LT-46 §2.2): an allied unit within this many cells of an enemy it chases holds it.
-const ALLY_CONTACT := 0.4
+const ALLY_CONTACT := TowerDef.DEFAULT_SUMMON_CONTACT
 
 var _ctx: SimContext
 var _state: SimState
@@ -32,7 +32,7 @@ func _init(ctx: SimContext, combat: CombatSystem) -> void:
 ## is set or `hp` <= 0 (then nothing changes and no event is emitted).
 func spawn(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,
 		flying: bool, lifetime_ticks: int, leash: float, contact := ALLY_CONTACT) -> int:
-	if _state.outcome != SimState.Outcome.NONE or hp <= 0.0:
+	if _state.outcome != SimEnums.Outcome.NONE or hp <= 0.0:
 		return 0
 	var a := SimAlly.new()
 	a.id = _ctx.next_id()
@@ -171,7 +171,7 @@ func _ally_target(a: SimAlly, held: Dictionary[int, bool]) -> SimEnemy:
 ## with no damage either way. The unit's dps is x madness.damage_multiplier while sanity is
 ## in MADNESS and its circle is madness_affected, read every tick (§3 "units deal").
 func ally_combat() -> void:
-	var madness := _state.sanity_state == SimState.SanityState.MADNESS
+	var madness := _state.sanity_state == SimEnums.SanityState.MADNESS
 	for a in _state.allies:
 		if not a.is_live() or a.held_id < 0:
 			continue

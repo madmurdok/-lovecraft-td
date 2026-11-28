@@ -30,7 +30,7 @@ static func play(config: GameConfig, run_seed: int, sink := Callable()) -> Simul
 				cells.append(Vector2i(x, y))
 	sim.debug_set_sanity(80.0)
 	var next_build := 0
-	while sim.state.outcome == SimState.Outcome.NONE and sim.state.tick < MAX_TICKS:
+	while sim.state.outcome == SimEnums.Outcome.NONE and sim.state.tick < MAX_TICKS:
 		if sim.state.tick % 90 == 0 and next_build < BUILDS.size():
 			if sim.build_tower(BUILDS[next_build], cells[next_build * 7 % cells.size()]) \
 					== SimCommand.CommandResult.OK:

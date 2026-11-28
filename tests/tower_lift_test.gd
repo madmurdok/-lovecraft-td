@@ -387,7 +387,7 @@ func test_a_post_is_never_lifted_and_the_gaunt_keeps_its_lift_for_a_tower() -> v
 	var b := build(sim, SHOOTER, Vector2i(2, 0))
 	var men := b.crew
 	assert_int(men).is_greater(0)
-	sim.state.phase = SimState.Phase.WAVE
+	sim.state.phase = SimEnums.Phase.WAVE
 	sim.state.crew[SHOOTER] = _crew_cfg.crew.post.crew
 	assert_int(sim.deploy(SHOOTER, NARROW_AT)).is_equal(SimCommand.CommandResult.OK)
 	var post := sim.tower_by_id(sim.state.tower_at[NARROW_AT])

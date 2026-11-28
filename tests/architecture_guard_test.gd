@@ -216,12 +216,12 @@ func test_g2_role_matcher_denies_the_raw_forms_and_passes_the_named_roles() -> v
 
 ## G3 (LT-76, LT-77, LT-35): one cell centre. Under sim/, tools/, scenes/ and ui/ a
 ## hand-written centre (`.x + 0.5`, `0.5 + .y`, `Vector2(c) + Vector2(0.5, 0.5)`,
-## continuation lines joined) appears only in the topologies' centre(): sim/rules/square_grid.gd
-## and sim/rules/hex_grid.gd (LT-108 F5).
+## continuation lines joined) appears only in the topologies' centre(): sim/grid/square_grid.gd
+## and sim/grid/hex_grid.gd (LT-108 F5).
 ## B4: the scan covers BoardView and the board layers (scenes/), which take centres from
 ## GridTopology.centre and map them with BoardView.cell_to_world.
 const G3_DIRS := ["res://sim", "res://tools", "res://scenes", "res://ui"]
-const G3_HOME := ["res://sim/rules/square_grid.gd", "res://sim/rules/hex_grid.gd"]
+const G3_HOME := ["res://sim/grid/square_grid.gd", "res://sim/grid/hex_grid.gd"]
 const G3_CENTRE := "\\.(x|y)\\s*\\+\\s*0\\.5\\b|\\b0\\.5\\s*\\+\\s*[\\w.]*\\.(x|y)\\b" \
 	+ "|\\+\\s*Vector2\\(\\s*0\\.5\\s*,\\s*0\\.5\\s*\\)"
 
@@ -359,11 +359,11 @@ func test_g7_catches_planted_writes_and_passes_reads() -> void:
 		"G7 fired on a read: " + ", ".join(false_hits)).is_empty()
 
 
-## G10 (LT-77): one topology. Outside the topology files (sim/rules/*grid*.gd) no
+## G10 (LT-77): one topology. Outside the topology files (sim/grid/*grid*.gd) no
 ## neighbour arithmetic, board-size loops, bounds test, NEIGHBOURS table or hand-written
 ## centre-to-centre length: those are GridTopology.neighbours / cells / contains / distance.
 const G10_DIRS := ["res://sim", "res://tools", "res://scenes", "res://ui"]
-const G10_HOME_DIR := "res://sim/rules/"
+const G10_HOME_DIR := "res://sim/grid/"
 const G10_DENY := "Vector2i\\.(LEFT|RIGHT|UP|DOWN)\\b" \
 	+ "|\\bfor\\s+\\w+\\s+in\\s+[\\w.]*\\.(width|height)\\b" \
 	+ "|\\.in_bounds\\(|\\bNEIGHBOURS\\b" \
@@ -410,7 +410,7 @@ func test_g10_one_topology() -> void:
 ## fill_cell / outline_cell), no hand-built cell corner `- Vector2(0.5, 0.5)` (G3 owns the
 ## `+` form) and no topology built outside GridFactory (`<Name>Grid.new(`).
 const G15_DIRS := ["res://sim", "res://tools", "res://scenes", "res://ui"]
-const G15_FACTORY := "res://sim/rules/grid_factory.gd"
+const G15_FACTORY := "res://sim/grid/grid_factory.gd"
 const G15_RECT := "\\bcell_rect\\b|-\\s*Vector2\\(\\s*0\\.5\\s*,\\s*0\\.5\\s*\\)"
 const G15_NEW := "\\b[A-Z]\\w*Grid\\.new\\("
 

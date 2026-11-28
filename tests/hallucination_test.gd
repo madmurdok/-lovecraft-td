@@ -193,7 +193,7 @@ func test_no_fake_in_the_build_phase_and_no_candidates_outside_a_wave() -> void:
 	rec.until(T.WAVE_STARTED, 2)
 	assert_array(rec.fakes).is_empty()
 	rec.until(T.WAVE_CLEARED, 2)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.DONE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.DONE)
 	assert_array(director.fake_candidates(sim)).is_empty()  # DONE
 
 
@@ -204,7 +204,7 @@ func test_no_fake_once_the_waves_groups_are_exhausted() -> void:
 	var start := rec.until(T.WAVE_STARTED).tick
 	rec.step(2 * _interval(sim, "fraying"))
 	# The real hybrid is still walking, so the wave is open: only exhaustion stops fakes.
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_int(sim.state.enemies.size()).is_equal(1)
 	assert_int(sim.state.tick - start).is_equal(2 * _interval(sim, "fraying"))
 	assert_array(rec.fakes).is_empty()
@@ -501,7 +501,7 @@ func test_wave_end_dissolves_live_fakes_before_the_bonus_and_the_clear() -> void
 	var out := _clear_with_live_fakes(sim)
 	assert_array(out.map(func(e: SimEvent) -> int: return e.type)).is_equal(
 		[T.FAKE_DISSOLVED, T.FAKE_DISSOLVED, T.GOLD_CHANGED, T.WAVE_CLEARED, T.BUILD_STARTED])
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_array(sim.state.enemies).is_empty()
 
 

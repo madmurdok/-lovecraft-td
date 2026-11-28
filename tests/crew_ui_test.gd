@@ -55,7 +55,7 @@ func _hire(kind: String, n: int) -> void:
 func _night() -> void:
 	assert_int(_game.commands.call_wave()).is_equal(R.OK)
 	_game.advance(0.0)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 
 
 func _post_crew() -> int:
@@ -239,8 +239,8 @@ func test_post_view_has_no_upgrade_or_sell_and_closes_at_dawn() -> void:
 	assert_int(_game.sim.debug_end_night()).is_equal(R.OK)
 	for i in 200:
 		_game.advance(1.0 / 20.0)
-		if _game.sim.state.phase != SimState.Phase.WAVE:
+		if _game.sim.state.phase != SimEnums.Phase.WAVE:
 			break
-	assert_int(_game.sim.state.phase).is_not_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_not_equal(SimEnums.Phase.WAVE)
 	assert_bool(_game.sim.state.tower_at.has(cell)).is_false()
 	assert_bool(tp.visible).is_false()

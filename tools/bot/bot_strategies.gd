@@ -55,7 +55,7 @@ func cap_allows(sim: Simulation, strat: String, delta: float) -> bool:
 func act(sim: Simulation, strat: String, idx: int, built: Dictionary) -> int:
 	if table.row(strat).buy_sanity:
 		sim.buy_sanity()  # refused unless exit_rule is "buyout" and state is MADNESS
-	if sim.state.phase == SimState.Phase.WAVE:
+	if sim.state.phase == SimEnums.Phase.WAVE:
 		night_flare(sim)
 		night_posts(sim)
 		return idx  # LT-27 §3: night; builds, upgrades and sales are day only
@@ -101,7 +101,7 @@ func act(sim: Simulation, strat: String, idx: int, built: Dictionary) -> int:
 		built[id] = built.get(id, 0) + 1
 		idx += 1
 	hire_reserve(sim)
-	if sim.state.phase == SimState.Phase.BUILD:
+	if sim.state.phase == SimEnums.Phase.BUILD:
 		sim.call_wave()
 	return idx
 

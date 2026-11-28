@@ -457,7 +457,7 @@ func test_overlay_reads_the_selection_and_paints_no_cast_on_an_empty_one() -> vo
 	_game.selection.show_cell(C2)
 	_game.selection.set_ring(50.0, "light")  # a caster on C2 whose ring covers every tower
 	assert_str(o.preview_cast(t)).is_equal(
-		"light" if _game.sim.state.phase == SimState.Phase.BUILD else "")
+		"light" if _game.sim.state.phase == SimEnums.Phase.BUILD else "")
 	_game.selection.show_cell(t.cell)  # the tower's own cell is never tinted
 	_game.selection.set_ring(50.0, "light")
 	assert_str(o.preview_cast(t)).is_equal("")

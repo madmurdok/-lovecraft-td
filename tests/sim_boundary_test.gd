@@ -50,7 +50,7 @@ const SIM_FORBIDDEN_WITH_STRINGS := [
 ## `_ctx.randi_range(stream, a, b)`, `rng.randi_range(...)` on a SimRng). Outside the RNG's
 ## homes no code line may reach a generator (`.rng(` / `.stream(`, the inspection accessors)
 ## or name RandomNumberGenerator. Matched on code with comments and strings blanked.
-const SIM_RNG_HOMES := ["res://sim/core/sim_rng.gd", "res://sim/core/systems/sim_context.gd",
+const SIM_RNG_HOMES := ["res://sim/kernel/sim_rng.gd", "res://sim/core/systems/sim_context.gd",
 	"res://sim/core/simulation.gd", "res://sim/mapgen/map_rng.gd"]
 const SIM_DRAW_BYPASS := ["\\.(?:rng|stream)\\s*\\(", "\\bRandomNumberGenerator\\b"]
 ## A member or index step of an access chain: `.x` or `[...]`.
@@ -1000,11 +1000,11 @@ func _frame_run(config: GameConfig, frame_seed: int) -> Game:
 		shadow.speed = game.clock.speed
 		expected += shadow.advance(delta)
 		game.advance(delta)
-		if game.sim.state.outcome == SimState.Outcome.NONE:
+		if game.sim.state.outcome == SimEnums.Outcome.NONE:
 			assert_int(game.sim.state.tick).override_failure_message(
 				"frame %d: Game stepped %d ticks, the clock granted %d" % [frame,
 				game.sim.state.tick, expected]).is_equal(expected)
-		if game.sim.state.tick >= 1800 or game.sim.state.outcome != SimState.Outcome.NONE:
+		if game.sim.state.tick >= 1800 or game.sim.state.outcome != SimEnums.Outcome.NONE:
 			break
 	return game
 

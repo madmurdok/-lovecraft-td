@@ -1,17 +1,9 @@
 class_name SimState
 extends RefCounted
-## Everything the simulation knows; scenes read it directly, read-only (design note LT-4 §1.4).
-
-enum Outcome {NONE, WON, LOST}
-## Wave flow (LT-5). NONE = no WaveDirector attached (tests with ScriptedSpawner);
-## DONE = the last wave was cleared (the win follows in the same tick).
-enum Phase {NONE, BUILD, WAVE, DONE}
-## Sanity thresholds, sanest first (GDD §5.3; sanity.json `thresholds`). Derived from
-## `sanity` by Simulation.sanity_state_for; MADNESS only at exactly 0 (LT-10).
-enum SanityState {LUCID, WHISPERS, FRAYING, MADNESS}
+## Everything the simulation knows; presentation reads SimSnapshot, never this (G16) (design note LT-4 §1.4).
 
 var tick := 0  ## completed steps; the first step() runs tick 1
-var outcome := Outcome.NONE  ## once not NONE, step() is a no-op
+var outcome := SimEnums.Outcome.NONE  ## once not NONE, step() is a no-op
 var lighthouse_hp := 0
 var map: MapDef
 var enemies: Array[SimEnemy] = []  ## id order
@@ -38,7 +30,7 @@ var tower_at: Dictionary[Vector2i, int] = {}  ## occupied cell -> tower id
 ## LT-32 §2.2: crew kind -> men in the reserve (not on a tower or post); empty when crew is
 ## off. Changes only through CrewSystem (hire, build, sell, deploy, dawn).
 var crew: Dictionary[String, int] = {}
-var phase := Phase.NONE
+var phase := SimEnums.Phase.NONE
 var wave_index := 0  ## 1-based number of the current or last started wave; 0 before wave 1
 var waves_total := 0  ## number of waves in waves.json (0 without a WaveDirector)
 var build_ticks_left := 0  ## ticks until the next wave starts by itself; 0 outside BUILD
@@ -46,7 +38,7 @@ var sanity := 0.0  ## global pool, 0..sanity_cap; from sanity.start (LT-10)
 ## LT-23 §1: sanity.max minus the sanity_reserve of every standing tower, floored at 0.
 ## Changes only in build/upgrade/sell; sanity never rises above it.
 var sanity_cap := 0.0
-var sanity_state := SanityState.LUCID  ## derived from `sanity`; changes emit SANITY_STATE_CHANGED
+var sanity_state := SimEnums.SanityState.LUCID  ## derived from `sanity`; changes emit SANITY_STATE_CHANGED
 ## LT-30 (LT-26 §1.1, §1.2): lighthouse level, 0 = L1 (index into economy.beam.levels).
 var lighthouse_level := 0
 ## Base beam direction, a unit vector as two 64-bit floats (Vector2 is 32-bit); starts

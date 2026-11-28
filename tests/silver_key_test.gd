@@ -64,7 +64,7 @@ func _set_sanity(sim: Simulation, v: float) -> void:
 
 func _madness(sim: Simulation, real := 1.0, fake := 0.0, empty := 0.0) -> void:
 	_set_sanity(sim, 0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	var m := sim.config.sanity.madness
 	m.shot_real = real
 	m.shot_fake = fake

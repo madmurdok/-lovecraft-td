@@ -534,7 +534,7 @@ func _open_picker_at_night() -> void:
 	_game.sim.state.gold = 10000
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
 	_game.advance(0.0)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	_game._on_cell_clicked(_buildable_cell())
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -593,7 +593,7 @@ func test_the_list_follows_the_phase_through_refresh() -> void:
 		cap * TowerPicker.ROW_H + TowerPicker.GROUP_H))
 	assert_int(pinned.get_child_count()).is_equal(heads_n + 1)  # the scrollbar spacer
 	# Dawn (the picker reads the phase).
-	_game.sim.state.phase = SimState.Phase.BUILD
+	_game.sim.state.phase = SimEnums.Phase.BUILD
 	GameFixture.sync(_game)  # LT-85: poked on the sim directly
 	pk.refresh()
 	await get_tree().process_frame

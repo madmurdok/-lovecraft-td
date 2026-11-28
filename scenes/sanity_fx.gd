@@ -36,7 +36,7 @@ const COPY_MARGIN := 32.0
 @export var pulse_seconds := 0.8  ## jolt after a threshold change
 
 var game: Game
-var shown_state := SimState.SanityState.LUCID  ## LT-85: not `state` (G16)
+var shown_state := SimEnums.SanityState.LUCID  ## LT-85: not `state` (G16)
 var level := 0.0  ## smoothed 0..1
 var pulse := 0.0  ## 1 right after a threshold change, decays to 0
 var madness := 0.0  ## smoothed 0..1 madness grade
@@ -96,7 +96,7 @@ func tick(delta: float) -> void:
 	var s := game.snapshot
 	shown_state = s.sanity_state
 	level = move_toward(level, target_level(), level_speed * delta)
-	var mad_target := 1.0 if shown_state == SimState.SanityState.MADNESS else 0.0
+	var mad_target := 1.0 if shown_state == SimEnums.SanityState.MADNESS else 0.0
 	madness = move_toward(madness, mad_target, level_speed * delta)
 	pulse = maxf(0.0, pulse - delta / pulse_seconds)
 	_apply()
@@ -106,7 +106,7 @@ func tick(delta: float) -> void:
 func _snap() -> void:
 	shown_state = game.snapshot.sanity_state
 	level = target_level()
-	madness = 1.0 if shown_state == SimState.SanityState.MADNESS else 0.0
+	madness = 1.0 if shown_state == SimEnums.SanityState.MADNESS else 0.0
 	_apply()
 
 
@@ -114,9 +114,9 @@ func _snap() -> void:
 func target_level() -> float:
 	var s := game.snapshot
 	var i := int(s.sanity_state)
-	if i <= SimState.SanityState.LUCID:
+	if i <= SimEnums.SanityState.LUCID:
 		return state_levels[0]
-	if i >= SimState.SanityState.MADNESS:
+	if i >= SimEnums.SanityState.MADNESS:
 		return state_levels[3]
 	var th := game.sim.config.sanity.thresholds
 	var top := th[SanityConfig.STATES[i - 1]].min_sanity
@@ -151,10 +151,10 @@ func screen_scale() -> float:
 
 
 func _apply() -> void:
-	var fraying := shown_state >= SimState.SanityState.FRAYING
-	var whispers := shown_state >= SimState.SanityState.WHISPERS
+	var fraying := shown_state >= SimEnums.SanityState.FRAYING
+	var whispers := shown_state >= SimEnums.SanityState.WHISPERS
 	# Fraying flicker grows with the level and stays at its maximum in Madness (§5.4).
-	var f_lo := state_levels[SimState.SanityState.FRAYING]
+	var f_lo := state_levels[SimEnums.SanityState.FRAYING]
 	flicker = max_flicker * clampf(0.55 + 0.45 * (level - f_lo) / maxf(1.0 - f_lo, 0.001),
 		0.0, 1.0) if fraying else 0.0
 	ui_jitter_material.set_shader_parameter("jitter_px",

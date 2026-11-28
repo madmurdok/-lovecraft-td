@@ -6,7 +6,7 @@ extends WaveTestBase
 ## Balance numbers are read from config.
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const RIFLE := "rifleman"
 const HARP := "harpooner"
 const SIGN := "elder_sign"
@@ -54,7 +54,7 @@ func _assert_refused(sim: Simulation, t: SimTower, branch: String, want: R) -> v
 func _build_phase_sim() -> Array:
 	var sim := wsim([[group("cultist", 1)], [group("cultist", 1)]], 25)
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	_rich(sim)
 	var t := build(sim, RIFLE)
 	sim.drain_events()
@@ -67,7 +67,7 @@ func _wave_sim() -> Array:
 	var sim: Simulation = pair[0]
 	assert_int(sim.call_wave()).is_equal(R.OK)
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	sim.drain_events()
 	return pair
 
@@ -123,7 +123,7 @@ func test_l2_to_l3_takes_the_chosen_branch_and_its_stats() -> void:
 func test_outcome_reached_comes_first_and_changes_nothing() -> void:
 	var sim := _rich(tsim())
 	var t := build(sim, RIFLE)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	_assert_refused(sim, t, "", R.OUTCOME_REACHED)
 	_assert_refused(sim, t, "c", R.OUTCOME_REACHED)
 	assert_int(sim.upgrade_tower(9999)).is_equal(R.OUTCOME_REACHED)
@@ -228,7 +228,7 @@ func test_upgrade_is_allowed_in_build_and_in_phase_none() -> void:
 	var sim: Simulation = pair[0]
 	_up(sim, pair[1])
 	var bare := _rich(tsim())
-	assert_int(bare.state.phase).is_equal(SimState.Phase.NONE)
+	assert_int(bare.state.phase).is_equal(SimEnums.Phase.NONE)
 	var t := build(bare, RIFLE)
 	_up(bare, t)
 
@@ -239,11 +239,11 @@ func test_upgrade_is_allowed_again_in_the_next_build_phase() -> void:
 	var t: SimTower = pair[1]
 	_assert_refused(sim, t, "", R.NOT_BUILD_PHASE)
 	for i in 3000:
-		if sim.state.phase == SimState.Phase.BUILD:
+		if sim.state.phase == SimEnums.Phase.BUILD:
 			break
 		kill_real(sim)
 		sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	_up(sim, t)
 
 

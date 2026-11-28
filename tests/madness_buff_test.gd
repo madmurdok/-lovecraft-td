@@ -7,7 +7,7 @@ extends WaveTestBase
 ## are read from config.
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const SIGN := "elder_sign"
 const RIFLE := "rifleman"
 const FAR := 1.0  ## path cell 1: outside every aura of a tower at TOWER (7, 1)

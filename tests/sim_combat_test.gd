@@ -152,7 +152,7 @@ func test_apply_damage_ignores_unknown_dead_and_post_outcome_targets() -> void:
 	_drain()
 	assert_float(_combat.apply_damage(e.id, 10.0, "test")).is_equal(0.0)  # already dead
 	var f := _enemy("hybrid", 8.0, 20.0)
-	_ctx.state.outcome = SimState.Outcome.LOST
+	_ctx.state.outcome = SimEnums.Outcome.LOST
 	assert_float(_combat.apply_damage(f.id, 10.0, "test")).is_equal(0.0)
 	assert_float(f.hp).is_equal(20.0)
 	assert_array(_drain()).is_empty()
@@ -457,7 +457,7 @@ func test_spawn_places_a_unit_with_the_next_id_and_emits_the_event() -> void:
 func test_spawn_refuses_without_hp_or_after_the_outcome_and_changes_nothing() -> void:
 	var next := _ctx.state.next_id
 	assert_int(_ally.spawn(0, SC, Vector2.ZERO, 0.0, 1.0, 1.0, false, 0, 1.0)).is_equal(0)
-	_ctx.state.outcome = SimState.Outcome.WON
+	_ctx.state.outcome = SimEnums.Outcome.WON
 	assert_int(_ally.spawn(0, SC, Vector2.ZERO, 10.0, 1.0, 1.0, false, 0, 1.0)).is_equal(0)
 	assert_int(_ctx.state.next_id).is_equal(next)
 	assert_array(_ctx.state.allies).is_empty()

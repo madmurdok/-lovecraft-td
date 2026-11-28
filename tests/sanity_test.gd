@@ -4,7 +4,7 @@ extends WaveTestBase
 ## clamping, threshold states and their events. Sanity values are compared approximately.
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const FAR_CELLS := 0.0  ## path cell 0: 7+ cells from the default tower, outside any radius
 
 
@@ -526,7 +526,7 @@ func _until_cleared(sim: Simulation, n: int) -> Array[SimEvent]:
 		var ev := sim.drain_events()
 		all.append_array(ev)
 		seen += of_type(ev, T.WAVE_CLEARED).size()
-		if seen >= n or sim.state.outcome != SimState.Outcome.NONE:
+		if seen >= n or sim.state.outcome != SimEnums.Outcome.NONE:
 			break
 		kill_real(sim)
 	return all
@@ -564,7 +564,7 @@ func test_the_last_wave_also_pays_in_the_tick_the_game_is_won() -> void:
 	_set_sanity(sim, 50.0)
 	var regen: float = sim.config.sanity.regen_between_waves
 	var events := _until_cleared(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	var ev := _changes(events)
 	assert_int(ev.size()).is_equal(1)
 	assert_str(ev[0].data["reason"]).is_equal("between_waves")
@@ -604,7 +604,7 @@ func test_between_waves_regen_can_lift_out_of_a_state() -> void:
 # --- frozen after the outcome ------------------------------------------------
 
 func test_award_wave_sanity_pays_nothing_after_the_outcome() -> void:
-	for outcome: SimState.Outcome in [SimState.Outcome.WON, SimState.Outcome.LOST]:
+	for outcome: SimEnums.Outcome in [SimEnums.Outcome.WON, SimEnums.Outcome.LOST]:
 		var sim := tsim()
 		_set_sanity(sim, 50.0)
 		sim.state.outcome = outcome
@@ -618,7 +618,7 @@ func test_sanity_does_not_move_after_the_outcome() -> void:
 	build(sim, "rifleman")
 	put(sim, "shoggoth", 7.0)
 	_set_sanity(sim, 50.0)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	var events := run(sim, 10)
 	assert_float(sim.state.sanity).is_equal(50.0)
 	assert_array(events).is_empty()
@@ -627,7 +627,7 @@ func test_sanity_does_not_move_after_the_outcome() -> void:
 func test_a_wave_won_freezes_sanity_afterwards() -> void:
 	var sim := wsim([[group("cultist", 1)]])
 	_until_cleared(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	var s := sim.state.sanity
 	run(sim, 30)
 	assert_float(sim.state.sanity).is_equal(s)

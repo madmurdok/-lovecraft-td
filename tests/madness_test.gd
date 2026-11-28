@@ -6,7 +6,7 @@ extends WaveTestBase
 ## from config; the exit rule and the split are switched on the loaded config object.
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const NECRO := "necronomicon_reader"
 const SIGN := "elder_sign"
 const REAL_CELLS := 6.0  ## parked real: 1.4 cells from the default tower
@@ -229,7 +229,7 @@ func test_astray_shots_never_hurt_the_player_side() -> void:
 	assert_int(sim.state.lighthouse_hp).is_equal(hp)
 	assert_int(sim.state.towers.size()).is_equal(towers)
 	assert_int(sim.state.gold).is_equal(gold)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 
 
 # --- damage ----------------------------------------------------------------------------
@@ -418,7 +418,7 @@ func test_permanent_and_buyout_madness_survive_every_wave_clear() -> void:
 		_rule(sim, rule)
 		_set_sanity(sim, 0.0)
 		var events := _until_cleared(sim, 3)
-		assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+		assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 		assert_array(of_type(events, T.SANITY_CHANGED)).override_failure_message(rule).is_empty()
 		assert_array(of_type(events, T.SANITY_STATE_CHANGED)).is_empty()
 		assert_float(sim.state.sanity).is_equal(0.0)
@@ -618,7 +618,7 @@ func test_buyout_works_with_exactly_the_cost_and_during_a_wave() -> void:
 	var sim := _buyout_sim()
 	sim.call_wave()
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	sim.state.gold = sim.config.sanity.madness.buyout_cost
 	sim.drain_events()
 	assert_int(sim.buy_sanity()).is_equal(SimCommand.CommandResult.OK)
@@ -643,7 +643,7 @@ func test_refused_buyouts_change_nothing_and_report_the_first_failing_reason() -
 	poor.state.gold = poor.config.sanity.madness.buyout_cost - 1
 	cases["poor"] = [poor, R.NOT_ENOUGH_GOLD]
 	var over := _buyout_sim()
-	over.state.outcome = SimState.Outcome.LOST
+	over.state.outcome = SimEnums.Outcome.LOST
 	cases["outcome"] = [over, R.OUTCOME_REACHED]
 	var order := _buyout_sim()  # outcome > rule > madness > gold
 	_rule(order, "permanent")
@@ -687,7 +687,7 @@ func _until_cleared(sim: Simulation, n: int) -> Array[SimEvent]:
 		var ev := sim.drain_events()
 		all.append_array(ev)
 		seen += of_type(ev, T.WAVE_CLEARED).size()
-		if seen >= n or sim.state.outcome != SimState.Outcome.NONE:
+		if seen >= n or sim.state.outcome != SimEnums.Outcome.NONE:
 			break
 		kill_real(sim)
 	return all
@@ -732,7 +732,7 @@ func test_auto_restore_also_fires_on_the_last_wave_in_the_tick_it_is_won() -> vo
 	_rule(sim, "auto_restore")
 	_set_sanity(sim, 0.0)
 	var events := _until_cleared(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	var changes := of_type(events, T.SANITY_CHANGED)
 	assert_int(changes.size()).is_equal(1)
 	assert_str(changes[0].data["reason"]).is_equal("auto_restore")
@@ -766,7 +766,7 @@ func test_madness_entered_in_build_lasts_the_next_wave_and_ends_at_its_clear() -
 	var regen := sim.config.sanity.regen_between_waves
 	_set_sanity(sim, 50.0)
 	_until_cleared(sim, 1)  # leaves us at the start of BUILD
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	_set_sanity(sim, 0.0)  # madness entered in BUILD
 	for i in 5:
 		sim.step()

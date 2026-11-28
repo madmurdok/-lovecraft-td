@@ -17,7 +17,7 @@ func before_test() -> void:
 	_vp = GameFixture.make_viewport(self)
 	_game = GameFixture.make_game(_vp, r.config, 7)
 	await get_tree().process_frame
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 
 
 func after_test() -> void:

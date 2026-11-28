@@ -85,7 +85,7 @@ func _night() -> void:
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
 	_game.sim.step()
 	_game.advance(0.0)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 
 
 func _enemy(at: Vector2, fake := false) -> int:
@@ -103,7 +103,7 @@ func _no_view() -> bool:
 
 func test_dawn_shows_the_overlay_with_the_idle_text_and_dusk_closes_every_view_and_hides_it() -> void:
 	await _start()
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_bool(_game.side_panel.visible).is_true()
 	assert_bool(_game.side_panel.idle_label.visible).is_true()
 	assert_str(_game.side_panel.idle_label.text).is_equal(SidePanel.IDLE_TEXT)
@@ -157,17 +157,17 @@ func test_day_esc_and_a_water_click_close_the_view_and_the_overlay_stays_with_th
 func test_the_overlay_shows_in_every_phase_but_the_wave_and_never_after_the_outcome() -> void:
 	await _start()
 	var s := _game.snapshot
-	for phase: SimState.Phase in [SimState.Phase.NONE, SimState.Phase.BUILD,
-			SimState.Phase.DONE]:
+	for phase: SimEnums.Phase in [SimEnums.Phase.NONE, SimEnums.Phase.BUILD,
+			SimEnums.Phase.DONE]:
 		s.phase = phase
 		_game.side_panel.sync_visible()
 		assert_bool(_game.side_panel.visible).override_failure_message("phase %d" % phase) \
 			.is_true()
-	s.phase = SimState.Phase.WAVE
+	s.phase = SimEnums.Phase.WAVE
 	_game.side_panel.sync_visible()
 	assert_bool(_game.side_panel.visible).is_false()
-	s.phase = SimState.Phase.NONE
-	s.outcome = SimState.Outcome.LOST
+	s.phase = SimEnums.Phase.NONE
+	s.outcome = SimEnums.Outcome.LOST
 	_game.side_panel.sync_visible()
 	assert_bool(_game.side_panel.visible).is_false()
 
@@ -277,8 +277,8 @@ func _to_the_lighthouse(id: int) -> SimEnemy:
 	e.distance = e.route.length
 	_game.sim.step()
 	_game.advance(0.0)  # consumes the LEAKED / FAKE_DISSOLVED event
-	assert_int(_game.sim.state.outcome).is_equal(SimState.Outcome.NONE)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	return e
 
 

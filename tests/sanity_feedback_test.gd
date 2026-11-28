@@ -112,7 +112,7 @@ func test_buyout_button_visibility_is_the_sim_buyout_query() -> void:
 		if mad:
 			m.exit_rule = "buyout"
 			_set_sanity(0.0)
-			assert_int(_game.sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+			assert_int(_game.sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 		for rule: String in ["permanent", "buyout", "auto_restore"]:
 			m.exit_rule = rule
 			_game.hud.refresh()

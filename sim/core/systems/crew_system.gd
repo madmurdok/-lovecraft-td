@@ -71,7 +71,7 @@ func take_for_build(t: SimTower) -> void:
 ## OUTCOME_REACHED, NO_CREW (crew off or `kind` is no crew kind), NOT_ENOUGH_GOLD,
 ## NOT_BUILD_PHASE (at night, SimContext.day_only, last). Changes nothing.
 func can_hire(kind: String) -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var k := _kind(kind)
 	if k == null:
@@ -98,7 +98,7 @@ func hire(kind: String) -> SimCommand.CommandResult:
 ## order: OUTCOME_REACHED, NO_CREW, NOT_BUILDABLE, OCCUPIED, RESERVE_SHORT (the kind's
 ## reserve is below the post's crew), NOT_NIGHT (phase is not WAVE, last). Changes nothing.
 func can_deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	if _kind(kind) == null:
 		return SimCommand.CommandResult.NO_CREW
@@ -108,7 +108,7 @@ func can_deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult:
 		return SimCommand.CommandResult.OCCUPIED
 	if _state.crew.get(kind, 0) < _config.crew.post_of(kind).crew:
 		return SimCommand.CommandResult.RESERVE_SHORT
-	if _state.phase != SimState.Phase.WAVE:
+	if _state.phase != SimEnums.Phase.WAVE:
 		return SimCommand.CommandResult.NOT_NIGHT
 	return SimCommand.CommandResult.OK
 

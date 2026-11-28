@@ -5,7 +5,7 @@ extends WaveTestBase
 ## removed TowerInfo.drives_mad test), debug_set_sanity and replay_command.
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const R2 := SimCommand.CommandResult
 const SIGN := "elder_sign"
 const NECRO := "necronomicon_reader"
@@ -237,7 +237,7 @@ func test_debug_set_sanity_to_the_current_value_is_logged_without_an_event() -> 
 
 
 func test_debug_set_sanity_is_refused_once_the_run_is_over() -> void:
-	for outcome in [SimState.Outcome.WON, SimState.Outcome.LOST]:
+	for outcome in [SimEnums.Outcome.WON, SimEnums.Outcome.LOST]:
 		var sim := tsim()
 		sim.drain_events()
 		sim.state.outcome = outcome
@@ -251,7 +251,7 @@ func test_debug_set_sanity_is_refused_once_the_run_is_over() -> void:
 	put(lost, "cultist", 13.0).base_units_per_tick = 100000
 	for i in 200:
 		lost.step()
-	assert_int(lost.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(lost.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	assert_int(lost.debug_set_sanity(1.0)).is_equal(R2.OUTCOME_REACHED)
 
 
@@ -382,7 +382,7 @@ func test_replay_command_call_wave_sell_relics_buy_sanity_debug() -> void:
 	_same_as_direct(p, [0, "debug_set_sanity", 12.5], func(s: Simulation) -> int:
 		return s.debug_set_sanity(12.5))
 	_same_as_direct(p, [0, "call_wave"], func(s: Simulation) -> int: return s.call_wave())
-	assert_int(p[0].state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(p[0].state.phase).is_equal(SimEnums.Phase.WAVE)
 	var names: Array = p[0].state.command_log.map(func(e: Array) -> String: return e[1])
 	assert_array(names).is_equal(["sell_relics", "debug_set_sanity", "buy_sanity",
 		"debug_set_sanity", "call_wave"])
@@ -393,7 +393,7 @@ func test_replay_command_lighthouse_oil_flare() -> void:
 	var p := _twin()
 	for s: Simulation in p:
 		s.step()
-		assert_int(s.state.phase).is_equal(SimState.Phase.BUILD)
+		assert_int(s.state.phase).is_equal(SimEnums.Phase.BUILD)
 		s.state.oil = s.config.economy.flare.cost_oil - 1  # LT-57: one buy away from a flare
 	_same_as_direct(p, [1, "upgrade_lighthouse"], func(s: Simulation) -> int:
 		return s.upgrade_lighthouse())
@@ -522,7 +522,7 @@ func _ready_sim() -> Array:
 	sim.drain_events()
 	# LT-30: a day sim, so upgrade_lighthouse and buy_oil would apply; fire_flare (night
 	# only) gets its own night sim in the bad-args test.
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(sim.can_buy_oil()).is_equal(R2.OK)
 	assert_int(sim.can_upgrade_lighthouse()).is_equal(R2.OK)
 	return [sim, t.id]
@@ -609,7 +609,7 @@ func test_buyout_applies_ignores_gold_cap_and_outcome() -> void:
 	sim.state.gold = 0
 	assert_int(sim.can_buy_sanity()).is_not_equal(R2.OK)
 	assert_bool(sim.buyout_applies()).is_true()
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	assert_int(sim.can_buy_sanity()).is_equal(R2.OUTCOME_REACHED)
 	assert_bool(sim.buyout_applies()).is_true()
 
@@ -723,7 +723,7 @@ func _sim_in(st: String) -> Array:
 		"night":
 			assert_int(sim.call_wave()).is_equal(R2.OK)
 		"over":
-			sim.state.outcome = SimState.Outcome.LOST
+			sim.state.outcome = SimEnums.Outcome.LOST
 		"poor":
 			sim.state.gold = 0
 			sim.state.relics.clear()
@@ -807,7 +807,7 @@ func test_issue_equals_the_direct_call_for_every_command() -> void:
 	var p := _twin()
 	for s: Simulation in p:
 		s.step()
-		assert_int(s.state.phase).is_equal(SimState.Phase.BUILD)
+		assert_int(s.state.phase).is_equal(SimEnums.Phase.BUILD)
 		s.state.oil = s.config.economy.flare.cost_oil - 1
 	var c := Vector2i(3, 1)
 	_issued_same_as_direct(p, "build", [SIGN, c], func(s: Simulation) -> int:

@@ -3,7 +3,7 @@ extends RefCounted
 ## One RandomNumberGenerator per stream, all seeded from the run seed (design note LT-4 §4).
 ## Streams keep features independent: a new roll on COMBAT does not reshuffle SPAWN.
 ## Sim code draws only through randf / randi_range (LT-102); the numeric contract a port
-## must reproduce (PCG32 per stream, binary32 randf) is in the sim/core/sim_time.gd header.
+## must reproduce (PCG32 per stream, binary32 randf) is in the sim/kernel/sim_time.gd header.
 
 ## New streams are appended so existing ones keep their seeds. LOOT rolls real relic drops,
 ## GHOST_LOOT the tokens of fakes (LT-27 §1.2), so hallucinations never shift real loot.

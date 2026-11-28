@@ -145,7 +145,7 @@ func spike_context(now_usec: int) -> Dictionary:
 	return {
 		"t": "%.2fs" % (now_usec / 1000000.0),
 		"tick": st.tick,
-		"sanity": SimState.SanityState.keys()[st.sanity_state],
+		"sanity": SimEnums.SanityState.keys()[st.sanity_state],
 		"enemies": st.enemies.size(),
 		"towers": st.towers.size(),
 		"effects": board.fx_layer.effects.size() if board != null else 0,
@@ -265,20 +265,20 @@ func close_panels() -> void:
 ## LT-32 §4: the HUD's crew button: the crew view replaces whatever the side panel shows.
 func open_crew_panel() -> void:
 	close_panels()
-	if snapshot.outcome == SimState.Outcome.NONE:
+	if snapshot.outcome == SimEnums.Outcome.NONE:
 		crew_panel.open()
 
 
 func _on_cell_clicked(cell: Vector2i) -> void:
 	close_panels()
-	if snapshot.outcome != SimState.Outcome.NONE:
+	if snapshot.outcome != SimEnums.Outcome.NONE:
 		return
 	if cell == snapshot.map.lighthouse:
 		lighthouse_panel.open()
 	elif snapshot.tower_at(cell) != null:
 		tower_panel.open_for(snapshot.tower_at(cell).id)
 	elif snapshot.map.is_buildable(cell) \
-			and (snapshot.phase != SimState.Phase.WAVE or sim.config.crew_on()):
+			and (snapshot.phase != SimEnums.Phase.WAVE or sim.config.crew_on()):
 		picker.open_for(cell)  # LT-66 §2: by night only the reserve-post list (crew on)
 	else:
 		return
@@ -288,7 +288,7 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 ## LT-66 §4: a night click on a drawn enemy opens its monster card.
 func _on_enemy_clicked(id: int) -> void:
 	close_panels()
-	if snapshot.outcome == SimState.Outcome.NONE:
+	if snapshot.outcome == SimEnums.Outcome.NONE:
 		monster_card.open_for(id)
 		if board.last_pos.has(id):  # LT-66 §6.1 auto-reveal at the drawn position
 			board.camera.reveal(board.last_pos[id])

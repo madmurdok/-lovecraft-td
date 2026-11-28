@@ -103,7 +103,7 @@ func _run_into_wave() -> void:
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
 	_game.sim.step()
 	_game.advance(0.0)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 
 
 # --- 21: rect and scrolling ------------------------------------------------------------------
@@ -349,13 +349,13 @@ func test_upgrade_is_disabled_mid_wave_and_enabled_again_after_it() -> void:
 	assert_bool(_ups()[""].disabled).is_true()
 	assert_str(_ups()[""].text).ends_with(" (only by day)")
 	for i in 20000:
-		if _game.sim.state.phase == SimState.Phase.BUILD:
+		if _game.sim.state.phase == SimEnums.Phase.BUILD:
 			break
 		for e in _game.sim.state.enemies:
 			if not e.is_fake:
 				_game.sim.apply_damage(e.id, 1.0e9, "test")
 		_game.sim.step()
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	_game.sim.state.gold = 10000
 	_game.advance(0.0)
 	_game.tower_panel.refresh()
@@ -380,7 +380,7 @@ func test_upgrade_is_disabled_without_gold_and_enabled_when_gold_rises() -> void
 func test_upgrade_is_disabled_once_the_run_is_over() -> void:
 	await _start_game()
 	await _open_tower(RIFLE)
-	_game.sim.state.outcome = SimState.Outcome.LOST
+	_game.sim.state.outcome = SimEnums.Outcome.LOST
 	_game.tower_panel.refresh()
 	assert_bool(_ups()[""].disabled).is_true()
 	assert_str(_ups()[""].text).ends_with(" (run over)")
@@ -411,7 +411,7 @@ func test_an_upgrade_that_takes_the_cap_to_zero_warns_but_stays_enabled() -> voi
 	assert_str(_ups()[""].text).not_contains("drives you mad")
 	l2.sanity_reserve = top
 	_sign_sanity(0.0)  # already mad: nothing more to lose
-	assert_int(_game.sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(_game.sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	assert_bool(_ups()[""].disabled).is_false()
 	assert_str(_ups()[""].text).not_contains("drives you mad")
 
@@ -452,7 +452,7 @@ func test_build_button_warns_when_its_reserve_takes_the_cap_to_zero() -> void:
 	assert_str(_game.picker.buttons[SIGN].tooltip_text).not_contains("drives you mad")
 	_game.sim.state.gold = 10000
 	_game.sim.state.sanity = 0.0
-	_game.sim.state.sanity_state = SimState.SanityState.MADNESS
+	_game.sim.state.sanity_state = SimEnums.SanityState.MADNESS
 	_game.picker.refresh()
 	_assert_status(SIGN, "")
 	assert_str(_game.picker.buttons[SIGN].tooltip_text).not_contains("drives you mad")
@@ -592,7 +592,7 @@ func test_after_the_outcome_the_other_modes_read_run_over() -> void:
 	var t := await _open_tower(RIFLE)
 	assert_int(_game.commands.set_target_priority(t.id, "strongest")) \
 		.is_equal(SimCommand.CommandResult.OK)
-	_game.sim.state.outcome = SimState.Outcome.LOST
+	_game.sim.state.outcome = SimEnums.Outcome.LOST
 	_game.tower_panel.refresh()
 	assert_str(_prio("strongest").text).is_equal("▸ Strongest")
 	assert_bool(_prio("strongest").disabled).is_true()

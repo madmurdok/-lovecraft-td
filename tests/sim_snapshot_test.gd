@@ -8,7 +8,7 @@ extends WaveTestBase
 ## id queries. Written from the spec; the controls are listed in LT-85-controls.md.
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const RIFLE := "rifleman"
 const SIGN := "elder_sign"
 const FAR := 1.0
@@ -366,8 +366,8 @@ func test_every_scalar_equals_its_sim_state_field_after_every_tick() -> void:
 			assert_that(snap.get(p)).override_failure_message("tick %d %s" % [t, p]) \
 				.is_equal(sim.state.get(p))
 		assert_dict(snap.relics).is_equal(sim.state.relics)
-		seen["build"] = seen["build"] or snap.phase == SimState.Phase.BUILD
-		seen["wave"] = seen["wave"] or snap.phase == SimState.Phase.WAVE
+		seen["build"] = seen["build"] or snap.phase == SimEnums.Phase.BUILD
+		seen["wave"] = seen["wave"] or snap.phase == SimEnums.Phase.WAVE
 		seen["madness"] = seen["madness"] or snap.sanity_state == S.MADNESS
 	assert_dict(seen).is_equal({"build": true, "wave": true, "madness": true, "flare": true,
 		"lh": true})

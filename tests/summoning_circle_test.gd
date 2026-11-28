@@ -238,7 +238,7 @@ func test_in_madness_units_deal_double_damage_read_live() -> void:
 	_until_holding(sim, a)
 	assert_float(_damage_per_second(sim, e)).is_equal_approx(15.0 - 2.0, EPS)
 	_set_sanity(sim, 0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	assert_float(_damage_per_second(sim, e)).is_equal_approx(15.0 * 2.0 - 2.0, EPS)
 	_set_sanity(sim, 80.0)
 	assert_float(_damage_per_second(sim, e)).is_equal_approx(15.0 - 2.0, EPS)

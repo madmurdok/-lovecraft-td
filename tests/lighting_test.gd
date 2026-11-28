@@ -92,7 +92,7 @@ func test_beam_rotates_over_time() -> void:
 ## wave, and back to day at dawn; the lamp is dark by day.
 func test_ambient_is_day_by_day_and_night_after_the_fade_at_night() -> void:
 	var l := _game.lighting
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_float(l.night).is_equal(0.0)
 	assert_that(l.modulate_node.color).is_equal(Lighting.AMBIENT_DAY)
 	assert_bool(l.beam.visible).is_false()
@@ -103,7 +103,7 @@ func test_ambient_is_day_by_day_and_night_after_the_fade_at_night() -> void:
 	assert_float(l.night).is_equal(1.0)
 	assert_that(l.modulate_node.color).is_equal(Lighting.AMBIENT_NIGHT)
 	assert_bool(l.beam.visible).is_true()
-	_game.sim.state.phase = SimState.Phase.BUILD
+	_game.sim.state.phase = SimEnums.Phase.BUILD
 	GameFixture.sync(_game)
 	l.ease_night(10.0)
 	assert_that(l.modulate_node.color).is_equal(Lighting.AMBIENT_DAY)

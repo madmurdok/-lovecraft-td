@@ -78,7 +78,7 @@ func _next_shot(sim: Simulation, t: SimTower) -> SimEvent:
 
 func _madness(sim: Simulation) -> void:
 	_set_sanity(sim, 0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	var m := sim.config.sanity.madness
 	m.shot_real = 1.0  # every astray shot lands on a real enemy (the only one in range)
 	m.shot_fake = 0.0

@@ -77,7 +77,7 @@ func _day(cfg: GameConfig, gold: int) -> Simulation:
 	var sim := Simulation.new(cfg, 1000)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	sim.state.gold = gold
 	sim.drain_events()
 	return sim
@@ -223,7 +223,7 @@ func test_a_crew_reserve_hires_deploys_and_posts_stay_out_of_tower_metrics() -> 
 		# towers_final and the tower ticks meet posts (the harness reads outcome != NONE).
 		if last["posts"] > 0 and seen["post_lit"] + seen["post_shadow"] > 0 \
 				and seen["post_shots"] > 0:
-			sim.state.outcome = SimState.Outcome.LOST)
+			sim.state.outcome = SimEnums.Outcome.LOST)
 	var run_line: Dictionary = b.call("_play", STRAT, 1000)
 	assert_int(run_line["crew_hired"]).is_greater(0)
 	var cheapest := -1
