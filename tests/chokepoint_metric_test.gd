@@ -428,3 +428,55 @@ func test_unreached_entry_is_s1_and_skips_the_rules() -> void:
 	assert_array(rep.reasons).is_equal(PackedStringArray(["S1"]))
 	assert_bool(rep.passed).is_false()
 	assert_array(rep.lengths).is_empty()
+
+
+# --- LT-141 §8.2 (S24): C3 without a cap, C4 per grid kind ------------------------------------------
+
+## Square Y with a long trunk: L (0,3), trunk y = 3 to the junction (9,3), branches up to S (9,0)
+## and down to S (9,6). Each route has 13 cells; the 10 trunk cells are common: share 76 %.
+func _y_long() -> GenMap:
+	return GenMap.from_rows("square", [
+		"^^^^^^^^^S",
+		"^^^^^^^^^#",
+		"^^^^^^^^^#",
+		"L#########",
+		"^^^^^^^^^#",
+		"^^^^^^^^^#",
+		"^^^^^^^^^S",
+	])
+
+
+func test_c3_has_no_share_cap_by_default() -> void:
+	var m := _y_long()
+	var default_cap := MapGenParams.new().c3_share_pct
+	assert_int(default_cap).is_equal(100)
+	# both routes name (4,3) on the trunk: route index 8
+	var out := _c3(m, [PackedInt64Array([8]), PackedInt64Array([8])], 2, default_cap)
+	assert_int(out["share_pct"]).is_equal(76)
+	assert_bool(out["ok"]).is_true()
+	assert_that(out["last_shared"]).is_equal(Vector2i(4, 3))
+	# the cap still works when a test sets one
+	assert_bool(_c3(m, [PackedInt64Array([8]), PackedInt64Array([8])], 2, 50)["ok"]).is_false()
+
+
+## No cap does not drop the guarantee: routes whose last chokepoints sit on different segments
+## (one on each branch) still fail C3 at the default share.
+func test_c3_shared_last_chokepoint_is_still_required_without_a_cap() -> void:
+	var m := _y_long()
+	var out := _c3(m, [PackedInt64Array([1]), PackedInt64Array([1])], 2,
+		MapGenParams.new().c3_share_pct)
+	assert_bool(out["ok"]).is_false()
+	assert_that(out["last_shared"]).is_equal(GenMap.NO_CELL)
+
+
+func test_c4_square_uses_c4_lmax_square() -> void:
+	var p := MapGenParams.p1_small()
+	p.grid_kind = "square"  # 20..60, ratio 200
+	assert_bool(ChokepointMetric.c4_lengths(_ints([60]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([61]), p)).is_false()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([30, 60]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([30, 61]), p)).is_false()
+	p.grid_kind = "hex"  # the same 60 / 61 are over the hex bound
+	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_false()
+	p.grid_kind = "square"
+	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_true()

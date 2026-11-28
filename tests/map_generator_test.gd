@@ -594,3 +594,426 @@ func test_digest_hashes_the_canonical_text() -> void:
 	assert_str(got).ends_with("|P:")
 	assert_str(m.digest()).is_equal(got.sha256_text())
 	assert_str(GenMap.from_rows("hex", ["~^#S", "L^#S"]).digest()).is_not_equal(m.digest())
+
+
+# --- LT-141 §8.2 rules R1-R5, step 5b (S24) -----------------------------------------------------
+# Fixtures are text rows (`~` SEA, `#` CHANNEL, `.` ISLAND, `^` ROCK, S, L); seeds were found by
+# running the code. The expected cells are worked out from the geometry in the comments.
+
+## A mesh fixture for steps 6b / 7: L is read as a mesh cell (step 7 draws L itself) unless
+## `keep_l`; no entries are placed.
+func _mesh_map(rows: Array, keep_l := false) -> GenMap:
+	var m := GenMap.from_rows("square", rows)
+	if not keep_l:
+		m.set_kind(m.lighthouse, T.CHANNEL)
+		m.lighthouse = GenMap.NO_CELL
+	m.entries.clear()
+	m.entries_drawn = 0
+	return m
+
+
+func _mesh_params(m: GenMap, k: int) -> MapGenParams:
+	var p := MapGenParams.p1_small()
+	p.grid_kind = "square"
+	p.width = m.width
+	p.height = m.height
+	p.entries_min = k
+	p.entries_max = k
+	return p
+
+
+func _terminals_on(m: GenMap, p: MapGenParams, seed_value: int) -> bool:
+	var adj := SegmentGraph.neighbour_table(m.grid)
+	return MapGenerator._terminals(m, MapRng.new(seed_value), p, adj, MapGenerator._touch_table(adj))
+
+
+## 13 x 8. Two bands (rows 0-3 and 4-7). SEA only at (11,3), (11,4), (11,6); the mesh reaches it
+## through the column x = 10 (rows 3-6) and the row y = 3 (L zone at x 1-3).
+## Band 0: coast mesh cells next to SEA: (10,3) only. Band 1: (10,4) (next to the entry at
+## (10,3): skipped before the draw) and (10,6); the ISLAND cell (11,5) is next to SEA and to the
+## mesh and sits on one big island, so it would be a valid inlet, but the band has a mesh coast
+## cell, so inlets are not used (R1).
+const R1_ROWS := [
+	".............",
+	".............",
+	".............",
+	".L#########~.",
+	"..........#~.",
+	"..........#..",
+	"..........#~.",
+	".............",
+]
+
+
+func test_r1_coast_cell_beats_inlet_and_skips_cells_next_to_an_entry() -> void:
+	for seed_value in range(1, 21):
+		var m := _mesh_map(R1_ROWS)
+		var ok := _terminals_on(m, _mesh_params(m, 2), seed_value)
+		var tag := "seed %d: %s" % [seed_value, m.layout_error]
+		assert_bool(ok).override_failure_message(tag).is_true()
+		assert_array(m.entries).override_failure_message(tag) \
+			.is_equal([m.grid.cell_of_text(10, 3), m.grid.cell_of_text(10, 6)])
+		assert_int(m.kind_at(m.grid.cell_of_text(11, 5))).override_failure_message(tag) \
+			.is_equal(T.ISLAND)
+
+
+## 13 x 8, one band. The only SEA cell is (12,3); the mesh row ends at (10,3), (11,3) is ISLAND
+## (next to SEA and to the mesh) on one island that stays whole without it. No mesh coast cell:
+## the inlet is the entry.
+const R1_INLET_ROWS := [
+	".............",
+	".............",
+	".............",
+	".L#########.~",
+	".............",
+	".............",
+	".............",
+	".............",
+]
+
+
+func test_r1_inlet_is_the_entry_when_the_band_has_no_mesh_coast_cell() -> void:
+	for seed_value in range(1, 6):
+		var m := _mesh_map(R1_INLET_ROWS)
+		var ok := _terminals_on(m, _mesh_params(m, 1), seed_value)
+		assert_bool(ok).is_true()
+		assert_array(m.entries).is_equal([m.grid.cell_of_text(11, 3)])
+		assert_int(m.kind_at(m.grid.cell_of_text(11, 3))).is_equal(T.ENTRY)
+
+
+## An island of island_min (4) cells cannot give an inlet (it would drop below the minimum): S2.
+const R1_SMALL_ISLAND_ROWS := [
+	"^^^^^^^^^^^.^",
+	"^^^^^^^^^^^.^",
+	"^^^^^^^^^^^.^",
+	"^L#########.~",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+]
+## The same with a fifth cell (10,2) that keeps the rest in one piece: an inlet is allowed.
+const R1_FIVE_CELL_ROWS := [
+	"^^^^^^^^^^^.^",
+	"^^^^^^^^^^^.^",
+	"^^^^^^^^^^..^",
+	"^L#########.~",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+]
+
+
+func test_r1_inlet_needs_an_island_over_island_min() -> void:
+	var small := _mesh_map(R1_SMALL_ISLAND_ROWS)
+	assert_bool(_terminals_on(small, _mesh_params(small, 1), 1)).is_false()
+	assert_array(small.entries).is_empty()
+	assert_int(small.entries_drawn).is_equal(1)  # S2: fewer entries than drawn
+	var five := _mesh_map(R1_FIVE_CELL_ROWS)
+	assert_bool(_terminals_on(five, _mesh_params(five, 1), 1)).is_true()
+	assert_array(five.entries).is_equal([five.grid.cell_of_text(11, 3)])
+
+
+## Review F1: the inlet (11,3) joins two parts of one square touch island only at a corner: A =
+## (11,0..2) + (10,0) by its edge, B = (7..10,4) by the corner (10,4). Without the inlet the
+## island splits (touch components 4 and 4), so no inlet. Counting by edge adjacency would see
+## the inlet plus A (5 cells), A alone left (4), and accept it.
+const R1_TOUCH_ROWS := [
+	"^^^^^^^^^^..^",
+	"^^^^^^^^^^^.^",
+	"^^^^^^^^^^^.^",
+	"^L#########.~",
+	"^^^^^^^....^^",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^",
+]
+
+
+func test_inlet_ok_counts_the_island_by_touch() -> void:
+	var m := _mesh_map(R1_TOUCH_ROWS)
+	var p := _mesh_params(m, 1)
+	var adj := SegmentGraph.neighbour_table(m.grid)
+	var touch := MapGenerator._touch_table(adj)
+	var inlet := m.grid.index(m.grid.cell_of_text(11, 3))
+	assert_bool(MapGenerator._inlet_ok(m, p, adj, touch, inlet)).is_false()
+	# and the whole step: no entry, S2
+	assert_bool(_terminals_on(m, p, 1)).is_false()
+	assert_array(m.entries).is_empty()
+
+
+## 14 x 8, L zone x 1-3, y 2-5, pocket_len_min 2, pocket_sea_steps 4, SEA at (13,3).
+## Main row y = 3, x 1-12 (L at (1,3)). Spurs: (11,2) inland, 1 cell (short): pruned; (6,2)+(6,1)
+## inland, mouth 8 steps from the sea: pruned; (12,3) next to SEA: coast, kept; (11,4)+(11,5): 2
+## cells, mouth (11,4) 3 steps from the sea, a pocket: kept; (2,4) in the L zone: kept.
+const R5_ROWS := [
+	"..............",
+	"......#.......",
+	"......#....#..",
+	".L###########~",
+	"..#........#..",
+	"...........#..",
+	"..............",
+	"..............",
+]
+
+
+func test_r5_prune_removes_short_and_far_inland_spurs_only() -> void:
+	var m := _mesh_map(R5_ROWS, true)
+	var p := _mesh_params(m, 1)
+	var adj := SegmentGraph.neighbour_table(m.grid)
+	MapGenerator._prune_spurs(m, p, adj)
+	var gone: Array[Vector2i] = [Vector2i(11, 2), Vector2i(6, 2), Vector2i(6, 1)]
+	var kept: Array[Vector2i] = [Vector2i(12, 3), Vector2i(11, 4), Vector2i(11, 5),
+		Vector2i(2, 4), Vector2i(3, 3), Vector2i(7, 3)]
+	for c in gone:
+		assert_int(m.kind_at(m.grid.cell_of_text(c.x, c.y))).override_failure_message(str(c)) \
+			.is_equal(T.ROCK)
+	for c in kept:
+		assert_int(m.kind_at(m.grid.cell_of_text(c.x, c.y))).override_failure_message(str(c)) \
+			.is_equal(T.CHANNEL)
+	# the L zone still holds mesh cells (the guard keeps it from ending empty)
+	var cells := m.grid.cells()
+	var in_zone := 0
+	for i in m.grid.cell_count():
+		if m.terrain[i] == T.CHANNEL and MapGenerator._in_l_zone(m, p, cells, i):
+			in_zone += 1
+	assert_int(in_zone).is_greater(0)
+
+
+## Step 6b never leaves the L zone without a mesh cell, so step 7 never ends in S4 (S21: 0.4 % hex
+## and 2.6-4.1 % square before the guard). Seeds 1-40 small, 1-20 large, both grid kinds.
+func test_no_s4_on_pinned_seeds() -> void:
+	var bad: Array[String] = []
+	for kind: String in ["hex", "square"]:
+		for preset: String in ["small", "large"]:
+			for s in range(1, 41 if preset == "small" else 21):
+				var p := MapGenParams.p1_small() if preset == "small" else MapGenParams.p1_large()
+				p.grid_kind = kind
+				var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
+				if m.layout_error.begins_with("S4"):
+					bad.append("%s %s seed %d: %s" % [kind, preset, s, m.layout_error])
+	assert_array(bad).override_failure_message("\n".join(bad)).is_empty()
+
+
+## R2 (Q-R2: any part of Rq). Square 12 x 7. Corridor 0: S (0,0) along y = 0 to (9,0), down x = 9
+## to F (9,3). Corridor 1 mirrors it from S (0,6). Trunk (10,3), L (11,3). The column x = 4
+## (rows 1-5) joins the nodes (4,0) and (4,6): the only ear of corridor 0, and it ends on the
+## OTHER corridor. Protected segment: (5,0)..(9,2), 8 cells. Entry 0 walks 14 cells to L; with the
+## segment blocked it goes 4 + 6 (ear) + 10 = 20, so 6 more (>= D = 4); the ear is no shortcut.
+const R2_ROWS := [
+	"S#########^^",
+	"^^^^#^^^^#^^",
+	"^^^^#^^^^#^^",
+	"^^^^#^^^^##L",
+	"^^^^#^^^^#^^",
+	"^^^^#^^^^#^^",
+	"S#########^^",
+]
+
+
+func test_r2_an_ear_may_end_on_another_corridor() -> void:
+	var m := GenMap.from_rows("square", R2_ROWS)
+	var sg := SegmentGraph.build(m)
+	var p := MapGenParams.p1_small()
+	var seg := func(x: int, y: int) -> int: return sg.seg_of(m.grid.cell_of_text(x, y))
+	var node := func(x: int, y: int) -> int: return sg.node_of(m.grid.cell_of_text(x, y))
+	var rq := PackedByteArray()
+	rq.resize(sg.segments.size())
+	for c: Vector2i in [Vector2i(1, 0), Vector2i(5, 0), Vector2i(1, 6), Vector2i(5, 6),
+			Vector2i(10, 3)]:
+		rq[seg.call(c.x, c.y)] = 1
+	var rq_node := PackedByteArray()
+	rq_node.resize(sg.node_ids.size())
+	for c: Vector2i in [Vector2i(0, 0), Vector2i(4, 0), Vector2i(9, 3), Vector2i(0, 6),
+			Vector2i(4, 6), Vector2i(11, 3)]:
+		rq_node[node.call(c.x, c.y)] = 1
+	var in_zone := PackedByteArray()
+	in_zone.resize(sg.node_ids.size())
+	in_zone[node.call(9, 3)] = 1
+	in_zone[node.call(11, 3)] = 1
+	var funnel := PackedByteArray()
+	funnel.resize(sg.segments.size())
+	var corridor := PackedInt64Array([seg.call(1, 0), seg.call(5, 0)])
+	var nodes := PackedInt64Array([node.call(0, 0), node.call(4, 0), node.call(9, 3)])
+	var got := MapGenerator._ear_candidates(m, sg, corridor, nodes,
+		m.grid.index(m.entries[0]), rq, rq_node, funnel, in_zone, node.call(9, 3), p)
+	assert_int(got.size()).is_equal(1)
+	var ear: Array = got[0]
+	assert_int(ear[0]).is_equal(node.call(4, 0))
+	assert_int(ear[1]).is_equal(node.call(4, 6))
+	assert_array(ear[2]).is_equal(PackedInt64Array([seg.call(4, 3)]))
+	assert_int(ear[3]).is_equal(seg.call(5, 0))
+
+
+## R3 (Q-R3: the D-zone). Square 11 x 4: lane y = 2 from L (0,2) to S (10,2) with a bypass
+## (4,1), (4,0)..(6,0), (6,1) around the single lane cell (5,2). Blocking (5,2) costs the entry
+## 14 - 10 = 4 more cells. With D = 6 that is under D: the bypass segment joins the zone; with D = 4
+## it is not (the detour is already >= D).
+const R3_ROWS := [
+	"^^^^###^^^^",
+	"^^^^#^#^^^^",
+	"L#########S",
+	"^^^^^^^^^^^",
+]
+
+
+func test_r3_d_zone_closes_a_short_bypass_of_the_protected_segment() -> void:
+	var m := GenMap.from_rows("square", R3_ROWS)
+	var sg := SegmentGraph.build(m)
+	var rq := PackedByteArray()
+	rq.resize(sg.segments.size())
+	for x in [2, 5, 8]:
+		rq[sg.seg_of(m.grid.cell_of_text(x, 2))] = 1
+	var funnel := PackedByteArray()
+	funnel.resize(sg.segments.size())
+	var protect := PackedInt64Array([sg.seg_of(m.grid.cell_of_text(5, 2))])
+	var bypass := sg.seg_of(m.grid.cell_of_text(4, 0))
+	var p := MapGenParams.p1_small()
+	p.c5_d = 6
+	var zone := MapGenerator._d_zone(m, p, sg, rq, funnel, protect)
+	for k in zone.size():
+		assert_int(zone[k]).override_failure_message("segment %d" % k) \
+			.is_equal(1 if k == bypass else 0)
+	p.c5_d = 4
+	zone = MapGenerator._d_zone(m, p, sg, rq, funnel, protect)
+	for k in zone.size():
+		assert_int(zone[k]).override_failure_message("D = 4, segment %d" % k).is_equal(0)
+
+
+## Seeds (small, attempt 0, complete layouts that also pass the metric at share 100) for the R3
+## structure test. Hex 9 and square 15 are left out: their routes move at shares 0 / 50 (an
+## optional segment gives a cheaper walk than the corridor), see the S24 report.
+const R3_SEEDS := {
+	"hex": [1, 2, 3, 4, 5, 6, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20],
+	"square": [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 20],
+}
+
+
+## At shares 0 and 50 every route equals its share-100 route (the corridor, with Rq only) and no
+## C5 appears: the D-zone is closed at every share, so each route keeps a detour >= D.
+func test_r3_routes_equal_corridors_and_c5_holds_at_every_share() -> void:
+	var problems: Array[String] = []
+	for kind: String in R3_SEEDS:
+		for s: int in R3_SEEDS[kind]:
+			var base := []
+			for share: int in [100, 50, 0]:
+				var p := _island_params(kind, share)
+				var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
+				var f := RouteField.build(m)
+				var routes := []
+				for e in m.entries:
+					routes.append(f.route(e))
+				if share == 100:
+					base = routes
+				elif routes != base:
+					problems.append("%s seed %d share %d: a route differs from share 100" % [kind, s, share])
+				var rep := MapGenerator.check(m, p)
+				if rep.reasons.has("C5"):
+					problems.append("%s seed %d share %d: C5 %s" % [kind, s, share, rep.reasons])
+	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
+
+
+## R4 (steps 7-9 up to terminal_tries times). Seeds whose first terminal try fails and a later one
+## completes: with terminal_tries 1 the layout is incomplete, with the default 8 it is complete, and
+## the terrain holds exactly the entries and the one lighthouse of the last try (the terrain was
+## restored between tries; a leftover ENTRY or L cell of an earlier try would show here).
+const RETRY_SEEDS := {"hex": [3, 4, 5], "square": [4, 8, 12]}
+
+
+func test_r4_retries_complete_the_layout_on_a_restored_mesh() -> void:
+	assert_int(MapGenParams.new().terminal_tries).is_equal(8)
+	for kind: String in RETRY_SEEDS:
+		for s: int in RETRY_SEEDS[kind]:
+			var tag := "%s seed %d" % [kind, s]
+			var once := _island_params(kind, 50)
+			once.terminal_tries = 1
+			assert_bool(_complete(MapGenerator.attempt(MapRng.attempt_seed(s, 0), once))) \
+				.override_failure_message(tag + " tries 1").is_false()
+			var m := _island_attempt(kind, s, 50)
+			assert_bool(_complete(m)).override_failure_message(tag + " tries 8: " + m.layout_error).is_true()
+			var n_entry := 0
+			var n_light := 0
+			for i in m.terrain.size():
+				n_entry += 1 if m.terrain[i] == T.ENTRY else 0
+				n_light += 1 if m.terrain[i] == T.LIGHTHOUSE else 0
+			assert_int(n_entry).override_failure_message(tag + " ENTRY cells").is_equal(m.entries.size())
+			assert_int(n_light).override_failure_message(tag + " L cells").is_equal(1)
+			assert_int(m.links.size() % 2).is_equal(0)
+
+
+## Step 5b counts islands under touch: on square two 8-cell islands that meet at the corner
+## (4,2) / (5,3) are one 16-cell island and get split (island_max 12); counting by edge adjacency
+## would leave them alone.
+const FIT_ROWS := [
+	"L#########",
+	"#....#####",
+	"#....#####",
+	"#####....#",
+	"#####....#",
+	"##########",
+]
+
+
+func test_step_5b_fits_corner_touching_islands_as_one() -> void:
+	var m := GenMap.from_rows("square", FIT_ROWS)
+	m.set_kind(m.lighthouse, T.CHANNEL)
+	var p := MapGenParams.p1_small()
+	var adj := SegmentGraph.neighbour_table(m.grid)
+	var touch := MapGenerator._touch_table(adj)
+	var before := MapGenerator._land_components(m, touch)
+	assert_int(before.size()).is_equal(1)
+	assert_int(before[0].size()).is_equal(16)
+	MapGenerator._fit_island_sizes(m, p, adj, touch)
+	var sizes: Array[int] = []
+	for comp in MapGenerator._land_components(m, touch):
+		sizes.append(comp.size())
+	assert_array(sizes).override_failure_message(str(sizes)).is_not_empty()
+	for n in sizes:
+		assert_bool(n >= p.island_min and n <= p.island_max) \
+			.override_failure_message("island sizes %s" % [sizes]).is_true()
+
+
+## Square seed 18 (attempt 0, every share) used to leave a 20-cell touch island (two islands
+## meeting at a corner); now every island clear of C7 has 4-12 cells.
+func test_square_seed_18_has_no_corner_touching_oversized_island() -> void:
+	for share: int in SHARES:
+		var p := _island_params("square", share)
+		var m := _island_attempt("square", 18, share)
+		assert_bool(_complete(m)).override_failure_message("share %d: %s" % [share, m.layout_error]).is_true()
+		var problems := _island_shape_problems(m, p)
+		assert_array(problems).override_failure_message("share %d: %s" % [share, problems]).is_empty()
+
+
+# --- params (S24: R4, C3, C4) ---------------------------------------------------------------------
+
+func test_new_defaults_and_lmax_per_grid_kind() -> void:
+	var p := MapGenParams.new()
+	assert_int(p.terminal_tries).is_equal(8)
+	assert_int(p.c3_share_pct).is_equal(100)
+	assert_int(p.c4_lmax).is_equal(52)
+	assert_int(p.c4_lmax_square).is_equal(60)
+	assert_int(p.c4_ratio_pct).is_equal(200)
+	assert_int(p.lmax()).is_equal(52)
+	p.grid_kind = "square"
+	assert_int(p.lmax()).is_equal(60)
+	for key in ["terminal_tries", "c4_lmax_square"]:
+		assert_bool(MapGenParams.KEYS.has(key)).override_failure_message(key).is_true()
+		assert_bool(MapGenParams.new().to_dict().has(key)).override_failure_message(key).is_true()
+	var parsed := MapGenParams.from_dict({"terminal_tries": 3, "c4_lmax_square": 70})
+	assert_array(parsed["errors"]).is_empty()
+	var q: MapGenParams = parsed["params"]
+	assert_int(q.terminal_tries).is_equal(3)
+	assert_int(q.c4_lmax_square).is_equal(70)
+
+
+func test_check_terminal_tries_and_lmax_square_bounds() -> void:
+	for knob: String in ["terminal_tries", "c4_lmax_square"]:
+		var bad := {"terminal_tries": 0, "c4_lmax_square": 19}  # c4_lmin is 20
+		var parsed := MapGenParams.from_dict({knob: bad[knob]})
+		var errors: PackedStringArray = parsed["errors"]
+		assert_object(parsed["params"]).override_failure_message(knob).is_null()
+		assert_str("; ".join(errors)).override_failure_message(knob + ": " + str(errors)).contains(knob)
+	for d: Dictionary in [{"terminal_tries": 1}, {"c4_lmax_square": 20}]:
+		assert_array(MapGenParams.from_dict(d)["errors"]).override_failure_message(str(d)).is_empty()
