@@ -194,12 +194,17 @@ func test_the_tower_letter_sits_on_a_dark_plate_inside_its_tile() -> void:
 	assert_float(EntityLayer.COLOR_LETTER_PLATE.get_luminance()) \
 		.is_less(EntityLayer.COLOR_TOWER.get_luminance() - 0.4)
 	assert_float(EntityLayer.COLOR_LETTER_PLATE.a).is_equal(1.0)
-	# _draw_tower draws the plate after the tile and before the letter.
+	# The tile is ground (LT-128: _draw_tower_ground, drawn under every figure); _draw_tower
+	# draws the plate before the letter.
 	var src := FileAccess.get_file_as_string("res://scenes/board/entity_layer.gd")
+	var gstart := src.find("func _draw_tower_ground(")
+	assert_int(gstart).is_greater(-1)
+	var gbody := src.substr(gstart, src.find("\nfunc ", gstart + 1) - gstart)
+	assert_int(gbody.find("fill_cell(ci, t.cell, plate_color(")).is_greater(-1)  # LT-70 §5
 	var start := src.find("func _draw_tower(")
 	assert_int(start).is_greater(-1)
 	var body := src.substr(start, src.find("\nfunc ", start + 1) - start)
-	var tile_at := body.find("fill_cell(self, t.cell, plate_color(")  # LT-70 §5: the tinted plate
+	var tile_at := body.find("var at := tower_anchors(")
 	# the plate rect is the "plate" anchor and the letter sits at "glyph" (both pinned by
 	# test_tower_anchors_are_the_pre_lt108_square_offsets_from_the_cell_centre)
 	var plate_at := RegEx.create_from_string(
@@ -207,6 +212,7 @@ func test_the_tower_letter_sits_on_a_dark_plate_inside_its_tile() -> void:
 		.search(body)
 	var letter_at := body.find("draw_string(ThemeDB.fallback_font, at[\"glyph\"], t.def.glyph,")
 	assert_int(tile_at).is_greater(-1)
+	assert_int(body.find("fill_cell(")).is_equal(-1)  # no tile in the upright part
 	assert_int(letter_at).override_failure_message("no letter draw_string at at[\"glyph\"]") \
 		.is_greater(-1)
 	assert_object(plate_at).override_failure_message(

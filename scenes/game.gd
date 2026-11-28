@@ -89,7 +89,7 @@ func _ready() -> void:
 	lighting = Lighting.new()
 	lighting.name = "Lighting"
 	lighting.setup(self, self)
-	board.add_child(lighting)
+	board.ground_root.add_child(lighting)  # LT-128 §1: lights and fog lie on the ground
 	sanity_fx = SanityFx.new()
 	sanity_fx.name = "SanityFx"
 	sanity_fx.game = self

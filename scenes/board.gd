@@ -31,6 +31,13 @@ extends Node2D
 ## input, the signals, event forwarding, the shared render state (alpha, time, last_pos,
 ## flicker) and the palette both entities and effects use; a board redraw queues every
 ## layer. The selection the overlay draws is a SelectionModel owned by the Game.
+## LT-128 §1 (b2 split, flat view): what lies on the ground draws in GroundRoot, the Board's
+## first child (behind it): MapLayer, PhantomLayer, then one GroundLayer per upright layer
+## (GroundEntityLayer: auras, tower plates, slow marks, leash rings, claw lines;
+## GroundFxLayer: ground effects; GroundOverlay: selection outline and rings), and the
+## Game's Lighting (lights and sea fog). The upright layers (EntityLayer, FxLayer,
+## OverlayLayer: figures, shot lines, the ghost glyph and the lighthouse "L") draw after it,
+## so ground marks, ground fx and fog lie under the figures (§11 Q4, accepted).
 
 signal cell_clicked(cell: Vector2i)
 signal outside_clicked  ## LT-28: a left click no control took that misses the grid
@@ -83,8 +90,14 @@ var last_pos: Dictionary[int, Vector2] = {}  ## enemy id -> last drawn position 
 ## LT-84: what the overlay outlines; the Game hands its own model in before adding the board.
 var selection := SelectionModel.new()
 var map_layer: MapLayer  ## LT-41: the cached static map, drawn below everything else here
+## LT-128 §1: the ground half of the board (board-plane px), the Board's first child, drawn
+## behind it: MapLayer, PhantomLayer, the three GroundLayers and (the Game adds it) Lighting.
+var ground_root: Node2D
 ## LT-84: the drawing layers, in draw order. One set before _ready is kept (a test seam).
 var phantom_layer: PhantomLayer
+var ground_entity_layer: GroundLayer  ## LT-128: entity_layer.draw_ground
+var ground_fx_layer: GroundLayer  ## LT-128: fx_layer.draw_ground
+var ground_overlay: GroundLayer  ## LT-128: overlay_layer.draw_ground
 var entity_layer: EntityLayer
 var fx_layer: FxLayer
 var overlay_layer: OverlayLayer
@@ -96,29 +109,44 @@ var _mouse_in_window := true  ## LT-66 §6.2: no edge pan while the cursor is ou
 func _ready() -> void:
 	position = view.origin()
 	view.panned.connect(_on_panned)
+	ground_root = Node2D.new()
+	ground_root.name = "GroundRoot"
+	ground_root.show_behind_parent = true  # below every upright layer
+	add_child(ground_root)
+	move_child(ground_root, 0)
 	map_layer = MapLayer.new()
 	map_layer.view = view
 	map_layer.name = "MapLayer"
-	map_layer.show_behind_parent = true  # below the phantom, towers, enemies and effects
-	add_child(map_layer)
-	move_child(map_layer, 0)
+	map_layer.show_behind_parent = true  # below the phantom and every ground layer
+	ground_root.add_child(map_layer)
 	sync_map()
 	phantom_layer = _add_layer(phantom_layer if phantom_layer != null else PhantomLayer.new(),
-		"PhantomLayer")
-	entity_layer = _add_layer(entity_layer if entity_layer != null else EntityLayer.new(),
-		"EntityLayer")
-	fx_layer = _add_layer(fx_layer if fx_layer != null else FxLayer.new(), "FxLayer")
-	overlay_layer = _add_layer(overlay_layer if overlay_layer != null else OverlayLayer.new(),
-		"OverlayLayer")
+		"PhantomLayer", ground_root)
+	entity_layer = entity_layer if entity_layer != null else EntityLayer.new()
+	fx_layer = fx_layer if fx_layer != null else FxLayer.new()
+	overlay_layer = overlay_layer if overlay_layer != null else OverlayLayer.new()
+	ground_entity_layer = _add_ground(entity_layer, "GroundEntityLayer")
+	ground_fx_layer = _add_ground(fx_layer, "GroundFxLayer")
+	ground_overlay = _add_ground(overlay_layer, "GroundOverlay")
+	_add_layer(entity_layer, "EntityLayer")
+	_add_layer(fx_layer, "FxLayer")
+	_add_layer(overlay_layer, "OverlayLayer")
 	selection.changed.connect(queue_redraw)
 
 
-func _add_layer(layer: BoardLayer, layer_name: String) -> BoardLayer:
+func _add_layer(layer: BoardLayer, layer_name: String, parent: Node = self) -> BoardLayer:
 	layer.board = self
 	layer.view = view
 	layer.name = layer_name
-	add_child(layer)
+	parent.add_child(layer)
 	return layer
+
+
+## LT-128 §1: a GroundLayer in GroundRoot that draws `upright`'s ground half.
+func _add_ground(upright: BoardLayer, layer_name: String) -> GroundLayer:
+	var g := GroundLayer.new()
+	g.src = upright
+	return _add_layer(g, layer_name, ground_root) as GroundLayer
 
 
 ## Hands the sim's current map to the map layer; it redraws only if the map changed.
@@ -168,17 +196,19 @@ func _unhandled_input(event: InputEvent) -> void:
 ## centre is nearest to screen point `p` within PICK_RADIUS cells; ties go to the lower id.
 ## 0 when none. Uses only drawn positions, never the sim.
 ## LT-126 (LT-64 §1.3): an upright hit, tried before the ground cell (cell_at_screen, via
-## unproject): the screen distance in px from `p` to the drawn body (the projected foot,
-## view.cell_to_screen), within PICK_RADIUS cells as px. At the identity view it equals the
-## old ground-point distance in cells times the cell size.
+## unproject): the screen distance in px from `p` to the drawn body, within PICK_RADIUS
+## cells as px. LT-128 I2: the body is where EntityLayer draws it, entity_layer.body_anchor
+## (board px) plus origin(), so draw and pick cannot drift apart. At the identity view it
+## equals the old ground-point distance in cells times the cell size.
 func enemy_at_screen(p: Vector2) -> int:
 	if game == null or game.snapshot == null:
 		return 0
 	var reach := view.cells_to_px(PICK_RADIUS)
 	var best := 0
 	var best_d := reach * reach
+	var o := view.origin()
 	for id: int in last_pos:
-		var d := p.distance_squared_to(view.cell_to_screen(last_pos[id]))
+		var d := p.distance_squared_to(o + entity_layer.body_anchor(last_pos[id]))
 		if d > best_d or (d == best_d and best != 0 and id > best):
 			continue
 		if game.snapshot.enemy(id) == null:  # drawn last frame, gone since
@@ -269,17 +299,25 @@ func _flicker_step_dip(step: int, key: int) -> float:
 
 
 ## Syncs the map, then redraws every layer (a board redraw is a whole-board redraw).
+## LT-128: the queue order is the order the _draw callbacks run, which keeps each read of
+## `last_pos` where it was: the ground entity half (ward pulse) reads last frame's, before
+## EntityLayer refreshes it; the fx and overlay halves, ground and upright, read this
+## frame's (F5). The drawn order is the tree's (GroundRoot first), not this one.
 func _draw() -> void:
 	if game == null or game.sim == null:
 		return
 	sync_map()  # O(1) unless the map changed; the map itself is drawn by map_layer
 	phantom_layer.queue_redraw()
+	ground_entity_layer.queue_redraw()
 	entity_layer.queue_redraw()
+	ground_fx_layer.queue_redraw()
 	fx_layer.queue_redraw()
+	ground_overlay.queue_redraw()
 	overlay_layer.queue_redraw()
 
 
-## LT-41: the static map layer (water, buildable and path cells, grid, start, lighthouse).
+## LT-41: the static map layer (water, buildable and path cells, grid, start, lighthouse
+## cell; LT-128: its "L" is upright and moved to OverlayLayer).
 ## Its draw commands are cached by the engine and re-issued only on set_map with a new map.
 ## Nothing here depends on towers, enemies, sanity or day/night (lighting is the canvas's).
 ## LT-143: tiles, grid lines and the two insets are one triangle array (BoardView.CellTris):
@@ -330,5 +368,3 @@ class MapLayer extends Node2D:
 		draw_rect(sea, Board.COLOR_WATER)
 		if tris != null:
 			tris.draw(self)
-		draw_string(ThemeDB.fallback_font, view.cell_centre(m.lighthouse) + Vector2(-7, 8), "L",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)

@@ -1,7 +1,8 @@
 class_name FigureOrderTest
 extends GdUnitTestSuite
-## LT-126 (LT-64 §1.3): EntityLayer draws towers, enemies, summon leash rings and allies in
-## ONE list sorted by [BoardView.depth, kind TOWER < ENEMY < LEASH < ALLY, snapshot index].
+## LT-126 (LT-64 §1.3): EntityLayer draws towers, enemies and allies in ONE list sorted by
+## [BoardView.depth, kind TOWER < ENEMY < ALLY, snapshot index] (LT-128: the summon leash
+## ring is ground now, drawn in draw_ground, not in this pass).
 ## At identity depth is 0 everywhere, so the kind and the snapshot order alone give today's
 ## top-down order; with a depth that varies, a nearer figure is drawn after a farther one
 ## whatever its kind. The figure order is pinned on figure_before (pure) and on
@@ -12,7 +13,7 @@ const CIRCLE := "summoning_circle"
 const ALLY_AT := Vector2(0.1, 0.5)  ## left of every tower centre and the enemy spawn
 
 
-## Logs each figure it is asked to draw ("T<id>", "E<id>", "L<id>", "A<id>"), draws nothing.
+## Logs each figure it is asked to draw ("T<id>", "E<id>", "A<id>"), draws nothing.
 class SpyFigures:
 	extends EntityLayer
 	var order: Array[String] = []
@@ -22,9 +23,6 @@ class SpyFigures:
 
 	func _draw_enemy(e: EnemyRecord, _p: Vector2) -> void:
 		order.append("E%d" % e.id)
-
-	func _draw_leash(t: TowerRecord) -> void:
-		order.append("L%d" % t.id)
 
 	func _draw_ally(a: AllyRecord, _p: Vector2) -> void:
 		order.append("A%d" % a.id)
@@ -81,11 +79,11 @@ func _sorted(shuffled: Array) -> Array:
 
 # --- 1. figure_before -------------------------------------------------------------------------
 
-func test_at_equal_depth_towers_then_enemies_then_leashes_then_allies_by_index() -> void:
+func test_at_equal_depth_towers_then_enemies_then_allies_by_index() -> void:
 	var expected := [
 		_key(0.0, EntityLayer.Fig.TOWER, 0), _key(0.0, EntityLayer.Fig.TOWER, 1),
 		_key(0.0, EntityLayer.Fig.ENEMY, 0), _key(0.0, EntityLayer.Fig.ENEMY, 1),
-		_key(0.0, EntityLayer.Fig.ENEMY, 2), _key(0.0, EntityLayer.Fig.LEASH, 1),
+		_key(0.0, EntityLayer.Fig.ENEMY, 2),
 		_key(0.0, EntityLayer.Fig.ALLY, 0), _key(0.0, EntityLayer.Fig.ALLY, 3)]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 126
@@ -103,9 +101,9 @@ func test_a_larger_depth_is_drawn_later_whatever_the_kind() -> void:
 	var near_tower := _key(2.0, EntityLayer.Fig.TOWER, 0)
 	var far_ally := _key(-1.0, EntityLayer.Fig.ALLY, 5)
 	var mid_enemy := _key(0.5, EntityLayer.Fig.ENEMY, 2)
-	var mid_leash := _key(0.5, EntityLayer.Fig.LEASH, 0)
-	assert_array(_sorted([near_tower, mid_leash, far_ally, mid_enemy])) \
-		.is_equal([far_ally, mid_enemy, mid_leash, near_tower])
+	var mid_ally := _key(0.5, EntityLayer.Fig.ALLY, 0)
+	assert_array(_sorted([near_tower, mid_ally, far_ally, mid_enemy])) \
+		.is_equal([far_ally, mid_enemy, mid_ally, near_tower])
 
 
 func test_figure_before_is_a_strict_order() -> void:
@@ -116,10 +114,9 @@ func test_figure_before_is_a_strict_order() -> void:
 	assert_bool(EntityLayer.figure_before(a, a)).is_false()  # irreflexive: no equal keys move
 
 
-func test_the_kind_tie_order_is_tower_enemy_leash_ally() -> void:
+func test_the_kind_tie_order_is_tower_enemy_ally() -> void:
 	assert_bool(EntityLayer.Fig.TOWER < EntityLayer.Fig.ENEMY).is_true()
-	assert_bool(EntityLayer.Fig.ENEMY < EntityLayer.Fig.LEASH).is_true()
-	assert_bool(EntityLayer.Fig.LEASH < EntityLayer.Fig.ALLY).is_true()
+	assert_bool(EntityLayer.Fig.ENEMY < EntityLayer.Fig.ALLY).is_true()
 
 
 # --- 2. _draw_figures through a running Game ---------------------------------------------------
@@ -162,15 +159,10 @@ func test_at_identity_the_figures_are_drawn_by_kind_then_snapshot_order() -> voi
 	assert_int(s.enemies.size()).is_greater_equal(2)
 	assert_int(s.allies.size()).is_greater_equal(1)
 	var expected: Array[String] = []
-	var leashes: Array[String] = []
 	for t in s.towers:
 		expected.append("T%d" % t.id)
-		if t.def.id == CIRCLE:
-			leashes.append("L%d" % t.id)
-	assert_array(leashes).has_size(1)
 	for e in s.enemies:
 		expected.append("E%d" % e.id)
-	expected.append_array(leashes)
 	for a in s.allies:
 		expected.append("A%d" % a.id)
 	b.spy._draw_figures(s)
@@ -185,7 +177,6 @@ func test_with_a_varying_depth_a_nearer_figure_is_drawn_later_whatever_its_kind(
 	var depth_of := {}  # logged name -> its ground x
 	for t in s.towers:
 		depth_of["T%d" % t.id] = t.centre.x
-		depth_of["L%d" % t.id] = t.centre.x
 	for e in s.enemies:
 		depth_of["E%d" % e.id] = e.position(b.alpha).x
 	var mine := ""
@@ -201,6 +192,3 @@ func test_with_a_varying_depth_a_nearer_figure_is_drawn_later_whatever_its_kind(
 	for i in range(1, order.size()):
 		assert_float(depth_of[order[i]]).override_failure_message(str(order)) \
 			.is_greater_equal(depth_of[order[i - 1]])
-	for t in s.towers:  # same depth: the tower before its own leash ring
-		if t.def.id == CIRCLE:
-			assert_int(order.find("T%d" % t.id)).is_less(order.find("L%d" % t.id))

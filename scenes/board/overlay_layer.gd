@@ -5,32 +5,50 @@ extends BoardLayer
 ## and the dead-zone ring (LT-48); LT-66 §4: a ring round the monster card's enemy.
 ## Reads `board.selection` (SelectionModel, owned by the
 ## Game; the panels write it) and the sim; writes nothing.
+## LT-128 §1: the outline and the rings lie on the ground (draw_ground, the GroundOverlay,
+## under the figures); the ghost letter and the lighthouse "L" (moved here from MapLayer)
+## are upright and stay in _draw, on top of the figures.
 
 const COLOR_SELECT := Color(1, 1, 1, 0.8)
 const GHOST_GLYPH_ALPHA := 0.55  ## LT-61 §7: the selection's ghost letter
 const DEAD_ZONE_DASH := 5.0  ## px per dash of the selected tower's dead-zone ring
 
 
+## Upright: the ghost letter of the hovered build-list tower and the lighthouse "L", both at
+## a tile's centre as seen (view.cell_centre).
 func _draw() -> void:
+	if not has_sim():
+		return
+	var sel := board.selection
+	var m := game.snapshot.map
+	if m.grid.contains(sel.cell) and not sel.glyph.is_empty():
+		# LT-61 §7: placed like EntityLayer._draw_tower's letter
+		draw_string(ThemeDB.fallback_font,
+			view.cell_centre(sel.cell) + EntityLayer.GLYPH_OFFSET, sel.glyph,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(COLOR_SELECT, GHOST_GLYPH_ALPHA))
+	draw_string(ThemeDB.fallback_font, view.cell_centre(m.lighthouse) + Vector2(-7, 8), "L",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
+
+
+## LT-128 §1: the ground half on `ci` (the GroundOverlay): the shown monster's foot ring, the
+## selected cell's outline, its range ring and dead zone. It runs after EntityLayer._draw in
+## a frame (Board._draw), so the foot ring reads this frame's `board.last_pos`.
+func draw_ground(ci: CanvasItem) -> void:
 	if not has_sim():
 		return
 	var sel := board.selection
 	if sel.enemy_id != 0 and board.last_pos.has(sel.enemy_id):  # LT-66 §4: the shown monster
 		# LT-126: a ground ring at the foot (G; §1.2 leaves foot ellipse vs body ring to the owner)
-		view.ring(self, board.last_pos[sel.enemy_id], Board.PICK_RADIUS, COLOR_SELECT, 2.0, 32)
+		view.ring(ci, board.last_pos[sel.enemy_id], Board.PICK_RADIUS, COLOR_SELECT, 2.0, 32)
 	if game.snapshot.map.grid.contains(sel.cell):
-		view.outline_cell(self, sel.cell, COLOR_SELECT, 2.0)
-		if not sel.glyph.is_empty():  # LT-61 §7: placed like EntityLayer._draw_tower's letter
-			draw_string(ThemeDB.fallback_font,
-				view.cell_centre(sel.cell) + EntityLayer.GLYPH_OFFSET, sel.glyph,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(COLOR_SELECT, GHOST_GLYPH_ALPHA))
+		view.outline_cell(ci, sel.cell, COLOR_SELECT, 2.0)
 		if sel.range_cells > 0.0:
 			var sc := game.snapshot.map.grid.centre(sel.cell)
-			view.ring(self, sc, sel.range_cells, COLOR_SELECT, 1.0, 48)
+			view.ring(ci, sc, sel.range_cells, COLOR_SELECT, 1.0, 48)
 			var dz := selected_dead_zone()
 			if dz > 0.0:  # LT-48: the dead zone, a dashed ring over a faint fill
-				draw_circle(view.ground(sc), view.cells_to_px(dz), Color(Board.COLOR_LEAK, 0.08))
-				_draw_dashed_circle(sc, dz, Color(Board.COLOR_LEAK, 0.7))
+				ci.draw_circle(view.ground(sc), view.cells_to_px(dz), Color(Board.COLOR_LEAK, 0.08))
+				_draw_dashed_circle(ci, sc, dz, Color(Board.COLOR_LEAK, 0.7))
 
 
 ## LT-48: the min_range (cells) of the tower on the selected cell while its range ring
@@ -43,12 +61,12 @@ func selected_dead_zone() -> float:
 	return TowerRules.dead_zone(t.stats) if t != null else 0.0
 
 
-## A dashed ground ring (centre and radius in cells), dashes DEAD_ZONE_DASH px long.
-func _draw_dashed_circle(c_cells: Vector2, r_cells: float, color: Color) -> void:
+## A dashed ground ring on `ci` (centre and radius in cells), dashes DEAD_ZONE_DASH px long.
+func _draw_dashed_circle(ci: CanvasItem, c_cells: Vector2, r_cells: float, color: Color) -> void:
 	var n := maxi(8, int(TAU * view.cells_to_px(r_cells) / (DEAD_ZONE_DASH * 2.0)))
 	for i in n:
 		var a0 := TAU * float(i) / n
-		view.ring(self, c_cells, r_cells, color, 1.5, 3, a0, a0 + TAU / n * 0.5)
+		view.ring(ci, c_cells, r_cells, color, 1.5, 3, a0, a0 + TAU / n * 0.5)
 
 
 ## LT-70 §5: the BUILD preview for tower `t`: the selection's cast when it is day (BUILD), a

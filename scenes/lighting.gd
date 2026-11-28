@@ -1,6 +1,7 @@
 class_name Lighting
 extends Node2D
-## LT-8 baseline lighting, drawn in board space (child of Board): a CanvasModulate
+## LT-8 baseline lighting, drawn in board space (LT-128: child of the Board's GroundRoot, at
+## the board origin in the flat view, so its fog lies under the upright figures): a CanvasModulate
 ## darkens the world canvas (the UI CanvasLayer is not affected), a rotating lighthouse
 ## beam and glow, one small light per tower, and a sea fog shader over water cells.
 ## Visual only: reads `game.snapshot` (LT-85), never changes the sim. Nothing here depends on the
@@ -135,8 +136,8 @@ func _process(delta: float) -> void:
 	_sync_flare()
 
 
-## LT-92: the WarmLight over FxLayer.WARMUP_RECT (board-local; this node is the Board's child
-## at its origin). Created hidden (LT-123: the first game frame draws unlit); only
+## LT-92: the WarmLight over FxLayer.WARMUP_RECT (board-local; this node sits in the Board's
+## GroundRoot at the board origin). Created hidden (LT-123: the first game frame draws unlit); only
 ## _tick_warm_light shows it, and it is independent of `night`: _apply_night never touches
 ## it, so every day/night rule stays as it is.
 func _add_warm_light() -> void:

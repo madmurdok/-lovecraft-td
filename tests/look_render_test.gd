@@ -221,13 +221,17 @@ func _func_body(src: String, name: String) -> String:
 
 
 func test_enemy_markers_and_hp_bar_move_out_by_the_body_radius_above_a_quarter_cell() -> void:
-	var body := _func_body(FileAccess.get_file_as_string("res://scenes/board/entity_layer.gd"),
-		"_draw_enemy")
+	var src := FileAccess.get_file_as_string("res://scenes/board/entity_layer.gd")
+	var body := _func_body(src, "_draw_enemy")
 	assert_str(body).contains("LookCatalog.enemy_row(LookCatalog.enemy_look(e))")
 	assert_str(body).contains("var body: float = look[\"radius\"]")
 	assert_str(body).contains("var dr := body - LookCatalog.ENEMY_RADIUS")
-	for part: String in ["view.ring(self, p, MARK_SLOW_CELLS + dr",
-			"cells_to_px(0.3 + dr + 0.2 * ph)",
+	# LT-128: the slow ring is ground, drawn by _draw_enemy_ground with the same dr
+	var ground := _func_body(src, "_draw_enemy_ground")
+	assert_str(ground).contains("LookCatalog.enemy_row(LookCatalog.enemy_look(e))")
+	assert_str(ground).contains("float(look[\"radius\"]) - LookCatalog.ENEMY_RADIUS")
+	assert_str(ground).contains("view.ring(ci, p, MARK_SLOW_CELLS + dr")
+	for part: String in ["cells_to_px(0.3 + dr + 0.2 * ph)",
 			"cells_to_px(BANISH_LID_CELLS + dr)", "cells_to_px(REVEALED_RING_CELLS + dr)",
 			"cells_to_px(0.3 + dr)", "view.project(p, 0.4 + dr)"]:
 		assert_str(body).override_failure_message(part).contains(part)
