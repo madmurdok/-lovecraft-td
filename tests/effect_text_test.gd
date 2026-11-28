@@ -220,3 +220,12 @@ func test_validate_rejects_two_tips_for_one_key_and_an_unknown_tip_key() -> void
 	var t3 := _real()
 	t3["tips"] = "no"
 	assert_bool(_has_error(EffectText.validate(t3), "tips: must be an array")).is_true()
+
+
+# LT-133: `hidden` keeps a sim-only key off the card; it must be a bool.
+func test_validate_rejects_a_non_bool_hidden_and_accepts_the_real_hidden_rows() -> void:
+	var t := _real()
+	assert_bool(_line_of(t, "summon_contact").get("hidden", false)).is_true()
+	assert_bool(_line_of(t, "summon_leash").get("hidden", false)).is_true()
+	_line_of(t, "summon_contact")["hidden"] = "yes"
+	assert_bool(_has_error(EffectText.validate(t), ".hidden: must be true or false")).is_true()
