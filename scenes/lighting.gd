@@ -45,6 +45,11 @@ const FLARE_TEX_SIZE := 256
 ## The flare texture's near-flat bright core ends at this fraction of its radius
 ## (_flare_texture); flare_cover_cells() puts every board corner inside it.
 const FLARE_CORE := 0.7
+## LT-128 §3.2: the radial gradients of the glow and flare textures as [offset, value] stops
+## (rgb = alpha = value); glow_value / flare_value read the same stops, so FigureLight and
+## the textures share one formula.
+const GLOW_STOPS := [[0.0, 1.0], [0.5, 0.45], [1.0, 0.0]]
+const FLARE_STOPS := [[0.0, 1.0], [FLARE_CORE, 0.8], [0.94, 0.55], [1.0, 0.0]]
 ## LT-92 / LT-123: a tiny light over FxLayer.WARMUP_RECT (boot: Main shows its Loading frame
 ## in iteration 1 and adds the Game in iteration 2). It is created hidden: the first
 ## UNLIT_FRAMES game frames (iteration 2) draw every item unlit, so the unlit variants
@@ -71,6 +76,9 @@ static var _flare_tex: GradientTexture2D
 
 var game: Game
 var modulate_node: CanvasModulate
+## LT-128 §3.2 (b2 only, else null): the ambient on the root canvas, where the upright
+## figures draw over the 3D board (Darkness lives in BoardViewport there); same colour.
+var figure_darkness: CanvasModulate
 var beam: PointLight2D  ## the first beam (always present)
 var beams: Array[PointLight2D] = []  ## LT-30: one per sim.beam_count(), beam is beams[0]
 var glow: PointLight2D
@@ -83,7 +91,9 @@ var _unlit_left := UNLIT_FRAMES
 var _warm_left := WARM_FRAMES
 
 
-## `world` is the node whose canvas gets darkened (the Game); the lights live here.
+## `world` is the node whose canvas gets darkened (the Game; under b2 the BoardViewport);
+## the lights live here. When `world` is not the Game (b2), FigureDarkness darkens the
+## Game's canvas (the upright figures) by the same ambient.
 func setup(p_game: Game, world: Node) -> void:
 	game = p_game
 	modulate_node = CanvasModulate.new()
@@ -91,6 +101,11 @@ func setup(p_game: Game, world: Node) -> void:
 	night = night_target(game.snapshot.phase)
 	modulate_node.color = ambient(night)
 	world.add_child(modulate_node)
+	if world != p_game:
+		figure_darkness = CanvasModulate.new()
+		figure_darkness.name = "FigureDarkness"
+		figure_darkness.color = modulate_node.color
+		p_game.add_child(figure_darkness)
 
 
 ## LT-27 §4: 1 during a wave (night), 0 otherwise (day: BUILD, DONE, NONE).
@@ -185,9 +200,12 @@ func ease_night(delta: float) -> void:
 
 
 func _apply_night() -> void:
-	modulate_node.color = ambient(night)
+	var amb := ambient(night)
+	modulate_node.color = amb
+	if figure_darkness != null:  # LT-128 §3.2: the upright figures' ambient
+		figure_darkness.color = amb
 	if game.board_3d != null:  # LT-128 §1: the sea past the board, as the darkened water
-		game.board_3d.sea_material.albedo_color = Board.COLOR_WATER * ambient(night)
+		game.board_3d.sea_material.albedo_color = Board.COLOR_WATER * amb
 	for b: PointLight2D in beams:
 		b.energy = BEAM_ENERGY * night
 		b.visible = night > 0.0
@@ -287,6 +305,15 @@ func _sync_tower_lights() -> void:
 			_tower_lights.erase(id)
 
 
+## LT-128 §3.2: the ground points (cells) of the tower lights now (FigureLight's grid key).
+func tower_light_cells() -> PackedVector2Array:
+	var view := game.board.view
+	var out := PackedVector2Array()
+	for l: PointLight2D in _tower_lights.values():
+		out.append(Vector2(view.px_to_cells(l.position.x), view.px_to_cells(l.position.y)))
+	return out
+
+
 func _light(node_name: String, tex: Texture2D, color: Color, energy: float,
 		tex_scale: float) -> PointLight2D:
 	var l := PointLight2D.new()
@@ -300,13 +327,46 @@ func _light(node_name: String, tex: Texture2D, color: Color, energy: float,
 	return l
 
 
-## Soft radial falloff, 256 px across.
+## LT-128 §3.2: the value (rgb = alpha) of the glow texture at `t` = distance / radius.
+static func glow_value(t: float) -> float:
+	return _stops_value(GLOW_STOPS, t)
+
+
+## LT-128 §3.2: the value (rgb = alpha) of the flare texture at `t` = distance / radius.
+static func flare_value(t: float) -> float:
+	return _stops_value(FLARE_STOPS, t)
+
+
+## Linear interpolation over [offset, value] stops (Gradient's default), clamped at the ends.
+static func _stops_value(stops: Array, t: float) -> float:
+	if t <= stops[0][0]:
+		return stops[0][1]
+	for i in range(1, stops.size()):
+		if t < stops[i][0]:
+			var a: Array = stops[i - 1]
+			var b: Array = stops[i]
+			return lerpf(a[1], b[1], (t - a[0]) / (b[0] - a[0]))
+	return stops[-1][1]
+
+
+## A radial Gradient with rgb = alpha = value at each stop (the first and last replace the
+## default ends, the middle ones are added in order).
+static func _stops_gradient(stops: Array) -> Gradient:
+	var g := Gradient.new()
+	var first: float = stops[0][1]
+	var last: float = stops[-1][1]
+	g.set_color(0, Color(first, first, first, first))
+	g.set_color(1, Color(last, last, last, last))
+	for i in range(1, stops.size() - 1):
+		var v: float = stops[i][1]
+		g.add_point(stops[i][0], Color(v, v, v, v))
+	return g
+
+
+## Soft radial falloff, 256 px across (GLOW_STOPS).
 static func _glow_texture() -> GradientTexture2D:
 	if _glow_tex == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1))
-		g.set_color(1, Color(0, 0, 0, 0))
-		g.add_point(0.5, Color(0.45, 0.45, 0.45, 0.45))
+		var g := _stops_gradient(GLOW_STOPS)
 		_glow_tex = GradientTexture2D.new()
 		_glow_tex.gradient = g
 		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
@@ -321,11 +381,7 @@ static func _glow_texture() -> GradientTexture2D:
 ## the whole board is lit in the sim, flare_cover_cells() keeps it inside) falling to 0 at the rim.
 static func _flare_texture() -> GradientTexture2D:
 	if _flare_tex == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1))
-		g.set_color(1, Color(0, 0, 0, 0))
-		g.add_point(FLARE_CORE, Color(0.8, 0.8, 0.8, 0.8))
-		g.add_point(0.94, Color(0.55, 0.55, 0.55, 0.55))
+		var g := _stops_gradient(FLARE_STOPS)
 		_flare_tex = GradientTexture2D.new()
 		_flare_tex.gradient = g
 		_flare_tex.fill = GradientTexture2D.FILL_RADIAL
@@ -346,19 +402,26 @@ static func _beam_texture(half_angle: float) -> ImageTexture:
 		var img := Image.create(n, n, false, Image.FORMAT_LA8)
 		for y in n:
 			for x in n:
-				var v := Vector2(x + 0.5 - half, y + 0.5 - half)
-				var d := v.length() / half
-				var a := 0.0
-				if d < 1.0 and v.x > 0.0:
-					var t := absf(v.angle()) / half_angle  # 0 on the axis, 1 at the edge
-					var edge := 1.0 - smoothstep(BEAM_FILL_EDGE_START, 1.0, t)
-					var rim := smoothstep(BEAM_RIM_START, BEAM_RIM_PEAK, t) * edge * BEAM_RIM_GAIN
-					a = minf(edge + rim, 1.0) * pow(1.0 - d, BEAM_FALLOFF_POWER) \
-						* smoothstep(0.0, 0.04, d)
-				a = maxf(a, 0.0)
+				var a := beam_value((x + 0.5 - half) / half, (y + 0.5 - half) / half, half_angle)
 				img.set_pixel(x, y, Color(a, a, a, a))
 		_beam_texs[key] = ImageTexture.create_from_image(img)
 	return _beam_texs[key]
+
+
+## LT-128 §3.2: the beam texture's value (rgb = alpha) at (u, v), the offset from the
+## lighthouse in units of the reach, +u along the beam's axis: soft edges across the cone of
+## half angle `half_angle` (radians), a falloff along its length, 0 outside or behind it.
+## The texture and FigureLight both read it.
+static func beam_value(u: float, v: float, half_angle: float) -> float:
+	var q := Vector2(u, v)
+	var d := q.length()
+	var a := 0.0
+	if d < 1.0 and q.x > 0.0:
+		var t := absf(q.angle()) / half_angle  # 0 on the axis, 1 at the edge
+		var edge := 1.0 - smoothstep(BEAM_FILL_EDGE_START, 1.0, t)
+		var rim := smoothstep(BEAM_RIM_START, BEAM_RIM_PEAK, t) * edge * BEAM_RIM_GAIN
+		a = minf(edge + rim, 1.0) * pow(1.0 - d, BEAM_FALLOFF_POWER) * smoothstep(0.0, 0.04, d)
+	return maxf(a, 0.0)
 
 
 ## Fog quads over every water cell; the shader does the noise (it reads VERTEX: the same

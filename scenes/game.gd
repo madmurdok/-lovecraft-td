@@ -91,7 +91,8 @@ func _ready() -> void:
 		_add_board_3d()
 	lighting = Lighting.new()
 	lighting.name = "Lighting"
-	# LT-128 §1: under b2 the darkness is the board SubViewport's (figures: a later slice)
+	# LT-128 §1, §3.2: under b2 the darkness is the board SubViewport's; Lighting adds
+	# FigureDarkness on this canvas for the upright figures
 	lighting.setup(self, board_3d.viewport if board_3d != null else self)
 	board.ground_root.add_child(lighting)  # LT-128 §1: lights and fog lie on the ground
 	sanity_fx = SanityFx.new()

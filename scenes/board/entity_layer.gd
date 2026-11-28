@@ -98,6 +98,11 @@ enum Fig { TOWER, ENEMY, ALLY }
 
 var _flicker := 0.0  ## board.flicker_strength() for this draw's enemies (_draw_figures)
 var _madness := 0.0  ## the sanity madness grade for this draw's enemies (_draw_figures)
+## LT-128 §3.2 (b2): the CPU light gain of the figure being drawn (_lit); flat mode and day
+## leave _tint false, so every colour is drawn as given.
+var figure_light := FigureLight.new()
+var _tint := false
+var _gain := Color.WHITE
 
 
 func _draw() -> void:
@@ -172,10 +177,14 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var p := a.position(alpha)
 		figs.append([view.depth(p), Fig.ALLY, i, a, p])
 	figs.sort_custom(figure_before)
+	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
+	_tint = view.proj != null and game.lighting != null and figure_light.prepare(game.lighting)
 	for f in figs:
 		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (b2 only: 1
 		# at identity, where no transform is set). Text scales with it for now.
 		var p: Vector2 = f[3].centre if f[1] == Fig.TOWER else f[4]
+		if _tint:
+			_gain = figure_light.gain(p)
 		var k := view.figure_scale(p)
 		if k != 1.0:
 			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else body_anchor(p)
@@ -189,6 +198,14 @@ func _draw_figures(s: SimSnapshot) -> void:
 				_draw_ally(f[3], f[4])
 		if k != 1.0:
 			draw_set_transform(Vector2.ZERO)
+	_tint = false
+
+
+## LT-128 §3.2: colour `c` lit by this figure's CPU gain (rgb only); `c` itself when not tinting.
+func _lit(c: Color) -> Color:
+	if not _tint:
+		return c
+	return Color(c.r * _gain.r, c.g * _gain.g, c.b * _gain.b, c.a)
 
 
 ## LT-126: the figure order, a strict total order on [depth, Fig, snapshot index, ...]:
@@ -290,16 +307,17 @@ func _draw_tower(t: TowerRecord) -> void:
 	var c := attack_color(Board.shot_kind(t))
 	# LT-28: a dark plate under the letter keeps it readable where the beam washes the
 	# light tile out (the plate stays dark under the light; the letter's colour is over 1).
-	draw_rect(at["plate"], COLOR_LETTER_PLATE)
+	draw_rect(at["plate"], _lit(COLOR_LETTER_PLATE))
 	draw_string(ThemeDB.fallback_font, at["glyph"], t.def.glyph,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, c)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, _lit(c))
 	# LT-30: a lit tower (a beam sweeps its centre) gets a small bright corner mark.
 	if t.lit:
-		draw_circle(at["mark"], 3.5, LIT_MARK_COLOR)
+		draw_circle(at["mark"], 3.5, _lit(LIT_MARK_COLOR))
 	elif t.shadowed:  # LT-70 §5: the same corner, a dark violet dot with a pale rim
-		draw_circle(at["mark"], 3.5, SHADOW_MARK_COLOR)
-		draw_arc(at["mark"], 3.5, 0, TAU, 12, SHADOW_MARK_RIM, 1.0)
-	# LT-24 level mark: one pip per level along the bottom, the branch letter at L3.
+		draw_circle(at["mark"], 3.5, _lit(SHADOW_MARK_COLOR))
+		draw_arc(at["mark"], 3.5, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+	# LT-24 level mark: one pip per level along the bottom, the branch letter at L3 (black:
+	# no gain changes it).
 	for i in t.level + 1:
 		draw_rect(Rect2(at["pip"] + Vector2(PIP_STEP * i, 0), Vector2(4, 4)), Color.BLACK)
 	if not t.branch.is_empty():
@@ -313,7 +331,8 @@ func _draw_tower(t: TowerRecord) -> void:
 func _draw_post(t: TowerRecord) -> void:
 	var centre := tower_anchor(t.cell)
 	var c := attack_color(Board.shot_kind(t))
-	var glow := Color(c.r * POST_GLOW, c.g * POST_GLOW, c.b * POST_GLOW, 1.0)
+	var glow := _lit(Color(c.r * POST_GLOW, c.g * POST_GLOW, c.b * POST_GLOW, 1.0))
+	var rim := _lit(POST_RIM)
 	var n := maxi(1, t.crew)
 	var step := view.cells_to_px(POST_SPREAD_CELLS)
 	var head := view.cells_to_px(POST_HEAD_CELLS)
@@ -330,18 +349,18 @@ func _draw_post(t: TowerRecord) -> void:
 				neck + Vector2(head * 1.6, -body * 0.55)]),
 		]
 		for l in lines:
-			draw_line(l[0], l[1], POST_RIM, 4.0)
+			draw_line(l[0], l[1], rim, 4.0)
 		for l in lines:
 			draw_line(l[0], l[1], glow, 2.0)
 		var h := neck + Vector2(0, -head)
-		draw_circle(h, head + 1.0, POST_RIM)
+		draw_circle(h, head + 1.0, rim)
 		draw_circle(h, head, glow)
 	var mark: Vector2 = tower_anchors(centre)["mark"]
 	if t.lit:
-		draw_circle(mark, 3.5, LIT_MARK_COLOR)
+		draw_circle(mark, 3.5, _lit(LIT_MARK_COLOR))
 	elif t.shadowed:
-		draw_circle(mark, 3.5, SHADOW_MARK_COLOR)
-		draw_arc(mark, 3.5, 0, TAU, 12, SHADOW_MARK_RIM, 1.0)
+		draw_circle(mark, 3.5, _lit(SHADOW_MARK_COLOR))
+		draw_arc(mark, 3.5, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
 
 
 ## Elder Sign wards (LT-25 §1.3): a faint ring at the aura radius with 5 slowly turning
@@ -409,37 +428,37 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 		var ghost := color
 		# LT-40: fade the double in over dip 0.5..0.7 instead of popping in at full alpha.
 		ghost.a = 0.35 * clampf((dip - 0.5) / 0.2, 0.0, 1.0)
-		draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), ghost)
+		draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), _lit(ghost))
 	var marks := e.markers
-	draw_circle(px, view.cells_to_px(body), color)
+	draw_circle(px, view.cells_to_px(body), _lit(color))
 	if look["ring"]:  # LT-104: a dark rim (an enemy look's `ring`)
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a), 2.0)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a)), 2.0)
 	if marks.has("bleed"):  # two red drops dripping below the body
 		for i in 2:
 			var ph := fposmod(board.time / BLEED_DROP_SECONDS + i * 0.5, 1.0)
 			var dc := Color(MARK_BLEED, color.a * (1.0 - ph * 0.7))
 			draw_circle(px + Vector2(view.cells_to_px(i - 0.5) * 0.22, view.cells_to_px(0.3 + dr + 0.2 * ph)),
-				view.cells_to_px(0.09), dc)
+				view.cells_to_px(0.09), _lit(dc))
 	if mad > 0.0:
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a * mad), 3.0)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a * mad)), 3.0)
 	if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
 		draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
-			Color(Board.BANISH_COLOR, 0.85 * color.a), 2.0)
+			_lit(Color(Board.BANISH_COLOR, 0.85 * color.a)), 2.0)
 	if marks.has("vuln"):  # body outline
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(MARK_VULN, color.a), 2.0)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(MARK_VULN, color.a)), 2.0)
 	if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body
-		var mc := Color(REVEALED_MARK, 1.0 - dip)
+		var mc := _lit(Color(REVEALED_MARK, 1.0 - dip))
 		draw_arc(px, view.cells_to_px(REVEALED_RING_CELLS + dr), 0, TAU, 24, mc, 3.0)
 		# U: the slash is a shape in screen px across the body
 		var d := Vector2(1, -1).normalized() * view.cells_to_px(REVEALED_SLASH_CELLS)
 		draw_line(px - d, px + d, mc, 3.0)
 	if game.sim.debug_is_fake_id(e.id):
-		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, COLOR_DEBUG_FAKE, 2.0)
+		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
 	var w := view.cells_to_px(0.6)
 	var bar := Rect2(view.project(p, 0.4 + dr) + Vector2(-w * 0.5, 0), Vector2(w, 4))
-	draw_rect(bar, Color(COLOR_HP_BACK, 1.0 - dip))
+	draw_rect(bar, _lit(Color(COLOR_HP_BACK, 1.0 - dip)))
 	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
-	draw_rect(bar, Color(COLOR_HP, 1.0 - dip))
+	draw_rect(bar, _lit(Color(COLOR_HP, 1.0 - dip)))
 
 
 ## The flicker dip of enemy `e` this draw (0 while lucid): both halves of an enemy fade by it.
@@ -494,16 +513,16 @@ func _draw_ally_ground(ci: CanvasItem, a: AllyRecord, p: Vector2,
 ## def's SUMMON look (LookCatalog.ally_color, survives a sale).
 func _draw_ally(a: AllyRecord, p: Vector2) -> void:
 	var px := body_anchor(p)
-	var ac := LookCatalog.ally_color(a.source)
+	var ac := _lit(LookCatalog.ally_color(a.source))
 	var r := view.cells_to_px(ALLY_RADIUS_CELLS)
 	if a.flying:
 		for side: float in [-1.0, 1.0]:
 			draw_line(px + Vector2(side * r * 0.6, 0), px + Vector2(side * r * 1.9, -r * 0.9),
 				ac, 2.0)
-	draw_circle(px, r, ALLY_BODY)
+	draw_circle(px, r, _lit(ALLY_BODY))
 	draw_arc(px, r, 0, TAU, 20, ac, 2.0)
 	var w := view.cells_to_px(0.5)
 	var bar := Rect2(px + Vector2(-w * 0.5, r + 3.0), Vector2(w, 3))
-	draw_rect(bar, COLOR_HP_BACK)
+	draw_rect(bar, _lit(COLOR_HP_BACK))
 	bar.size.x = w * clampf(a.hp / a.max_hp, 0.0, 1.0) if a.max_hp > 0.0 else 0.0
-	draw_rect(bar, ALLY_HP)
+	draw_rect(bar, _lit(ALLY_HP))
