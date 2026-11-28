@@ -103,6 +103,10 @@ var _madness := 0.0  ## the sanity madness grade for this draw's enemies (_draw_
 var figure_light := FigureLight.new()
 var _tint := false
 var _gain := Color.WHITE
+## LT-128 §3.1: the figure being drawn: its scale k (1 at identity) and anchor, which its
+## text (_figure_text) and 3D-placed parts read; set per figure in _draw_figures.
+var _fig_k := 1.0
+var _fig_a := Vector2.ZERO
 
 
 func _draw() -> void:
@@ -181,13 +185,15 @@ func _draw_figures(s: SimSnapshot) -> void:
 	_tint = view.proj != null and game.lighting != null and figure_light.prepare(game.lighting)
 	for f in figs:
 		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (b2 only: 1
-		# at identity, where no transform is set). Text scales with it for now.
+		# at identity, where no transform is set). Text is not scaled (_figure_text).
 		var p: Vector2 = f[3].centre if f[1] == Fig.TOWER else f[4]
 		if _tint:
 			_gain = figure_light.gain(p)
 		var k := view.figure_scale(p)
+		_fig_k = k
 		if k != 1.0:
 			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else body_anchor(p)
+			_fig_a = a
 			draw_set_transform(a * (1.0 - k), 0.0, Vector2(k, k))
 		match f[1]:
 			Fig.TOWER:
@@ -199,6 +205,26 @@ func _draw_figures(s: SimSnapshot) -> void:
 		if k != 1.0:
 			draw_set_transform(Vector2.ZERO)
 	_tint = false
+	_fig_k = 1.0
+
+
+## LT-128 §3.1: the font size of `size` px text on a figure drawn at scale `k`: `size` at
+## identity, else maxi(9, roundi(size * k)), so the glyph is rasterised at its drawn size.
+static func figure_font_size(size: int, k: float) -> int:
+	return size if k == 1.0 else maxi(9, roundi(size * k))
+
+
+## LT-128 §3.1: `text` at local point `pos` of the figure being drawn, without the figure's
+## scale transform: at _fig_a + k * (pos - _fig_a), font size figure_font_size, so glyphs stay
+## raster-sharp. At k 1 a plain draw_string.
+func _figure_text(pos: Vector2, text: String, size: int, color: Color) -> void:
+	if _fig_k == 1.0:
+		draw_string(ThemeDB.fallback_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+		return
+	draw_set_transform(Vector2.ZERO)
+	draw_string(ThemeDB.fallback_font, _fig_a + (pos - _fig_a) * _fig_k, text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, figure_font_size(size, _fig_k), color)
+	draw_set_transform(_fig_a * (1.0 - _fig_k), 0.0, Vector2(_fig_k, _fig_k))
 
 
 ## LT-128 §3.2: colour `c` lit by this figure's CPU gain (rgb only); `c` itself when not tinting.
@@ -308,8 +334,7 @@ func _draw_tower(t: TowerRecord) -> void:
 	# LT-28: a dark plate under the letter keeps it readable where the beam washes the
 	# light tile out (the plate stays dark under the light; the letter's colour is over 1).
 	draw_rect(at["plate"], _lit(COLOR_LETTER_PLATE))
-	draw_string(ThemeDB.fallback_font, at["glyph"], t.def.glyph,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, _lit(c))
+	_figure_text(at["glyph"], t.def.glyph, 16, _lit(c))
 	# LT-30: a lit tower (a beam sweeps its centre) gets a small bright corner mark.
 	if t.lit:
 		draw_circle(at["mark"], 3.5, _lit(LIT_MARK_COLOR))
@@ -321,8 +346,7 @@ func _draw_tower(t: TowerRecord) -> void:
 	for i in t.level + 1:
 		draw_rect(Rect2(at["pip"] + Vector2(PIP_STEP * i, 0), Vector2(4, 4)), Color.BLACK)
 	if not t.branch.is_empty():
-		draw_string(ThemeDB.fallback_font, at["branch"], t.branch,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.BLACK)
+		_figure_text(at["branch"], t.branch, 11, Color.BLACK)
 
 
 ## LT-32 §4: a reserve post: `t.crew` small figures side by side (head, body, legs and a
@@ -454,8 +478,10 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 		draw_line(px - d, px + d, mc, 3.0)
 	if game.sim.debug_is_fake_id(e.id):
 		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
+	# LT-128 §3.1 (S11 F2): the bar is a local offset above the body, so the figure's scale
+	# places it (a 3D lift, project(p, h), would be scaled by k a second time)
 	var w := view.cells_to_px(0.6)
-	var bar := Rect2(view.project(p, 0.4 + dr) + Vector2(-w * 0.5, 0), Vector2(w, 4))
+	var bar := Rect2(px + Vector2(-w * 0.5, -view.cells_to_px(0.4 + dr)), Vector2(w, 4))
 	draw_rect(bar, _lit(Color(COLOR_HP_BACK, 1.0 - dip)))
 	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
 	draw_rect(bar, _lit(Color(COLOR_HP, 1.0 - dip)))

@@ -23,8 +23,9 @@ extends BoardLayer
 ## both halves of one effect takes `gci`: the ground canvas in the ground pass, null in the
 ## upright pass, so the two halves share one timing and cannot drift apart. Shot lines run
 ## from EntityLayer.tower_anchor to EntityLayer.body_anchor (I2). Arcs are heights in cells
-## (arc_point, I1). The warm-up stays on this item: the flat view has one canvas (b2's
-## SubViewport gets its own in a later slice).
+## (arc_point, I1). The warm-up runs on this item and, under b2 (S11 F3), on the ground canvas
+## too: the WarmLight lies on the ground in the board SubViewport, so the lit variants compile
+## there, while this upright item on the root canvas compiles the unlit ones.
 
 const FLASH_SECONDS := 0.25
 const COLOR_DEATH := Color(1, 0.5, 0.2)
@@ -100,6 +101,7 @@ var effects: Array[Dictionary] = []
 var _line_drawn := false  ## draw_line with a width
 var _polyline_drawn := false  ## draw_polyline with a width
 var _polygon_drawn := false  ## draw_colored_polygon
+var _warm_ci: CanvasItem = null  ## LT-128: the canvas _draw_warmup draws on (null: this item)
 var _fx_rng := RandomNumberGenerator.new()  ## presentation-only; never the sim's RNG
 
 
@@ -335,14 +337,16 @@ func astray_end(aim: Vector2) -> Vector2:
 ## (Lighting's WarmLight still hidden) and lit in the next Lighting.WARM_FRAMES (the light
 ## shown over that rect), so both variant sets compile at boot, not when the beam's rect
 ## first reaches this corner at night (frame C) nor in the frame after the light is freed.
+## LT-128 (S11 F3): it draws on _warm_ci when set (draw_ground under b2), else on this item.
 func _draw_warmup() -> void:
+	var ci: CanvasItem = self if _warm_ci == null else _warm_ci
 	var c := Color(Board.TRACER_COLOR, WARMUP_ALPHA)
 	if not _line_drawn:
-		draw_line(Vector2(2, 2), Vector2(6, 2), c, 2.0)
+		ci.draw_line(Vector2(2, 2), Vector2(6, 2), c, 2.0)
 	if not _polyline_drawn:
-		draw_polyline(PackedVector2Array([Vector2(2, 4), Vector2(4, 5), Vector2(6, 4)]), c, 3.0)
+		ci.draw_polyline(PackedVector2Array([Vector2(2, 4), Vector2(4, 5), Vector2(6, 4)]), c, 3.0)
 	if not _polygon_drawn:
-		draw_colored_polygon(PackedVector2Array([Vector2(2, 6), Vector2(6, 6), Vector2(4, 8)]), c)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(2, 6), Vector2(6, 6), Vector2(4, 8)]), c)
 
 
 ## LT-126 (LT-64 §1.2) roles: shots between figures (astray, tracer, harpoon, the shell's
@@ -370,10 +374,16 @@ func _draw_effects() -> void:
 ## fx (death mark, dissolve, leak, wave, beam, banish, blast; every view.ring) take
 ## view.ground only, and the ground halves of the mixed effects (astray ring, shell impact,
 ## charge shadow and radius, lift landing ring). It runs after EntityLayer._draw in a frame
-## (Board._draw).
+## (Board._draw). LT-128 (S11 F3): under b2 it first runs the warm-up on `ci`, inside
+## WARMUP_RECT of the ground (under the WarmLight in the SubViewport); the flat view keeps
+## the one warm-up in _draw.
 func draw_ground(ci: CanvasItem) -> void:
 	if not has_sim():
 		return
+	if view.proj != null and not (_line_drawn and _polyline_drawn and _polygon_drawn):
+		_warm_ci = ci
+		_draw_warmup()
+		_warm_ci = null
 	for fx in effects:
 		match fx["kind"]:
 			"wave":

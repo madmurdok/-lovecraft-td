@@ -206,17 +206,20 @@ func test_the_tower_letter_sits_on_a_dark_plate_inside_its_tile() -> void:
 	var body := src.substr(start, src.find("\nfunc ", start + 1) - start)
 	var tile_at := body.find("var at := tower_anchors(")
 	# the plate rect is the "plate" anchor and the letter sits at "glyph" (both pinned by
-	# test_tower_anchors_are_the_pre_lt108_square_offsets_from_the_cell_centre)
+	# test_tower_anchors_are_the_pre_lt108_square_offsets_from_the_cell_centre); LT-128 §3.2:
+	# the plate colour is lit by the figure's CPU gain (_lit), the letter drawn unscaled
+	# (_figure_text, §3.1) at 16 px
 	var plate_at := RegEx.create_from_string(
-		"(?m)^\\s*draw_rect\\(\\s*at\\[\"plate\"\\]\\s*,\\s*COLOR_LETTER_PLATE\\s*\\)") \
+		"(?m)^\\s*draw_rect\\(\\s*at\\[\"plate\"\\]\\s*,"
+		+ "\\s*_lit\\(\\s*COLOR_LETTER_PLATE\\s*\\)\\s*\\)") \
 		.search(body)
-	var letter_at := body.find("draw_string(ThemeDB.fallback_font, at[\"glyph\"], t.def.glyph,")
+	var letter_at := body.find("_figure_text(at[\"glyph\"], t.def.glyph, 16,")
 	assert_int(tile_at).is_greater(-1)
 	assert_int(body.find("fill_cell(")).is_equal(-1)  # no tile in the upright part
-	assert_int(letter_at).override_failure_message("no letter draw_string at at[\"glyph\"]") \
+	assert_int(letter_at).override_failure_message("no letter _figure_text at at[\"glyph\"]") \
 		.is_greater(-1)
 	assert_object(plate_at).override_failure_message(
-		"no draw_rect(at[\"plate\"], COLOR_LETTER_PLATE) in _draw_tower").is_not_null()
+		"no draw_rect(at[\"plate\"], _lit(COLOR_LETTER_PLATE)) in _draw_tower").is_not_null()
 	if plate_at != null:
 		assert_int(plate_at.get_start()).is_between(tile_at, letter_at)
 

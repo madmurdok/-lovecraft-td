@@ -22,10 +22,13 @@ func _draw() -> void:
 	var sel := board.selection
 	var m := game.snapshot.map
 	if m.grid.contains(sel.cell) and not sel.glyph.is_empty():
-		# LT-61 §7: placed like EntityLayer._draw_tower's letter
+		# LT-61 §7: placed like EntityLayer._draw_tower's letter (LT-128 §3.1, S11 F5: at the
+		# tower's figure scale k, offset k * GLYPH_OFFSET and its font size)
+		var k := view.figure_scale(view.grid.centre(sel.cell))
 		draw_string(ThemeDB.fallback_font,
-			view.cell_centre(sel.cell) + EntityLayer.GLYPH_OFFSET, sel.glyph,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(COLOR_SELECT, GHOST_GLYPH_ALPHA))
+			view.cell_centre(sel.cell) + EntityLayer.GLYPH_OFFSET * k, sel.glyph,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, EntityLayer.figure_font_size(16, k),
+			Color(COLOR_SELECT, GHOST_GLYPH_ALPHA))
 	draw_string(ThemeDB.fallback_font, view.cell_centre(m.lighthouse) + Vector2(-7, 8), "L",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
 

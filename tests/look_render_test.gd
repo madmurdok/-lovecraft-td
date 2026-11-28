@@ -233,7 +233,7 @@ func test_enemy_markers_and_hp_bar_move_out_by_the_body_radius_above_a_quarter_c
 	assert_str(ground).contains("view.ring(ci, p, MARK_SLOW_CELLS + dr")
 	for part: String in ["cells_to_px(0.3 + dr + 0.2 * ph)",
 			"cells_to_px(BANISH_LID_CELLS + dr)", "cells_to_px(REVEALED_RING_CELLS + dr)",
-			"cells_to_px(0.3 + dr)", "view.project(p, 0.4 + dr)"]:
+			"cells_to_px(0.3 + dr)", "view.cells_to_px(0.4 + dr)"]:
 		assert_str(body).override_failure_message(part).contains(part)
 	# No marker or body is drawn at the built-in radius any more.
 	assert_str(body).not_contains("cells_to_px(0.25)")
