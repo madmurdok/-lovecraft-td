@@ -476,3 +476,13 @@ One kind of work per slice. The code slices each end with targeted tests only.
 Group 1/2/8 and 3/4/7 into single builds (each group's reverts land in different test files).
 
 Dependencies: S2 → S3 → S4 and S5 (S4 and S5 independent) → S6 → S7 → S8 → S9 → S10.
+
+## 14. Owner decisions (2026-11-28)
+
+- Q1 zoom input: "Ctrl/Cmd+колесо, пинч, +/- (Recommended)".
+- Q2 web: "b2 в вебе на масштабе 0,5" (not the recommended flat web): the web build runs b2 with
+  the board SubViewport at scale 0.5; the measure slice smokes the web export at `s` 0.5.
+- Q3 tilt/fov: "Я выберу по скриншотам (Recommended)": S6 produces the sweep; the owner picks.
+- Q4 ground fx under figures: "Принять (Recommended)".
+- Slicing change by the orchestrator: the review runs right after the code slices (before the
+  sweep and the tests), so its findings are fixed before tests are written.
