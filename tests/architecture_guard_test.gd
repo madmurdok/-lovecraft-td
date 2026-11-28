@@ -554,8 +554,8 @@ const G17_ALLOW := {
 	"scenes/board": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules", "sim/view"],
 	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
 		"ui/text"],
-	"tools": ["io", "sim", "sim/api", "sim/core", "sim/defs", "sim/grid", "sim/mapgen",
-		"sim/rules", "tests"],
+	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here.
+	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/rules", "tests"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
 const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"]}
@@ -591,11 +591,16 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://ui/lighthouse_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 	["res://ui/text/command_text.gd", "Simulation",
-		"needs owner decision: reads Simulation.COMMANDS (Fable M7 forbids, Opus M10 allows)"],
+		"owner, LT-132: violation, move the COMMANDS table to sim/api later"],
 	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://tools/proto/map_viewer.gd", "DebugArgs",
-		"needs owner decision: Opus B11 says tools never name scenes/; DebugArgs is a CLI helper"],
+		"owner, LT-132: violation, move DebugArgs to io/ later"],
+	["res://tools/bot_runs.gd", "Simulation", "owner: tools only via view/api, LT-132"],
+	["res://tools/bot_runs.gd", "SimTower", "owner: tools only via view/api, LT-132"],
+	["res://tools/bot_runs.gd", "WaveDirector", "owner: tools only via view/api, LT-132"],
+	["res://tools/bot/bot_placement.gd", "Simulation", "owner: tools only via view/api, LT-132"],
+	["res://tools/bot/bot_strategies.gd", "Simulation", "owner: tools only via view/api, LT-132"],
 ]
 
 
