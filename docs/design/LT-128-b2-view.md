@@ -486,3 +486,55 @@ Dependencies: S2 → S3 → S4 and S5 (S4 and S5 independent) → S6 → S7 → 
 - Q4 ground fx under figures: "Принять (Recommended)".
 - Slicing change by the orchestrator: the review runs right after the code slices (before the
   sweep and the tests), so its findings are fixed before tests are written.
+
+## 15. Tilt/fov sweep (S17)
+
+Measured on branch tip f8bb51d, 1200x675 window, `-- --mute --seed=4242 --view=b2 --tilt=T --fov=F`,
+harbour 24x14 (square), day, a 250-tick mid-game with 14 towers and enemies on the board, camera at
+fit (zoom 1). Probe: session scratchpad `lt128s17/probe_sweep.gd`; the numbers come from
+`BoardProjection.to_screen` of the live game camera. Machine: load average 3-7 at the start of the
+grid run (`uptime` 20:33), 37-107 for the hex run; the fps in the HUD is meaningless here and this
+slice measures geometry only. Cell sizes are base px, taken at the map's middle column: far row =
+row 0, near row = row 13 (height = the row's top-to-bottom edge distance, width = one cell).
+
+| tilt | fov | far-row h | near-row h | far/near h | far w | near w | board bbox | vs flat | far >= 20 |
+|---|---|---|---|---|---|---|---|---|---|
+| 30° | 25° | 25.6 | 34.3 | 0.75 | 31.9 | 37.3 | 896 x 415 | 69% | pass |
+| 30° | 35° | 23.4 | 35.1 | 0.67 | 30.0 | 37.3 | 896 x 401 | 67% | pass |
+| 30° | 50° | 20.4 | 36.1 | 0.56 | 27.4 | 37.3 | 896 x 381 | 63% | pass |
+| 40° | 25° | 21.3 | 30.8 | 0.69 | 30.6 | 37.3 | 896 x 359 | 60% | pass |
+| 40° | 35° | 19.0 | 31.5 | 0.60 | 28.4 | 37.3 | 896 x 344 | 57% | FAIL |
+| 40° | 50° | 16.0 | 32.5 | 0.49 | 25.5 | 37.3 | 896 x 321 | 54% | FAIL |
+| 55° | 25° | 14.8 | 23.4 | 0.63 | 29.1 | 37.3 | 896 x 260 | 43% | FAIL |
+| 55° | 35° | 12.8 | 24.0 | 0.54 | 26.7 | 37.3 | 896 x 247 | 41% | FAIL |
+| 55° | 50° | 10.5 | 24.8 | 0.42 | 23.5 | 37.3 | 896 x 227 | 38% | FAIL |
+
+- "vs flat": bbox area over the flat board at 40 px cells (960 x 560 = 537600 px^2). The b2 board
+  is width-bound at fit (896 px wide in every row of the table: the play rect left of the side
+  panel), so a flatter tilt only buys height.
+- **The current start value 40°/35° gives 19.0 px, below the §6 target of 20.** §6's table
+  (21.1 at 40°/fov 40) used the full 1200 px width (near cell 49); the real fit rect excludes the
+  side panel (near cell 37.3), which is smaller, so every far row here is about 10% shorter than in §6.
+- Passing points: tilt 30° at all three fov, and tilt 40° only at fov 25°. Nothing at 55° passes
+  (10.5 to 14.8 px); 55° is the steepest look but the far row is about a third of a flat cell.
+- Hex check (24x14 hex, one straight path row, 40°/35°, a throwaway map from `--config-dir`;
+  the generated hex maps carry v2 routes the v1 loader refuses): far row 19.6, near 32.7, bbox
+  909 x 355. The hex far row (19.6) is close to the square one (19.0); it fails the 20 px bar at 40°/35°, by 0.4 px.
+- Not measured here: zoom 2 captures and the 3 s pan shimmer capture of §6's sweep plan; no
+  shimmer is visible in the stills, but a still cannot show it.
+
+**Recommendation.** 40°/25° keeps the angled look of the current start value and passes
+(21.3 px), at the cost of a flatter, more orthographic perspective (far/near 0.69). If the owner
+prefers a perceptible perspective, 30°/35° passes with margin (23.4 px) but is more top-down, with a taller board (401 against 359 px). The owner picks (§11 Q3).
+
+Screenshots (800 px wide, downscaled from 1200 x 675):
+
+| | fov 25° | fov 35° | fov 50° |
+|---|---|---|---|
+| tilt 30° | ![](LT-128/s17_t30_f25.png) | ![](LT-128/s17_t30_f35.png) | ![](LT-128/s17_t30_f50.png) |
+| tilt 40° | ![](LT-128/s17_t40_f25.png) | ![](LT-128/s17_t40_f35.png) | ![](LT-128/s17_t40_f50.png) |
+| tilt 55° | ![](LT-128/s17_t55_f25.png) | ![](LT-128/s17_t55_f35.png) | ![](LT-128/s17_t55_f50.png) |
+
+Hex map at 40°/35°:
+
+![](LT-128/s17_hex_t40_f35.png)
