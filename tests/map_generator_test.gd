@@ -217,14 +217,14 @@ func _pocket_problems(m: GenMap, p: MapGenParams, pocket: Array, in_pocket: Dict
 # --- island generator structure (LT-141 §1.3, §6) ----------------------------------------------
 
 ## Attempt 0 of seeds 1..STRUCT_SEEDS_ISLAND of p1_small that lay out completely (no layout
-## error, every drawn entry placed), found by running the code (LT-141/S22; seeds 7 hex and 17
+## error, every drawn entry placed), found by running the code (LT-141/S22; seeds 7 hex and 5
 ## square stop at S5). The layout is the
 ## same at every share (the draw sequence does not depend on it up to step 10). Pinning the
 ## list also pins the square corner-touch rule: without it the square mesh splits and the
 ## layouts reject S1 / S2.
 const COMPLETE_SEEDS := {
 	"hex": [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
-	"square": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20],
+	"square": [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
 }
 const STRUCT_SEEDS_ISLAND := 20
 const SHARES := [0, 50, 100]

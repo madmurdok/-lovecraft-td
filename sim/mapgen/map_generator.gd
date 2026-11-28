@@ -254,7 +254,9 @@ static func _mesh(m: GenMap, touch: Array[PackedInt64Array], region: PackedInt64
 		m.terrain[i] = k
 
 
-## Step 5b (no draws), on the islands themselves (ISLAND components), never on whole regions: at
+## Step 5b (no draws), on the islands themselves (ISLAND components under the touch relation,
+## _touch_table: on square two cells meeting at a corner are one island, LT-141 S22), never on
+## whole regions: at
 ## most size_rounds rounds; a round first fits every island under island_min (ascending first
 ## cell; _merge_small, uncapped), then splits every island over island_max (ascending first cell,
 ## on the islands after the merges; _split_big); it stops early when a round changes nothing.
@@ -266,7 +268,7 @@ static func _fit_island_sizes(m: GenMap, p: MapGenParams, adj: Array[PackedInt64
 	for rnd in p.size_rounds:
 		var changed := _fit_small(m, p, adj, touch, 0)
 		var parts := _channel_parts(m, adj)
-		for comp in _land_components(m, adj):
+		for comp in _land_components(m, touch):
 			if comp.size() > p.island_max:
 				var r := _split_big(m, adj, touch, comp, parts)
 				if r >= 0:
@@ -282,7 +284,7 @@ static func _fit_island_sizes(m: GenMap, p: MapGenParams, adj: Array[PackedInt64
 static func _fit_small(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
 		touch: Array[PackedInt64Array], cap: int) -> bool:
 	var changed := false
-	var comps := _land_components(m, adj)
+	var comps := _land_components(m, touch)
 	var label := PackedInt64Array()
 	label.resize(m.grid.cell_count())
 	label.fill(-1)
@@ -391,8 +393,8 @@ static func _merge_small(m: GenMap, adj: Array[PackedInt64Array],
 ## count, or -1 when nothing changed.
 static func _split_big(m: GenMap, adj: Array[PackedInt64Array], touch: Array[PackedInt64Array],
 		comp: PackedInt64Array, parts: int) -> int:
-	var a := _farthest(m, adj, comp[0])
-	var b := _farthest(m, adj, a)
+	var a := _farthest(m, touch, comp[0])
+	var b := _farthest(m, touch, a)
 	var side := {a: 0, b: 1}  # lookup only
 	var queue := PackedInt64Array([a, b])
 	var count := PackedInt64Array([1, 1])
@@ -400,7 +402,7 @@ static func _split_big(m: GenMap, adj: Array[PackedInt64Array], touch: Array[Pac
 	while head < queue.size():
 		var cur := queue[head]
 		head += 1
-		for j in adj[cur]:
+		for j in touch[cur]:
 			if m.terrain[j] == T.ISLAND and not side.has(j):
 				side[j] = side[cur]
 				count[side[cur]] += 1
