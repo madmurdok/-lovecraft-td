@@ -358,12 +358,25 @@ static func _beam_texture(half_angle: float) -> ImageTexture:
 	return _beam_texs[key]
 
 
-## Fog quads over every water cell; the shader does the noise.
+## Fog quads over every water cell; the shader does the noise (it reads VERTEX: the same
+## board-plane px as the per-cell polygons). LT-143: one triangle array, one draw call.
 class SeaFog extends Node2D:
 	var map: MapDef
 	var view: BoardView  ## the board's view (tiles from GridTopology.polygon)
+	var tris: BoardView.CellTris  ## LT-143: the water tiles; rebuilt only when `map` changes
+	var _tris_map: MapDef  ## the map `tris` was built from
 
 	func _draw() -> void:
+		if map != _tris_map:
+			tris = build_tris()
+			_tris_map = map
+		if tris != null:
+			tris.draw(self)
+
+	## The water tiles of `map`, white (the shader sets the colour), in grid.cells() order.
+	func build_tris() -> BoardView.CellTris:
+		var out := BoardView.CellTris.new()
 		for c in map.grid.cells():
 			if map.kind_at(c) == MapDef.Kind.WATER:
-				view.fill_cell(self, c, Color.WHITE)
+				view.mesh_fill_cell(out, c, Color.WHITE)
+		return out
