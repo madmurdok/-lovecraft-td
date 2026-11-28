@@ -915,6 +915,51 @@ func test_r3_routes_equal_corridors_and_c5_holds_at_every_share() -> void:
 	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
 
 
+## R3 third clause (S30): equal routes at shares 0 and 100 do not give equal routes between them,
+## because the node-cluster trim is not monotone in the open set. Square large seeds 36 and 53
+## (share 60) and 58 (share 50) differed before `_close_corner_twins`; hex large 1 is a control
+## on the other grid. Attempt 0, shares 0..100 step 10, every route against share 100.
+const R3_TWIN_SEEDS := {"square": [36, 53, 58], "hex": [1]}
+
+
+func test_r3_routes_equal_corridors_at_every_share_on_corner_twin_seeds() -> void:
+	var problems: Array[String] = []
+	for kind: String in R3_TWIN_SEEDS:
+		for s: int in R3_TWIN_SEEDS[kind]:
+			var base := []
+			for share in range(100, -1, -10):
+				var p := MapGenParams.p1_large()
+				p.grid_kind = kind
+				p.rock_share_pct = share
+				var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
+				if not _complete(m):
+					problems.append("%s large seed %d share %d: incomplete: %s" % [kind, s, share, m.layout_error])
+					break
+				var f := RouteField.build(m)
+				var routes := []
+				for e in m.entries:
+					routes.append(f.route(e))
+				if share == 100:
+					base = routes
+				elif routes != base:
+					problems.append("%s large seed %d share %d: a route differs from share 100" % [kind, s, share])
+	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
+
+
+## S7 is never silent: hex large seeds 12 and 32 (attempt 0) found no segment to close for a
+## moving route; `_route_zone` rejects with a layout_error that starts with S7 (the 7dc918d zone
+## exited silently and left routes that moved with the share). The reject is share-independent.
+func test_route_zone_rejects_with_s7_instead_of_exiting_silently() -> void:
+	for s: int in [12, 32]:
+		for share in [100, 0]:
+			var p := MapGenParams.p1_large()
+			p.grid_kind = "hex"
+			p.rock_share_pct = share
+			var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
+			assert_bool(m.layout_error.begins_with("S7")) \
+				.override_failure_message("hex large seed %d share %d: layout_error '%s'" % [s, share, m.layout_error]).is_true()
+
+
 ## R4 (steps 7-9 up to terminal_tries times). Seeds whose first terminal try fails and a later one
 ## completes: with terminal_tries 1 the layout is incomplete, with the default 8 it is complete, and
 ## the terrain holds exactly the entries and the one lighthouse of the last try (the terrain was
