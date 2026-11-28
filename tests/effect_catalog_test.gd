@@ -27,7 +27,9 @@ const OLD_NOT_WITH_BANISH := ["pierce", "aoe_radius", "fuse_seconds", "burst_tar
 	"reveal_fakes", "casts_light", "casts_shadow"]
 const OLD_SUMMON_KEYS := ["summon_hp", "summon_dps", "summon_lifetime", "summon_speed",
 	"summon_flying", "summon_contact", "summon_leash"]
-const OLD_SUMMON_REQUIRED := ["summon_hp", "summon_lifetime", "summon_speed"]
+## LT-133: summon_contact and summon_leash joined the list (code defaults before).
+const OLD_SUMMON_REQUIRED := ["summon_hp", "summon_lifetime", "summon_speed", "summon_contact",
+	"summon_leash"]
 const OLD_NOT_WITH_SUMMON := ["pierce", "aoe_radius", "fuse_seconds", "burst_targets",
 	"pull_cells", "sanity_scaling", "slow", "damage_taken_multiplier", "strip_armor",
 	"reveal_fakes", "crit_chance", "bleed_dps", "ignore_armor", "banish_cells", "casts_light",

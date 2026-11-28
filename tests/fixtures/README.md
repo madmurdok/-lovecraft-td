@@ -4,7 +4,8 @@
 
 - `golden_data/`: a frozen copy of `data/` (every JSON file `GameConfig` loads), taken at
   0.5.0. Balance tuning edits `data/` and never touches the golden test. Do not edit
-  `golden_data/` to follow `data/`.
+  `golden_data/` to follow `data/`. Exception (LT-133): adding a key the code used to default,
+  with that default's value, is allowed when the golden digests and trace stay byte-identical.
 - `golden_digests.json`: per-run digests of the golden runs (`tests/golden_runs.gd`): every
   drained event (type, tick, id, data with sorted keys, floats as their exact bits) hashed as a
   whole and per 900-tick bucket, the event count, and a hash of the final state. Runs: every
