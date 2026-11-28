@@ -7,8 +7,9 @@ extends GdUnitTestSuite
 
 const FRAMES := 3
 const SHADER_PATH := "res://shaders/sea_fog.gdshader"
-## The commit before LT-143's code: the shader's committed blob there is the reference.
-const SHADER_REF := "1a0adb3^"
+## Git blob id of shaders/sea_fog.gdshader before LT-143 (`git rev-parse ec6f7be:shaders/sea_fog.gdshader`).
+## A constant, not a git call, so a shallow clone or a squash cannot skip the check.
+const SHADER_BLOB := "5acff1fece42a9a56d8d0ce4be7fb5861f9a596d"
 
 var _vp: SubViewport
 var _config: GameConfig
@@ -232,10 +233,4 @@ func test_the_fog_shader_is_the_unchanged_shader_file() -> void:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA1)
 	ctx.update(("blob %d" % bytes.size()).to_utf8_buffer() + PackedByteArray([0]) + bytes)
-	var mine := ctx.finish().hex_encode()
-	var out := []
-	var code := OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"),
-		"rev-parse", "%s:shaders/sea_fog.gdshader" % SHADER_REF], out)
-	if code != 0:
-		return  # no git here: the resource-path pin above still held
-	assert_str(mine).is_equal(String(out[0]).strip_edges())
+	assert_str(ctx.finish().hex_encode()).is_equal(SHADER_BLOB)
