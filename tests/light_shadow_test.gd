@@ -8,7 +8,7 @@ extends TowerTestBase
 ## Sign L1 range 2.5; a parked enemy at c cells sits at (c + 0.5, 0.5).
 
 const T := SimEvent.Type
-const P := SimState.Phase
+const P := SimEnums.Phase
 const RIFLE := "rifleman"
 const SL := "searchlight"
 const SIGN := "elder_sign"
@@ -80,7 +80,7 @@ func _rifle_shots(sim: Simulation, shadowed: bool, ticks: int) -> Array[SimEvent
 		build(sim, SIGN, _at(9))
 	put(sim, "cultist", 7.0)
 	sim.drain_events()
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.LUCID)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.LUCID)
 	var shots := of_type(run(sim, ticks), T.SHOT)
 	assert_bool(t.shadowed).is_equal(shadowed)
 	return shots
@@ -328,7 +328,7 @@ func test_a_searchlight_lights_enemies_and_they_skip_the_madness_buff() -> void:
 	var sim := _sim()
 	build(sim, SL, _at(3))
 	_set_sanity(sim, 0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	var mad := sim.config.sanity.madness
 	var real := put(sim, "cultist", 3.0)
 	var fake := put(sim, "cultist", 3.0, HUGE_HP, true)

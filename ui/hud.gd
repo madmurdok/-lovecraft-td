@@ -308,10 +308,10 @@ func _refresh_phase() -> void:
 	call_wave_button.disabled = game.sim.can_call_wave() != SimCommand.CommandResult.OK
 	call_wave_button.text = "Light the lamp" if call_wave_button.disabled \
 		else "Light the lamp (luck %s)" % luck_text(game.sim.early_night_luck())
-	luck_label.visible = s.phase == SimState.Phase.WAVE and s.night_luck > 1.0
+	luck_label.visible = s.phase == SimEnums.Phase.WAVE and s.night_luck > 1.0
 	luck_label.text = "Luck " + luck_text(s.night_luck)
 	_day_secs = SimTime.whole_seconds(s.build_ticks_left)
-	_day_active = s.phase == SimState.Phase.BUILD and s.outcome == SimState.Outcome.NONE
+	_day_active = s.phase == SimEnums.Phase.BUILD and s.outcome == SimEnums.Outcome.NONE
 
 
 func _refresh_speed() -> void:
@@ -325,10 +325,10 @@ func _refresh_speed() -> void:
 func _refresh_sanity() -> void:
 	refresh_count += 1
 	var s := game.snapshot
-	sanity_bar.set_distorted(s.sanity_state >= SimState.SanityState.FRAYING)
+	sanity_bar.set_distorted(s.sanity_state >= SimEnums.SanityState.FRAYING)
 	sanity_bar.redraw()
 	sanity_bar.tooltip_text = sanity_tooltip(game.sim, game.snapshot)  # LT-120: what drains and restores it
-	hostile_label.visible = s.sanity_state == SimState.SanityState.MADNESS
+	hostile_label.visible = s.sanity_state == SimEnums.SanityState.MADNESS
 	if hostile_label.visible:
 		var text := hostile_text(game.sim.config.sanity.madness)
 		if game.sim.recover_applies():  # LT-121: the way out, as a second line
@@ -371,7 +371,7 @@ func _refresh_flare() -> void:
 	refresh_count += 1
 	var sim := game.sim
 	var s := game.snapshot
-	var night := s.phase == SimState.Phase.WAVE
+	var night := s.phase == SimEnums.Phase.WAVE
 	flare_button.visible = night
 	oil_label.text = "Oil %d / %d" % [s.oil, sim.oil_cap()]
 	var can := sim.can_fire_flare()
@@ -516,12 +516,12 @@ static func sanity_tooltip(sim: Simulation, snap: SimSnapshot) -> String:
 ## seconds the early-night luck is set from (Simulation.early_night_luck).
 static func phase_text(s: SimSnapshot) -> String:
 	match s.phase:
-		SimState.Phase.BUILD:
+		SimEnums.Phase.BUILD:
 			return "Day %d — night falls in %d s" % [s.wave_index + 1,
 				SimTime.whole_seconds(s.build_ticks_left)]
-		SimState.Phase.WAVE:
+		SimEnums.Phase.WAVE:
 			return "Night %d of %d" % [s.wave_index, s.waves_total]
-		SimState.Phase.DONE:
+		SimEnums.Phase.DONE:
 			return "Dawn. All nights survived"
 	return ""
 

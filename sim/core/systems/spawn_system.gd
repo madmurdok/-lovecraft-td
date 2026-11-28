@@ -54,7 +54,7 @@ func set_trait_host(host: TraitHost) -> void:
 ## first new id, or 0 if `def_id` is unknown or the outcome is set (then nothing changes and
 ## no event is emitted).
 func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0
 	if not _config.enemies.has(def_id):
 		push_error("Simulation.spawn_enemy: unknown enemy \"%s\"" % def_id)

@@ -131,7 +131,7 @@ func _recovering(v: float) -> void:
 	cfg.regen_between_waves = 12.0
 	cfg.regen_mundane_kill = 0.5
 	_game.sim.state.sanity = v
-	_game.sim.state.sanity_state = SimState.SanityState.MADNESS
+	_game.sim.state.sanity_state = SimEnums.SanityState.MADNESS
 	GameFixture.sync(_game)  # LT-85: poked on the sim directly
 	_game.hud.refresh()
 

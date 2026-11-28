@@ -19,7 +19,7 @@ func _day_sim() -> Simulation:
 	sim.state.gold = 100000
 	sim.state.relics["star_stone"] = 2
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	return sim
 
 

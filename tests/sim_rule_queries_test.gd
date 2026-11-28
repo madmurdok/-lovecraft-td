@@ -108,7 +108,7 @@ func test_light_at_by_day_has_counts_but_no_light_or_beam() -> void:
 	var sim := _sim()
 	build(sim, SL, _at(3))
 	assert_bool(sim.light_at(_c(5.5))["lit"]).is_true()  # night
-	sim.state.phase = SimState.Phase.BUILD
+	sim.state.phase = SimEnums.Phase.BUILD
 	var day := sim.light_at(_c(5.5))
 	assert_int(day["light_casters"]).is_equal(1)  # geometry does not depend on the hour
 	assert_bool(day["lit"]).is_false()
@@ -352,7 +352,7 @@ func test_hud_and_game_flare_oil_equal_the_sims_oil_rules() -> void:
 	game.hud.refresh()
 	assert_str(game.hud.oil_label.text).is_equal("Oil 4 / %d" % sim.oil_cap())
 	assert_int(sim.oil_cap()).is_equal(9)
-	sim.state.phase = SimState.Phase.WAVE  # the flare button shows at night
+	sim.state.phase = SimEnums.Phase.WAVE  # the flare button shows at night
 	GameFixture.sync(game)
 	game.hud.refresh()
 	assert_str(game.hud.flare_button.text).is_equal("Flare (%d oil)" % sim.flare_cost_oil())

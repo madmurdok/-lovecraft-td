@@ -8,8 +8,8 @@ extends TowerTestBase
 
 const T := SimEvent.Type
 const R := SimCommand.CommandResult
-const P := SimState.Phase
-const S := SimState.SanityState
+const P := SimEnums.Phase
+const S := SimEnums.SanityState
 
 
 # --- B4: no RefCounted cycles --------------------------------------------------------------
@@ -179,7 +179,7 @@ func test_the_night_refusal_comes_before_the_money_and_after_the_outcome() -> vo
 	_refuses(sim, sim.buy_oil, R.NOT_BUILD_PHASE)
 	sim.state.oil = sim.config.economy.oil.cap  # and oil full
 	_refuses(sim, sim.buy_oil, R.NOT_BUILD_PHASE)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	_refuses(sim, sim.upgrade_lighthouse, R.OUTCOME_REACHED)
 	_refuses(sim, sim.buy_oil, R.OUTCOME_REACHED)
 
@@ -298,7 +298,7 @@ func test_refused_moved_commands_log_nothing() -> void:
 	assert_int(sim.buy_oil()).is_equal(R.NOT_ENOUGH_GOLD)
 	assert_int(sim.fire_flare()).is_equal(R.NO_OIL)
 	assert_int(sim.buy_sanity()).is_equal(R.NOT_ENOUGH_GOLD)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	assert_int(sim.debug_set_sanity(3.0)).is_equal(R.OUTCOME_REACHED)
 	assert_array(sim.state.command_log).is_empty()
 	assert_array(sim.drain_events()).is_empty()

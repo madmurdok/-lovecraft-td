@@ -7,7 +7,7 @@ extends WaveTestBase
 ## sanity_reserve on the loaded config and builds, never state.sanity_cap (S2 note).
 
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const SIGN := "elder_sign"
 const NECRO := "necronomicon_reader"
 const RIFLE := "rifleman"

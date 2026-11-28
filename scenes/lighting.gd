@@ -93,8 +93,8 @@ func setup(p_game: Game, world: Node) -> void:
 
 
 ## LT-27 §4: 1 during a wave (night), 0 otherwise (day: BUILD, DONE, NONE).
-static func night_target(phase: SimState.Phase) -> float:
-	return 1.0 if phase == SimState.Phase.WAVE else 0.0
+static func night_target(phase: SimEnums.Phase) -> float:
+	return 1.0 if phase == SimEnums.Phase.WAVE else 0.0
 
 
 ## The world ambient for a `night` factor: AMBIENT_DAY at 0, AMBIENT_NIGHT at 1.

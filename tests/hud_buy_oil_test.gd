@@ -27,7 +27,7 @@ func before_test() -> void:
 	_vp = GameFixture.make_viewport(self)
 	_game = GameFixture.make_game(_vp, r.config, 7)
 	await get_tree().process_frame
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	_hud = _game.hud
 	_s = _game.sim.state
 
@@ -52,7 +52,7 @@ func test_the_button_is_shown_by_day_and_hidden_at_night() -> void:
 	assert_bool(_hud.buy_oil_button.visible).is_true()
 	assert_bool(_hud.flare_button.visible).is_false()
 	assert_int(_game.commands.call_wave()).is_equal(R.OK)  # night: events flush the HUD
-	assert_int(_s.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_s.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_bool(_hud.buy_oil_button.visible).is_false()
 	assert_bool(_hud.flare_button.visible).is_true()
 

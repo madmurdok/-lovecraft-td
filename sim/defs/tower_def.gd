@@ -12,6 +12,8 @@ const LEVEL_COUNT := 2  ## L1, L2; L3 is a branch
 const BRANCH_IDS: PackedStringArray = ["a", "b"]
 ## Max length of a `role` line (tower or branch), after strip_edges (LT-24 §1).
 const ROLE_MAX_CHARS := 24
+## LT-103 Q2: a summoned unit's hold distance in cells when summon_contact is absent.
+const DEFAULT_SUMMON_CONTACT := 0.4
 
 var id: String
 var name: String
@@ -205,10 +207,10 @@ class Level:
 		return EffectCatalog.Mode.SINGLE
 
 	## LT-103 Q2: how close (cells) this circle's units hold an enemy: summon_contact, or
-	## AllySystem.ALLY_CONTACT when absent.
+	## TowerDef.DEFAULT_SUMMON_CONTACT when absent.
 	func summon_contact() -> float:
 		var c: float = effects.get("summon_contact", 0.0)
-		return c if c > 0.0 else AllySystem.ALLY_CONTACT
+		return c if c > 0.0 else TowerDef.DEFAULT_SUMMON_CONTACT
 
 	## LT-103 Q2: whom this circle's units engage, cells from their summon spot:
 	## summon_leash, or range + 1 when absent (LT-52).

@@ -255,7 +255,7 @@ func test_unchanged_route_is_reused_across_waves() -> void:
 	var r1 := first.route
 	assert_int(sim.debug_end_night()).is_equal(SimCommand.CommandResult.OK)
 	run(sim, 3)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	sim.call_wave()
 	assert_int(sim.state.route_now.wave).is_equal(2)
 	var second := sim.enemy_by_id(sim.spawn_enemy("cultist", false, ALT))
@@ -268,7 +268,7 @@ func test_next_plan_follows_a_cleared_wave() -> void:
 	assert_int(sim.state.route_now.wave).is_equal(1)
 	assert_int(sim.debug_end_night()).is_equal(SimCommand.CommandResult.OK)
 	run(sim, 3)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(sim.state.route_next.wave).is_equal(2)
 	assert_int(sim.state.route_now.wave).is_equal(1)  # the cleared wave's plan stays until wave 2 starts
 

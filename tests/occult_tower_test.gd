@@ -6,7 +6,7 @@ extends TowerTestBase
 
 const R := SimCommand.CommandResult
 const T := SimEvent.Type
-const S := SimState.SanityState
+const S := SimEnums.SanityState
 const SIGN := "elder_sign"
 const NECRO := "necronomicon_reader"
 

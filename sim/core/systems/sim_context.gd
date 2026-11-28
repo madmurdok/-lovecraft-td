@@ -48,7 +48,7 @@ func log_command(entry: Array) -> void:
 ## without a WaveDirector (phase NONE) allows everything. The one seam for day-only rules
 ## (build, sell tower, upgrade, sell relics; later the crew layer, §7).
 func day_only() -> SimCommand.CommandResult:
-	if state.phase == SimState.Phase.WAVE:
+	if state.phase == SimEnums.Phase.WAVE:
 		return SimCommand.CommandResult.NOT_BUILD_PHASE
 	return SimCommand.CommandResult.OK
 

@@ -56,7 +56,7 @@ func _fray(sim: Simulation) -> void:
 	var v := (float(th["fraying"].min_sanity) + float(th["whispers"].min_sanity)) * 0.5
 	sim.state.sanity = v
 	sim.state.sanity_state = sim.sanity_state_for(v)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.FRAYING)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.FRAYING)
 
 
 ## Every mundane shot misses in the current state (Lucid at full sanity).

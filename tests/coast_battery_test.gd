@@ -52,7 +52,7 @@ func _fray_always_miss(sim: Simulation) -> void:
 	var v := (float(th["fraying"].min_sanity) + float(th["whispers"].min_sanity)) * 0.5
 	sim.state.sanity = v
 	sim.state.sanity_state = sim.sanity_state_for(v)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.FRAYING)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.FRAYING)
 	sim.threshold().miss_chance = 1.0
 
 

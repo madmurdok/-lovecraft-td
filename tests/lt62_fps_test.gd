@@ -344,7 +344,7 @@ func test_spike_context_reports_the_run_without_changing_it() -> void:
 	assert_str(ctx["t"]).is_equal("2.50s")
 	assert_int(ctx["tick"]).is_equal(_game.sim.state.tick)
 	assert_str(ctx["sanity"]).is_equal(
-		SimState.SanityState.keys()[_game.sim.state.sanity_state])
+		SimEnums.SanityState.keys()[_game.sim.state.sanity_state])
 	assert_int(ctx["enemies"]).is_equal(_game.sim.state.enemies.size())
 	assert_int(ctx["towers"]).is_equal(_game.sim.state.towers.size())
 	assert_int(ctx["effects"]).is_equal(_game.board.fx_layer.effects.size())

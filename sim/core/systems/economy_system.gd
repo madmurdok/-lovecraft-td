@@ -54,7 +54,7 @@ func relics_value() -> int:
 ## order: OUTCOME_REACHED, NOT_BUILD_PHASE (at night), NO_RELICS (unknown kind, or nothing
 ## of `kind` / nothing at all for "" in the stash). Changes nothing.
 func can_sell_relics(kind := "") -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var day := _ctx.day_only()
 	if day != SimCommand.CommandResult.OK:
@@ -93,7 +93,7 @@ func sell_relics(kind := "") -> SimCommand.CommandResult:
 ## economy.early_night_luck_per_second x whole seconds left on the day timer (seconds
 ## rounded down from ticks); 1.0 when call_wave() would be refused. Changes nothing.
 func early_night_luck(has_director: bool) -> float:
-	if _state.outcome != SimState.Outcome.NONE or _state.phase != SimState.Phase.BUILD:
+	if _state.outcome != SimEnums.Outcome.NONE or _state.phase != SimEnums.Phase.BUILD:
 		return 1.0
 	if not has_director:
 		return 1.0
@@ -112,7 +112,7 @@ func sell_refund(t: SimTower) -> int:
 ## not a player command, so not logged. Returns the money added; 0 (and nothing changes)
 ## once the outcome is set.
 func award_wave_bonus(wave_number: int) -> int:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0
 	if wave_number < 1:
 		push_error("EconomySystem.award_wave_bonus: wave_number %d < 1" % wave_number)

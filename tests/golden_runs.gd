@@ -373,7 +373,7 @@ static func frame_run(parent: Node, config: GameConfig, run_name: String) -> Dic
 			* rng.randf_range(0.5, 1.5)
 		game.advance(delta)
 		if game.sim.state.tick >= FRAME_STOP_TICK \
-				or game.sim.state.outcome != SimState.Outcome.NONE:
+				or game.sim.state.outcome != SimEnums.Outcome.NONE:
 			break
 	var game_state := state_text(game.sim)
 	var rec := Recorder.new(run_name)

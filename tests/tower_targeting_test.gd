@@ -222,7 +222,7 @@ func test_towers_do_not_fire_after_the_outcome() -> void:
 	var leaker := put(sim, "cultist", 14.0)
 	leaker.distance = leaker.route.length
 	run(sim, 1)  # leak -> LOST (towers fire in this tick: accepted)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	var hp := target.hp
 	var tick := sim.state.tick
 	var events := run(sim, 3 * fire_ticks("rifleman"))

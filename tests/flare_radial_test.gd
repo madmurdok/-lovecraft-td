@@ -58,7 +58,7 @@ func _mods(e: SimEnemy) -> Array:
 func _madness(sim: Simulation) -> void:
 	sim.state.sanity = 0.0
 	sim.state.sanity_state = sim.sanity_state_for(0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	sim.drain_events()
 
 

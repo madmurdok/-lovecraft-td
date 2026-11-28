@@ -55,7 +55,7 @@ func _post_crew(sim: Simulation) -> int:
 func _night(kind := RIFLE, men := -1) -> Simulation:
 	var sim := csim()
 	sim.state.crew[kind] = _post_crew(sim) if men < 0 else men
-	sim.state.phase = SimState.Phase.WAVE
+	sim.state.phase = SimEnums.Phase.WAVE
 	sim.drain_events()
 	return sim
 
@@ -97,7 +97,7 @@ func test_crew_off_builds_as_before_and_answers_no_crew() -> void:
 		assert_dict(sim.crew_reserve()).is_empty()
 		assert_int(sim.can_hire(RIFLE)).is_equal(R.NO_CREW)
 		assert_int(sim.hire(RIFLE)).is_equal(R.NO_CREW)
-		sim.state.phase = SimState.Phase.WAVE
+		sim.state.phase = SimEnums.Phase.WAVE
 		assert_int(sim.can_deploy(RIFLE, Vector2i(3, 1))).is_equal(R.NO_CREW)
 		assert_object(sim.post_def(RIFLE)).is_null()
 		var types := _types(sim.drain_events())
@@ -197,7 +197,7 @@ func test_hire_by_day_adds_one_man_for_his_price() -> void:
 ## last); a refused hire changes nothing.
 func test_hire_is_refused_at_night_poor_and_for_no_crew_kind() -> void:
 	var sim := csim()
-	sim.state.phase = SimState.Phase.WAVE
+	sim.state.phase = SimEnums.Phase.WAVE
 	sim.drain_events()
 	var log_size := sim.state.command_log.size()
 	var gold := sim.state.gold
@@ -211,7 +211,7 @@ func test_hire_is_refused_at_night_poor_and_for_no_crew_kind() -> void:
 	assert_int(sim.can_hire(RIFLE)).is_equal(R.NOT_ENOUGH_GOLD)  # before the phase
 	assert_int(sim.can_hire(SIGN)).is_equal(R.NO_CREW)
 	assert_int(sim.can_hire("no_such_kind")).is_equal(R.NO_CREW)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	assert_int(sim.can_hire(RIFLE)).is_equal(R.OUTCOME_REACHED)
 
 
@@ -264,7 +264,7 @@ func test_deploy_at_night_places_a_post_from_the_reserve_for_free() -> void:
 ## last); a refused deploy changes nothing.
 func test_deploy_is_refused_by_day_short_occupied_and_off_the_buildable_cells() -> void:
 	var sim := _night()
-	sim.state.phase = SimState.Phase.BUILD
+	sim.state.phase = SimEnums.Phase.BUILD
 	var log_size := sim.state.command_log.size()
 	assert_int(sim.can_deploy(RIFLE, POST_CELL)).is_equal(R.NOT_NIGHT)
 	assert_int(sim.deploy(RIFLE, POST_CELL)).is_equal(R.NOT_NIGHT)
@@ -272,7 +272,7 @@ func test_deploy_is_refused_by_day_short_occupied_and_off_the_buildable_cells() 
 	assert_int(sim.crew_reserve()[RIFLE]).is_equal(_post_crew(sim))
 	assert_int(sim.state.command_log.size()).is_equal(log_size)
 	assert_array(sim.drain_events()).is_empty()
-	sim.state.phase = SimState.Phase.WAVE
+	sim.state.phase = SimEnums.Phase.WAVE
 	assert_int(sim.can_deploy(SIGN, POST_CELL)).is_equal(R.NO_CREW)
 	assert_int(sim.can_deploy(RIFLE, WATER)).is_equal(R.NOT_BUILDABLE)
 	assert_int(sim.can_deploy(HARP, POST_CELL)).is_equal(R.RESERVE_SHORT)
@@ -358,7 +358,7 @@ func test_dawn_removes_every_post_and_returns_its_men_before_wave_cleared() -> v
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	sim.state.gold = 100000
 	var men := _post_crew(sim)
 	for i in men:
@@ -401,7 +401,7 @@ func test_sell_and_upgrade_on_a_post_answer_not_a_tower() -> void:
 	var sim := _night()
 	assert_int(sim.deploy(RIFLE, POST_CELL)).is_equal(R.OK)
 	var t := sim.tower_by_id(sim.state.tower_at[POST_CELL])
-	for phase in [SimState.Phase.WAVE, SimState.Phase.BUILD]:
+	for phase in [SimEnums.Phase.WAVE, SimEnums.Phase.BUILD]:
 		sim.state.phase = phase
 		assert_int(sim.can_sell_tower(t.id)).is_equal(R.NOT_A_TOWER)
 		assert_int(sim.sell_tower(t.id)).is_equal(R.NOT_A_TOWER)

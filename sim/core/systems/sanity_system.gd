@@ -29,7 +29,7 @@ func _init(ctx: SimContext, economy: EconomySystem) -> void:
 ## <= 0 never does, and nothing does while already in MADNESS.
 func reserve_drives_mad(delta: float) -> bool:
 	return delta > 0.0 and _state.sanity_cap - delta <= 0.0 \
-		and _state.sanity_state != SimState.SanityState.MADNESS
+		and _state.sanity_state != SimEnums.SanityState.MADNESS
 
 
 ## LT-36: whether the buyout can apply at all right now: exit rule "buyout" and the player
@@ -37,14 +37,14 @@ func reserve_drives_mad(delta: float) -> bool:
 ## The HUD shows the buyout button exactly while this is true. Changes nothing.
 func buyout_applies() -> bool:
 	return _config.sanity.madness.exit_rule == "buyout" \
-		and _state.sanity_state == SimState.SanityState.MADNESS
+		and _state.sanity_state == SimEnums.SanityState.MADNESS
 
 
 ## LT-121: whether the player is in MADNESS under exit_rule "recover", i.e. climbing back
 ## to exit_target(). The HUD shows the exit mark and the recover line exactly while this is
 ## true. Changes nothing.
 func recover_applies() -> bool:
-	return recover_rule() and _state.sanity_state == SimState.SanityState.MADNESS
+	return recover_rule() and _state.sanity_state == SimEnums.SanityState.MADNESS
 
 
 ## LT-120: whether madness ends by climbing back to exit_target() (exit_rule "recover"),
@@ -57,12 +57,12 @@ func recover_rule() -> bool:
 ## order: OUTCOME_REACHED, NO_BUYOUT, NOT_IN_MADNESS, NO_SANITY_ROOM (the cap is 0, LT-23
 ## Q6), NOT_ENOUGH_GOLD. Changes nothing.
 func can_buy_sanity() -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var m := _config.sanity.madness
 	if m.exit_rule != "buyout":
 		return SimCommand.CommandResult.NO_BUYOUT
-	if _state.sanity_state != SimState.SanityState.MADNESS:
+	if _state.sanity_state != SimEnums.SanityState.MADNESS:
 		return SimCommand.CommandResult.NOT_IN_MADNESS
 	if restore_target() <= 0.0:
 		return SimCommand.CommandResult.NO_SANITY_ROOM
@@ -89,7 +89,7 @@ func buy_sanity() -> SimCommand.CommandResult:
 ## LT-107: debug_set_sanity's check, changes nothing: OUTCOME_REACHED once the run is
 ## over, else OK (any value is accepted).
 func can_debug_set_sanity(_value: float) -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	return SimCommand.CommandResult.OK
 
@@ -114,10 +114,10 @@ func debug_set_sanity(value: float) -> SimCommand.CommandResult:
 ## otherwise, under another exit rule or once the outcome is set, does nothing. Returns the
 ## applied delta.
 func auto_restore_sanity() -> float:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0.0
 	var m := _config.sanity.madness
-	if m.exit_rule != "auto_restore" or _state.sanity_state != SimState.SanityState.MADNESS:
+	if m.exit_rule != "auto_restore" or _state.sanity_state != SimEnums.SanityState.MADNESS:
 		return 0.0
 	return add(restore_target() - _state.sanity, "auto_restore", 0)
 
@@ -175,7 +175,7 @@ func change_reserve(t: SimTower, delta: float, reason: String) -> void:
 ## by the wave system right after award_wave_bonus, so also for the last wave in the tick
 ## WON is set. Returns the sanity actually added (0 at the cap or once the outcome is set).
 func award_wave_sanity() -> float:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0.0
 	return add(_config.sanity.regen_between_waves, "between_waves", 0)
 
@@ -183,30 +183,30 @@ func award_wave_sanity() -> float:
 ## Threshold state for a sanity value (GDD §5.3, §5.4): MADNESS iff s <= 0 ("triggered when
 ## sanity hits 0"); otherwise the highest state whose `min` <= s, with FRAYING covering
 ## everything in (0, whispers.min), so 0 < s < fraying.min is FRAYING, not MADNESS.
-func sanity_state_for(s: float) -> SimState.SanityState:
+func sanity_state_for(s: float) -> SimEnums.SanityState:
 	if s <= 0.0:
-		return SimState.SanityState.MADNESS
+		return SimEnums.SanityState.MADNESS
 	var th := _config.sanity.thresholds
 	if s >= th["lucid"].min_sanity:
-		return SimState.SanityState.LUCID
+		return SimEnums.SanityState.LUCID
 	if s >= th["whispers"].min_sanity:
-		return SimState.SanityState.WHISPERS
-	return SimState.SanityState.FRAYING
+		return SimEnums.SanityState.WHISPERS
+	return SimEnums.SanityState.FRAYING
 
 
 ## LT-121 §2: the state after a sanity change from `old` to `s`. Under exit_rule "recover"
 ## MADNESS holds while s < exit_target() (hysteresis: entry at 0, exit at exit_sanity);
 ## otherwise, and under the other rules, sanity_state_for(s).
-func _next_state(old: SimState.SanityState, s: float) -> SimState.SanityState:
-	if old == SimState.SanityState.MADNESS and _config.sanity.madness.exit_rule == "recover" \
+func _next_state(old: SimEnums.SanityState, s: float) -> SimEnums.SanityState:
+	if old == SimEnums.SanityState.MADNESS and _config.sanity.madness.exit_rule == "recover" \
 			and s < exit_target():
-		return SimState.SanityState.MADNESS
+		return SimEnums.SanityState.MADNESS
 	return sanity_state_for(s)
 
 
 ## Every sanity change goes through here: clamps to [0, sanity_cap], then emits SANITY_CHANGED
 ## {delta, sanity, reason} with the delta actually applied (nothing when it is 0, e.g. regen
-## at the cap), and SANITY_STATE_CHANGED {old, new} (SimState.SanityState values) when the
+## at the cap), and SANITY_STATE_CHANGED {old, new} (SimEnums.SanityState values) when the
 ## threshold state moves. `id` is the enemy (kill) or tower (build, cast) it is about,
 ## 0 otherwise ("reserve": the cap fell below sanity). MADNESS is latched (LT-13): while in it only MADNESS_EXIT_REASONS change
 ## sanity; regen and drain apply nothing and emit nothing. Under exit_rule "recover"
@@ -214,7 +214,7 @@ func _next_state(old: SimState.SanityState, s: float) -> SimState.SanityState:
 ## reaches exit_target() (see _next_state).
 ## Returns the applied delta.
 func add(delta: float, reason: String, id: int) -> float:
-	if _state.sanity_state == SimState.SanityState.MADNESS \
+	if _state.sanity_state == SimEnums.SanityState.MADNESS \
 			and _config.sanity.madness.exit_rule != "recover" \
 			and not MADNESS_EXIT_REASONS.has(reason):
 		return 0.0
@@ -271,7 +271,7 @@ func horror_drain() -> void:
 ## madness_buff_blocked holds back. Reset with the other modifiers in slot 1, so it ends
 ## the tick after MADNESS does.
 func apply_madness_buff() -> void:
-	if _state.sanity_state != SimState.SanityState.MADNESS:
+	if _state.sanity_state != SimEnums.SanityState.MADNESS:
 		return
 	var m := _config.sanity.madness
 	if m.enemy_speed_multiplier == 1.0 and m.enemy_damage_taken_multiplier == 1.0:
@@ -291,7 +291,7 @@ func madness_buff_blocked(e: SimEnemy) -> bool:
 	return _config.economy.beam.cancel_madness_buff and e.lit
 
 
-## The sanity.json threshold of the current sanity state (SimState.SanityState and
+## The sanity.json threshold of the current sanity state (SimEnums.SanityState and
 ## SanityConfig.STATES share their order: LUCID..MADNESS = "lucid".."madness").
 func threshold() -> SanityConfig.Threshold:
 	return _config.sanity.thresholds[SanityConfig.STATES[_state.sanity_state]]

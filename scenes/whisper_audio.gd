@@ -10,7 +10,7 @@ const MIX_RATE := 22050
 const LOOP_SECONDS := 3  ## whole seconds, so the drone's integer frequencies loop cleanly
 const SILENT_DB := -60.0
 
-## Per SimState.SanityState (Lucid, Whispers, Fraying, Madness). Visual-style tunables.
+## Per SimEnums.SanityState (Lucid, Whispers, Fraying, Madness). Visual-style tunables.
 @export var state_volume_db: PackedFloat32Array = [-80.0, -20.0, -11.0, -5.0]
 @export var state_pitch: PackedFloat32Array = [1.0, 1.0, 0.9, 0.75]
 @export var fade_db_per_second := 30.0
@@ -20,7 +20,7 @@ static var _stream: AudioStreamWAV
 var player: AudioStreamPlayer
 var enabled := false  ## false in headless runs
 var unlocked := false  ## true once audio may start (web: after the first input)
-var _state := SimState.SanityState.LUCID
+var _state := SimEnums.SanityState.LUCID
 
 
 func _ready() -> void:
@@ -47,7 +47,7 @@ func _input(event: InputEvent) -> void:
 		set_process_input(false)
 
 
-func set_state(s: SimState.SanityState) -> void:
+func set_state(s: SimEnums.SanityState) -> void:
 	_state = s
 
 

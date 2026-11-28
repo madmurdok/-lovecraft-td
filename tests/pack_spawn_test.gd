@@ -171,14 +171,14 @@ func _dawn_with_queued_fakes(spacing_s: float) -> void:
 	assert_int(next_before).is_equal(fid + 1)
 	var dawn := run(sim, 1)  # the wave clears on this tick
 	assert_int(of_type(dawn, T.WAVE_CLEARED).size()).is_equal(1)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_array(of_type(dawn, T.SPAWNED)).is_empty()
 	assert_array(ids_of(of_type(dawn, T.FAKE_DISSOLVED))).is_equal([fid])
 	assert_int(sim.state.next_id).is_equal(next_before)
 	var after := run(sim, pack_span_ticks(sim.config, "deep_one") + 3)
 	assert_array(of_type(after, T.SPAWNED)).is_empty()
 	assert_array(of_type(after, T.FAKE_DISSOLVED)).is_empty()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(sim.state.enemies.size()).is_equal(0)
 	assert_int(sim.state.next_id).is_equal(next_before)
 
@@ -204,7 +204,7 @@ func test_wave_is_not_cleared_while_a_real_member_is_queued() -> void:
 		var ev := run(sim, 1)
 		steps += 1
 		assert_array(of_type(ev, T.WAVE_CLEARED)).is_empty()
-		assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+		assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_int(steps).is_greater_equal(
 		int(sim.config.enemies["deep_one"].traits["pack"]["min"]) - 1)
 	kill_real(sim)  # the last member
@@ -216,13 +216,13 @@ func test_run_is_not_won_while_a_real_member_is_queued() -> void:
 	var sim := Simulation.new(cfg, 42)
 	sim.set_spawner(ScriptedSpawner.new([[1, "deep_one"]]))
 	var steps := 0
-	while sim.state.outcome == SimState.Outcome.NONE and steps < 200:
+	while sim.state.outcome == SimEnums.Outcome.NONE and steps < 200:
 		kill_real(sim)
 		sim.step()
 		steps += 1
 		if sim.has_queued_real_members():
-			assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+			assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	assert_bool(sim.has_queued_real_members()).is_false()
 	var pack: Dictionary = cfg.enemies["deep_one"].traits["pack"]
 	assert_int(sim.state.next_id - 1).is_between(int(pack["min"]), int(pack["max"]))

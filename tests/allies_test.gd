@@ -90,7 +90,7 @@ func test_spawn_ally_takes_the_next_entity_id_and_emits_ally_summoned() -> void:
 func test_spawn_ally_refuses_no_hp_and_a_finished_run() -> void:
 	var sim := _sim()
 	assert_int(sim.spawn_ally(0, SRC, HOME, 0.0, 15.0, 1.5, false, 0, LEASH)).is_equal(0)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	assert_int(sim.spawn_ally(0, SRC, HOME, 120.0, 15.0, 1.5, false, 0, LEASH)).is_equal(0)
 	assert_int(sim.state.allies.size()).is_equal(0)
 	assert_int(of_type(sim.drain_events(), T.ALLY_SUMMONED).size()).is_equal(0)

@@ -80,7 +80,7 @@ func _night_sim(sanity_edit: Variant = null) -> Simulation:
 	sim.set_spawner(director)
 	assert_int(sim.call_wave()).is_equal(R.OK)
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	sim.drain_events()
 	return sim
 
@@ -362,7 +362,7 @@ func test_dawn_settles_tokens_in_flight_before_the_day_starts() -> void:
 
 func test_sell_relics_by_day_sells_every_stack_at_the_fixed_price_in_config_order() -> void:
 	var sim := wsim([[group("cultist", 1)]], 10)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	run(sim, 5)
 	_set_stash(sim, {"bone": 3, "amber": 0, "idol": 2, "star_stone": 1})
 	var gold := sim.state.gold
@@ -421,7 +421,7 @@ func test_sell_relics_refusals_change_nothing() -> void:
 	_assert_sell_refused(day, "gold", R.NO_RELICS)
 	assert_int(day.relic_price("gold")).is_equal(0)
 	# Outcome first.
-	day.state.outcome = SimState.Outcome.LOST
+	day.state.outcome = SimEnums.Outcome.LOST
 	_assert_sell_refused(day, "", R.OUTCOME_REACHED)
 
 
@@ -455,9 +455,9 @@ func test_at_night_money_is_checked_before_the_phase_and_the_buyout_still_works(
 	assert_int(sim.sell_tower(999)).is_equal(R.NO_SUCH_TOWER)
 	sim.state.sanity = 0.0
 	sim.state.sanity_state = sim.sanity_state_for(0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	assert_int(sim.buy_sanity()).is_equal(R.OK)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 
 
 # --- 12: day length ------------------------------------------------------------------------

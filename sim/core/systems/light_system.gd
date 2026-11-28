@@ -43,7 +43,7 @@ func lighthouse_upgrade_cost() -> int:
 ## this order: OUTCOME_REACHED, MAX_LEVEL, NOT_BUILD_PHASE (at night, _day_only),
 ## NOT_ENOUGH_GOLD. Changes nothing.
 func can_upgrade_lighthouse() -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	if _state.lighthouse_level + 1 >= _config.economy.beam.levels.size():
 		return SimCommand.CommandResult.MAX_LEVEL
@@ -76,7 +76,7 @@ func upgrade_lighthouse() -> SimCommand.CommandResult:
 ## (LT-30 §1.2): OUTCOME_REACHED, NO_FLARE (no lighthouse.oil block), NOT_BUILD_PHASE (at
 ## night, _day_only), OIL_FULL, NOT_ENOUGH_GOLD. Changes nothing.
 func can_buy_oil() -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var oil := _config.economy.oil
 	if oil == null:
@@ -108,7 +108,7 @@ func buy_oil() -> SimCommand.CommandResult:
 ## (LT-30 §1.1): OUTCOME_REACHED, NO_FLARE (no lighthouse.flare block), NOT_NIGHT (phase
 ## BUILD or DONE; NONE allowed, like _day_only), ON_COOLDOWN, NO_OIL. Changes nothing.
 func can_fire_flare() -> SimCommand.CommandResult:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var flare := _config.economy.flare
 	if flare == null:
@@ -172,7 +172,7 @@ func _add_oil(delta: int, reason: String) -> void:
 ## a WaveDirector (phase NONE, unit tests). By day (BUILD) and after the last wave (DONE)
 ## it is dark: nothing lit, direction held.
 func beam_on() -> bool:
-	return _state.phase != SimState.Phase.BUILD and _state.phase != SimState.Phase.DONE
+	return _state.phase != SimEnums.Phase.BUILD and _state.phase != SimEnums.Phase.DONE
 
 
 ## A flare burns this tick (LT-30 §1.1).

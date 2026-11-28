@@ -23,7 +23,7 @@ func test_early_call_sets_luck_from_whole_seconds_left_and_pays_nothing() -> voi
 	assert_int(ev.size()).is_equal(1)
 	assert_int(ev[0].type).is_equal(SimEvent.Type.WAVE_STARTED)
 	assert_dict(ev[0].data).is_equal({"wave": 1, "early": true, "ticks_left": 749})
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_int(sim.state.wave_index).is_equal(1)
 	assert_int(sim.state.build_ticks_left).is_equal(0)
 	assert_float(sim.early_night_luck()).is_equal(1.0)  # outside BUILD
@@ -112,7 +112,7 @@ func test_call_wave_after_a_loss_reports_outcome_reached() -> void:
 	var sim := wsim([[group("cultist", 1)]], 1, 1)
 	for i in 700:
 		sim.step()
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	assert_int(sim.call_wave()).is_equal(R.OUTCOME_REACHED)
 
 

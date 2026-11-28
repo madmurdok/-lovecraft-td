@@ -100,7 +100,7 @@ func test_on_dawn_returns_the_wage_and_zero_after_the_outcome() -> void:
 	var gold := sim.state.gold
 	assert_int(sim.on_dawn(2)).is_equal(bonus_for(sim, 2))
 	assert_int(sim.state.gold).is_equal(gold + bonus_for(sim, 2))
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	assert_int(sim.on_dawn(1)).is_equal(0)
 	assert_int(sim.state.gold).is_equal(gold + bonus_for(sim, 2))
 
@@ -115,10 +115,10 @@ func test_director_calls_on_dawn_once_per_cleared_wave() -> void:
 	for i in 4000:
 		sim.step()
 		cleared.append_array(of_type(sim.drain_events(), T.WAVE_CLEARED))
-		if sim.state.outcome != SimState.Outcome.NONE:
+		if sim.state.outcome != SimEnums.Outcome.NONE:
 			break
 		kill_real(sim)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	assert_array(sim.dawns).is_equal([1, 2])
 	assert_int(cleared.size()).is_equal(2)
 	for k in 2:
@@ -130,7 +130,7 @@ func test_director_calls_on_dawn_once_per_cleared_wave() -> void:
 func test_director_does_not_call_on_dawn_while_the_wave_is_open() -> void:
 	var sim := _spy([[group("cultist", 1)], [group("cultist", 1)]])
 	run(sim, SimTime.ticks(1) + 20)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_array(sim.dawns).is_empty()
 
 

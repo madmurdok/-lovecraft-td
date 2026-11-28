@@ -42,18 +42,18 @@ func attach(sim: Simulation) -> void:
 
 func tick(sim: Simulation) -> void:
 	var s := sim.state
-	if s.phase == SimState.Phase.BUILD:
+	if s.phase == SimEnums.Phase.BUILD:
 		s.build_ticks_left -= 1
 		if s.build_ticks_left > 0:
 			return
 		start_wave(sim, false)
-	if s.phase == SimState.Phase.WAVE:
+	if s.phase == SimEnums.Phase.WAVE:
 		_spawn_due(sim)
 
 
 func end_tick(sim: Simulation) -> void:
 	var s := sim.state
-	if s.phase != SimState.Phase.WAVE or s.lighthouse_hp == 0:
+	if s.phase != SimEnums.Phase.WAVE or s.lighthouse_hp == 0:
 		return  # a wave that ends with the lighthouse is not survived: no bonus
 	if not _all_fired(s) or sim.has_queued_real_members():
 		return
@@ -69,7 +69,7 @@ func end_tick(sim: Simulation) -> void:
 func fake_candidates(sim: Simulation) -> Array[String]:
 	var out: Array[String] = []
 	var s := sim.state
-	if s.phase != SimState.Phase.WAVE or _all_fired(s):
+	if s.phase != SimEnums.Phase.WAVE or _all_fired(s):
 		return out
 	var groups := _current_wave(s).groups
 	for gi in groups.size():
@@ -88,10 +88,10 @@ func is_exhausted() -> bool:
 ## ran out and the caller spawns in this same tick. Only valid in BUILD.
 func start_wave(sim: Simulation, early: bool) -> void:
 	var s := sim.state
-	if s.phase != SimState.Phase.BUILD:
+	if s.phase != SimEnums.Phase.BUILD:
 		return
 	var ticks_left := s.build_ticks_left
-	s.phase = SimState.Phase.WAVE
+	s.phase = SimEnums.Phase.WAVE
 	s.wave_index += 1
 	sim.on_wave_start()  # LT-109: the day's route plan is now the one spawns read
 	s.build_ticks_left = 0
@@ -106,7 +106,7 @@ func start_wave(sim: Simulation, early: bool) -> void:
 ## LT-67 (debug, Simulation.debug_end_night): marks every spawn event of the current wave
 ## fired without spawning it, so the dawn check can clear the wave. Only in WAVE.
 func debug_fire_all(sim: Simulation) -> void:
-	if sim.state.phase != SimState.Phase.WAVE:
+	if sim.state.phase != SimEnums.Phase.WAVE:
 		return
 	var groups := _current_wave(sim.state).groups
 	for gi in groups.size():
@@ -116,7 +116,7 @@ func debug_fire_all(sim: Simulation) -> void:
 func _begin_build(sim: Simulation) -> void:
 	var s := sim.state
 	sim.on_build_start(s.wave_index + 1)  # LT-109: plan the next wave's routes first
-	s.phase = SimState.Phase.BUILD
+	s.phase = SimEnums.Phase.BUILD
 	s.build_ticks_left = _build_ticks
 	sim.emit_event(SimEvent.Type.BUILD_STARTED, 0,
 		{"next_wave": s.wave_index + 1, "ticks": _build_ticks})
@@ -154,7 +154,7 @@ func _clear_wave(sim: Simulation) -> void:
 	if n < s.waves_total:
 		_begin_build(sim)
 	else:
-		s.phase = SimState.Phase.DONE
+		s.phase = SimEnums.Phase.DONE
 		_done = true
 
 

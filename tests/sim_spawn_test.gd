@@ -178,7 +178,7 @@ func test_spawn_enemy_returns_zero_and_changes_nothing_for_an_unknown_def_or_a_s
 		.is_push_error("Simulation.spawn_enemy: unknown enemy \"no_such_enemy\"")
 	assert_int(r["v"]).is_equal(0)
 	assert_int(_ctx.state.next_id).is_equal(1)
-	_ctx.state.outcome = SimState.Outcome.LOST
+	_ctx.state.outcome = SimEnums.Outcome.LOST
 	assert_int(_spawn.spawn_enemy("hybrid")).is_equal(0)
 	assert_array(_ctx.state.enemies).is_empty()
 	assert_int(_ctx.state.next_id).is_equal(1)
