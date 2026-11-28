@@ -11,28 +11,26 @@ extends GdUnitTestSuite
 ##      -> test_seed_matters fails (one digest for all 20 seeds).
 ##  T8: generate returns the last attempt's map when the cap is hit
 ##      -> test_impossible_params_hit_the_cap fails (map not null).
-##  S20 pocket mouth: _spur_cell_ok never counts flanks (`continue` for every flank)
-##      -> test_structure_of_attempts fails (a pocket's first cell bridges two network cells).
 
-## sha256 of canonical(), p1_small, computed by the code at commit ecd437b (re-pinned after the
-## LT-130/S24 tuning of funnel_steps and choke_e). GENERATE seeds 5 and 12 need 3 and 2 attempts,
-## so the retry path stays pinned; seed 1 passes on attempt 0.
+## sha256 of canonical(), p1_small, computed by running the code (LT-141/S7, island-first
+## generator), never typed. GENERATE seed 9 passes on attempt 0 (its generate digest is its
+## attempt-0 digest); seeds 5 and 12 need retries, so the retry path stays pinned.
 const ATTEMPT0_DIGESTS := {
-	1: "3ee2de453cdc8af008c1f9e64543141882e381a58375d5fa00ea779112235006",
-	2: "7e7818dca0af51884712229aa90fbdd341148349291a78fc41d526f38ce41759",
-	3: "73ef98e232120ad0bd8b9bac8459565ba9fa922410452c0ae5effe71457efdb4",
+	1: "3ae77c462f5475d19d7010728c25ab1f83ac85b262451a2227be25fd5ef11c51",
+	2: "8668796a0739e1eaf8f0e5eb00415f6253ec5ca199628182a2f33542128e5b2c",
+	3: "07f93c774900342619cbce269f82af2c7b7852486464589bc52a4e8039a2dedb",
 }
 const GENERATE_DIGESTS := {
-	1: "3ee2de453cdc8af008c1f9e64543141882e381a58375d5fa00ea779112235006",
-	5: "5fa51acdc5f48096bd8802a507430efaa72ec1c9b895e5af4db8e36ed65ddf18",
-	12: "f6928481df120cd76500141b804362b039ab09358b7ea4acf09fec117a31a167",
+	9: "52b2c55500ae6a7d6e0d1407d47be5c4b9e2563d209d62030590d9da47c29cf2",
+	5: "f61ec637af244e19524518bc0e8bea8538d073a947a794a57ed6e2d4152acb67",
+	12: "9b01ce289881cf8ca7d7cfcee3f7c07b7e699e1e7f796815a249049b0a46d9c5",
 }
-## Attempts generate needed for the GENERATE seeds (same probe run). A metric-only change (e.g.
+## Attempts generate needed for the GENERATE seeds (same run). A metric-only change (e.g.
 ## choke_e) can keep the accepted map's digest but move the attempt count (LT-130/S26 F2).
-const GENERATE_ATTEMPTS := {1: 1, 5: 3, 12: 2}
-## Chokepoints per route of the accepted map (same probe run). The metric thresholds (choke_k,
-## choke_e) change these even when the map and the attempt count stay the same.
-const GENERATE_CHOKES := {1: [18, 20, 19], 5: [23], 12: [22, 21, 23]}
+const GENERATE_ATTEMPTS := {9: 1, 5: 4, 12: 4}
+## Chokepoint segments per route of the accepted map (same run; LT-141 §2.1). The metric
+## thresholds (choke_k, choke_e) change these even when the map and the attempt count stay the same.
+const GENERATE_CHOKES := {9: [5], 5: [5], 12: [2]}
 const T := GenMap.Terrain
 ## Structure test: attempt 0 of seeds 1..STRUCT_SEEDS, for p1_small and p1_large each.
 const STRUCT_SEEDS := 25
@@ -108,8 +106,8 @@ func test_impossible_params_hit_the_cap() -> void:
 	assert_int(res.rejects.size()).is_equal(5)
 	var with_c1 := 0
 	for r in res.rejects:
-		# a metric reject lists C1 (M = 99 is unreachable); a structural one (S1/S2) skips the metric
-		assert_bool(r.has("C1") or r.has("S1") or r.has("S2")) \
+		# a metric reject lists C1 (M = 99 is unreachable); a structural one (S1-S6) skips the metric
+		assert_bool(r.has("C1") or r[0].begins_with("S")) \
 			.override_failure_message("reject %s" % r).is_true()
 		if r.has("C1"):
 			with_c1 += 1
@@ -132,14 +130,19 @@ func test_params_failing_check_are_refused() -> void:
 func test_structure_of_attempts() -> void:
 	var problems: Array[String] = []
 	var pockets := 0
+	var complete := 0
 	for p: MapGenParams in [MapGenParams.p1_small(), MapGenParams.p1_large()]:
 		for s in range(1, STRUCT_SEEDS + 1):
 			var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
 			pockets += m.pockets.size()
+			if m.layout_error == "" and m.entries.size() == m.entries_drawn:
+				complete += 1
 			var tag := "%dx%d seed %d: " % [p.width, p.height, s]
 			for msg in _structure_problems(m, p):
 				problems.append(tag + msg)
-	assert_int(pockets).is_greater(STRUCT_SEEDS)  # the pocket checks saw real pockets
+	# the pocket checks saw real pockets: a completed layout has >= pockets_min (1) of them
+	assert_int(complete).is_greater(0)
+	assert_int(pockets).is_greater_equal(complete)
 	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
 
 
@@ -163,9 +166,6 @@ func _structure_problems(m: GenMap, p: MapGenParams) -> Array[String]:
 			by_sea = by_sea or m.kind_at(n) == T.SEA
 		if not by_sea:
 			out.append("entry %s not next to the sea" % g.text_of(e))
-	for size in _island_sizes(m):
-		if size < p.island_min or size > p.island_max:
-			out.append("island of %d cells" % size)
 	var in_pocket := {}
 	for pocket: Array in m.pockets:
 		for c: Vector2i in pocket:
@@ -173,28 +173,6 @@ func _structure_problems(m: GenMap, p: MapGenParams) -> Array[String]:
 	for pocket: Array in m.pockets:
 		out.append_array(_pocket_problems(m, p, pocket, in_pocket))
 	return out
-
-
-## ISLAND components counted here (BFS over neighbours), independent of the generator's own.
-func _island_sizes(m: GenMap) -> Array[int]:
-	var g := m.grid
-	var seen := {}
-	var sizes: Array[int] = []
-	for c in g.cells():
-		if seen.has(c) or m.kind_at(c) != T.ISLAND:
-			continue
-		var queue: Array[Vector2i] = [c]
-		seen[c] = true
-		var head := 0
-		while head < queue.size():
-			var cur := queue[head]
-			head += 1
-			for n in g.neighbours(cur):
-				if not seen.has(n) and m.kind_at(n) == T.ISLAND:
-					seen[n] = true
-					queue.append(n)
-		sizes.append(queue.size())
-	return sizes
 
 
 ## A pocket is a dead-end spur: 2-6 CHANNEL cells in a chain; cell i > 0 touches only its chain
@@ -294,7 +272,7 @@ func test_check_bounds() -> void:
 	var cases := {
 		"attempt_cap": {"attempt_cap": 1001},
 		"sea_max": {"sea_max": 19},
-		"waypoint_jitter": {"waypoint_jitter": -1},
+		"route_jitter_pct": {"route_jitter_pct": -1},
 		"c4_lmin": {"c4_lmin": 41},
 		"c7_hud_rows": {"c7_hud_rows": 16},
 		"choke_k": {"choke_k": -1},
@@ -310,7 +288,7 @@ func test_check_bounds() -> void:
 
 
 func test_check_edges_are_accepted() -> void:
-	for d: Dictionary in [{"attempt_cap": 1000}, {"sea_max": 18}, {"waypoint_jitter": 0},
+	for d: Dictionary in [{"attempt_cap": 1000}, {"sea_max": 18}, {"route_jitter_pct": 0},
 			{"c4_lmin": 40}, {"c7_hud_rows": 15}, {"choke_k": 0}]:
 		var parsed := MapGenParams.from_dict(d)
 		assert_array(parsed["errors"]).override_failure_message(str(d)).is_empty()

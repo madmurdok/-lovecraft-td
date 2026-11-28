@@ -2,10 +2,12 @@ extends Node2D
 ## LT-130 §6: throwaway grey viewer for the P1 map generator, not part of the game (deleted when
 ## the generator enters it; excluded from exports). 20 seeds side by side (5 x 4) for one preset.
 ## Launch: godot --path . res://tools/proto/map_viewer.tscn -- --mute [--preset small|large]
-##   [--from 1] [--params f.json] [--screenshot out.png]
+##   [--from 1] [--params f.json] [--share N] [--screenshot out.png]
 ## Keys: H plain / jittered hexes, N / P next / previous 20 seeds.
-## Marks: routes = polylines (one colour per entry), chokepoints = rings, pockets = hatched,
-## loop links = dashed, F = diamond, L = white dot.
+## Marks (LT-141): closed seams = rock colour, the required network Rq a shade lighter than the
+## optional open channels, routes = polylines (one colour per entry), chokepoint segment
+## representatives = rings, pockets = hatched, required loop links = dashed, F = diamond,
+## L = white dot.
 
 const COLS := 5
 const ROWS := 4
@@ -26,6 +28,7 @@ const ROUTE_COLOURS: Array[Color] = [Color.ORANGE_RED, Color.LIME_GREEN, Color.D
 	Color.MAGENTA]
 const CHOKE_COLOUR := Color(1.0, 1.0, 0.3)
 const POCKET_COLOUR := Color(0.18, 0.18, 0.16)
+const REQUIRED_COLOUR := Color(0.46, 0.56, 0.68)  ## Rq channels, lighter than CHANNEL
 
 var _params: MapGenParams
 var _preset := "large"
@@ -48,13 +51,16 @@ func _ready() -> void:
 			get_tree().quit(2)
 			return
 		_params = r["params"]
+	var share := _opt(args, "--share", "")
+	if share != "":
+		_params.rock_share_pct = clampi(int(share), 0, 100)
 	_first = int(_opt(args, "--from", "1"))
 	var w := get_window()
 	w.content_scale_size = SCREEN  # the whole 5 x 4 sheet fits whatever the window size
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	w.size = Vector2i(1500, 900)
-	get_window().title = "LT-130 map viewer (%s)" % _preset
+	get_window().title = "LT-141 map viewer (%s, share %d)" % [_preset, _params.rock_share_pct]
 	_load_page()
 	var shot := _opt(args, "--screenshot", "")
 	if shot != "":
@@ -100,9 +106,9 @@ func _draw() -> void:
 		var origin := Vector2(i % COLS, i / COLS) * TILE
 		_draw_tile(origin, _first + i, _results[i], font)
 	draw_string(font, Vector2(6.0, SCREEN.y - 8.0),
-		"%s %dx%d | H: %s hexes | N/P: seeds %d-%d | rings = chokepoints, hatched = pockets, dashed = loops" % [
-			_preset, _params.width, _params.height, "jittered" if _jitter else "plain",
-			_first, _first + PER_PAGE - 1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
+		"%s %dx%d share %d | H: %s hexes | N/P: seeds %d-%d | light = Rq, rings = chokepoint segments, hatched = pockets, dashed = loops" % [
+			_preset, _params.width, _params.height, _params.rock_share_pct,
+			"jittered" if _jitter else "plain", _first, _first + PER_PAGE - 1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
 
 
 func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font) -> void:
@@ -125,6 +131,9 @@ func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font
 	for c in m.grid.cells():
 		var poly := _tile(m.grid, c, sc, off)
 		var col: Color = POCKET_COLOUR if pocket_set.has(c) else KIND_COLOUR[m.kind_at(c)]
+		if not pocket_set.has(c) and m.kind_at(c) == GenMap.Terrain.CHANNEL \
+				and not m.required.is_empty() and m.required[m.grid.index(c)] == 1:
+			col = REQUIRED_COLOUR
 		draw_colored_polygon(poly, col)
 		if pocket_set.has(c):
 			var mid := m.grid.centre(c) * sc + off

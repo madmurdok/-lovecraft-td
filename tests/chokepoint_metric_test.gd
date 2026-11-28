@@ -12,7 +12,7 @@ extends GdUnitTestSuite
 ##
 ## Controls (code revert -> failing test), described for the verify slice:
 ##  T4: chokepoints() counts a cell without the K test (every CHANNEL route cell)
-##      -> test_c1_removing_one_cluster_fails_c1_only fails (no C1 after the removal).
+##      -> test_c1_removing_one_cluster_fails_c1_only fails (26 chokepoint cells, not 5).
 ##  T5: c2_max_blind returns 0 -> test_c2_nine_blind_cells_fail_eight_pass fails.
 ##  T6: c3_convergence skips the same-cell check
 ##      -> test_c3_different_last_chokepoints_fail fails.
@@ -106,28 +106,39 @@ func test_disc_counts_only_islands() -> void:
 ## Two clusters of 2 islands per side row (x 5-6 and 18-19). A route cell xc has >= K = 3 islands
 ## of exposure >= E = 4 in its disc iff it sees both cells of a cluster: xc in [a - 2, a + 2], so
 ## chokepoints are x 3..7 and 16..20. Route positions are 27 - x: 7..11 and 20..24; greedy
-## spacing S = 6 from the entry takes 7 and 20 -> 2 = M. Every chokepoint is a cut (one lane),
-## so C5 passes; C3 is n/a; length 27 fits C4; C6 needs cost >= 9 (S is at 27); no island is near
-## L or in a HUD row (C7).
+## spacing S = 6 from the entry takes 7 and 20 -> 2 cells. LT-141 §2.1: the lane is one segment
+## (L ... S), so it is one chokepoint segment, representative x = 20 (nearest the entry): C1
+## fails (1 < M = 2), and C5 fails too (the one barricade cuts; a cut does not count, Q2); C3 is
+## n/a; length 27 fits C4; C6 needs cost >= 9 (S is at 27); no island is near L or in a HUD row.
 func test_c1_two_spaced_clusters_pass() -> void:
 	var m := _lane([5, 6, 18, 19])
-	var rep := ChokepointMetric.evaluate(m, _c1_params())
+	var p := _c1_params()
+	var rep := ChokepointMetric.evaluate(m, p)
+	var r: Array[Vector2i] = rep.routes[0]
+	var discs := ChokepointMetric.disc_table(m, rep.routes, 3.0)
+	var pos := ChokepointMetric.chokepoints(m, r, discs, ChokepointMetric.exposures(m, r, discs), p)
 	var want: Array[Vector2i] = []
 	for x in [20, 19, 18, 17, 16, 7, 6, 5, 4, 3]:
 		want.append(_at(m, x, 1))
-	assert_array(rep.chokepoints[0]).is_equal(want)
-	assert_int(rep.spaced[0]).is_equal(2)
-	assert_array(rep.reasons).is_empty()
-	assert_bool(rep.passed).is_true()
+	var cells: Array[Vector2i] = []
+	for i in pos:
+		cells.append(r[i])
+	assert_array(cells).is_equal(want)
+	assert_int(ChokepointMetric.c1_spaced(pos, p.c1_s)).is_equal(2)
+	assert_int(rep.choke_cells[0]).is_equal(10)
+	assert_array(rep.chokepoints[0]).is_equal([_at(m, 20, 1)])
+	assert_int(rep.spaced[0]).is_equal(1)
+	assert_array(rep.reasons).is_equal(PackedStringArray(["C1", "C5"]))
 	assert_int(ChokepointMetric.exposure(m.grid, _at(m, 5, 0), rep.routes[0], 3.0)).is_equal(6)
 
 
 func test_c1_removing_one_cluster_fails_c1_only() -> void:
 	var m := _lane([5, 6])
 	var rep := ChokepointMetric.evaluate(m, _c1_params())
-	assert_int(rep.chokepoints[0].size()).is_equal(5)
+	assert_int(rep.choke_cells[0]).is_equal(5)
+	assert_int(rep.chokepoints[0].size()).is_equal(1)
 	assert_int(rep.spaced[0]).is_equal(1)
-	assert_array(rep.reasons).is_equal(PackedStringArray(["C1"]))
+	assert_array(rep.reasons).is_equal(PackedStringArray(["C1", "C5"]))
 	assert_bool(rep.passed).is_false()
 
 
@@ -142,10 +153,9 @@ func test_entry_and_lighthouse_are_never_chokepoints() -> void:
 	p.choke_k = 0
 	p.choke_e = 0
 	var rep := ChokepointMetric.evaluate(_lane([]), p)
-	var cells: Array = rep.chokepoints[0]
-	assert_int(cells.size()).is_equal(LANE_W - 2)
-	assert_bool(cells.has(rep.routes[0][0])).is_false()
-	assert_bool(cells.has(rep.routes[0].back())).is_false()
+	assert_int(rep.choke_cells[0]).is_equal(LANE_W - 2)
+	# one segment: its representative is the cell after the entry, never S or L
+	assert_array(rep.chokepoints[0]).is_equal([rep.routes[0][1]])
 
 
 # --- T5 / C2 -----------------------------------------------------------------------------------
@@ -266,40 +276,45 @@ func test_c5_cut_cells_report_cut() -> void:
 	assert_array(_detours(_bypass(1), [2, 6, 10])).is_equal([cut, 2, cut])
 
 
-## stop_at_d walks from the L end and stops at the first cut or >= D; the rest are SKIPPED.
+## stop_at_d walks from the L end and stops at the first finite detour >= D (LT-141 Q2: a cut
+## does not stop it); the rest are SKIPPED.
 func test_c5_early_exit_from_the_lighthouse_end() -> void:
 	var sk := ChokepointMetric.SKIPPED
-	assert_array(_detours(_bypass(1), [2, 6, 10], 4)).is_equal([sk, sk, ChokepointMetric.CUT])
+	var cut := ChokepointMetric.CUT
+	assert_array(_detours(_bypass(1), [2, 6, 10], 4)).is_equal([cut, 2, cut])
 	assert_array(_detours(_bypass(3), [2, 6], 4)).is_equal([sk, 6])
 
 
-## Owner Q2: a route passes with at least one chokepoint that is cut or >= D.
+## Owner LT-141 Q2: a route passes with at least one chokepoint segment whose detour is finite
+## and >= D; a cut does not count.
 func test_c5_passes_needs_one_cut_or_long_detour() -> void:
 	var cut := ChokepointMetric.CUT
 	assert_bool(ChokepointMetric.c5_passes(_ints([2]), 4)).is_false()
 	assert_bool(ChokepointMetric.c5_passes(_ints([6]), 4)).is_true()
 	assert_bool(ChokepointMetric.c5_passes(_ints([4]), 4)).is_true()
-	assert_bool(ChokepointMetric.c5_passes(_ints([cut]), 4)).is_true()
+	assert_bool(ChokepointMetric.c5_passes(_ints([cut]), 4)).is_false()
 	assert_bool(ChokepointMetric.c5_passes(_ints([2, 2, 6]), 4)).is_true()
 	assert_bool(ChokepointMetric.c5_passes(_ints([]), 4)).is_false()
 
 
-## Three parallel channel rows, L and S on the middle one: a barricade anywhere on the middle row
-## costs exactly +2 (around through row 0), so with every route cell a chokepoint (K = E = 0)
-## the map fails C5 at D = 4 and passes at D = 2.
+## The thin bypass lane _bypass(2) (LT-141: chokepoints are segments; the old three-row fixture
+## had no chain cells): with every CHANNEL route cell a chokepoint (K = E = 0) the route has three
+## chokepoint segments, x 8..10, 4..6 and 1..2 of row 2 (nodes (3,2) and (7,2) are junctions).
+## Their barricades cut, detour +4 (up 2, across, down 2) and cut, so the map fails C5 at D = 5
+## (cuts do not count) and passes at D = 4; at D = 5 every segment was measured.
 func test_c5_evaluate_two_cell_detours_everywhere() -> void:
-	var m := GenMap.from_rows("square", ["############", "L##########S", "############"])
+	var m := _bypass(2)
 	var p := MapGenParams.p1_small()
 	p.choke_k = 0
 	p.choke_e = 0
+	p.c5_d = 5
 	var rep := ChokepointMetric.evaluate(m, p)
-	assert_int(rep.chokepoints[0].size()).is_equal(10)
-	var twos: Array[int] = []
-	for i in 10:
-		twos.append(2)
-	assert_array(rep.detour_deltas[0]).is_equal(twos)
+	assert_array(rep.chokepoints[0]).is_equal([Vector2i(10, 2), Vector2i(6, 2), Vector2i(2, 2)])
+	var cut := ChokepointMetric.CUT
+	assert_array(rep.detour_deltas[0]).is_equal([cut, 4, cut])
+	assert_int(rep.c5_builds).is_equal(3)
 	assert_bool(rep.reasons.has("C5")).is_true()
-	p.c5_d = 2
+	p.c5_d = 4
 	assert_bool(ChokepointMetric.evaluate(m, p).reasons.has("C5")).is_false()
 
 

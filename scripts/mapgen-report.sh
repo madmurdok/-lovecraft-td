@@ -2,7 +2,7 @@
 # LT-130 S22: P1 map generator report (tools/mapgen/mapgen_report.gd): per-map lines and a
 # summary of accepted maps, reject rates, rejects by reason and ms per map.
 #
-# Usage: scripts/mapgen-report.sh [--preset small|large] [--seeds N] [--from S] [--params f.json]
+# Usage: scripts/mapgen-report.sh [--preset small|large] [--seeds N] [--from S] [--params f.json] [--share N]
 #        [--maps] [--out report.json]      (defaults: large, 1000 seeds from 1)
 # Env: GODOT  Godot binary, default /Applications/Godot.app/Contents/MacOS/Godot.
 set -euo pipefail

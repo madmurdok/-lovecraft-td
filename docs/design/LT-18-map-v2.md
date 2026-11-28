@@ -64,7 +64,7 @@ near a jittered edge may pick the neighbour (LT-64 decides the tolerance).
 Today's square text maps read the same way: `#`/`S` = CHANNEL/ENTRY, `.` = ISLAND, `~` = SEA, so a
 one-path square map is a channel network with one route (§10, golden stays byte-identical).
 
-Channels are 1-2 cells wide. Islands are never walked, so towers can never block; that is the
+Channels are 1 cell wide (LT-141). Islands are never walked, so towers can never block; that is the
 owner's rule 2 enforced by terrain, not by a placement check.
 
 ## 3. Route weight and the route field
