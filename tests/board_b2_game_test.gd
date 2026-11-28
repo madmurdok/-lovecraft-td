@@ -1,0 +1,345 @@
+class_name BoardB2GameTest
+extends GdUnitTestSuite
+## LT-128 (docs/design/LT-128-b2-view.md) b2 through a running Game (`--view=b2`, headless):
+## the shipped camera (BoardProjection.DEFAULT_TILT / DEFAULT_FOV) reaches Board3D's Camera3D,
+## §7 the live SubViewport px never exceed the flat board's, §5 / I2 the three-step pick
+## (enemy body round EntityLayer.body_anchor, tower letter plate, ray-plane ground cell),
+## §3.2 FigureLight's beam term is the beam texture's value (one formula), S11 F2 the HP bar
+## is a local offset under the figure transform, S11 F3 the shader warm-up also runs on the
+## ground layer under b2. No pixels: geometry, picks and draw routing only.
+
+const B2 := ["--view=b2"]
+
+var _vp: SubViewport
+var _game: Game
+var _config: GameConfig
+
+
+func before_test() -> void:
+	var r := ConfigLoader.load_dir("res://data")
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+	_config = r.config
+
+
+func after_test() -> void:
+	if is_instance_valid(_vp):
+		_vp.queue_free()
+	_vp = null
+	_game = null
+
+
+func _start_game(args: Array = B2, size := GameFixture.DEFAULT_SIZE,
+		override_2d := Vector2i.ZERO) -> void:
+	_vp = GameFixture.make_viewport(self, size, override_2d)
+	_game = GameFixture.make_game(_vp, _config, 7, PackedStringArray(args))
+	await get_tree().process_frame
+
+
+func _click(pos: Vector2) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = pos
+		ev.global_position = pos
+		_vp.push_input(ev)
+	await get_tree().process_frame
+
+
+func _night() -> void:
+	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
+	_game.sim.step()
+	_game.advance(0.0)
+
+
+# --- §2 / §15 / S11 F6: which view runs, with which camera ---------------------------------
+
+func test_a_b2_game_runs_the_default_camera_and_board3d_copies_it() -> void:
+	await _start_game()
+	var proj := _game.board.view.proj
+	assert_object(proj).is_not_null()
+	assert_float(proj.tilt_deg).is_equal(BoardProjection.DEFAULT_TILT)
+	assert_float(proj.fov_deg).is_equal(BoardProjection.DEFAULT_FOV)
+	var cam := _game.board_3d.camera
+	assert_float(cam.fov).is_equal_approx(BoardProjection.DEFAULT_FOV, 1e-4)
+	assert_int(cam.keep_aspect).is_equal(Camera3D.KEEP_HEIGHT)
+	var xf := proj.camera_transform()
+	assert_float(cam.transform.origin.distance_to(xf.origin)).is_less(1e-4)
+	assert_float((cam.transform.basis.z - xf.basis.z).length()).is_less(1e-4)
+	assert_bool(_game.board.ground_root.get_parent() == _game.board_3d.viewport).is_true()
+
+
+func test_a_desktop_game_without_a_view_flag_is_flat() -> void:
+	await _start_game([])
+	assert_object(_game.board.view.proj).is_null()
+	assert_object(_game.board_3d).is_null()
+
+
+# --- §7 the live SubViewport ------------------------------------------------------------------
+
+func test_the_live_board_subviewport_has_no_more_px_than_the_flat_board() -> void:
+	for sizes: Array in [[GameFixture.DEFAULT_SIZE, Vector2i.ZERO],
+			[Vector2i(1600, 900), GameFixture.DEFAULT_SIZE]]:
+		await _start_game(B2, sizes[0], sizes[1])
+		var b3 := _game.board_3d
+		var st := b3.root_stretch()
+		var view := _game.board.view
+		var m := view.grid.bounds().size
+		var flat := view.cells_to_px(m.x) * view.cells_to_px(m.y) * st * st
+		var size := b3.viewport.size
+		# each side is rounded to whole px: at most half a px above the policy's size
+		assert_float((size.x - 0.5) * (size.y - 0.5)).override_failure_message(
+			"window %s stretch %s: SubViewport %s vs flat %s px" % [sizes[0], st, size, flat]) \
+			.is_less_equal(flat)
+		assert_vector(b3.viewport.size_2d_override).is_equal(b3.logical_px(view.grid.bounds()))
+		_vp.free()
+
+
+# --- §5 / I2 picking ------------------------------------------------------------------------
+
+## An EntityLayer whose body anchor is moved by `shift` (board px): the pick must follow it.
+class ShiftedBody extends EntityLayer:
+	var shift := Vector2.ZERO
+
+	func body_anchor(p: Vector2) -> Vector2:
+		return super(p) + shift
+
+
+func _enemy_at(at: Vector2) -> int:
+	var id := _game.sim.spawn_enemy("cultist")
+	GameFixture.sync(_game)
+	_game.board.last_pos.clear()
+	_game.board.last_pos[id] = at
+	return id
+
+
+func test_the_enemy_pick_follows_the_drawn_body_anchor() -> void:
+	await _start_game()
+	_night()
+	var board := _game.board
+	var view := board.view
+	var at := Vector2(9.5, 6.5)
+	var id := _enemy_at(at)
+	var o := view.origin()
+	assert_vector(board.entity_layer.body_anchor(at)).is_equal(view.project(at))
+	assert_int(board.enemy_at_screen(o + view.project(at))).is_equal(id)
+	var real := board.entity_layer
+	var spy := ShiftedBody.new()
+	spy.board = board
+	spy.view = view
+	spy.shift = Vector2(0, -view.cells_to_px(2.0))  # well past any pick reach
+	board.entity_layer = spy
+	var on_spy := board.enemy_at_screen(o + view.project(at) + spy.shift)
+	var on_old := board.enemy_at_screen(o + view.project(at))
+	var shot_end := board.fx_layer._body_end(at)
+	board.entity_layer = real
+	spy.free()
+	assert_int(on_spy).is_equal(id)
+	assert_int(on_old).is_equal(0)
+	assert_vector(shot_end).is_equal(view.project(at) + Vector2(0, -view.cells_to_px(2.0)))
+
+
+func test_the_b2_enemy_reach_scales_with_the_figure_and_is_floored_on_far_rows() -> void:
+	await _start_game()
+	_night()
+	var board := _game.board
+	var view := board.view
+	for at: Vector2 in [Vector2(9.5, 0.5), Vector2(9.5, 13.5)]:
+		var id := _enemy_at(at)
+		var reach := maxf(view.cells_to_px(Board.PICK_RADIUS) * view.figure_scale(at),
+			Board.PICK_FLOOR_PX)
+		var c := view.cell_to_screen(at)
+		assert_int(board.enemy_at_screen(c + Vector2(reach - 0.5, 0))).override_failure_message(
+			"inside reach %s at %s" % [reach, at]).is_equal(id)
+		assert_int(board.enemy_at_screen(c + Vector2(reach + 0.5, 0))).override_failure_message(
+			"outside reach %s at %s" % [reach, at]).is_equal(0)
+
+
+func _buildable_with_cell_behind() -> Vector2i:
+	var m := _game.sim.state.map
+	for y in range(1, m.height):
+		for x in m.width:
+			if m.is_buildable(Vector2i(x, y)):
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func test_a_click_on_a_tower_letter_over_the_cell_behind_opens_the_tower_cell() -> void:
+	await _start_game()
+	var board := _game.board
+	var view := board.view
+	# a steep camera: the upright letter plate reaches over the next row's cell
+	view.proj.tilt_deg = 70.0
+	board.camera.fit()
+	var c := _buildable_with_cell_behind()
+	assert_vector(c).is_not_equal(Vector2i(-1, -1))
+	assert_int(_game.commands.build("rifleman", c)).is_equal(SimCommand.CommandResult.OK)
+	GameFixture.sync(_game)
+	var centre := view.grid.centre(c)
+	var k := view.figure_scale(centre)
+	var a := board.entity_layer.tower_anchor(c) + view.origin()
+	assert_vector(a).is_equal(view.cell_centre(c) + view.origin())
+	var plate := Rect2(a + EntityLayer.LETTER_PLATE.position * k, EntityLayer.LETTER_PLATE.size * k)
+	var behind := Vector2i(-1, -1)
+	var hit := Vector2.ZERO
+	for i in 9:  # the plate's top edge, just inside
+		var p := Vector2(plate.position.x + plate.size.x * (i + 0.5) / 9.0, plate.position.y + 0.5)
+		var under := view.cell_at_screen(p)
+		if under != c and under != BoardView.OFF_BOARD:
+			behind = under
+			hit = p
+			break
+	assert_vector(behind).override_failure_message(
+		"no plate point over another cell at tilt %s (k %s, plate %s)" % [view.proj.tilt_deg, k,
+		plate]).is_not_equal(Vector2i(-1, -1))
+	var picks: Array = []
+	board.cell_clicked.connect(func(cell: Vector2i) -> void: picks.append(cell))
+	await _click(hit)
+	assert_array(picks).is_equal([c])
+	assert_vector(board.tower_at_screen(hit)).is_equal(c)
+
+
+func test_off_every_figure_the_click_is_the_ray_plane_ground_cell() -> void:
+	await _start_game()
+	var board := _game.board
+	var view := board.view
+	var picks: Array = []
+	board.cell_clicked.connect(func(cell: Vector2i) -> void: picks.append(cell))
+	board.outside_clicked.connect(func() -> void: picks.append("outside"))
+	var cell := Vector2i(3, 2)
+	await _click(view.cell_to_screen(view.grid.centre(cell)))
+	await _click(view.cell_to_screen(Vector2(12, -2)))  # sea above the far row
+	assert_array(picks).contains_exactly([cell, "outside"])
+
+
+# --- §3.2 FigureLight: one beam formula -----------------------------------------------------
+
+## The beam texture's value at texel (x, y) and the ground point it lights.
+func _texel(beam: PointLight2D, lh: Vector2, x: int, y: int) -> Array:
+	var img := beam.texture.get_image()
+	var half := img.get_width() * 0.5
+	var uv := Vector2(x + 0.5 - half, y + 0.5 - half) / half
+	var reach := _game.board.view.px_to_cells(beam.texture_scale * img.get_width() * 0.5)
+	return [img.get_pixel(x, y).a, lh + uv.rotated(beam.rotation) * reach]
+
+
+func test_a_figure_in_the_beam_gains_the_beam_textures_value_squared() -> void:
+	await _start_game()
+	var l := _game.lighting
+	var fl := FigureLight.new()
+	assert_bool(fl.prepare(l)).is_false()  # by day: no light, gain 1, no work
+	_night()
+	l.ease_night(10.0)
+	assert_float(l.night).is_equal(1.0)
+	var m := _game.snapshot.map
+	var lh := m.grid.centre(m.lighthouse)
+	var beam: PointLight2D = l.beams[0]
+	for b: PointLight2D in l.beams:
+		b.visible = b == beam
+	beam.rotation = 0.7
+	var n := Lighting.BEAM_TEX_SIZE
+	var half_angle := atan(_game.sim.config.economy.beam.half_width_ratio)
+	var probes: Array[Vector2i] = [Vector2i(roundi(n * 0.65), n / 2),
+		Vector2i(roundi(n * 0.85), n / 2)]
+	var u := 0.4
+	probes.append(Vector2i(roundi(n * (0.5 + u * 0.5)),
+		roundi(n * 0.5 + tan(half_angle * 0.85) * u * n * 0.5)))  # in the soft edge
+	var amb := l.modulate_node.color
+	for t in probes:
+		var s := _texel(beam, lh, t.x, t.y)
+		var want: float = s[0]
+		var p: Vector2 = s[1]
+		beam.visible = true
+		assert_bool(fl.prepare(l)).is_true()
+		var lit := fl.gain(p)
+		beam.visible = false
+		fl.prepare(l)
+		var dark := fl.gain(p)
+		var e := beam.color.r * beam.energy
+		var v2 := (lit.r - dark.r) * amb.r / e
+		assert_float(want).override_failure_message("texel %s is dark" % t).is_greater(0.05)
+		assert_float(sqrt(maxf(v2, 0.0))).override_failure_message(
+			"texel %s at %s: gain says %s, texture %s" % [t, p, sqrt(maxf(v2, 0.0)), want]) \
+			.is_equal_approx(want, 0.01)
+		assert_float(lit.a).is_equal(1.0)
+
+
+func test_the_beam_texture_is_built_from_the_shared_beam_formula() -> void:
+	var half := atan(0.35)
+	var img := Lighting._beam_texture(half).get_image()
+	var n := img.get_width()
+	assert_int(n).is_equal(Lighting.BEAM_TEX_SIZE)
+	for y in range(0, n, 7):
+		for x in range(0, n, 7):
+			var uv := (Vector2(x, y) + Vector2(0.5, 0.5) - Vector2(n, n) * 0.5) / (n * 0.5)
+			assert_float(img.get_pixel(x, y).a).is_equal_approx(
+				Lighting.beam_value(uv.x, uv.y, half), 1.0 / 255.0 + 1e-6)
+
+
+# --- S11 F2: the HP bar is a local offset under the figure transform -------------------------
+
+func _func_body(path: String, fname: String) -> String:
+	var src := FileAccess.get_file_as_string(path)
+	var at := src.find("\nfunc " + fname + "(")
+	assert_int(at).is_greater(-1)
+	var end := src.find("\nfunc ", at + 1)
+	return src.substr(at, end - at)
+
+
+func test_the_hp_bar_is_placed_from_the_body_anchor_by_a_local_cell_offset() -> void:
+	# owner (S17): "Принять смещение (Recommended)": cells_to_px(0.4 + dr) above the anchor,
+	# scaled once by the figure transform; never a 3D lift (project(p, h)), which _draw_figures'
+	# transform would scale a second time
+	var body := _func_body("res://scenes/board/entity_layer.gd", "_draw_enemy")
+	assert_bool(RegEx.create_from_string("var px := body_anchor\\(p\\)").search(body) != null) \
+		.is_true()
+	var bar := RegEx.create_from_string(
+		"var bar := Rect2\\(px \\+ Vector2\\([^\\n]*-view\\.cells_to_px\\(0\\.4 \\+ dr\\)")
+	assert_bool(bar.search(body) != null).override_failure_message(
+		"the bar is not px + a local cells_to_px(0.4 + dr) offset").is_true()
+	assert_bool(RegEx.create_from_string("view\\.project\\(").search(body) == null) \
+		.override_failure_message("_draw_enemy lifts through view.project").is_true()
+	var figs := _func_body("res://scenes/board/entity_layer.gd", "_draw_figures")
+	assert_bool(figs.contains("body_anchor(p)")).is_true()  # the transform's anchor is px
+
+
+# --- S11 F3: the warm-up on the ground layer under b2 ----------------------------------------
+
+## An FxLayer that records which canvas each warm-up would draw on, without drawing.
+class WarmSpy extends FxLayer:
+	var warmed: Array = []
+
+	func _draw_warmup() -> void:
+		warmed.append(_warm_ci)
+
+
+func _warm_spy() -> WarmSpy:
+	var spy := WarmSpy.new()
+	spy.board = _game.board
+	spy.view = _game.board.view
+	return auto_free(spy)
+
+
+func test_under_b2_the_ground_pass_warms_up_on_the_ground_canvas_until_the_draws_ran() -> void:
+	await _start_game()
+	var spy := _warm_spy()
+	var ground := _game.board.ground_fx_layer
+	spy.draw_ground(ground)
+	assert_array(spy.warmed).is_equal([ground])
+	spy._draw()
+	assert_array(spy.warmed).is_equal([ground, null])  # the upright one still runs too
+	spy._line_drawn = true
+	spy._polyline_drawn = true
+	spy._polygon_drawn = true
+	spy.draw_ground(ground)
+	spy._draw()
+	assert_int(spy.warmed.size()).is_equal(2)  # all three draws ran: no more warm-up
+
+
+func test_in_the_flat_view_only_the_upright_pass_warms_up() -> void:
+	await _start_game([])
+	var spy := _warm_spy()
+	spy.draw_ground(_game.board.ground_fx_layer)
+	assert_array(spy.warmed).is_empty()
+	spy._draw()
+	assert_array(spy.warmed).is_equal([null])

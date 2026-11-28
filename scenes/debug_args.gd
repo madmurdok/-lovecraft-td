@@ -21,6 +21,19 @@ const SANDBOX_ARG := "--sandbox"
 ## agents open for screenshots and frame-time measures stay silent. Without it the run
 ## leaves the bus as it is (unmuted by default).
 const MUTE_ARG := "--mute"
+## LT-128 (debug builds only): `-- --view=b2` boots the angled view (BoardProjection, Board3D);
+## `--view=flat` the flat (identity) view. With no flag (and in every release build) the view
+## is the platform default, default_view: b2 on web (owner Q2: "b2 в вебе на масштабе 0,5",
+## at Board3D.WEB_SCALE), flat on desktop (flat goes in LT-148). `--tilt=<deg>` and
+## `--fov=<deg>` set the b2 camera (defaults BoardProjection.DEFAULT_TILT / DEFAULT_FOV),
+## `--board-scale=<f>` overrides the board SubViewport's scale (Board3D.scale_policy) for the
+## measure slice.
+const VIEW_ARG := "--view"
+const TILT_ARG := "--tilt"
+const FOV_ARG := "--fov"
+const BOARD_SCALE_ARG := "--board-scale"
+const VIEW_FLAT := "flat"
+const VIEW_B2 := "b2"
 const SANDBOX_GOLD := 100000  ## enough to build and fully upgrade every tower and the lighthouse
 
 var sandbox := false
@@ -28,16 +41,34 @@ var reveal_fakes := false
 var frame_stats := false
 var mute := false
 var sanity := -1.0  ## forced start sanity, -1 when absent
+var view := VIEW_FLAT  ## LT-128: VIEW_FLAT or VIEW_B2 (parse sets default_view first)
+var tilt := -1.0  ## LT-128: b2 tilt (degrees), -1 when absent
+var fov := -1.0  ## LT-128: b2 fov (degrees), -1 when absent
+var board_scale := -1.0  ## LT-128: SubViewport scale override, -1 when absent
 
 
-static func parse(args: PackedStringArray, debug_build := OS.is_debug_build()) -> DebugArgs:
+static func parse(args: PackedStringArray, debug_build := OS.is_debug_build(),
+		is_web := OS.has_feature("web")) -> DebugArgs:
 	var d := DebugArgs.new()
+	d.view = default_view(is_web)
 	d.sandbox = debug_build and args.has(SANDBOX_ARG)
 	d.reveal_fakes = debug_build and args.has(REVEAL_FAKES_ARG)
 	d.frame_stats = debug_build and args.has(FRAME_STATS_ARG)
 	d.mute = args.has(MUTE_ARG)
 	d.sanity = sanity_value(args) if debug_build else -1.0
+	if debug_build:
+		var v := arg_value(args, VIEW_ARG)
+		if v == VIEW_B2 or v == VIEW_FLAT:
+			d.view = v
+		d.tilt = float_value(args, TILT_ARG)
+		d.fov = float_value(args, FOV_ARG)
+		d.board_scale = float_value(args, BOARD_SCALE_ARG)
 	return d
+
+
+## LT-128 (owner Q2): the view with no `--view` flag: VIEW_B2 on web, VIEW_FLAT elsewhere.
+static func default_view(is_web: bool) -> String:
+	return VIEW_B2 if is_web else VIEW_FLAT
 
 
 ## Mutes the Master bus when `args` has MUTE_ARG; returns whether it did. Never unmutes.
@@ -51,13 +82,21 @@ static func apply_mute(args: PackedStringArray) -> bool:
 ## The `--sanity=<v>` / `--sanity <v>` value clamped to >= 0, or -1 when absent or not a
 ## number.
 static func sanity_value(args: PackedStringArray) -> float:
+	return float_value(args, SANITY_ARG)
+
+
+## The `<name>=<v>` / `<name> <v>` value of the first `name` arg clamped to >= 0, or -1
+## when absent or not a number.
+static func float_value(args: PackedStringArray, arg_name: String) -> float:
+	var v := arg_value(args, arg_name)
+	return maxf(v.to_float(), 0.0) if v.is_valid_float() else -1.0
+
+
+## The raw `<name>=<v>` / `<name> <v>` value of the first `name` arg, "" when absent.
+static func arg_value(args: PackedStringArray, arg_name: String) -> String:
 	for i in args.size():
-		var v := ""
-		if args[i].begins_with(SANITY_ARG + "="):
-			v = args[i].trim_prefix(SANITY_ARG + "=")
-		elif args[i] == SANITY_ARG and i + 1 < args.size():
-			v = args[i + 1]
-		else:
-			continue
-		return maxf(v.to_float(), 0.0) if v.is_valid_float() else -1.0
-	return -1.0
+		if args[i].begins_with(arg_name + "="):
+			return args[i].trim_prefix(arg_name + "=")
+		if args[i] == arg_name and i + 1 < args.size():
+			return args[i + 1]
+	return ""

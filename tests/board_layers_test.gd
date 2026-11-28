@@ -30,9 +30,9 @@ class SpyEntity:
 		log.append("entity")
 		super._draw()
 
-	func _draw_auras(s: SimSnapshot) -> void:
+	func _draw_auras(s: SimSnapshot, ci: CanvasItem) -> void:
 		log.append("auras")
-		super._draw_auras(s)
+		super._draw_auras(s, ci)
 
 	func _draw_tower(t: TowerRecord) -> void:
 		log.append("tower")
@@ -316,6 +316,8 @@ func test_a_bare_board_has_its_own_selection_and_redraws_on_it() -> void:
 # ---- Layer creation and order ------------------------------------------------------------
 
 
+## LT-128 §1: GroundRoot (the Board's first child) holds the ground: MapLayer, PhantomLayer
+## and the three GroundLayers, then the Game's Lighting; the upright layers follow it.
 func test_board_creates_the_five_layers_in_draw_order() -> void:
 	await _start_game()
 	var b := _game.board
@@ -323,16 +325,23 @@ func test_board_creates_the_five_layers_in_draw_order() -> void:
 	for c in b.get_children():
 		if c is CanvasItem:
 			names.append(String(c.name))
-	# (the Game adds its Lighting after them, on top)
-	assert_array(names.slice(0, 5)).is_equal(
-		["MapLayer", "PhantomLayer", "EntityLayer", "FxLayer", "OverlayLayer"])
-	assert_bool(b.map_layer.get_index() < b.phantom_layer.get_index()).is_true()
+	assert_array(names).is_equal(["GroundRoot", "EntityLayer", "FxLayer", "OverlayLayer"])
+	var ground: Array[String] = []
+	for c in b.ground_root.get_children():
+		ground.append(String(c.name))
+	# (the Game adds its Lighting after them, on top of the ground)
+	assert_array(ground).is_equal(["MapLayer", "PhantomLayer", "GroundEntityLayer",
+		"GroundFxLayer", "GroundOverlay", "Lighting"])
+	assert_bool(b.ground_root.show_behind_parent).is_true()
 	assert_bool(b.phantom_layer is PhantomLayer and b.entity_layer is EntityLayer).is_true()
 	assert_bool(b.fx_layer is FxLayer and b.overlay_layer is OverlayLayer).is_true()
-	assert_int(b.phantom_layer.get_index()).is_equal(1)
-	assert_int(b.entity_layer.get_index()).is_equal(2)
-	assert_int(b.fx_layer.get_index()).is_equal(3)
-	assert_int(b.overlay_layer.get_index()).is_equal(4)
+	assert_object(b.ground_entity_layer.src).is_same(b.entity_layer)
+	assert_object(b.ground_fx_layer.src).is_same(b.fx_layer)
+	assert_object(b.ground_overlay.src).is_same(b.overlay_layer)
+	assert_int(b.ground_root.get_index()).is_equal(0)
+	assert_int(b.entity_layer.get_index()).is_equal(1)
+	assert_int(b.fx_layer.get_index()).is_equal(2)
+	assert_int(b.overlay_layer.get_index()).is_equal(3)
 
 
 func test_every_layer_knows_its_board_and_view() -> void:
@@ -361,9 +370,9 @@ func test_a_board_redraw_draws_the_layers_in_spec_order() -> void:
 	b.queue_redraw()
 	await _frames(2)
 	assert_int(b.board_draws).is_greater(0)
-	# board (draws nothing itself) -> phantom -> entity parts -> fx (warm-up, then effects)
-	# -> overlay
-	assert_array(b.log).is_equal(["board", "phantom", "entity", "auras", "figures",
+	# board (draws nothing itself) -> phantom -> ground entity (auras) -> entity (figures)
+	# -> fx (warm-up, then effects) -> overlay; the ground fx / overlay halves are not spied
+	assert_array(b.log).is_equal(["board", "phantom", "auras", "entity", "figures",
 		"fx", "warmup", "effects", "overlay"])
 
 
