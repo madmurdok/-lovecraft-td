@@ -429,3 +429,203 @@ Reading:
 Screenshots (`docs/design/LT-141/`, seeds 1-20 each; next to LT-130's `docs/design/LT-130/p1-*.png`):
 [large 0](LT-141/p1-large-s1-20-share0.png), [large 50](LT-141/p1-large-s1-20-share50.png), [large 100](LT-141/p1-large-s1-20-share100.png),
 [small 0](LT-141/p1-small-s1-20-share0.png), [small 50](LT-141/p1-small-s1-20-share50.png), [small 100](LT-141/p1-small-s1-20-share100.png).
+
+## 8. Rule redesign (S21)
+
+Owner (after S17): "Новый дизайн правил в этой же задаче". Every §4 decision holds below: hybrid
+`rock_share_pct` (draw unconditional, closes nested), Q2 (a finite detour `>= D`, cuts do not
+count), Q3 (replaced in place), islands `[4, 12]`, 1-cell channels. What changes are generator
+rules (R1-R5) and two LT-18 §8 thresholds that LT-18 leaves to the lab (C3 share, C4 bounds).
+
+### 8.1 Why it rejects (diagnosis, S17 + S21)
+
+1. **S2, empty row band** (92-95 % of S2): a band of `h / k` text rows where no mesh cell meets
+   the sea. Island-first boundaries reach the coast every ~4-5 rows; with `k = 4` on 18 rows a
+   band is 4 rows.
+2. **S5, node clusters.** The raw boundary mesh (`_mesh`, before fitting) already holds clusters of
+   12-28 adjacent junction cells on hex (combs: a boundary with a branch on every cell; probe hex
+   small seed 5: clusters of 28, 14, 12; after fit + thin 18, 8, 8). A cluster is one node, so a
+   corridor through two clusters has 2-3 nodes, and a loop must leave and re-enter it at different
+   nodes. Spurs (dead ends left by merges) make most of those junctions.
+3. **S5, the loop rule itself**: the shortest path between two corridor nodes runs around one
+   small island next to the corridor (delta 2-3 < `D`), and paths stop at any other `Rq` node.
+4. **C5 at share < 100**: open optional segments give each route short bypasses (< `D`) around the
+   loop stretch; and the segment-level delta (cluster = 1 step) overestimates the cell delta (probe:
+   ears accepted at segment level gave cell detours of 2).
+5. **C3 share and C4 length are structural, not tuning noise**: once S2/S5 are fixed the routes
+   follow the corridors, and corridors of 3-4 entries reach `F` (degree 3 on hex) over shared
+   approach segments. Measured (200 seeds x attempts 0-1, after R1-R5): shared share p50 72 % hex
+   (p10 48-57, p90 88-89), 58-62 % square; route length p50 / p90 / max: hex large 39 / 45 / 53,
+   hex small 28 / 33 / 46, square large 44 / 49 / 61, square small 32 / 38 / 55. With C3 <= 50 % no
+   rule set gets below 50-63 % reject on any board (threshold grid over the same raw data).
+
+### 8.2 Rules
+
+- **R1 entries, inlet fallback.** Per row band as today; candidates are mesh cells next to SEA not
+  next to a placed entry (today the cell is drawn first and a cell next to an entry places
+  nothing). When a band has none, an **inlet**: an ISLAND cell next to SEA and to a mesh cell, on an
+  island of more than `island_min` cells whose removal does not split it (articulation check: in
+  the design, not in the probe), becomes the ENTRY. Islands stay in range (the probe's out-of-range
+  counts rise only through C7, pre-existing, §1.2 step 5). Inlets must keep S3 thin (square probe:
+  S3 0.2-0.5 % of attempts, so the code slice runs `thin_violations` on the inlet's neighbourhood
+  and skips a candidate that fails).
+- **R2 ears (the S5 loop rule).** A required loop is an **ear** on `Rq`: a simple path through
+  segments not in `Rq` and outside the funnel zone, from a corridor node `a` outside the zone to the
+  first `Rq` node `b != a` it meets (its own corridor, another corridor, an earlier loop, or `F`;
+  never a trunk node other than `F`, since those segments are funnel zone), at most
+  `loop_len_max` walked cells. Kept when, in the `Rq` cells plus the ear, (i) the ear is no
+  shortcut for the corridor's entry, and (ii) blocking the corridor segment leaving `a` toward
+  `F` (its **protected segment**) makes that entry walk `>= D` more cells, finite. Lengths and
+  (i)/(ii) are **cell-level**: walked cells including steps across node clusters, BFS over `Rq`
+  cells from the entry and from `L` with and without the protected segment. Search: DFS from
+  every `a`, `(node, length)` labels pruned (bounded by `nodes * (loop_len_max + 1)` visits),
+  shortest qualifying ear per `(a, b)`; candidates ascending `(a, b)`; one draw as today.
+  Gameplay: a loop can cross-link two lanes (a barricade on lane 1 can send its enemies onto
+  lane 2), Q-R2.
+- **R3 D-zone (C5 at every share).** Share-independent, like the funnel zone: with every optional
+  segment open, per corridor (entry order), while blocking its protected segment leaves a detour
+  `< D` (or a shortest walk avoids it), the first optional segment on the shortest walk avoiding
+  it joins the zone; the zone is closed at every share. No draw, computed before the share draw,
+  so the draw sequence and the nesting of closed sets hold. Effect: routes follow their corridors
+  at every share (probe: the same route cells at share 50 with R3 as at share 100), so C3/C4 no
+  longer move with the share; share 0 keeps ~90 % of its open cells (hex large median 139 -> 125
+  channel cells; share 50: 98 -> 93). Without R3, C5 alone rejects 34-40 % on hex (§8.3 row R-noZ).
+- **R4 terminal retries.** Steps 7-9 (terminals, segment graph, weights, required network) run up
+  to `terminal_tries` (8) times on the same mesh, the RNG continuing, terrain restored between
+  tries; S1/S2/S5/S6 count only when all tries fail; S4 stops at once (no candidate cell, a retry
+  cannot help). Deterministic (fixed draw order); no gameplay change. The mesh (steps 1-6) is the
+  costly part, so a retry is cheaper than an attempt.
+- **R5 spur pruning** (S17's `_prune_spurs`, step 6b): dead-end runs with no cell next to SEA that
+  cannot be pockets (shorter than `pocket_len_min`, or mouth beyond `pocket_sea_steps`) become ROCK,
+  then thinning around the freed junctions; this splits comb clusters. Finding: it removes L-zone
+  cells, S4 0.4 % hex / 2.6-4.1 % square; rule fix (not yet probed): keep runs with a cell in the
+  L zone (or prune after step 7 outside the terminals).
+- **Thresholds (owner Q-C3, Q-C4).** C3 keeps "all routes share the last chokepoint segment before
+  the floor" (the fairness guarantee, LT-18 §4a) and drops or raises the shared-share cap; C4
+  bounds per board: `c4_lmax` 52 hex / 60 square (p1_large and p1_small alike in the probe),
+  `c4_ratio_pct` 200.
+- Rejected: corridor penalty on earlier corridors' segments (k200: C3 -10..-25 points, but S5
+  +10 and C4 up; reject 21-39 % at the loosest thresholds vs 10-33 % without), and longer
+  `loop_len_max` alone (24, 32: no change on hex small).
+
+### 8.3 Probes (200 seeds per preset, hex and square, share 50)
+
+Probe code: scratchpad `s21/probe/` (`s21-probe.patch` on 282f07b, `run.gd`, `summ.py`, `grid.py`;
+raw `big1/all.tsv`, `big2/gen.txt`), throwaway worktree, nothing committed. "Attempts" = every
+attempt 0-1 of seeds 1-200 checked (400 per board; reject = 1 - pass probability); "generate" =
+the real loop to the cap (reject over attempts, ms per map including rejected attempts).
+
+Attempts 0-1, default thresholds (C3 50 %, C4 20-40, ratio 140), share of attempts per code
+(codes co-occur); load 4.8-8.3 for the first four rows, 12-41 for the last three (shares valid,
+their ms not):
+
+| Rules | hex large | hex small | square large | square small |
+|---|---|---|---|---|
+| base | 89.8: S2 22.5 S5 35.2 C3 12.0 C4 11.2 C5 12.5 | 90.0: S2 13.5 S5 61.8 C5 6.8 | 96.0: S2 13.0 S5 33.2 C3 19.0 C4 40.8 | 76.8: S2 8.8 S5 50.2 C3 7.0 |
+| R1 | 89.2: S2 3.0 S5 50.0 C3 13.5 C4 12.2 | 90.0: S2 1.8 S5 70.2 | 96.0: S2 1.2 S5 42.8 C4 42.5 | 76.2: S2 1.0 S5 57.0 |
+| R1 R2 | 85.2: S5 16.5 C3 37.2 C4 25.5 C5 24.8 | 84.8: S5 48.0 C3 16.8 C5 13.2 | 96.2: S5 11.8 S6 12.0 C3 32.8 C4 67.0 C5 10.0 | 72.8: S5 34.5 C3 20.0 C5 7.2 |
+| R1 R2 R3 | 84.8: S5 16.5 C3 40.0 C4 31.5 C5 4.5 | 80.8: S5 48.0 C3 17.5 C5 3.2 | 95.5: S5 11.8 C3 33.8 C4 67.0 C5 2.0 | 69.8: S5 34.5 C3 20.2 C5 1.5 |
+| R1-R3, R4 (4 tries) | 75.5: S5 1.0 C3 56.8 C4 45.2 C5 6.2 | 59.0: S5 18.5 C3 30.8 C5 4.8 | 93.2: S5 1.2 C3 43.8 C4 87.5 C5 3.2 | 52.2: S5 9.5 C3 35.0 C4 6.2 |
+| R1-R4 + R5 | 76.0: S5 0.8 C3 60.2 C4 33.5 C5 6.0 | 56.8: S5 12.0 C3 37.0 C5 7.2 | 89.8: S4 2.0 C3 51.0 C4 81.2 | 52.8: S4 4.5 S5 9.0 C3 34.0 |
+
+The same raw rows (R1-R5, 4 tries) under other thresholds (offline, C3/C4 are pure thresholds on
+recorded share, sameness and lengths): best reject per board with C3 cap 50 / 70 / 80 / none:
+65 / 44 / 36 / 27 % (worst board). So the C3 cap of 50 % cannot be kept: no generator rule tried
+gets a board below 50 % with it.
+
+`generate()` (to the cap 50), 200 seeds per board, `uptime` at each start (load 6.2, 9.7, 6.1,
+4.5; `real` ~= `user` in every run, e.g. 45.2 s / 44.1 s, so CPU-bound, not waiting; the 9.7 start
+is above 8: ms are indicative, shares are exact):
+
+| Rules, thresholds | hex large | hex small | square large | square small |
+|---|---|---|---|---|
+| base, C3 50 C4 40 / 140 (load 5.3) | 89.1 %, p95 1408 ms | 90.1 %, 652 | 95.4 %, 2230 (20 seeds no map) | 78.3 %, 312 |
+| **R1-R5, 8 tries; C3 no cap, C4 52/60, ratio 200** | **6.1 %, p95 142** (C5 5.6) | **20.6 %, 129** (C5 8.3, S5 5.2, C1 4.4) | **4.8 %, 65** (S4 2.9) | **11.9 %, 68** (S5 4.4, S4 4.0) |
+| same, 4 tries | 8.7 %, 364 (outlier, load 6.2) | 28.1 %, 146 | 5.2 %, 62 | 19.0 %, 62 |
+| R1-R5, 8 tries; C3 80, C4 52/60, ratio 180 | 28.1 %, 210 (C3 21.9) | 30.1 %, 168 | 20.6 %, 162 | 17.4 %, 90 |
+| R1, R2, R4, R5 without R3 (no D-zone), loose thresholds | 40.5 %, 324 (C5 40.5) | 44.6 %, 210 (C5 33.8) | 13.0 %, 141 | 19.4 %, 86 |
+
+**Best option (proposed)**: R1-R5 with 8 tries, C3 convergence without a share cap, C4 52 hex /
+60 square, ratio 200: reject 4.8-20.6 %, p95 65-142 ms on all four boards; both targets met. Cost
+per attempt rises (hex small 28 -> ~48 ms `attempt()`, `check()` 3 -> ~22 ms because far more
+attempts reach the metric), but attempts per map fall from ~10 to ~1.1. The probe's
+`_ear_candidates_cells` allocates per call (Dictionaries for lookup, `g.cells()`); the code slice
+keeps the §1.6 rules (Packed arrays, no Dictionary iteration). If the owner keeps a C3 cap of 80,
+hex large and hex small sit at 28-30 % and hex large p95 at 210 ms: on the line, not under it.
+
+### 8.4 Owner questions (gameplay)
+
+- **Q-R2, what a loop may join.** (1) **Any part of the required network: own corridor, another
+  corridor, an earlier loop, `F` (Recommended)**: S5 35 -> 1 % hex large; risk: loops cross-link
+  lanes, so a barricade can push one entry's wave onto another lane (more interesting routing,
+  harder to read). (2) Own corridor only (the §1.2 rule, with R2's cell-level search): lanes stay
+  separate; risk: S5 stays ~16-48 % before retries, hex small likely above 30 % after. (3) Own
+  corridor or `F`: a middle ground; risk: unmeasured.
+- **Q-R3, the D-zone.** (1) **Close, at every share, the optional segments that would let a route
+  bypass its protected segment by less than `D` (Recommended)**: C5 34-40 -> 1-8 %, routes equal
+  corridors at every share (C3/C4 predictable); risk: share 0 is ~10 % less open, and the share
+  only changes the off-route network (barricade side-detours), not the routes. (2) No zone: the
+  share also reshapes routes; risk: C5 rejects 34-40 % on hex, targets missed.
+- **Q-C3, the shared-share cap** (LT-18 §8 "<= 50 %"). (1) **Drop the cap, keep "all routes share
+  the last chokepoint segment before the floor" (Recommended)**: reject 5-21 %; risk: median shared
+  share ~72 % (hex), so most maps play closer to "one lane near the end" (LT-18 §4a's turtle-the-
+  funnel risk), bounded only by the funnel geometry. (2) Cap 80 %: limits the worst one-lane maps
+  (p90 is 88-89 %); risk: hex 28-30 % reject and p95 ~210 ms on hex large, at the bar. (3) Keep
+  50 %: risk: >= 50 % reject on every board (no rule tried gets lower).
+- **Q-C4, route length bounds.** (1) **`c4_lmax` 52 hex / 60 square, ratio 200 (Recommended)**:
+  covers the measured p90 + spread (square walks Manhattan); risk: waves from the far entry arrive
+  up to 2x later, timing spread doubles. (2) lmax 52 / 60, ratio 160-180: tighter wave timing;
+  risk: +5-15 points of C4 on large boards. (3) Keep 40 / 1.4: risk: C4 alone rejects 42-84 % on
+  large boards.
+
+Not gameplay, no question: R1 (inlets only when a band has no mesh coast cell), R4 (retries), R5
+(spurs). `D` stays 4 (Q2).
+
+### 8.5 Edit map (code slice, line ranges at 282f07b)
+
+| File | Symbol | Lines | Change |
+|---|---|---|---|
+| `sim/mapgen/map_generator.gd` | `attempt` | 83-125 | R4 loop over steps 7-9 (restore terrain, reset `GenMap` extras), R5 call after step 6 |
+| | `_terminals` | 545-602 | R1: skip cells next to entries before the draw; inlet fallback (size > `island_min`, no split, thin) |
+| | `_required` | 604-781 | loops via R2; return `protect` (protected segment per corridor) |
+| | `_loop_candidates` | 784-822 | replace by `_ear_candidates` (cell-level, DFS with labels) + `_ear_dfs` |
+| | `_close` | 825-907 | close the R3 zone after the funnel zone, before pruning |
+| | new | | `_prune_spurs` + `_walk_degree` (S17 patch, plus the L-zone keep), `_bfs(adj, mask, src, parent)`, `_end_cell`, `_d_zone` |
+| `sim/mapgen/map_gen_params.gd` | `KEYS`, vars, `check` | | `terminal_tries` (8, `>= 1`); defaults `c4_lmax` 52 and `c4_ratio_pct` 200, square 60 (a grid-kind default in `p1_*`/`from_dict` or a `c4_lmax_square` key: code slice picks the smaller change); C3 cap per Q-C3 (`c3_share_pct` 100 = no cap) |
+| `sim/mapgen/chokepoint_metric.gd` | none | | unchanged (C3/C4 read the params) |
+| `tests/map_generator_test.gd` | `ATTEMPT0_DIGESTS`, `GENERATE_*` | | re-pin by running the code |
+| `docs/design/LT-18-map-v2.md` | §8 table | 270-271 | C3/C4 defaults per the owner's answers (LT-141) |
+
+### 8.6 Slicing and controls
+
+| Slice | Kind | Model | Scope |
+|---|---|---|---|
+| S22 | code | opus | §8.5; targeted runs of the three mapgen suites; `mapgen-report.sh` 200 seeds hex once as a smoke check (`uptime` recorded) |
+| S23 | tests | sonnet with this list | the fixtures and structure tests below, hex and square, shares 0 / 50 / 100 |
+| S24 | verify | opus, fresh | mapgen suites + guards; the 7 controls below in one throwaway worktree, one background script |
+| S25 | measure | sonnet | the §6 S6 sweep again (1000 seeds, both kinds via `--params grid_kind`), quiet machine (load < 8 or rerun), screenshots `-- --mute` |
+
+Controls (revert in code, the named test must fail), 7:
+
+1. **R1 skip-before-draw removed** (draw first, then refuse a cell next to an entry): a fixture
+   map whose band holds one free coast cell and one next to a placed entry places 0 entries for
+   that band -> test "every drawn entry is placed when a free coast cell exists" fails.
+2. **R1 inlet size rule dropped** (inlets on islands of `island_min` cells): fixture with a
+   4-cell coastal island as the only option -> test "islands stay in [4, 12] after inlets" fails.
+3. **R2 ends restricted to the own corridor**: fixture where the only ear ends on another corridor
+   -> test "a corridor whose only ear joins another corridor gets a loop" fails (S5 instead).
+4. **R2 delta at segment level** (a node cluster = 1 step): fixture with a 3-cell cluster on the
+   corridor where the segment delta is 4 and the cell delta 2 -> test "an accepted ear blocks to a
+   cell detour >= D in Rq" fails.
+5. **R3 zone not closed** (computed but ignored): structure test "at share 0 and 50 every route
+   has a finite detour >= D on its protected segment" fails on hex (C5 would be 34-40 %).
+6. **R3 zone computed after the share draw** (share-dependent): test "closed segment ids nest
+   across shares 25 / 50 / 100" fails.
+7. **R4 restore missing** (retry without restoring terrain): test "a retried attempt equals a
+   fresh run of its last try" (same terrain digest as replaying the draws on a restored mesh)
+   fails, or the thin S3 check fires.
+
+R5 is pinned by its fixture (a short inland spur removed, a coast line and an L-zone run kept)
+without a control (one rule, the fixture fails on any change). Controls 1-4 are fixtures in
+`tests/map_generator_test.gd` / `tests/segment_graph_test.gd` and build in one group; 5-7 are
+structure tests over seeds and run in a second group.
