@@ -17,7 +17,7 @@ var drops: Dictionary[String, int] = {}
 var flying: bool  ## ignores the path, flies straight to the lighthouse
 var horror_drain: float  ## sanity per second near towers, >= 0 (GDD §5.3)
 ## LT-52 (LT-46 §7 Q3): damage per second it deals to an allied unit holding it, >= 0;
-## optional in enemies.json, default leak_damage x 10.
+## set in enemies.json; absent = 0 (no leak_damage default).
 var contact_dps: float
 ## Trait id (TraitCatalog) -> parameters (String -> float), e.g.
 ## "pack": {"min": 4, "max": 6, "spacing_s": 0.5}. JSON key order.

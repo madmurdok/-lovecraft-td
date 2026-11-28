@@ -7,7 +7,8 @@ extends RefCounted
 ##   modes  {Mode name: label}: the Attack cell of each EffectCatalog.Mode
 ##   lines  [{keys, text, in_row?, defaults?}] in display order: one long line per entry,
 ##          shown when any of its keys is active (the first key leads); `in_row`: a table
-##          row says it already, so special_lines skips it
+##          row says it already, so special_lines skips it; `hidden`: a sim-only key (no
+##          card line), kept so every effect key still sits in exactly one entry
 ##   short  [{key, text, when?, keep_case?, defaults?}] in their own order: the parts of the
 ##          picker's Special cell, shown when `when` holds (default: `key` is active); joined
 ##          ", ", first letter upper-cased unless the first part has `keep_case`
@@ -22,7 +23,7 @@ extends RefCounted
 
 const PATH := "res://data/effect_text.json"
 const OPS := ["num", "pct", "pct_over1", "plus1", "cells", "plural"]
-const _LINE_FIELDS := ["keys", "text", "in_row", "defaults"]
+const _LINE_FIELDS := ["keys", "text", "in_row", "hidden", "defaults"]
 const _SHORT_FIELDS := ["key", "text", "when", "keep_case", "defaults"]
 const _VARIANT_FIELDS := ["text", "when"]
 const _TIP_FIELDS := ["key", "text"]
@@ -195,6 +196,8 @@ static func validate(t: Variant) -> Array[String]:
 						count[k] = count.get(k, 0) + 1
 			if e.has("in_row") and not e["in_row"] is bool:
 				errs.append(at + ".in_row: must be true or false")
+			if e.has("hidden") and not e["hidden"] is bool:
+				errs.append(at + ".hidden: must be true or false")
 			_check_text(e.get("text"), at + ".text", true, errs)
 	for k: String in EffectCatalog.keys():
 		var n: int = count.get(k, 0)
