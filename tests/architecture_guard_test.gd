@@ -1299,12 +1299,12 @@ func test_g14_no_enemy_status_read_in_presentation() -> void:
 
 ## Under scenes/ and ui/ (code only: comments and strings blanked) nothing reaches SimState
 ## or a live sim entity: no `.state` member access (so no alias of `sim.state` either), no
-## SimState type except its enums, no entity class, and none of the entity-returning or
+## SimState type at all (enums live in SimEnums), no entity class, and none of the entity-returning or
 ## SimTower-taking queries. Presentation reads `game.snapshot` (records) and the `*_of(id)`
 ## queries. tools/ is out of scope: bots are players with full rules access.
 const G16_DIRS := ["res://scenes", "res://ui"]
 const G16_DENY := "\\.state\\b" \
-	+ "|\\bSimState\\b(?!\\.(Phase|Outcome|SanityState)\\b)" \
+	+ "|\\bSimState\\b" \
 	+ "|\\b(SimEnemy|SimAlly|SimTower|SimBlast|RelicToken)\\b" \
 	+ "|\\b(enemy_by_id|enemy_position|ally_by_id|ally_position|allies_of|tower_by_id" \
 	+ "|tower_at_cell|enemies_in_range|enemies_near|debug_is_fake)\\s*\\(" \
@@ -1348,6 +1348,7 @@ func test_g16_catches_planted_reads_and_passes_the_snapshot_forms() -> void:
 		"state member": "x = game.sim.state.gold",
 		"state alias": "var s := game.sim.state",
 		"SimState type": "func f(s: SimState) -> void:",
+		"SimState enum": "if p == SimState.Phase.BUILD:",
 		"entity class": "for e: SimEnemy in x:",
 		"entity query": "var e = sim.enemy_by_id(3)",
 		"SimTower query": "var g = sim.sell_refund(t)",
@@ -1357,7 +1358,7 @@ func test_g16_catches_planted_reads_and_passes_the_snapshot_forms() -> void:
 		if _g16_hits(scan, "ui/probe.gd", planted[k]).is_empty():
 			missed.append(k)
 	var allowed := {
-		"enum": "if p == SimState.Phase.BUILD:",
+		"enum": "if p == SimEnums.Phase.BUILD:",
 		"sanity_state": "x = sanity_fx.sanity_state",
 		"id query": "var g = sim.sell_refund_of(id)",
 		"debug id query": "if sim.debug_is_fake_id(id):",
