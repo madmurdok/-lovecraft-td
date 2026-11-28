@@ -12,8 +12,6 @@ const LEVEL_COUNT := 2  ## L1, L2; L3 is a branch
 const BRANCH_IDS: PackedStringArray = ["a", "b"]
 ## Max length of a `role` line (tower or branch), after strip_edges (LT-24 §1).
 const ROLE_MAX_CHARS := 24
-## LT-103 Q2: a summoned unit's hold distance in cells when summon_contact is absent.
-const DEFAULT_SUMMON_CONTACT := 0.4
 
 var id: String
 var name: String
@@ -206,17 +204,16 @@ class Level:
 				return EffectCatalog.mode_of(key)
 		return EffectCatalog.Mode.SINGLE
 
-	## LT-103 Q2: how close (cells) this circle's units hold an enemy: summon_contact, or
-	## TowerDef.DEFAULT_SUMMON_CONTACT when absent.
+	## LT-103 Q2: how close (cells) this circle's units hold an enemy: summon_contact.
+	## LT-133: the value lives in data; absent = 0 (neutral: not a summoner's key).
 	func summon_contact() -> float:
-		var c: float = effects.get("summon_contact", 0.0)
-		return c if c > 0.0 else TowerDef.DEFAULT_SUMMON_CONTACT
+		return float(effects.get("summon_contact", 0.0))
 
 	## LT-103 Q2: whom this circle's units engage, cells from their summon spot:
-	## summon_leash, or range + 1 when absent (LT-52).
+	## summon_leash. LT-133: the value lives in data (range + 1 before, LT-52); absent = 0
+	## (neutral: not a summoner's key).
 	func summon_leash() -> float:
-		var l: float = effects.get("summon_leash", 0.0)
-		return l if l > 0.0 else range_cells + 1.0
+		return float(effects.get("summon_leash", 0.0))
 
 	## `is_branch`: an L3 branch, the only place `role` is allowed.
 	static func parse(r: ConfigReader, obj: Dictionary, path: String, is_upgrade: bool,

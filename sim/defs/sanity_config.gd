@@ -93,8 +93,6 @@ class Madness:
 	const EXIT_RULES: PackedStringArray = ["permanent", "buyout", "auto_restore", "recover"]
 	## The exit rules that set sanity to restore_sanity.
 	const RESTORING_RULES: PackedStringArray = ["buyout", "auto_restore"]
-	## LT-121 §2: exit_sanity when the key is missing (the frozen golden fixture has none).
-	const DEFAULT_EXIT_SANITY := 20.0
 	const SPLIT_TOLERANCE := 1e-6
 
 	var damage_multiplier: float  ## occult damage in madness, > 0
@@ -137,7 +135,9 @@ class Madness:
 				% [m.exit_rule, ConfigReader.fmt(m.restore_sanity)])
 		m.buyout_cost = r.req_int(obj, "buyout_cost", path, 0)
 		var n_exit := r.errors.size()
-		m.exit_sanity = r.opt_number(obj, "exit_sanity", path, DEFAULT_EXIT_SANITY, 0.0, top)
+		# LT-133: the value lives in data; absent = 0, unused by every rule but "recover" (the
+		# frozen golden fixture is "permanent" and has none), which rejects it below.
+		m.exit_sanity = r.opt_number(obj, "exit_sanity", path, 0.0, 0.0, top)
 		# An exit at 0 would end madness the moment it starts.
 		if r.errors.size() == n_exit and m.exit_rule == "recover" and m.exit_sanity <= 0.0:
 			r.error(ConfigReader.join(path, "exit_sanity"),

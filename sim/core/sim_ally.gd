@@ -11,8 +11,8 @@ var tower: int  ## the summoning tower's id; 0 = none (it may be sold: then the 
 var source: String  ## kill credit passed to apply_damage (the tower def id)
 var home: Vector2  ## leash centre, cell units (the spot it was summoned at)
 var leash: float  ## cells: engages only enemies whose position is within this of `home`
-## cells: holds an enemy within this (LT-103 Q2: summon_contact, default ALLY_CONTACT)
-var contact: float = AllySystem.ALLY_CONTACT
+## cells: holds an enemy within this (LT-103 Q2: the circle's summon_contact)
+var contact: float
 var pos: Vector2  ## cell units
 var prev_pos: Vector2  ## pos before this tick's move (render interpolation)
 var hp: float

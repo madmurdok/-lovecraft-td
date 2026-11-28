@@ -7,9 +7,6 @@ extends RefCounted
 ## Combat never holds this system (it spawns through a facade-set Callable).
 
 
-## LT-52 (LT-46 §2.2): an allied unit within this many cells of an enemy it chases holds it.
-const ALLY_CONTACT := TowerDef.DEFAULT_SUMMON_CONTACT
-
 var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
@@ -27,11 +24,11 @@ func _init(ctx: SimContext, combat: CombatSystem) -> void:
 ## emits ALLY_SUMMONED. `tower` is the summoning tower's id (0 = none), `source` the kill
 ## credit; `dps` is dealt to the held enemy (armor: ally_combat), `speed` in
 ## cells/s, `flying` lets it engage flyers, `leash` (cells from `at`) bounds whom it
-## engages, `contact` (cells; LT-103 Q2, default ALLY_CONTACT) is how close it holds an
-## enemy; `lifetime_ticks` <= 0 = no lifetime. Returns the new id, or 0 if the outcome
+## engages, `contact` (cells; LT-103 Q2, the circle's summon_contact) is how close it
+## holds an enemy; `lifetime_ticks` <= 0 = no lifetime. Returns the new id, or 0 if the outcome
 ## is set or `hp` <= 0 (then nothing changes and no event is emitted).
 func spawn(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,
-		flying: bool, lifetime_ticks: int, leash: float, contact := ALLY_CONTACT) -> int:
+		flying: bool, lifetime_ticks: int, leash: float, contact: float) -> int:
 	if _state.outcome != SimEnums.Outcome.NONE or hp <= 0.0:
 		return 0
 	var a := SimAlly.new()

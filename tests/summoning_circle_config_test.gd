@@ -2,9 +2,9 @@ class_name SummoningCircleConfigTest
 extends ConfigTestBase
 ## LT-52 config (docs/design/LT-46-tower-roster.md §2.2 table, §3 effect keys; owner Q3
 ## "HP + contact damage"): the shipped Summoning Circle (occult, glyph C, cost 160, the §2.2
-## levels and branches), the enemies' optional contact_dps (default leak_damage x 10, an
-## explicit value wins, a negative one is refused) and what the validator refuses on a
-## summoning level (accepted choice D4).
+## levels and branches), the enemies' optional contact_dps (written in data as leak_damage x
+## 10 since LT-133, an explicit value wins, a negative one is refused) and what the validator
+## refuses on a summoning level (accepted choice D4).
 
 const T := "towers.json"
 const E := "enemies.json"
@@ -29,6 +29,10 @@ func _fx(n: float, hp: float, dps: float, speed := 1.5) -> Dictionary:
 		"summon_speed": speed}
 
 
+func _reach(leash: float) -> Dictionary:
+	return {"summon_contact": 0.4, "summon_leash": leash}
+
+
 func test_shipped_summoning_circle_matches_the_design_table() -> void:
 	var r := ConfigLoader.load_dir("res://data")
 	_ok(r)
@@ -48,10 +52,12 @@ func test_shipped_summoning_circle_matches_the_design_table() -> void:
 	assert_str(a.role).is_equal("Three sturdier ghouls")
 	assert_str(b.name).is_equal("Byakhee")
 	assert_str(b.role).is_equal("Winged, hits flyers")
-	assert_dict(sc.levels[0].effects).is_equal(_fx(1.0, 120.0, 15.0))
-	assert_dict(sc.levels[1].effects).is_equal(_fx(2.0, 150.0, 18.0))
-	assert_dict(a.effects).is_equal(_fx(3.0, 200.0, 20.0))
-	assert_dict(b.effects).is_equal(_fx(1.0, 150.0, 45.0, 3.0).merged({"summon_flying": 1.0}))
+	# LT-133: contact 0.4 and leash range + 1, the old code defaults, are written in data.
+	assert_dict(sc.levels[0].effects).is_equal(_fx(1.0, 120.0, 15.0).merged(_reach(3.5)))
+	assert_dict(sc.levels[1].effects).is_equal(_fx(2.0, 150.0, 18.0).merged(_reach(4.0)))
+	assert_dict(a.effects).is_equal(_fx(3.0, 200.0, 20.0).merged(_reach(4.0)))
+	assert_dict(b.effects).is_equal(_fx(1.0, 150.0, 45.0, 3.0).merged({"summon_flying": 1.0})
+		.merged(_reach(5.0)))
 
 
 func test_every_circle_level_summons_and_only_byakhee_flies() -> void:
@@ -75,7 +81,7 @@ func test_every_circle_level_summons_and_only_byakhee_flies() -> void:
 
 # --- contact_dps (Q3) ----------------------------------------------------------------------
 
-func test_contact_dps_defaults_to_ten_times_leak_damage() -> void:
+func test_contact_dps_in_data_is_ten_times_leak_damage() -> void:
 	var r := ConfigLoader.load_dir("res://data")
 	_ok(r)
 	assert_float(r.config.enemies["cultist"].contact_dps).is_equal(10.0)

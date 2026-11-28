@@ -506,14 +506,17 @@ func test_exit_sanity_above_max_or_not_a_number_is_rejected() -> void:
 	assert_rejected(text, S, "madness.exit_sanity", "expected number")
 
 
-func test_a_missing_exit_sanity_means_20_under_every_rule() -> void:
-	for rule in ["recover", "permanent"]:
-		var r := load_json_edit(S, func(d: Dictionary) -> void:
-			d["madness"]["exit_rule"] = rule
-			d["madness"].erase("exit_sanity"))
-		assert_bool(r.ok).override_failure_message("%s: %s" % [rule, "\n".join(r.errors)]) \
-			.is_true()
-		assert_float(r.config.sanity.madness.exit_sanity).is_equal(20.0)
+## LT-133: a missing exit_sanity is the neutral 0: "permanent" ignores it, "recover" refuses it.
+func test_a_missing_exit_sanity_is_zero_and_recover_refuses_it() -> void:
+	var p := load_json_edit(S, func(d: Dictionary) -> void:
+		d["madness"]["exit_rule"] = "permanent"
+		d["madness"].erase("exit_sanity"))
+	assert_bool(p.ok).override_failure_message("\n".join(p.errors)).is_true()
+	assert_float(p.config.sanity.madness.exit_sanity).is_equal(0.0)
+	var r := load_json_edit(S, func(d: Dictionary) -> void:
+		d["madness"]["exit_rule"] = "recover"
+		d["madness"].erase("exit_sanity"))
+	assert_rejected(r, S, "madness.exit_sanity", "must be > 0")
 
 
 # --- LT-13: restore_sanity 0 cannot exit madness ------------------------------------

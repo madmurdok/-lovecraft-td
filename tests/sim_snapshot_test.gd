@@ -76,7 +76,7 @@ func _full_sim() -> Simulation:
 	var t := build(sim, RIFLE)
 	put(sim, "cultist", 3.0)
 	put(sim, "cultist", 4.0, HUGE_HP, true)
-	assert_int(sim.spawn_ally(t.id, "test", Vector2(3.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0)) \
+	assert_int(sim.spawn_ally(t.id, "test", Vector2(3.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0, 0.4)) \
 		.is_greater(0)
 	return sim
 
@@ -330,9 +330,9 @@ func test_only_live_enemies_and_allies_and_all_towers_each_in_id_order() -> void
 	var e2 := put(sim, "cultist", 4.0)
 	var e3 := put(sim, "cultist", 5.0, HUGE_HP, true)
 	var t2 := build(sim, RIFLE, Vector2i(9, 1))
-	var a1 := sim.spawn_ally(t1.id, "test", Vector2(3.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0)
-	var a2 := sim.spawn_ally(t1.id, "test", Vector2(4.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0)
-	var a3 := sim.spawn_ally(t1.id, "test", Vector2(5.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0)
+	var a1 := sim.spawn_ally(t1.id, "test", Vector2(3.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0, 0.4)
+	var a2 := sim.spawn_ally(t1.id, "test", Vector2(4.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0, 0.4)
+	var a3 := sim.spawn_ally(t1.id, "test", Vector2(5.5, 0.5), 10.0, 1.0, 1.0, false, 100, 5.0, 0.4)
 	sim.apply_damage(e2.id, HUGE_HP * 2.0, "test")
 	assert_bool(e2.is_live()).is_false()
 	sim.ally_by_id(a2).gone = true
@@ -419,7 +419,7 @@ func test_an_ally_record_equals_its_sim_ally_and_positions_like_the_sim() -> voi
 	var sim := tsim()
 	sim.state.gold = 100000
 	var t := build(sim, RIFLE)
-	var id := sim.spawn_ally(t.id, "probe_src", Vector2(3.5, 0.5), 10.0, 1.0, 1.0, true, 100, 5.0)
+	var id := sim.spawn_ally(t.id, "probe_src", Vector2(3.5, 0.5), 10.0, 1.0, 1.0, true, 100, 5.0, 0.4)
 	var a := sim.ally_by_id(id)
 	a.prev_pos = Vector2(1.0, 1.0)
 	a.pos = Vector2(2.0, 3.0)

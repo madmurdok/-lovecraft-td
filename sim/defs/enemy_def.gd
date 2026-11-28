@@ -62,7 +62,8 @@ static func parse(r: ConfigReader, id: String, obj: Dictionary, path: String) ->
 			r.error(dp, "weights must sum to > 0")
 	e.flying = r.opt_bool(obj, "flying", path, false)
 	e.horror_drain = r.opt_number(obj, "horror_drain", path, 0.0, 0.0)
-	e.contact_dps = r.opt_number(obj, "contact_dps", path, e.leak_damage * 10.0, 0.0)
+	# LT-133: the value lives in data; absent = 0 (neutral: the enemy never hurts a unit).
+	e.contact_dps = r.opt_number(obj, "contact_dps", path, 0.0, 0.0)
 	var traits: Variant = r.opt_object(obj, "traits", path)
 	if traits != null:
 		var tp := ConfigReader.join(path, "traits")

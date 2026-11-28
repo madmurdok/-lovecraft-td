@@ -61,9 +61,9 @@ const ROWS := {
 	"summon_lifetime": {"requires": ["summon_max"]},
 	"summon_speed": {"requires": ["summon_max"]},
 	"summon_flying": {"flag": true, "requires": ["summon_max"]},
-	# LT-103 Q2: a unit's hold distance in cells; absent = TowerDef.DEFAULT_SUMMON_CONTACT.
+	# LT-103 Q2: a unit's hold distance in cells; LT-133: written in data, absent = 0.
 	"summon_contact": {"requires": ["summon_max"]},
-	# LT-103 Q2: whom a unit engages, cells from its summon spot; absent = range + 1.
+	# LT-103 Q2: whom a unit engages, cells from its summon spot; LT-133: in data, absent = 0.
 	"summon_leash": {"requires": ["summon_max"]},
 	# LT-70 §3: support levels only (Level.parse), light or shadow, not both.
 	"casts_light": {"flag": true, "not_with": ["banish_cells", "summon_max"]},
