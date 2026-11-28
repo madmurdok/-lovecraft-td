@@ -22,7 +22,7 @@ var lighthouse := NO_CELL
 ## cells; the cell of the funnel node F next to the trunk; the trunk cells from L to F; per
 ## grid.index 1 on the required network Rq (the viewer's shade); how many entries were drawn
 ## (S2 check); and
-## "<code>: <detail>" when the layout stopped early (S1, S4, S5, S6), else "".
+## "<code>: <detail>" when the layout stopped early (S1, S4, S5, S6, S7), else "".
 var pockets: Array = []  ## of Array[Vector2i]
 var links: Array[Vector2i] = []
 var funnel := NO_CELL

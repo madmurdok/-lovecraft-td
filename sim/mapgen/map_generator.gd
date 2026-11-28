@@ -60,7 +60,7 @@ static func cap_error(res: GenResult, p: MapGenParams, map_seed: int) -> String:
 
 
 ## The structural checks, then the §8 metric (§1.2 step 12): S4 (no L), S2 (fewer entries placed
-## than drawn), S1 / S5 / S6 from the layout (GenMap.layout_error), S3 (not thin), then the field
+## than drawn), S1 / S5 / S6 / S7 from the layout (GenMap.layout_error), S3 (not thin), then the field
 ## and the metric (S1 there: an entry does not reach L). A structural reject skips the metric.
 static func check(m: GenMap, p: MapGenParams) -> ChokepointMetric.MetricReport:
 	var code := m.layout_error.substr(0, 2)
