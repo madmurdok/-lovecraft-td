@@ -10,7 +10,7 @@ extends RefCounted
 ## distance) but never rotates.
 
 const DEFAULT_TILT := 40.0  ## degrees from vertical (§0 proposed start; the sweep picks)
-const DEFAULT_FOV := 35.0  ## vertical degrees (§0 proposed start; the sweep picks)
+const DEFAULT_FOV := 25.0  ## vertical degrees (owner pick from the S17 sweep, note §15)
 const NEAR := 0.05
 const FAR := 2000.0
 const UP := Vector3(0, 0, -1)  ## screen-up is the far row

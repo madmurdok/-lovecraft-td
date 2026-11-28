@@ -538,3 +538,5 @@ Screenshots (800 px wide, downscaled from 1200 x 675):
 Hex map at 40°/35°:
 
 ![](LT-128/s17_hex_t40_f35.png)
+
+**Owner pick (2026-11-28):** "40° / fov 25° (Recommended)". `BoardProjection.DEFAULT_FOV` 25, tilt stays 40. F2 (HP bar as a local offset, not `project(p,h)`): owner "Принять смещение (Recommended)".
