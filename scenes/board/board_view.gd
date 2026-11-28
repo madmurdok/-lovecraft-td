@@ -244,3 +244,50 @@ func outline_cell(ci: CanvasItem, cell: Vector2i, color: Color, width_px: float,
 		inset_px := 0.0) -> void:
 	for q in outline_quads(cell, width_px, inset_px):
 		ci.draw_colored_polygon(q, color)
+
+
+## LT-143: fill_cell's tile appended to `tris` as triangles (one command, one draw call).
+func mesh_fill_cell(tris: CellTris, cell: Vector2i, color: Color, inset_px := 0.0) -> void:
+	tris.add_polygon(cell_polygon(cell, inset_px), color)
+
+
+## LT-143: outline_cell's quads appended to `tris` as triangles, in the same order.
+func mesh_outline_cell(tris: CellTris, cell: Vector2i, color: Color, width_px: float,
+		inset_px := 0.0) -> void:
+	for q in outline_quads(cell, width_px, inset_px):
+		tris.add_polygon(q, color)
+
+
+## LT-143 (LT-142 §2.1): vertex-coloured triangles for one static layer, drawn as ONE
+## triangle-array command (one draw call) instead of a draw_colored_polygon per tile and per
+## grid-line quad (each its own draw call: polygons never batch). Not an ArrayMesh: a mesh
+## stores vertex colours as 8-bit, shifting the board by 1-2/255; this command keeps the
+## float colours, so the frame is pixel-identical. Triangles draw in the order added, so
+## blending (the translucent grid line under the next tile) matches the per-polygon order.
+## Each polygon is split by Geometry2D.triangulate_polygon, the triangulation
+## draw_colored_polygon uses, so even the fog shader's interpolated VERTEX is unchanged (a
+## fan put a few hex fog pixels 1/255 off).
+class CellTris:
+	var verts := PackedVector2Array()
+	var colors := PackedColorArray()
+
+	## Appends `poly` as draw_colored_polygon would triangulate it, every vertex `color`.
+	func add_polygon(poly: PackedVector2Array, color: Color) -> void:
+		for i in Geometry2D.triangulate_polygon(poly):
+			verts.append(poly[i])
+			colors.append(color)
+
+	## The triangle count.
+	func size() -> int:
+		return verts.size() / 3
+
+	## Adds the triangles to `ci` as one command; call from `ci`'s _draw.
+	func draw(ci: CanvasItem) -> void:
+		if verts.is_empty():
+			return
+		var indices := PackedInt32Array()
+		indices.resize(verts.size())
+		for i in verts.size():
+			indices[i] = i
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), indices, verts,
+			colors)

@@ -282,17 +282,39 @@ func _draw() -> void:
 ## LT-41: the static map layer (water, buildable and path cells, grid, start, lighthouse).
 ## Its draw commands are cached by the engine and re-issued only on set_map with a new map.
 ## Nothing here depends on towers, enemies, sanity or day/night (lighting is the canvas's).
+## LT-143: tiles, grid lines and the two insets are one triangle array (BoardView.CellTris):
+## 3 draw calls (sea, tiles, glyph), not ~1680.
 class MapLayer extends Node2D:
 	var map: MapDef
 	var view := BoardView.new()  ## the board's view once added (tiles from GridTopology.polygon)
+	var tris: BoardView.CellTris  ## LT-143: tiles, grid lines, start, lighthouse; set_map builds
 
-	## Redraws only when `m` is a different map from the one drawn.
+	## Rebuilds the triangles and redraws only when `m` is a different map from the one drawn.
 	func set_map(m: MapDef) -> void:
 		if m == map:
 			return
 		map = m
 		view.grid = m.grid
+		tris = build_tris()
 		queue_redraw()
+
+	## Per cell its fill, then its 1 px grid line (LT-108 §3 site 1), then the start and
+	## lighthouse insets: the order the per-polygon draw used, so blending is unchanged.
+	func build_tris() -> BoardView.CellTris:
+		var m := map
+		var out := BoardView.CellTris.new()
+		for c in m.grid.cells():
+			var color := Board.COLOR_WATER
+			match m.kind_at(c):
+				MapDef.Kind.BUILDABLE:
+					color = Board.COLOR_BUILDABLE
+				MapDef.Kind.PATH:
+					color = Board.COLOR_PATH
+			view.mesh_fill_cell(out, c, color)
+			view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
+		view.mesh_fill_cell(out, m.spawn, Board.COLOR_START, 4.0)
+		view.mesh_fill_cell(out, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
+		return out
 
 	func _draw() -> void:
 		if map == null:
@@ -306,16 +328,7 @@ class MapLayer extends Node2D:
 		var sea := view.ground_rect(bounds).grow_individual(
 			play.size.x, play.size.y, play.size.x, play.size.y)
 		draw_rect(sea, Board.COLOR_WATER)
-		for c in m.grid.cells():
-			var color := Board.COLOR_WATER
-			match m.kind_at(c):
-				MapDef.Kind.BUILDABLE:
-					color = Board.COLOR_BUILDABLE
-				MapDef.Kind.PATH:
-					color = Board.COLOR_PATH
-			view.fill_cell(self, c, color)  # fill, then line, per cell (LT-108 §3 site 1)
-			view.outline_cell(self, c, Board.COLOR_GRID, 1.0)
-		view.fill_cell(self, m.spawn, Board.COLOR_START, 4.0)
-		view.fill_cell(self, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
+		if tris != null:
+			tris.draw(self)
 		draw_string(ThemeDB.fallback_font, view.cell_centre(m.lighthouse) + Vector2(-7, 8), "L",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
