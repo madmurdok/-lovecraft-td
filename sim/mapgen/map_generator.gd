@@ -118,7 +118,7 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	for tri in p.terminal_tries:
 		if tri > 0:
 			_restore(m, saved)
-		if not _terminals(m, rng, p, adj):  # 7.
+		if not _terminals(m, rng, p, adj, touch):  # 7.
 			if m.layout_error.begins_with("S4"):
 				return m
 			continue
@@ -657,7 +657,7 @@ static func _walk_flags(m: GenMap) -> PackedByteArray:
 ## False when the attempt cannot go on.
 @warning_ignore("integer_division")
 static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
-		adj: Array[PackedInt64Array]) -> bool:
+		adj: Array[PackedInt64Array], touch: Array[PackedInt64Array]) -> bool:
 	var g := m.grid
 	var cells := g.cells()
 	var h := p.height
@@ -697,7 +697,7 @@ static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
 				inlets.append(i)
 		if ec.is_empty():
 			for i in inlets:
-				if _inlet_ok(m, p, adj, i):
+				if _inlet_ok(m, p, adj, touch, i):
 					ec.append(i)
 		if ec.is_empty():
 			continue
@@ -718,10 +718,11 @@ static func _terminals(m: GenMap, rng: MapRng, p: MapGenParams,
 	return true
 
 
-## R1: whether ISLAND cell `i` can become an ENTRY inlet: its island has more than island_min
-## cells and stays one piece without it (so islands stay in range and none splits), and the
+## R1: whether ISLAND cell `i` can become an ENTRY inlet: its island (under `touch`, as step 5b)
+## has more than island_min cells and stays one piece without it (so islands stay in range and none splits), and the
 ## mesh around it stays thin with it walkable (no chain cell within 2 steps fails §1.1).
-static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array], i: int) -> bool:
+static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
+		touch: Array[PackedInt64Array], i: int) -> bool:
 	var n := m.grid.cell_count()
 	var seen := _bytes(n)
 	var comp := PackedInt64Array([i])
@@ -730,7 +731,7 @@ static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array], 
 	while head < comp.size():
 		var cur := comp[head]
 		head += 1
-		for j in adj[cur]:
+		for j in touch[cur]:
 			if seen[j] == 0 and m.terrain[j] == T.ISLAND:
 				seen[j] = 1
 				comp.append(j)
@@ -739,7 +740,7 @@ static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array], 
 	var rest := _bytes(n)  # the island without i, from i's first island neighbour
 	rest[i] = 1
 	var part := PackedInt64Array()
-	for j in adj[i]:
+	for j in touch[i]:
 		if m.terrain[j] == T.ISLAND:
 			part.append(j)
 			rest[j] = 1
@@ -748,7 +749,7 @@ static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array], 
 	while head < part.size():
 		var cur := part[head]
 		head += 1
-		for j in adj[cur]:
+		for j in touch[cur]:
 			if rest[j] == 0 and m.terrain[j] == T.ISLAND:
 				rest[j] = 1
 				part.append(j)
@@ -1344,12 +1345,14 @@ static func _sea_distance(m: GenMap, adj: Array[PackedInt64Array] = []) -> Packe
 	return dist
 
 
-## ISLAND components (BFS over neighbours), each a PackedInt64Array of grid indexes in BFS
-## order; components in ascending index of their first cell.
+## ISLAND components (BFS over `adj`; by default the touch relation, _touch_table, so on square
+## two cells meeting at a corner are one island, as step 5b counts them), each a
+## PackedInt64Array of grid indexes in BFS order; components in ascending index of their first
+## cell.
 static func _land_components(m: GenMap, adj: Array[PackedInt64Array] = []) \
 		-> Array[PackedInt64Array]:
 	var g := m.grid
-	var nb := adj if not adj.is_empty() else SegmentGraph.neighbour_table(g)
+	var nb := adj if not adj.is_empty() else _touch_table(SegmentGraph.neighbour_table(g))
 	var n := g.cell_count()
 	var seen := PackedByteArray()
 	seen.resize(n)
