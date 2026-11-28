@@ -214,6 +214,271 @@ func _pocket_problems(m: GenMap, p: MapGenParams, pocket: Array, in_pocket: Dict
 	return out
 
 
+# --- island generator structure (LT-141 §1.3, §6) ----------------------------------------------
+
+## Attempt 0 of seeds 1..STRUCT_SEEDS_ISLAND of p1_small that lay out completely (no layout
+## error, every drawn entry placed), found by running the code (LT-141/S14). The layout is the
+## same at every share (the draw sequence does not depend on it up to step 10). Pinning the
+## list also pins the square corner-touch rule: without it the square mesh splits and the
+## layouts reject S1 / S2.
+const COMPLETE_SEEDS := {
+	"hex": [2, 10, 14, 17],
+	"square": [2, 9, 10, 11],
+}
+const STRUCT_SEEDS_ISLAND := 20
+const SHARES := [0, 50, 100]
+
+
+func _island_params(kind: String, share: int) -> MapGenParams:
+	var p := MapGenParams.p1_small()
+	p.grid_kind = kind
+	p.rock_share_pct = share
+	return p
+
+
+func _island_attempt(kind: String, seed_value: int, share: int) -> GenMap:
+	return MapGenerator.attempt(MapRng.attempt_seed(seed_value, 0), _island_params(kind, share))
+
+
+func _complete(m: GenMap) -> bool:
+	return m.layout_error == "" and m.entries.size() == m.entries_drawn
+
+
+## Which seeds of 1..STRUCT_SEEDS_ISLAND lay out completely, per grid kind.
+func test_complete_layouts_are_pinned() -> void:
+	for kind: String in COMPLETE_SEEDS:
+		var got: Array[int] = []
+		for s in range(1, STRUCT_SEEDS_ISLAND + 1):
+			if _complete(_island_attempt(kind, s, 50)):
+				got.append(s)
+		assert_array(got).override_failure_message(kind).is_equal(COMPLETE_SEEDS[kind])
+
+
+## Hex touch = the 6 neighbours; square touch = the 4 neighbours plus the 4 diagonal (corner)
+## cells, so two islands can never meet at a corner (S12, step 5a).
+func test_touch_table_adds_square_corners_only() -> void:
+	for kind: String in ["hex", "square"]:
+		var g := GridFactory.make(kind, 8, 8)
+		var adj := SegmentGraph.neighbour_table(g)
+		var touch := MapGenerator._touch_table(adj)
+		var c := g.index(g.cell_of_text(3, 4))
+		assert_int(touch[c].size()).override_failure_message(kind) \
+			.is_equal(8 if kind == "square" else 6)
+		for j in adj[c]:
+			assert_bool(touch[c].has(j)).is_true()
+	var sq := GridFactory.make("square", 8, 8)
+	var sq_touch := MapGenerator._touch_table(SegmentGraph.neighbour_table(sq))
+	var diag := sq.index(sq.cell_of_text(4, 5))
+	assert_bool(sq_touch[sq.index(sq.cell_of_text(3, 4))].has(diag)).is_true()
+
+
+## Thin, one connected network, islands never adjacent and sized [island_min, island_max], every
+## route entering the trunk at F, at every share on hex and square.
+func test_island_structure_hex_and_square_at_shares() -> void:
+	var problems: Array[String] = []
+	for kind: String in COMPLETE_SEEDS:
+		for s: int in COMPLETE_SEEDS[kind]:
+			for share: int in SHARES:
+				var p := _island_params(kind, share)
+				var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
+				var tag := "%s seed %d share %d: " % [kind, s, share]
+				if not _complete(m):
+					problems.append(tag + "layout incomplete: " + m.layout_error)
+					continue
+				for msg in _island_problems(m, p):
+					problems.append(tag + msg)
+	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
+
+
+func _island_problems(m: GenMap, p: MapGenParams) -> Array[String]:
+	var out: Array[String] = []
+	var g := m.grid
+	# thin: no walkable cell with two linked neighbours
+	var thick := SegmentGraph.thin_violations(m)
+	if not thick.is_empty():
+		out.append("%d thin violations, first %s" % [thick.size(), g.text_of(thick[0])])
+	# one connected network: every walkable cell reaches L
+	var field := RouteField.build(m)
+	var cut_off := 0
+	for c in g.cells():
+		if m.is_walkable(c) and not field.reaches(c):
+			cut_off += 1
+	if cut_off > 0:
+		out.append("%d walkable cells cannot reach L" % cut_off)
+	out.append_array(_island_shape_problems(m, p))
+	out.append_array(_trunk_problems(m, field))
+	return out
+
+
+## Islands: an island is a component of ISLAND cells under the touch relation (neighbours; on
+## square also corner cells), so two islands that touched would merge into one oversized
+## component. Those clear of the C7 zone (step 11 turns island cells there to ROCK) have
+## island_min..island_max cells.
+func _island_shape_problems(m: GenMap, p: MapGenParams) -> Array[String]:
+	var out: Array[String] = []
+	var g := m.grid
+	var square := p.grid_kind == "square"
+	var seen := {}  # lookup only
+	for c in g.cells():
+		if m.kind_at(c) != T.ISLAND or seen.has(c):
+			continue
+		var queue: Array[Vector2i] = [c]
+		seen[c] = true
+		var head := 0
+		var is_clear := true
+		while head < queue.size():
+			var cur := queue[head]
+			head += 1
+			var t := g.text_of(cur)
+			is_clear = is_clear and t.y > p.c7_hud_rows \
+				and g.steps(cur, m.lighthouse) > p.c7_l_cover + 1
+			var near: Array[Vector2i] = g.neighbours(cur).duplicate()
+			if square:
+				for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1),
+						Vector2i(1, 1)]:
+					var o := g.cell_of_text(t.x + d.x, t.y + d.y)
+					if g.contains(o):
+						near.append(o)
+			for nb in near:
+				if m.kind_at(nb) == T.ISLAND and not seen.has(nb):
+					seen[nb] = true
+					queue.append(nb)
+		if is_clear and (queue.size() < p.island_min or queue.size() > p.island_max):
+			out.append("island of %d cells at %s outside [%d, %d]" % [queue.size(),
+				g.text_of(c), p.island_min, p.island_max])
+	return out
+
+
+## Every route enters the trunk at F: its first trunk cell is the trunk's last cell, entered
+## from a cell next to F's marker cell.
+func _trunk_problems(m: GenMap, field: RouteField) -> Array[String]:
+	var out: Array[String] = []
+	var g := m.grid
+	if m.trunk.is_empty() or m.funnel == GenMap.NO_CELL or not m.is_walkable(m.funnel) \
+			or g.steps(m.funnel, m.trunk.back()) != 1:
+		out.append("no trunk, or funnel %s not next to its end" % [m.funnel])
+		return out
+	for e in m.entries:
+		var r := field.route(e)
+		var at := -1
+		for i in r.size():
+			if m.trunk.has(r[i]):
+				at = i
+				break
+		if at < 1 or r[at] != m.trunk.back() or g.steps(r[at - 1], m.funnel) > 1:
+			out.append("route from %s does not enter the trunk at F" % g.text_of(e))
+	return out
+
+
+## Pockets: the drawn count is exact at every share (pruning removes every other dead end), the
+## pocket cells are the same at every share, and the dead-end segments of the final network are
+## exactly the pockets. Loops: every corridor has one (>= one required loop per entry) and at
+## every share each route has a segment that is not a bridge (a finite detour, Q2).
+@warning_ignore("integer_division")
+func test_pockets_exact_and_every_route_has_a_loop() -> void:
+	var problems: Array[String] = []
+	for kind: String in COMPLETE_SEEDS:
+		for s: int in COMPLETE_SEEDS[kind]:
+			var base: GenMap = null
+			for share: int in SHARES:
+				var p := _island_params(kind, share)
+				var m := MapGenerator.attempt(MapRng.attempt_seed(s, 0), p)
+				var tag := "%s seed %d share %d: " % [kind, s, share]
+				if base == null:
+					base = m
+				if m.pockets.size() < p.pockets_min or m.pockets.size() > p.pockets_max:
+					problems.append(tag + "%d pockets" % m.pockets.size())
+				if m.pockets != base.pockets:
+					problems.append(tag + "pocket cells differ from share 0")
+				var sg := SegmentGraph.build(m)
+				var open := PackedByteArray()
+				open.resize(sg.segments.size())
+				open.fill(1)
+				var bridge := sg.bridges(open)
+				var stubs := 0
+				for k in sg.segments.size():
+					stubs += 1 if sg.segments[k].stub else 0
+				if stubs != m.pockets.size():
+					problems.append(tag + "%d dead-end segments for %d pockets" % [stubs,
+						m.pockets.size()])
+				if m.links.size() % 2 != 0 or m.links.size() / 2 < m.entries.size():
+					problems.append(tag + "%d required loops for %d entries"
+						% [m.links.size() / 2, m.entries.size()])
+				var field := RouteField.build(m)
+				for e in m.entries:
+					var free := 0
+					for k in ChokepointMetric.route_segments(sg, field.route(e)):
+						free += 1 - bridge[k]
+					if free == 0:
+						problems.append(tag + "route from %s is a chain of bridges"
+							% m.grid.text_of(e))
+	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
+
+
+## Segment ids of the share-0 network that are not fully walkable in `m`. The share-0 map has
+## the whole optional network except the funnel zone and pruned stubs, so its segments are the
+## ids the share closes from. Segment cells are closed whole, so the id set (not the cell set:
+## `_trim_corners` may keep a different node-corner cell) is what nests (design note §6 control 4).
+func _closed_ids(graph0: SegmentGraph, m: GenMap) -> Dictionary:
+	var out := {}
+	for s in graph0.segments:
+		for c in s.cells:
+			if not m.is_walkable(c):
+				out[s.id] = true
+				break
+	return out
+
+
+## The share draw is one `randi_range(1, 100)` per optional segment whatever the share, so the
+## closed ids at a lower share are a subset of those at a higher share, per seed. Share 0 closes
+## no optional segment (the share-0 network is the reference: nothing of it is closed) and
+## share 100 leaves exactly Rq open; in between, more closes as the share grows.
+func test_closed_segments_nest_across_shares() -> void:
+	var problems: Array[String] = []
+	var closed_at := {0: 0, 25: 0, 50: 0, 75: 0, 100: 0}
+	for kind: String in COMPLETE_SEEDS:
+		for s: int in COMPLETE_SEEDS[kind]:
+			var m0 := _island_attempt(kind, s, 0)
+			var graph0 := SegmentGraph.build(m0)
+			var previous := {}
+			var prev_share := 0
+			for share: int in [0, 25, 50, 75, 100]:
+				var m := m0 if share == 0 else _island_attempt(kind, s, share)
+				var ids := _closed_ids(graph0, m)
+				closed_at[share] += ids.size()
+				for id: int in previous:
+					if not ids.has(id):
+						problems.append("%s seed %d: segment %d closed at share %d, open at %d"
+							% [kind, s, id, prev_share, share])
+				previous = ids
+				prev_share = share
+				if share == 100:
+					problems.append_array(_exactly_rq(kind, s, graph0, m))
+	assert_array(problems).override_failure_message("\n".join(problems)).is_empty()
+	assert_int(closed_at[0]).is_equal(0)
+	assert_int(closed_at[25]).is_greater(0)
+	assert_int(closed_at[50]).is_greater(closed_at[25])
+	assert_int(closed_at[100]).is_greater(closed_at[50])
+
+
+## Share 100 leaves exactly Rq open: every walkable cell is on Rq (GenMap.required), a share-0
+## segment is closed iff some cell of it is off Rq (node-corner cells are trimmed after closing,
+## so cells are not compared, only whole segments).
+func _exactly_rq(kind: String, s: int, graph0: SegmentGraph, m: GenMap) -> Array[String]:
+	var out: Array[String] = []
+	var g := m.grid
+	for c in g.cells():
+		if m.is_walkable(c) and m.required[g.index(c)] != 1:
+			out.append("%s seed %d: walkable %s outside Rq at share 100" % [kind, s, g.text_of(c)])
+	var closed := _closed_ids(graph0, m)
+	for seg in graph0.segments:
+		var on_rq := seg.cells.all(func(c: Vector2i) -> bool: return m.required[g.index(c)] == 1)
+		if on_rq == closed.has(seg.id):
+			out.append("%s seed %d: segment %d %s at share 100" % [kind, s, seg.id,
+				"closed but on Rq" if on_rq else "open but off Rq"])
+	return out
+
+
 # --- params (§9 Q1, §10 items 8 and 13) --------------------------------------------------------
 
 func test_presets() -> void:
