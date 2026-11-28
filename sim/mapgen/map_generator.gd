@@ -96,7 +96,10 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 			m.set_kind(c, T.SEA)
 	var seeds := _island_seeds(m, rng, p, adj)  # 3.
 	var region := _regions(m, adj, seeds)  # 4.
-	_fit_island_sizes(m, p, adj, region, seeds)  # 5. (writes the mesh)
+	var touch := _touch_table(adj)
+	_mesh(m, touch, region)  # 5a.
+	_fit_island_sizes(m, p, adj, touch)  # 5b.
+	_keep_main_channel(m, adj)  # 5c.
 	var all_channel := PackedInt64Array()
 	for i in g.cell_count():
 		if m.terrain[i] == T.CHANNEL:
@@ -185,78 +188,294 @@ static func _flood(m: GenMap, adj: Array[PackedInt64Array], region: PackedInt64A
 				queue.append(j)
 
 
-## The mesh rule (the LT-130 boundary rule, now walkable): a land cell next to a lower-numbered
-## region is CHANNEL, every other land cell ISLAND. Writes the terrain.
-static func _mesh(m: GenMap, adj: Array[PackedInt64Array], region: PackedInt64Array) -> void:
+## The cells each cell touches for the mesh rule: its neighbours, then (in neighbours() order of
+## the pair) every cell that meets it at a corner only, i.e. shares with it two neighbours that
+## are not adjacent to each other. Square: the 4 diagonals; hex: none (two neighbours of a hex
+## cell sharing another cell are adjacent). Without the corner cells a square boundary has
+## diagonal-only steps and the mesh is not 4-connected.
+static func _touch_table(adj: Array[PackedInt64Array]) -> Array[PackedInt64Array]:
+	var out: Array[PackedInt64Array] = []
+	for i in adj.size():
+		var row := adj[i].duplicate()
+		for a in adj[i]:
+			for b in adj[i]:
+				if b <= a or adj[a].has(b):
+					continue
+				for x in adj[a]:
+					if x != i and adj[b].has(x) and not row.has(x):
+						row.append(x)
+		out.append(row)
+	return out
+
+
+## Step 5a, the mesh rule (the LT-130 boundary rule, now walkable): a land cell touching (see
+## _touch_table) a lower-numbered region is CHANNEL, every other land cell ISLAND.
+static func _mesh(m: GenMap, touch: Array[PackedInt64Array], region: PackedInt64Array) -> void:
 	for i in m.grid.cell_count():
 		if m.terrain[i] == T.SEA:
 			continue
 		var k := T.ISLAND
-		for j in adj[i]:
+		for j in touch[i]:
 			if region[j] >= 0 and region[j] < region[i]:
 				k = T.CHANNEL
 				break
 		m.terrain[i] = k
 
 
-## Step 5 (no draws): at most size_rounds rounds of: an island under island_min has its region
-## relabelled to its lowest-id neighbouring region; an island over island_max gets a second seed
-## at its cell farthest from its region's seed (steps, ties by lowest index) and its region is
-## re-split by BFS from both seeds; then the mesh is recomputed. A region changes at most once
-## per round. Stops early when every island fits. `seeds` gains the new seeds (region id = index).
+## Step 5b (no draws), on the islands themselves (ISLAND components), never on whole regions: at
+## most size_rounds rounds; a round first fits every island under island_min (ascending first
+## cell; _merge_small, uncapped), then splits every island over island_max (ascending first cell,
+## on the islands after the merges; _split_big); it stops early when a round changes nothing.
+## A final pass fits the islands still under island_min with merges capped at island_max (else
+## they dissolve), so a split piece never merges back into an island over the cap. A change that
+## would split the channel network (more CHANNEL components than before) is undone.
 static func _fit_island_sizes(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
-		region: PackedInt64Array, seeds: PackedInt64Array) -> void:
-	var g := m.grid
-	var cells := g.cells()
-	var n := g.cell_count()
-	for rnd in p.size_rounds + 1:
-		_mesh(m, adj, region)
-		if rnd == p.size_rounds:
-			return
-		var touched := {}  # lookup only: region ids changed this round
-		var changed := false
+		touch: Array[PackedInt64Array]) -> void:
+	for rnd in p.size_rounds:
+		var changed := _fit_small(m, p, adj, touch, 0)
+		var parts := _channel_parts(m, adj)
 		for comp in _land_components(m, adj):
-			var r := region[comp[0]]
-			if r < 0 or touched.has(r):
-				continue
-			if comp.size() < p.island_min:
-				var target := -1
-				for i in n:
-					if region[i] != r:
-						continue
-					for j in adj[i]:
-						if region[j] >= 0 and region[j] != r and (target < 0 or region[j] < target):
-							target = region[j]
-				if target < 0 or touched.has(target):
-					continue
-				for i in n:
-					if region[i] == r:
-						region[i] = target
-				touched[r] = true
-				touched[target] = true
-				changed = true
-			elif comp.size() > p.island_max:
-				var home := cells[seeds[r]]
-				var far := -1
-				var far_d := -1
-				for i in comp:
-					var d := g.steps(cells[i], home)
-					if d > far_d or (d == far_d and i < far):
-						far = i
-						far_d = d
-				var fresh := seeds.size()
-				seeds.append(far)
-				for i in n:
-					if region[i] == r:
-						region[i] = -1
-				region[seeds[r]] = r
-				region[far] = fresh
-				_flood(m, adj, region, PackedInt64Array([seeds[r], far]))
-				touched[r] = true
-				touched[fresh] = true
-				changed = true
+			if comp.size() > p.island_max:
+				var r := _split_big(m, adj, touch, comp, parts)
+				if r >= 0:
+					parts = r
+					changed = true
 		if not changed:
-			return
+			break
+	_fit_small(m, p, adj, touch, p.island_max)
+
+
+## One pass of _merge_small over every island under island_min, ascending first cell, with merges
+## capped at `cap` cells (0: no cap). True when anything changed.
+static func _fit_small(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
+		touch: Array[PackedInt64Array], cap: int) -> bool:
+	var changed := false
+	var comps := _land_components(m, adj)
+	var label := PackedInt64Array()
+	label.resize(m.grid.cell_count())
+	label.fill(-1)
+	for k in comps.size():
+		for i in comps[k]:
+			label[i] = k
+	var alive := _bytes(comps.size(), 1)
+	var parts := _channel_parts(m, adj)
+	for k in comps.size():
+		if alive[k] == 1 and comps[k].size() < p.island_min:
+			var r := _merge_small(m, adj, touch, comps, label, alive, k, parts, cap)
+			if r >= 0:
+				parts = r
+				changed = true
+	return changed
+
+
+## Fits the small island `k`: merges it into a neighbouring island `d`, smallest first (ties by
+## the lowest first cell), by turning ISLAND every bridge cell: a CHANNEL cell adjacent to both
+## islands whose touching ISLAND cells all belong to `k` or `d` (so no third island joins). A
+## merge that splits the channel network, or (cap > 0) gives more than `cap` cells, is skipped and
+## the next `d` is tried. With no merge left,
+## the island dissolves into CHANNEL when it is adjacent to the channel network (step 6 thins the
+## blob to ROCK; no ring is left around it). Returns the new CHANNEL component count, or -1 when
+## nothing changed.
+static func _merge_small(m: GenMap, adj: Array[PackedInt64Array],
+		touch: Array[PackedInt64Array], comps: Array[PackedInt64Array], label: PackedInt64Array,
+		alive: PackedByteArray, k: int, parts: int, cap: int) -> int:
+	# bridges per neighbouring island, cells in ascending index
+	var targets := PackedInt64Array()
+	var bridges: Array[PackedInt64Array] = []
+	var near_channel := false
+	var cand := PackedInt64Array()
+	for i in comps[k]:
+		for x in adj[i]:
+			if m.terrain[x] == T.CHANNEL and not cand.has(x):
+				cand.append(x)
+	cand.sort()
+	near_channel = not cand.is_empty()
+	for x in cand:
+		var d := -1
+		var ok := true
+		for y in touch[x]:
+			if m.terrain[y] != T.ISLAND or label[y] == k:
+				continue
+			if d < 0:
+				d = label[y]
+			elif label[y] != d:
+				ok = false
+				break
+		if not ok or d < 0:
+			continue
+		var adj_d := false
+		for y in adj[x]:
+			if m.terrain[y] == T.ISLAND and label[y] == d:
+				adj_d = true
+				break
+		if not adj_d:
+			continue
+		var at := targets.find(d)
+		if at < 0:
+			targets.append(d)
+			bridges.append(PackedInt64Array([x]))
+		else:
+			bridges[at].append(x)
+	# try targets smallest first, ties by the lowest first cell (comps are in that order)
+	var order := range(targets.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var sa := comps[targets[a]].size()
+		var sb := comps[targets[b]].size()
+		return sa < sb or (sa == sb and targets[a] < targets[b]))
+	for o: int in order:
+		var d := targets[o]
+		if cap > 0 and comps[d].size() + comps[k].size() + bridges[o].size() > cap:
+			continue
+		for x in bridges[o]:
+			m.terrain[x] = T.ISLAND
+		var after := _channel_parts(m, adj)
+		if after > parts:
+			for x in bridges[o]:
+				m.terrain[x] = T.CHANNEL
+			continue
+		var merged := comps[d]
+		merged.append_array(comps[k])
+		merged.append_array(bridges[o])
+		comps[d] = merged
+		for i in merged:
+			label[i] = d
+		alive[k] = 0
+		return after
+	if not near_channel:
+		return -1
+	for i in comps[k]:
+		m.terrain[i] = T.CHANNEL
+		label[i] = -1
+	alive[k] = 0
+	return _channel_parts(m, adj)
+
+
+## Splits the big island `comp`: `a` = its cell farthest (steps inside the island, ties by lowest
+## index) from its lowest cell, `b` = the one farthest from `a`; a two-source BFS inside the
+## island from a then b (FIFO) gives two sides; the larger side's cells touching the smaller side
+## become CHANNEL (the cut); when that cut touches no CHANNEL cell or splits the channel network
+## it is undone and the smaller side's cut is tried (ties: side b's first). A piece under
+## island_min is fitted by the next round or the final pass. Returns the new CHANNEL component
+## count, or -1 when nothing changed.
+static func _split_big(m: GenMap, adj: Array[PackedInt64Array], touch: Array[PackedInt64Array],
+		comp: PackedInt64Array, parts: int) -> int:
+	var a := _farthest(m, adj, comp[0])
+	var b := _farthest(m, adj, a)
+	var side := {a: 0, b: 1}  # lookup only
+	var queue := PackedInt64Array([a, b])
+	var count := PackedInt64Array([1, 1])
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		for j in adj[cur]:
+			if m.terrain[j] == T.ISLAND and not side.has(j):
+				side[j] = side[cur]
+				count[side[cur]] += 1
+				queue.append(j)
+	var big := 1 if count[1] >= count[0] else 0
+	for cut_side in [big, 1 - big]:
+		var cut := PackedInt64Array()
+		for i in comp:
+			if side[i] != cut_side:
+				continue
+			for j in touch[i]:
+				if side.get(j, cut_side) != cut_side:
+					cut.append(i)
+					break
+		var joins := false
+		for i in cut:
+			for j in adj[i]:
+				if m.terrain[j] == T.CHANNEL:
+					joins = true
+		if cut.is_empty() or not joins:
+			continue
+		for i in cut:
+			m.terrain[i] = T.CHANNEL
+		var after := _channel_parts(m, adj)
+		if after <= parts:
+			return after
+		for i in cut:
+			m.terrain[i] = T.ISLAND
+	return -1
+
+
+## The ISLAND cell of `start`'s island farthest from it in steps inside the island (BFS), ties
+## by the lowest index.
+static func _farthest(m: GenMap, adj: Array[PackedInt64Array], start: int) -> int:
+	var dist := {start: 0}  # lookup only
+	var queue := PackedInt64Array([start])
+	var best := start
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var d: int = dist[cur]
+		if d > dist[best] or (d == dist[best] and cur < best):
+			best = cur
+		for j in adj[cur]:
+			if m.terrain[j] == T.ISLAND and not dist.has(j):
+				dist[j] = d + 1
+				queue.append(j)
+	return best
+
+
+## Step 5c: every CHANNEL component but the largest (ties: the one with the lowest first cell)
+## becomes ROCK, so the mesh is one connected network. The initial mesh leaves such bits (1-5
+## cells) in map corners on about 1 map in 10; step 5b never adds one.
+static func _keep_main_channel(m: GenMap, adj: Array[PackedInt64Array]) -> void:
+	var n := m.grid.cell_count()
+	var comp := PackedInt64Array()
+	comp.resize(n)
+	comp.fill(-1)
+	var sizes := PackedInt64Array()
+	var stack := PackedInt64Array()
+	for i in n:
+		if comp[i] >= 0 or m.terrain[i] != T.CHANNEL:
+			continue
+		var k := sizes.size()
+		sizes.append(0)
+		comp[i] = k
+		stack.append(i)
+		while not stack.is_empty():
+			var cur := stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			sizes[k] += 1
+			for j in adj[cur]:
+				if comp[j] < 0 and m.terrain[j] == T.CHANNEL:
+					comp[j] = k
+					stack.append(j)
+	if sizes.size() < 2:
+		return
+	var main := 0
+	for k in sizes.size():
+		if sizes[k] > sizes[main]:
+			main = k
+	for i in n:
+		if comp[i] >= 0 and comp[i] != main:
+			m.terrain[i] = T.ROCK
+
+
+## The number of CHANNEL components (BFS over neighbours).
+static func _channel_parts(m: GenMap, adj: Array[PackedInt64Array]) -> int:
+	var n := m.grid.cell_count()
+	var seen := _bytes(n)
+	var parts := 0
+	var stack := PackedInt64Array()
+	for i in n:
+		if seen[i] == 1 or m.terrain[i] != T.CHANNEL:
+			continue
+		parts += 1
+		seen[i] = 1
+		stack.append(i)
+		while not stack.is_empty():
+			var cur := stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			for j in adj[cur]:
+				if seen[j] == 0 and m.terrain[j] == T.CHANNEL:
+					seen[j] = 1
+					stack.append(j)
+	return parts
 
 
 ## Step 6 (and after steps 7 and 10): worklist thinning. A CHANNEL cell with >= 2 walkable
@@ -429,7 +648,6 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	if f == NONE:
 		m.layout_error = "S1: no funnel node at %d cells from L" % (p.floor_cells + 1)
 		return out
-	m.funnel = sg.node_cells[f][0]
 	var trunk := sg.shortest(ln, f, weights, allowed)
 	rq_node[ln] = 1
 	var at := ln
@@ -442,12 +660,25 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		m.trunk.append_array(seg_cells)
 		at = sg.other_end(k, at)
 		rq_node[at] = 1
+	# GenMap.funnel: the cell of F the trunk leaves from (a node can be a cluster of several
+	# cells; its lowest cell may lie away from every route), ties by the lowest index
+	var g_end: Vector2i = m.trunk[m.trunk.size() - 1]
+	for c: Vector2i in sg.node_cells[f]:
+		if g.steps(c, g_end) == 1:
+			m.funnel = c
+			break
 	var trunk_node := rq_node.duplicate()
-	# funnel zone: non-trunk segments with a cell within funnel_steps - 1 steps of L
+	# funnel zone: non-trunk segments with a cell within funnel_steps - 1 steps of L, or with an
+	# end at a trunk node other than F (else a route could join the trunk below F, LT-141 S12)
 	for k in ns:
 		if rq[k] == 1:
 			continue
-		for c in sg.segments[k].cells:
+		var s := sg.segments[k]
+		if (s.a != NONE and s.a != f and trunk_node[s.a] == 1) \
+				or (s.b != NONE and s.b != f and trunk_node[s.b] == 1):
+			funnel[k] = 1
+			continue
+		for c in s.cells:
 			if g.steps(c, m.lighthouse) <= p.funnel_steps - 1:
 				funnel[k] = 1
 				break

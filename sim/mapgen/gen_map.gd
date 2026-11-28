@@ -19,8 +19,9 @@ var entries: Array[Vector2i] = []  ## ascending grid.index
 var lighthouse := NO_CELL
 ## Generator extras (empty for fixtures, LT-141): each pocket's cells, mouth side first (the
 ## node it opens from is not included); required loop ends as flat (from, to) pairs of node
-## cells; the funnel node F's cell; the trunk cells from L to F; per grid.index 1 on the
-## required network Rq (the viewer's shade); how many entries were drawn (S2 check); and
+## cells; the cell of the funnel node F next to the trunk; the trunk cells from L to F; per
+## grid.index 1 on the required network Rq (the viewer's shade); how many entries were drawn
+## (S2 check); and
 ## "<code>: <detail>" when the layout stopped early (S1, S4, S5, S6), else "".
 var pockets: Array = []  ## of Array[Vector2i]
 var links: Array[Vector2i] = []

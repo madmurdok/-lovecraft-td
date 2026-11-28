@@ -47,7 +47,7 @@ var pockets_max := 3
 var pocket_len_min := 2
 var pocket_len_max := 6
 var pocket_sea_steps := 4  ## a pocket mouth is within this many steps of the sea
-var island_min := 4  ## islands smaller than this merge into a neighbouring region
+var island_min := 4  ## islands smaller than this merge into a neighbouring island (or dissolve)
 var island_max := 12  ## islands larger than this are split
 var attempt_cap := 50
 

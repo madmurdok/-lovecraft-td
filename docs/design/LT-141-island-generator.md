@@ -37,8 +37,10 @@ A probe on the current code: C5 already stops after **1.3 field builds per map**
 - **Mesh**: all channel cells after thinning, before anything is closed: every island ringed.
 - **Required network** `Rq`: trunk + corridors + required loops + pockets (§1.2 step 9). Never
   closed.
-- **Funnel zone**: mesh segments with a cell within `funnel_steps - 1` steps of `L`, other than
-  the trunk. Always closed (§1.3, C3).
+- **Funnel zone**: mesh segments other than the trunk with a cell within `funnel_steps - 1` steps
+  of `L`, or with an end at a trunk node other than `F` (S12: without this, open segments joined
+  long trunks below `F`: routes doing so on the accepted maps of seeds 1-40, small / large, hex
+  12 / 21, square 3 / 4). Always closed (§1.3, C3).
 - **Optional segments**: every other mesh segment. Each is closed (ROCK) or open by the share draw.
 
 ### 1.2 Steps of one attempt (draw order as listed)
@@ -49,13 +51,39 @@ A probe on the current code: C5 already stops after **1.3 field builds per map**
    (`rng.pick`), append it, drop pool cells within `island_spacing - 1` steps of it; until empty.
 4. **Regions**: multi-source BFS over land from the seeds in draw order (FIFO, neighbours in
    `neighbours()` order); region id = the seed's draw index.
-5. **Mesh and island sizes** (no draws; at most `size_rounds` rounds, default 4): a land cell next
-   to a lower-numbered region is CHANNEL (the LT-130 `_split_islands` boundary rule, now walkable);
-   an island `< island_min` cells has its region relabelled to its lowest-id neighbouring region
-   (merge: no tiny island ringed by a short loop); an island `> island_max` gets a second seed at
-   its cell farthest (steps) from its seed, ties by lowest index, and its region is re-split by BFS;
-   recompute; stop when all fit or the rounds ran out (left-overs are counted by the report). Probe
-   at spacing 4, before this step: island median 9, p10 2, p90 23 cells.
+5. **Mesh and island sizes** (no draws). An *island* is an ISLAND component (BFS over
+   `neighbours()`); islands are fitted on themselves, never by relabelling whole regions (S12: a
+   region can hold several islands, and relabelling it for one tiny fragment merged big islands:
+   207 of 462 out of `[4, 12]`, max 45).
+   - **5a mesh**: a land cell that *touches* a lower-numbered region is CHANNEL (the LT-130
+     `_split_islands` boundary rule, now walkable), else ISLAND. *Touch* = a neighbour, or a cell
+     meeting it at a corner only (it shares two neighbours with it that are not adjacent to each
+     other: the 4 diagonals on square, none on hex, so hex is unchanged). With neighbours only, a
+     square boundary had diagonal-only steps and the square mesh was not 4-connected (0 of 40
+     valid p1_large layouts, S1 x26 / S2 x14).
+   - **5b fit**, at most `size_rounds` rounds (default 4), stopping early when a round changes
+     nothing; a round: (1) every island under `island_min`, ascending first cell, **merges** into
+     a neighbouring island, smallest first (ties by lowest first cell), by turning ISLAND its
+     *bridge* cells (CHANNEL cells adjacent to both whose touching ISLAND cells all belong to the
+     two, so no third island joins); with no merge possible it **dissolves** into CHANNEL (step 6
+     thins the blob to ROCK; no ring is left around it); (2) then every island over `island_max`,
+     ascending first cell, is **split**: `a` = its cell farthest (steps inside it, ties lowest
+     index) from its lowest cell, `b` = farthest from `a`, a two-source BFS inside it (FIFO, `a`
+     first) gives two sides, and the larger side's cells touching the smaller side become CHANNEL
+     (the cut; else the smaller side's). After the rounds a final pass fits the islands still under
+     `island_min` with merges capped at `island_max` cells, else dissolve (so a split piece never
+     merges back over the cap: without it the two traded every round). Any merge, dissolve or cut
+     that would raise the number of CHANNEL components is undone (the next target is tried).
+   - **5c**: every CHANNEL component but the largest (ties: lowest first cell) becomes ROCK: the
+     initial mesh leaves 1-5-cell bits in map corners on ~1 map in 10; 5b never adds one.
+   - Measured (probe after 5c, attempt 0 of seeds 1-40): every island in `[4, 12]` on hex and
+     square, p1_small and p1_large (hex 1098 + 1617 islands, median 7, p10 5, p90 11; square 806
+     + 1212, median 7, p10 4, p90 11); 0 maps with a split mesh. Two fallbacks can leave an island
+     out of range (a small island with no CHANNEL neighbour; a big one whose every cut would
+     split the network); measured 0 of 4733, so the tolerance is "all in range on the probe
+     seeds"; the report counts left-overs. Step 11 (C7, `c7_l_cover`) can still turn island cells
+     next to `L` into ROCK. Before S12 (probe at spacing 4, before this step): median 9, p10 2,
+     p90 23 cells.
 6. **Thin** (`_thin`): a CHANNEL cell with >= 2 walkable neighbours becomes ROCK when its walkable
    neighbours stay linked without it (adjacent, or sharing a walkable neighbour other than it). On
    hex this equals the classic simple-point test, so thinning never joins two islands or opens a
@@ -98,8 +126,8 @@ A probe on the current code: C5 already stops after **1.3 field builds per map**
     (`SegmentGraph.thin_violations(m)` empty: a bug catcher, never tuning), then `RouteField.build`,
     `S1`, the metric.
 
-The square grid uses the same steps; its junctions can have 4 branches and its thin test catches
-2x2 blocks. Tests run both kinds (§6).
+The square grid uses the same steps; its junctions can have 4 branches, its thin test catches
+2x2 blocks, and the mesh rule's corner touch (step 5a) keeps its mesh 4-connected. Tests run both kinds (§6).
 
 ### 1.3 Guarantees at every share (0 .. 100)
 
@@ -115,8 +143,14 @@ The square grid uses the same steps; its junctions can have 4 branches and its t
   spacing 4; step 5 removes the tiny rings).
 - **Pockets**: `pockets_min..pockets_max` drawn ones always exist (S6 otherwise); pruning removes
   all other dead ends, so the count is exact at every share.
-- **Shared final approach (C3)**: the funnel zone is always closed, so every route enters the trunk
-  at `F` and shares the trunk segment.
+- **Shared final approach (C3)**: the funnel zone is always closed, and it holds every non-trunk
+  segment at a trunk node other than `F`, so every route enters the trunk at `F` and shares the
+  trunk. `GenMap.funnel` is the cell of `F` next to the trunk (a node can be a cluster of several
+  cells, up to 6 seen; its lowest cell, the old marker, could lie off every route, viewer seed 6).
+  Probe (accepted maps, seeds 1-40, share 50): 0 routes enter the trunk elsewhere, on hex and
+  square, both presets.
+- **Islands**: no two islands touch (step 5 bridges only between two islands; a cut turns the
+  touching cells CHANNEL); sizes per step 5's measured distribution.
 
 ### 1.4 What the share does
 
@@ -137,7 +171,7 @@ share (nested closures), and none sticks at 0 or 100 % inside the range.
 |---|---|---|
 | `rock_share_pct` (new) | 50 | 0..100; share of optional segments closed to ROCK; 0 = all optional open, 100 = only `Rq` open; the lab starts at 50, then 25 and 100 (double/halve), then bisects |
 | `island_spacing` (new) | 4 | probe: 3 gives median island 3 cells, 5 median 15 |
-| `size_rounds` (new) | 4 | step 5 rounds |
+| `size_rounds` (new) | 4 | step 5b rounds (merge then split; a capped merge pass follows) |
 | `l_zone_x` (new) | 3 | `L` text x range |
 | `route_jitter_pct` (new) | 40 | per-segment weight jitter |
 | `loop_len_max` (new) | 16 | longest required loop path, cells (the minimum follows from the delta rule) |
@@ -299,7 +333,7 @@ Post-LT-134 layout (merged at `94e922b`): `GridTopology`, `HexGrid`, `SquareGrid
 | | `_sea_distance` | 279-301 | keep (pocket candidates) |
 | | `_land_components` | 304-330 | keep (step 5) |
 | | `_split_islands` | 333-371 | delete; its boundary rule moves into `_mesh` |
-| | new: `_island_seeds`, `_regions`, `_mesh`, `_fit_island_sizes`, `_thin`, `_terminals`, `_required` (trunk, corridors, loops, pockets), `_close` (share draw, funnel zone, stub pruning) | | §1.2 steps 3-10 |
+| | new: `_island_seeds`, `_regions`, `_touch_table` (S12), `_mesh`, `_fit_island_sizes` (S12: `_fit_small`, `_merge_small`, `_split_big`, `_farthest`, `_channel_parts`), `_keep_main_channel` (S12), `_thin`, `_terminals`, `_required` (trunk, corridors, loops, pockets), `_close` (share draw, funnel zone, stub pruning) | | §1.2 steps 3-10 |
 | `sim/mapgen/chokepoint_metric.gd` (`ChokepointMetric`) | `MetricReport` | 17-35 | add `segments`, `choke_cells`, `cut_share_pct`, `c5_builds` |
 | | `evaluate` | 38-96 | build `SegmentGraph` once; segment chokepoints; C1 on representatives; cut share |
 | | `disc` | 109-118 | ball enumeration (§2.4) |

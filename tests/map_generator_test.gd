@@ -12,25 +12,26 @@ extends GdUnitTestSuite
 ##  T8: generate returns the last attempt's map when the cap is hit
 ##      -> test_impossible_params_hit_the_cap fails (map not null).
 
-## sha256 of canonical(), p1_small, computed by running the code (LT-141/S7, island-first
-## generator), never typed. GENERATE seed 9 passes on attempt 0 (its generate digest is its
-## attempt-0 digest); seeds 5 and 12 need retries, so the retry path stays pinned.
+## sha256 of canonical(), p1_small, computed by running the code (LT-141/S12, island fit on the
+## islands, square corner touch, F-side funnel zone), never typed. GENERATE seed 2 passes on
+## attempt 0 (its generate digest is its attempt-0 digest); seeds 5 and 12 need retries, so the
+## retry path stays pinned.
 const ATTEMPT0_DIGESTS := {
-	1: "3ae77c462f5475d19d7010728c25ab1f83ac85b262451a2227be25fd5ef11c51",
-	2: "8668796a0739e1eaf8f0e5eb00415f6253ec5ca199628182a2f33542128e5b2c",
-	3: "07f93c774900342619cbce269f82af2c7b7852486464589bc52a4e8039a2dedb",
+	1: "7ee9c3d2578b3eaf239c2b9bcbc36a893e347bc3547dd2005e3db09a273d920a",
+	2: "56873d0dba6dbdf5ce90de01c385ea7cdf41d5091d89ef9ec6ff60220b42e6b6",
+	3: "ddc55e9a2b596878b31f84005713358f6d5e624f2976856ef77bd95e0594ca38",
 }
 const GENERATE_DIGESTS := {
-	9: "52b2c55500ae6a7d6e0d1407d47be5c4b9e2563d209d62030590d9da47c29cf2",
-	5: "f61ec637af244e19524518bc0e8bea8538d073a947a794a57ed6e2d4152acb67",
-	12: "9b01ce289881cf8ca7d7cfcee3f7c07b7e699e1e7f796815a249049b0a46d9c5",
+	2: "56873d0dba6dbdf5ce90de01c385ea7cdf41d5091d89ef9ec6ff60220b42e6b6",
+	5: "c60b79b176832a5fe3ca28ec76053853c32a5a5881fbc40d45b848e7f20c223c",
+	12: "e6785778b8838dc8bcc18a2f1548c85071f58504cfb4084dbfe751cb10c03277",
 }
 ## Attempts generate needed for the GENERATE seeds (same run). A metric-only change (e.g.
 ## choke_e) can keep the accepted map's digest but move the attempt count (LT-130/S26 F2).
-const GENERATE_ATTEMPTS := {9: 1, 5: 4, 12: 4}
+const GENERATE_ATTEMPTS := {2: 1, 5: 6, 12: 4}
 ## Chokepoint segments per route of the accepted map (same run; LT-141 §2.1). The metric
 ## thresholds (choke_k, choke_e) change these even when the map and the attempt count stay the same.
-const GENERATE_CHOKES := {9: [5], 5: [5], 12: [2]}
+const GENERATE_CHOKES := {2: [4], 5: [6], 12: [3]}
 const T := GenMap.Terrain
 ## Structure test: attempt 0 of seeds 1..STRUCT_SEEDS, for p1_small and p1_large each.
 const STRUCT_SEEDS := 25
