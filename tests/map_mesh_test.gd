@@ -118,6 +118,81 @@ func _assert_matches(tris: BoardView.CellTris, expected: Array) -> void:
 	assert_int(at).is_equal(tris.verts.size())
 
 
+## LT-160: a copy of triangles [from, to) of `t`.
+func _slice(t: BoardView.CellTris, from: int, to: int) -> BoardView.CellTris:
+	var out := BoardView.CellTris.new()
+	out.verts = t.verts.slice(from * 3, to * 3)
+	out.colors = t.colors.slice(from * 3, to * 3)
+	return out
+
+
+## LT-160 (LT-149 D3), written from the spec and not from CellLook.seam_of: the number of hex
+## edges with a faint and with a firm seam. Land is BUILDABLE; PATH counts as sea level.
+## Every shared edge counts once; a land cell's edge off the map is a coast, water's is none.
+func _seam_edges(m: MapDef) -> Dictionary:
+	var out := {"faint": 0, "coast": 0}
+	for c in m.grid.cells():
+		var a := m.kind_at(c)
+		var ns := m.grid.neighbours(c)
+		if a == MapDef.Kind.BUILDABLE:
+			out.coast += 6 - ns.size()
+		for n in ns:
+			if m.grid.index(n) < m.grid.index(c):
+				continue
+			var b := m.kind_at(n)
+			var land := int(a == MapDef.Kind.BUILDABLE) + int(b == MapDef.Kind.BUILDABLE)
+			if land == 2:
+				out.faint += 1
+			elif land == 1:
+				out.coast += 1
+			elif a != b:
+				out.faint += 1
+	return out
+
+
+## The hex look's triangles: each cell's tinted 12-gon fill, then the seams, then the start and
+## lighthouse insets. No grid-line quads (the seams replace them).
+func _assert_hex_tris(layer: Board.MapLayer) -> void:
+	var m := layer.map
+	var view := layer.view
+	assert_object(view.look).is_not_null()
+	var fills := []
+	var n_fill := 0
+	for c in m.grid.cells():
+		var poly := view.cell_polygon(c)
+		assert_int(poly.size()).is_equal(12)
+		var base := _tile_colour(m, c)
+		var col := view.look.tint(c, base)
+		assert_float(col.r / base.r).is_between(0.95 - 1e-5, 1.05 + 1e-5)
+		fills.append([poly, col])
+		n_fill += poly.size() - 2
+	var tail := [[view.cell_polygon(m.spawn, 4.0), Board.COLOR_START],
+		[view.cell_polygon(m.lighthouse, 4.0), Board.COLOR_LIGHTHOUSE]]
+	var n_tail := 2 * 10
+	var tris := layer.tris
+	_assert_matches(_slice(tris, 0, n_fill), fills)
+	_assert_matches(_slice(tris, tris.size() - n_tail, tris.size()), tail)
+	var faint := 0
+	var coast := 0
+	for i in range(n_fill, tris.size() - n_tail):
+		var col := tris.colors[i * 3]
+		assert_bool(col == CellLook.SEAM_FAINT or col == CellLook.SEAM_COAST) \
+			.override_failure_message("middle triangle %d is neither seam: %s" % [i, col]).is_true()
+		if col == CellLook.SEAM_FAINT:
+			faint += 1
+		else:
+			coast += 1
+	# a seam along one 12-gon edge is two segments (corner-midpoint, midpoint-corner) of one
+	# quad (two triangles) each
+	var edges := _seam_edges(m)
+	assert_int(faint).override_failure_message("faint seam triangles").is_equal(edges.faint * 4)
+	assert_int(coast).override_failure_message("coast seam triangles").is_equal(edges.coast * 4)
+	assert_int(edges.faint).is_greater(0)
+	assert_int(edges.coast).is_greater(0)
+	for col in tris.colors:
+		assert_bool(col == Board.COLOR_GRID).is_false()
+
+
 func _layer(m: MapDef) -> Board.MapLayer:
 	var layer := Board.MapLayer.new()
 	_vp.add_child(layer)
@@ -147,7 +222,8 @@ func test_map_cache_is_rebuilt_for_a_new_map_square_to_hex() -> void:
 	layer.set_map(hex)
 	await _frames(FRAMES)
 	assert_object(layer.tris).is_not_same(sq)
-	_assert_matches(layer.tris, _expected_map(layer.view, hex))
+	assert_object(sq).is_not_null()
+	_assert_hex_tris(layer)
 
 
 func test_fog_cache_is_built_once_per_map_and_rebuilt_for_a_new_one() -> void:
@@ -181,9 +257,8 @@ func test_map_triangles_cover_the_old_per_polygon_path_on_square() -> void:
 	_assert_matches(layer.tris, _expected_map(layer.view, layer.map))
 
 
-func test_map_triangles_cover_the_old_per_polygon_path_on_hex() -> void:
-	var layer := _layer(_hex_map())
-	_assert_matches(layer.tris, _expected_map(layer.view, layer.map))
+func test_map_triangles_are_the_tinted_twelve_gons_with_seams_on_hex() -> void:
+	_assert_hex_tris(_layer(_hex_map()))
 
 
 func test_grid_lines_are_one_pixel_wide_quads() -> void:

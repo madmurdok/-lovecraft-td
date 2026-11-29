@@ -384,7 +384,7 @@ func test_order_plays_prefix_once_then_the_cycle_of_a_new_row() -> void:
 	var sim := _sim()
 	var got: Array = []
 	for i in 6:
-		got.append(st.order("probe", i, sim, {}))
+		got.append(st.order("probe", i, SimDriver.for_sim(sim), {}))
 	assert_array(got).is_equal([HARP, RIFLE, SIGN, RIFLE, SIGN, RIFLE])
 
 
@@ -402,13 +402,13 @@ func test_fallback_row_uses_its_fallback_tower_until_fallback_max() -> void:
 	])
 	var st := _strat(t, cfg)
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 44.0  # blocked at 45
-	assert_str(st.order("fb", 0, sim, {})).is_equal(HARP)
-	assert_str(st.order("fb", 0, sim, {HARP: 1, RIFLE: 5})).is_equal(HARP)
-	assert_str(st.order("fb", 0, sim, {HARP: 2})).is_equal("")
-	assert_str(st.order("fb0", 0, sim, {})).is_equal("")
-	assert_str(st.order("free", 0, sim, {})).is_equal(SIGN)  # no cap_floor: no guard
+	assert_str(st.order("fb", 0, SimDriver.for_sim(sim), {})).is_equal(HARP)
+	assert_str(st.order("fb", 0, SimDriver.for_sim(sim), {HARP: 1, RIFLE: 5})).is_equal(HARP)
+	assert_str(st.order("fb", 0, SimDriver.for_sim(sim), {HARP: 2})).is_equal("")
+	assert_str(st.order("fb0", 0, SimDriver.for_sim(sim), {})).is_equal("")
+	assert_str(st.order("free", 0, SimDriver.for_sim(sim), {})).is_equal(SIGN)  # no cap_floor: no guard
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 45.0  # exactly 45: allowed
-	assert_str(st.order("fb", 0, sim, {HARP: 2})).is_equal(SIGN)
+	assert_str(st.order("fb", 0, SimDriver.for_sim(sim), {HARP: 2})).is_equal(SIGN)
 
 
 ## The same blocked occult item: a "skip" row's act() moves past it and builds the next item;
@@ -423,8 +423,8 @@ func test_skip_row_moves_past_a_blocked_item_and_a_fallback_row_does_not() -> vo
 	var sim := _sim(cfg.towers[HARP].cost, cfg)
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 44.0
 	var built := {}
-	assert_str(_strat(t, cfg).order("sk", 0, sim, built)).is_equal(SIGN)  # act() skips it
-	var idx: int = _strat(t, cfg).act(sim, "sk", 0, built)
+	assert_str(_strat(t, cfg).order("sk", 0, SimDriver.for_sim(sim), built)).is_equal(SIGN)  # act() skips it
+	var idx: int = _strat(t, cfg).act(SimDriver.for_sim(sim), "sk", 0, built)
 	assert_int(sim.state.towers.size()).is_equal(1)
 	assert_str(sim.state.towers[0].def.id).is_equal(HARP)
 	assert_dict(built).is_equal({HARP: 1})
@@ -432,7 +432,7 @@ func test_skip_row_moves_past_a_blocked_item_and_a_fallback_row_does_not() -> vo
 	assert_int(idx).is_equal(3)
 	var fsim := _sim(cfg.towers[HARP].cost, cfg)
 	var fbuilt := {}
-	idx = _strat(t, cfg).act(fsim, "fb", 0, fbuilt)
+	idx = _strat(t, cfg).act(SimDriver.for_sim(fsim), "fb", 0, fbuilt)
 	assert_int(idx).is_equal(0)
 	assert_int(fsim.state.towers.size()).is_equal(0)
 	assert_dict(fbuilt).is_empty()
@@ -448,17 +448,17 @@ func test_cap_floor_boundary_comes_from_the_row() -> void:
 	var st := _strat(t)
 	var sim := _sim()
 	var cap := sim.state.sanity_cap
-	assert_bool(st.cap_allows(sim, "g", cap - 45.0)).is_true()
-	assert_bool(st.cap_allows(sim, "g", cap - 44.5)).is_false()
-	assert_bool(st.cap_allows(sim, "g", 0.0)).is_true()
-	assert_bool(st.cap_allows(sim, "g", -5.0)).is_true()
-	assert_bool(st.cap_allows(sim, "none", cap)).is_true()
-	assert_bool(st.cap_allows(sim, "nosuch", cap)).is_true()
+	assert_bool(st.cap_allows(SimDriver.for_sim(sim), "g", cap - 45.0)).is_true()
+	assert_bool(st.cap_allows(SimDriver.for_sim(sim), "g", cap - 44.5)).is_false()
+	assert_bool(st.cap_allows(SimDriver.for_sim(sim), "g", 0.0)).is_true()
+	assert_bool(st.cap_allows(SimDriver.for_sim(sim), "g", -5.0)).is_true()
+	assert_bool(st.cap_allows(SimDriver.for_sim(sim), "none", cap)).is_true()
+	assert_bool(st.cap_allows(SimDriver.for_sim(sim), "nosuch", cap)).is_true()
 	# The shipped floors do not leak in: a row named like a shipped one plays its own floor.
 	var renamed := _parse([{"name": "occult", "cycle": [RIFLE], "cap_floor": 80,
 		"on_blocked": "skip"}])
-	assert_bool(_strat(renamed).cap_allows(sim, "occult", cap - 30.0)).is_false()
-	assert_bool(_strat(renamed).cap_allows(sim, "occult", cap - 80.0)).is_true()
+	assert_bool(_strat(renamed).cap_allows(SimDriver.for_sim(sim), "occult", cap - 30.0)).is_false()
+	assert_bool(_strat(renamed).cap_allows(SimDriver.for_sim(sim), "occult", cap - 80.0)).is_true()
 
 
 ## L3 picks come from the row's branches; a tower missing from them stays at L2 unless
@@ -467,13 +467,13 @@ func test_branch_picks_come_from_the_row() -> void:
 	var t := _parse([{"name": "bp", "cycle": [RIFLE], "branches": {RIFLE: "b"}}])
 	var sim := _sim()
 	var rifle := _place(sim, RIFLE, 1)
-	assert_array(_strat(t).next_upgrade(sim, "bp")).is_equal([rifle.id, "b"])
+	assert_array(_strat(t).next_upgrade(SimDriver.for_sim(sim), "bp")).is_equal([rifle.id, "b"])
 	var hsim := _sim()
 	var harp := _place(hsim, HARP, 1)
-	assert_array(_strat(t).next_upgrade(hsim, "bp")).is_empty()
+	assert_array(_strat(t).next_upgrade(SimDriver.for_sim(hsim), "bp")).is_empty()
 	var st := _strat(t)
 	st.branch_override = {HARP: "a"}
-	assert_array(st.next_upgrade(hsim, "bp")).is_equal([harp.id, "a"])
+	assert_array(st.next_upgrade(SimDriver.for_sim(hsim), "bp")).is_equal([harp.id, "a"])
 	assert_dict(t.row("bp").branches).is_equal({RIFLE: "b"})
 
 
@@ -486,10 +486,10 @@ func test_build_first_from_the_table_decides_when_upgrades_start() -> void:
 	var topup := maxi(0, cfg.economy.flare.cost_oil - oil.start) * oil.price
 	var gold: int = 2 * cfg.towers[RIFLE].cost + cfg.towers[RIFLE].levels[1].upgrade_cost + topup
 	var two := _sim(gold)
-	_strat(_parse(rows, {"build_first": 2, "flare_min_live": 4}), null, false).act(two, "r", 0, {})
+	_strat(_parse(rows, {"build_first": 2, "flare_min_live": 4}), null, false).act(SimDriver.for_sim(two), "r", 0, {})
 	assert_array(two.state.towers.map(func(x: SimTower) -> int: return x.level)).is_equal([1, 0])
 	var many := _sim(gold)
-	_strat(_parse(rows, {"build_first": 50, "flare_min_live": 4}), null, false).act(many, "r", 0, {})
+	_strat(_parse(rows, {"build_first": 50, "flare_min_live": 4}), null, false).act(SimDriver.for_sim(many), "r", 0, {})
 	assert_int(many.state.towers.size()).is_greater_equal(2)
 	for x: SimTower in many.state.towers:
 		assert_int(x.level).is_equal(0)
@@ -499,11 +499,11 @@ func test_build_first_from_the_table_decides_when_upgrades_start() -> void:
 func test_flare_min_live_from_the_table_sets_the_flare_threshold() -> void:
 	var rows := [{"name": "r", "cycle": [RIFLE]}]
 	var at2 := _night_with_live(2)
-	_strat(_parse(rows, {"build_first": 5, "flare_min_live": 2})).night_flare(at2)
+	_strat(_parse(rows, {"build_first": 5, "flare_min_live": 2})).night_flare(SimDriver.for_sim(at2))
 	assert_array(at2.state.command_log.back()).is_equal([at2.state.tick, "fire_flare"])
 	var at3 := _night_with_live(2)
 	var n := at3.state.command_log.size()
-	_strat(_parse(rows, {"build_first": 5, "flare_min_live": 3})).night_flare(at3)
+	_strat(_parse(rows, {"build_first": 5, "flare_min_live": 3})).night_flare(SimDriver.for_sim(at3))
 	assert_int(at3.state.command_log.size()).is_equal(n)
 
 
@@ -627,7 +627,7 @@ func test_bot_strategies_flag_plays_the_file_and_its_tunables() -> void:
 	var topup := maxi(0, cfg.economy.flare.cost_oil - oil.start) * oil.price
 	var gold: int = 2 * cfg.towers[RIFLE].cost + cfg.towers[RIFLE].levels[1].upgrade_cost + topup
 	var sim := _sim(gold)
-	st.act(sim, "probe", 0, {})
+	st.act(SimDriver.for_sim(sim), "probe", 0, {})
 	assert_array(sim.state.towers.map(func(x: SimTower) -> int: return x.level)).is_equal([1, 0])
 	# Without the flag the same harness plays the shipped table (build_first 5): no upgrade, and
 	# the file's extra row is unknown.
@@ -637,7 +637,7 @@ func test_bot_strategies_flag_plays_the_file_and_its_tunables() -> void:
 	var st0: Strategies = plain.call("_policy")
 	assert_object(st0.table).is_same(shipped)
 	var sim0 := _sim(gold)
-	st0.act(sim0, "mundane", 0, {})
+	st0.act(SimDriver.for_sim(sim0), "mundane", 0, {})
 	for x: SimTower in sim0.state.towers:
 		assert_int(x.level).is_equal(0)
 	assert_int(_run_main(shipped, ["--seeds=1", "--strategies=probe"]).get("_test_exit")).is_equal(1)

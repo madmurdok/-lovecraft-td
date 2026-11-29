@@ -37,7 +37,7 @@ const TEXT := {
 	SimCommand.CommandResult.NOT_A_TOWER: "a post, not a tower",
 }
 
-## LT-107: per-command overrides of TEXT, {Simulation.COMMANDS[cmd].text: {CommandResult: text}}.
+## LT-107: per-command overrides of TEXT, {CommandTable.COMMANDS[cmd].text: {CommandResult: text}}.
 ## Empty for the older commands (every shown string is TEXT's); LT-32 adds "deploy" / "hire".
 const BY_COMMAND: Dictionary = {
 	"deploy": {SimCommand.CommandResult.NOT_NIGHT: "only at night"},
@@ -55,9 +55,9 @@ const PANEL_RESULTS: Array[SimCommand.CommandResult] = [
 
 
 ## The inline reason text for a refused command; GENERIC for an unmapped result. With `cmd`
-## (a Simulation.COMMANDS name), its BY_COMMAND override wins when it maps `r`.
+## (a CommandTable.COMMANDS name), its BY_COMMAND override wins when it maps `r`.
 static func reason(r: SimCommand.CommandResult, cmd := "") -> String:
-	var key: String = Simulation.COMMANDS[cmd].text if Simulation.COMMANDS.has(cmd) else ""
+	var key: String = CommandTable.COMMANDS[cmd].text if CommandTable.COMMANDS.has(cmd) else ""
 	return _reason_in(r, key, BY_COMMAND)
 
 

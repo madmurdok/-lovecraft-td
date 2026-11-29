@@ -87,6 +87,7 @@ var game: Game
 var alpha := 0.0  ## render interpolation between the last two ticks
 var time := 0.0  ## seconds of effects time, drives the flicker, pulses and sweeps
 var last_pos: Dictionary[int, Vector2] = {}  ## enemy id -> last drawn position (cells)
+var last_air: Dictionary[int, bool] = {}  ## LT-163: ids in last_pos drawn as flyers (at altitude)
 ## LT-84: what the overlay outlines; the Game hands its own model in before adding the board.
 var selection := SelectionModel.new()
 var map_layer: MapLayer  ## LT-41: the cached static map, drawn below everything else here
@@ -154,6 +155,7 @@ func sync_map() -> void:
 	if game != null and game.snapshot != null and map_layer != null:
 		var changed := view.grid != game.snapshot.map.grid
 		view.grid = game.snapshot.map.grid
+		view.map = game.snapshot.map  # LT-163: cell heights under b2
 		map_layer.set_map(game.snapshot.map)
 		if changed and view.proj != null:  # LT-128 §4: a new map is fitted at zoom 1
 			camera.fit()
@@ -215,13 +217,15 @@ func enemy_at_screen(p: Vector2) -> int:
 	var best_d := INF
 	var o := view.origin()
 	for id: int in last_pos:
-		var d := p.distance_squared_to(o + entity_layer.body_anchor(last_pos[id]))
+		var e := game.snapshot.enemy(id)
+		if e == null:  # drawn last frame, gone since
+			continue
+		# LT-163: a flyer is drawn (and picked) at its altitude, a walker on its surface
+		var d := p.distance_squared_to(o + entity_layer.figure_anchor(last_pos[id], e.def.flying))
 		var reach := base_reach
 		if view.proj != null:  # LT-128 §5: the drawn body's size, floored for far rows
 			reach = maxf(base_reach * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
 		if d > reach * reach or d > best_d or (d == best_d and best != 0 and id > best):
-			continue
-		if game.snapshot.enemy(id) == null:  # drawn last frame, gone since
 			continue
 		best = id
 		best_d = d
@@ -370,11 +374,13 @@ class MapLayer extends Node2D:
 			return
 		map = m
 		view.grid = m.grid
+		view.look = CellLook.for_map(m)  # LT-160: null on square, so square tiles are unchanged
 		tris = build_tris()
 		queue_redraw()
 
 	## Per cell its fill, then its 1 px grid line (LT-108 §3 site 1), then the start and
 	## lighthouse insets: the order the per-polygon draw used, so blending is unchanged.
+	## LT-160: on hex (view.look) each fill is tinted and the grid lines become seams.
 	func build_tris() -> BoardView.CellTris:
 		var m := map
 		var out := BoardView.CellTris.new()
@@ -385,11 +391,38 @@ class MapLayer extends Node2D:
 					color = Board.COLOR_BUILDABLE
 				MapDef.Kind.PATH:
 					color = Board.COLOR_PATH
-			view.mesh_fill_cell(out, c, color)
-			view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
+			if view.look == null:
+				view.mesh_fill_cell(out, c, color)
+				view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
+			else:
+				view.mesh_fill_cell(out, c, view.look.tint(c, color))
+		if view.look != null:
+			_add_seams(out)
 		view.mesh_fill_cell(out, m.spawn, Board.COLOR_START, 4.0)
 		view.mesh_fill_cell(out, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
 		return out
+
+	## LT-160 (LT-149 D3): every shared hex edge once (and each map-edge one), over all fills:
+	## faint between land cells, none inside water, a firm coast (CellLook.seam_of).
+	func _add_seams(out: BoardView.CellTris) -> void:
+		var m := map
+		var look := view.look
+		for c in m.grid.cells():
+			var poly := look.polygon(c)
+			for e in poly.size() >> 1:  # 12 points: corner, midpoint per hex edge
+				var n := look.edge_neighbour(c, e)
+				var on := m.grid.contains(n)
+				if on and m.grid.index(n) < m.grid.index(c):
+					continue
+				var seam := CellLook.seam_of(m.kind_at(c), m.kind_at(n) if on else -1)
+				if seam == CellLook.Seam.NONE:
+					continue
+				var faint := seam == CellLook.Seam.FAINT
+				var col := CellLook.SEAM_FAINT if faint else CellLook.SEAM_COAST
+				var w := CellLook.SEAM_FAINT_PX if faint else CellLook.SEAM_COAST_PX
+				for k in 2:
+					view.mesh_seam(out, poly[2 * e + k], poly[(2 * e + k + 1) % poly.size()], w,
+						col)
 
 	func _draw() -> void:
 		if map == null:

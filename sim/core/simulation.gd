@@ -545,36 +545,8 @@ func beam_directions(alpha: float) -> Array[Vector2]:
 	return _light.beam_directions(alpha)
 
 
-## LT-107 (LT-36): one entry per player command. Key = the command_log entry name (entry[1]);
-## the order is the old REPLAY_ARGS order. "args": the types of entry[2..], the order of the
-## public command's parameters (TYPE_STRING also takes a StringName, TYPE_FLOAT an int).
-## "can": the Simulation check (same params, changes nothing). "apply": the public command
-## (checks "can" first, logs itself on OK). "text": key into CommandText.BY_COMMAND, "" = the
-## shared refusal text only.
-const COMMANDS: Dictionary[String, Dictionary] = {
-	"build": {"args": [TYPE_STRING, TYPE_VECTOR2I], "can": &"can_build", "apply": &"build_tower", "text": ""},
-	"sell": {"args": [TYPE_INT], "can": &"can_sell_tower", "apply": &"sell_tower", "text": ""},
-	"upgrade": {"args": [TYPE_INT, TYPE_STRING], "can": &"can_upgrade", "apply": &"upgrade_tower", "text": ""},
-	"set_target_priority": {"args": [TYPE_INT, TYPE_STRING], "can": &"can_set_target_priority",
-		"apply": &"set_target_priority", "text": ""},
-	"call_wave": {"args": [], "can": &"can_call_wave", "apply": &"call_wave", "text": ""},
-	"buy_sanity": {"args": [], "can": &"can_buy_sanity", "apply": &"buy_sanity", "text": ""},
-	"sell_relics": {"args": [TYPE_STRING], "can": &"can_sell_relics", "apply": &"sell_relics", "text": ""},
-	"debug_set_sanity": {"args": [TYPE_FLOAT], "can": &"can_debug_set_sanity",
-		"apply": &"debug_set_sanity", "text": ""},
-	"upgrade_lighthouse": {"args": [], "can": &"can_upgrade_lighthouse", "apply": &"upgrade_lighthouse",
-		"text": ""},
-	"buy_oil": {"args": [], "can": &"can_buy_oil", "apply": &"buy_oil", "text": ""},
-	"fire_flare": {"args": [], "can": &"can_fire_flare", "apply": &"fire_flare", "text": ""},
-	"debug_end_night": {"args": [], "can": &"can_debug_end_night", "apply": &"debug_end_night", "text": ""},
-	"hire": {"args": [TYPE_STRING], "can": &"can_hire", "apply": &"hire", "text": "hire"},
-	"deploy": {"args": [TYPE_STRING, TYPE_VECTOR2I], "can": &"can_deploy", "apply": &"deploy",
-		"text": "deploy"},
-}
-
-
 ## LT-107: runs the command `name` with `args` through its public method (so it is checked
-## and logged as a direct call). UNKNOWN_COMMAND (and an error) for a name not in COMMANDS;
+## and logged as a direct call). UNKNOWN_COMMAND (and an error) for a name not in CommandTable.COMMANDS;
 ## BAD_ARGS (and an error) when args do not match its "args" in count and type; a refused
 ## call changes nothing.
 func issue(name: String, args: Array) -> SimCommand.CommandResult:
@@ -582,7 +554,7 @@ func issue(name: String, args: Array) -> SimCommand.CommandResult:
 	if r != SimCommand.CommandResult.OK:
 		push_error("Simulation.issue: %s %s %s" % [SimCommand.CommandResult.find_key(r), name, args])
 		return r
-	return callv(COMMANDS[name].apply, args)
+	return callv(CommandTable.COMMANDS[name].apply, args)
 
 
 ## LT-107: the command's "can" check for `name` with `args`; changes nothing. Bad input as
@@ -592,13 +564,13 @@ func can_issue(name: String, args: Array) -> SimCommand.CommandResult:
 	if r != SimCommand.CommandResult.OK:
 		push_error("Simulation.can_issue: %s %s %s" % [SimCommand.CommandResult.find_key(r), name, args])
 		return r
-	return callv(COMMANDS[name].can, args)
+	return callv(CommandTable.COMMANDS[name].can, args)
 
 
 ## LT-34: re-applies one command_log entry [tick, name, args...] now (the caller steps the
 ## sim to entry[0] first) through the same public command, so it is logged again.
 ## UNKNOWN_COMMAND (and an error) for an entry naming no command; BAD_ARGS (and an error)
-## for a known name whose args do not match COMMANDS in count and type (LT-36). Never
+## for a known name whose args do not match CommandTable.COMMANDS in count and type (LT-36). Never
 ## raises a script error, and a refused entry changes nothing.
 func replay_command(entry: Array) -> SimCommand.CommandResult:
 	var cmd: Variant = entry[1] if entry.size() > 1 else ""
@@ -610,15 +582,15 @@ func replay_command(entry: Array) -> SimCommand.CommandResult:
 	if r == SimCommand.CommandResult.BAD_ARGS:
 		push_error("Simulation.replay_command: bad args %s" % [entry])
 		return r
-	return callv(COMMANDS[String(cmd)].apply, args)
+	return callv(CommandTable.COMMANDS[String(cmd)].apply, args)
 
 
-## LT-107: UNKNOWN_COMMAND unless `cmd` is a String/StringName naming a COMMANDS entry;
+## LT-107: UNKNOWN_COMMAND unless `cmd` is a String/StringName naming a CommandTable.COMMANDS entry;
 ## BAD_ARGS unless `args` match its "args"; else OK. No side effect, no error.
 func _check(cmd: Variant, args: Array) -> SimCommand.CommandResult:
-	if typeof(cmd) not in [TYPE_STRING, TYPE_STRING_NAME] or not COMMANDS.has(String(cmd)):
+	if typeof(cmd) not in [TYPE_STRING, TYPE_STRING_NAME] or not CommandTable.COMMANDS.has(String(cmd)):
 		return SimCommand.CommandResult.UNKNOWN_COMMAND
-	if not _args_ok(args, COMMANDS[String(cmd)].args):
+	if not _args_ok(args, CommandTable.COMMANDS[String(cmd)].args):
 		return SimCommand.CommandResult.BAD_ARGS
 	return SimCommand.CommandResult.OK
 
@@ -846,23 +818,26 @@ func enemy_position(e: SimEnemy, alpha: float) -> Vector2:
 ## not the sanity state at build time, which can move later in the tick or between ticks.
 ## `prev`, an earlier snapshot of this sim (Game passes its current one), only saves work:
 ## a TowerRecord of it that still copies its tower is shared, not rebuilt (LT-85/S15). The
-## result equals snapshot() field for field either way.
-func snapshot(prev: SimSnapshot = null) -> SimSnapshot:
+## result equals snapshot() field for field either way. LT-147: `movers` false leaves
+## `enemies` and `allies` empty (a tool's per-tick read of towers and scalars; SimDriver).
+func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	var snap := SimSnapshot.new()
 	var last_id := -1
 	var in_order := true
-	for e in state.enemies:
-		if e.is_live():
-			if e.id <= last_id:
-				in_order = false
-			last_id = e.id
-			snap.enemies.append(EnemyRecord.new(e))
+	if movers:
+		for e in state.enemies:
+			if e.is_live():
+				if e.id <= last_id:
+					in_order = false
+				last_id = e.id
+				snap.enemies.append(EnemyRecord.new(e))
 	for t in state.towers:
 		var r: TowerRecord = prev.tower(t.id) if prev != null else null
 		snap.towers.append(r if r != null and r.copies(t) else TowerRecord.from_tower(t))
-	for a in state.allies:
-		if a.is_live():
-			snap.allies.append(AllyRecord.new(a))
+	if movers:
+		for a in state.allies:
+			if a.is_live():
+				snap.allies.append(AllyRecord.new(a))
 	snap.tick = state.tick
 	snap.outcome = state.outcome
 	snap.phase = state.phase
@@ -953,6 +928,12 @@ func oil_for_flare() -> int:
 
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
 	return _light.light_at(p, skip_id)
+
+
+## LT-147: LightRules.covers on this sim's grid (a caster of `range_cells` on `cell` covers
+## `p`), for SimDriver: sim/view may not name sim/rules.
+func light_covers(cell: Vector2i, range_cells: float, p: Vector2) -> bool:
+	return LightRules.covers(config.map.grid, cell, range_cells, p)
 
 
 ## LT-70 §2.1: the aura / cast radius test; the rule is LightRules.in_cast_radius (kept here

@@ -332,7 +332,9 @@ static func strategies() -> Array:
 ## One bot run, digested; "run" is its RUN dictionary (not pinned, for messages).
 static func bot_run(bot: Object, strat: String, run_seed: int, run_name: String) -> Dictionary:
 	var rec := Recorder.new(run_name)
-	bot.set("_event_sink", rec.sink)
+	# LT-147: the bot passes its SimDriver; the recorder reads the live sim behind it.
+	bot.set("_event_sink", func(drv: SimDriver, evs: Array[SimEvent]) -> void:
+		rec.sink(drv.simulation_for_tests(), evs))
 	var _run: Dictionary = bot.call("_play", strat, run_seed)
 	return rec.result()
 

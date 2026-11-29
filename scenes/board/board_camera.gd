@@ -150,7 +150,7 @@ func _refit() -> void:
 	var p := view.proj
 	var keep_t := p.target
 	var keep_d := p.distance
-	p.fit(view.grid.bounds(), visible_rect)
+	p.fit(view.grid.bounds(), visible_rect, view.top_h())  # LT-163: the raised edge too
 	d_fit = p.distance
 	p.target = keep_t
 	p.distance = keep_d
