@@ -202,6 +202,7 @@ func _shot_fx(t: TowerRecord, data: Dictionary) -> Dictionary:
 	var fx := {"kind": kind, "look": look, "color": row["color"], "tower": t.id,
 		"from": t.centre, "to": to, "end": to,
 		"hits": hits.duplicate(), "hit_pos": _hit_positions(hits), "hit_air": _hit_air(hits),
+		"target_air": _flies(data.get("target", 0)),  # LT-163: a miss ends at a flyer's altitude
 		"miss": data.get("miss", false), "astray": data.get("astray", false),
 		"seed": _fx_rng.randi(), "crit": data.get("crit", false)}
 	var pulled: Array = data.get("pulled", [])
@@ -279,15 +280,21 @@ func _add_attack_fx(fx: Dictionary, cap := MAX_FX_PER_TOWER) -> void:
 	effects.append(fx)
 
 
-## Positions (cells) of the hit enemies at the shot's tick; real and fake alike.
-## LT-163: per entry of _hit_positions(hits), whether that enemy was drawn as a flyer
-## (board.last_air), so a shot's body end meets it at its altitude.
+## LT-163: per entry of _hit_positions(hits), whether that enemy flies (_flies), so a
+## shot's body end meets it at its altitude.
 func _hit_air(hits: Array) -> Array[bool]:
 	var out: Array[bool] = []
 	for id: int in hits:
 		if game.snapshot.enemy(id) != null or board.last_pos.has(id):
-			out.append(board.last_air.has(id))
+			out.append(_flies(id))
 	return out
+
+
+## LT-163: whether enemy `id` flies: its def while it is in the snapshot; once gone (killed by
+## this shot), whether it was last drawn as a flyer (board.last_air).
+func _flies(id: int) -> bool:
+	var e := game.snapshot.enemy(id)
+	return e.def.flying if e != null else board.last_air.has(id)
 
 
 ## Whether the `i`-th hit of `fx` flies (false past the list, or for fx without one).
@@ -296,6 +303,7 @@ static func _air(fx: Dictionary, i := 0) -> bool:
 	return i < air.size() and air[i]
 
 
+## Positions (cells) of the hit enemies at the shot's tick; real and fake alike.
 func _hit_positions(hits: Array) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for id: int in hits:
@@ -481,7 +489,7 @@ func _draw_tracer(fx: Dictionary) -> void:
 	var col: Color = fx.get("color", Board.TRACER_COLOR)
 	var el := _elapsed(fx)
 	var a := _tower_end(fx["from"])
-	var b := _body_end(fx["end"], _air(fx))
+	var b := _body_end(fx["end"], _air(fx) or fx.get("target_air", false))
 	var dir := (b - a).normalized()
 	if el < TRACER_MUZZLE:
 		draw_circle(a, view.cells_to_px(0.12), col)
