@@ -135,6 +135,8 @@ B's extra only matters for the flat view, which LT-128/LT-148 retire on desktop.
 paler plates bother, the gain (`SPRITE_GAIN`) or a per-tower tint is a constant, not a
 redesign.
 
+**Owner decision (2026-11-29):** "A: спрайты как в прототипе (Recommended)".
+
 ## 7. Draft production task (if A wins; not created in the tracker)
 
 **Title:** Tower glows as one additive sprite layer (drop per-tower PointLight2D)
