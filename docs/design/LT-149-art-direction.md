@@ -396,4 +396,14 @@ All at base 1200x675, cropped to the board. Seed 3, p1_small 24x16 hex, fov 25.
 | 30°, h 0.4 | ![](LT-149/t30_h0.4.png) |
 | Figures at h 0 on raised tops (the error §4.4 removes) | ![](LT-149/fig_h0.png) |
 | 40°, h 0.2, zoom 2 (drape: ring steps at cliffs, plates on tops) | ![](LT-149/zoom2_h02.png) |
+| D1 (a), flat: this is `look_voronoi_flat.png` above (corners 0.15, midpoints 0.08, h 0) | ![](LT-149/look_voronoi_flat.png) |
+| D1 (a), 40°, h 0.2 (same proto build as the D1 (b)/(c) rows; differs from `t40_h0.2.png` only in seams on the map border) | ![](LT-149/d1a_h02.png) |
+| D1 (b) corners only (0.15, no midpoints), flat | ![](LT-149/d1b_flat.png) |
+| D1 (b) corners only, 40°, h 0.2 | ![](LT-149/d1b_h02.png) |
+| D1 (c) real Voronoi of jittered sites (site jitter 0.2 per axis; bisectors of sites within 2 steps; edge cells bounded at 0.75), flat | ![](LT-149/d1c_flat.png) |
+| D1 (c) real Voronoi, 40°, h 0.2 | ![](LT-149/d1c_h02.png) |
+| D3 (a) faint on land, none on water, firm coast, at night tone (proto ambient 0.42/0.47/0.62, not the game's value) | ![](LT-149/night_seams_faint.png) |
+| D3 (b) every edge 1 px, night tone | ![](LT-149/night_seams_all.png) |
+| D3 (c) coast only, night tone | ![](LT-149/night_seams_none.png) |
+| D4 pick, zoom 2.5, h 0: cyan = hex outline (what hex `cell_at` picks), white = jittered polygon (what is drawn), red = screen points where the two picks differ (D4 (b) picks the wrong cell there; D4 (a) does not) | ![](LT-149/d4_pick.png) |
 | p1_large 32x18, 40°, h 0.2 | ![](LT-149/large_t40_h02.png) |
