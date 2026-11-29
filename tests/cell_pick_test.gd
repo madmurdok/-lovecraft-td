@@ -18,7 +18,7 @@ func _screen(v: BoardView, ground_px: Vector2) -> Vector2:
 	return ground_px + v.origin()
 
 
-## Cells whose drawn polygon holds `pt`. Polygons may overlap, so only a point with exactly
+## Cells whose drawn polygon holds `pt`. Polygons do not overlap, but is_point_in_polygon counts points within ~1e-4 of a shared edge in both, so only a point with exactly
 ## one owner has a guaranteed pick.
 func _owners(v: BoardView, pt: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
