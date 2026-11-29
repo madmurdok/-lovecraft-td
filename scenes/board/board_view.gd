@@ -40,6 +40,7 @@ const FOOTER_H := 67.0  ## the footer strip's height at the bottom of the base v
 const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map's edge (px) a pan may show sea
 
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
+var look: CellLook  ## LT-160: hex tiles drawn as 12-gons; null on square; MapLayer.set_map sets it
 var pan := Vector2.ZERO  ## LT-66 §6.1: screen offset of the map (base units); set_pan only
 ## LT-128 §2: the b2 camera; null is the identity (flat) view. Under b2 the pan lives in
 ## proj.target (set_target, clamp_target), so pan stays 0 and origin() is ORIGIN.
@@ -254,8 +255,10 @@ func px_to_cells(len_px: float) -> float:
 ## shrunk by `inset_px` towards the centre (LT-108 F2): each corner moves by (a - inset) / a
 ## with a the apothem (half the neighbour spacing, the same on square and hex). Multiply
 ## first, divide second, so square is exactly the tile rect grown by -inset.
+## LT-160: on hex the tile is the CellLook 12-gon (when `look` belongs to `grid`), so plates,
+## the selection and hover outlines and the fog follow the drawn shape.
 func cell_polygon(cell: Vector2i, inset_px := 0.0) -> PackedVector2Array:
-	var poly := grid.polygon(cell)
+	var poly := look.polygon(cell) if look != null and look.grid == grid else grid.polygon(cell)
 	var c := ground(grid.centre(cell))
 	var a := cells_to_px(0.5)
 	for i in poly.size():
@@ -306,6 +309,16 @@ func mesh_outline_cell(tris: CellTris, cell: Vector2i, color: Color, width_px: f
 		inset_px := 0.0) -> void:
 	for q in outline_quads(cell, width_px, inset_px):
 		tris.add_polygon(q, color)
+
+
+## LT-160 (LT-149 D3): a seam along segment a-b (cells), `width_px` wide and centred on it,
+## appended to `tris`.
+func mesh_seam(tris: CellTris, a_cells: Vector2, b_cells: Vector2, width_px: float,
+		color: Color) -> void:
+	var a := ground(a_cells)
+	var b := ground(b_cells)
+	var n := (b - a).orthogonal().normalized() * width_px * 0.5
+	tris.add_polygon(PackedVector2Array([a + n, b + n, b - n, a - n]), color)
 
 
 ## LT-143 (LT-142 §2.1): vertex-coloured triangles for one static layer, drawn as ONE
