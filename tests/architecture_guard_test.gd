@@ -546,7 +546,8 @@ const G17_ALLOW := {
 	"sim/core/systems": ["sim", "sim/kernel", "sim/api", "sim/grid", "sim/defs", "sim/rules",
 		"sim/core", "sim/core/traits"],
 	"sim/core/traits": ["sim/kernel", "sim/defs", "sim/core", "sim/core/systems"],
-	"sim/view": ["sim/kernel", "sim/api", "sim/defs", "sim/core"],
+	# sim root: SimDriver (LT-147) takes the GameConfig a run starts from.
+	"sim/view": ["sim", "sim/kernel", "sim/api", "sim/defs", "sim/core"],
 	"io": ["sim", "sim/kernel"],
 	"ui/model": ["sim", "sim/defs", "sim/rules"],
 	"ui/text": ["io", "sim", "sim/api", "sim/defs", "ui/model"],
@@ -554,8 +555,10 @@ const G17_ALLOW := {
 	"scenes/board": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules", "sim/view"],
 	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
 		"ui/text"],
-	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here.
-	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/rules", "sim/view", "tests"],
+	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here; and
+	# (LT-147 owner decision B) no sim/rules: rule answers come from SimDriver. Config data
+	# (sim, defs, grid) and the pure generator (mapgen) stay.
+	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/view", "tests"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
 const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"]}
@@ -592,11 +595,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
-	["res://tools/bot_runs.gd", "Simulation", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot_runs.gd", "SimTower", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot_runs.gd", "WaveDirector", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot/bot_placement.gd", "Simulation", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot/bot_strategies.gd", "Simulation", "owner: tools only via view/api, LT-132"],
 ]
 
 
@@ -751,6 +749,25 @@ func test_g17_a_script_in_an_unmapped_folder_has_no_block() -> void:
 	assert_str(_g17_block_of("res://tests/a.gd")).is_equal("tests")
 
 
+## LT-147 decision B: tools no longer reach sim/rules (nor sim/core); rule answers come from
+## SimDriver.
+func test_g17_tools_block_no_longer_allows_sim_rules_or_core() -> void:
+	assert_array(G17_ALLOW["tools"]).not_contains(["sim/rules"])
+	assert_array(G17_ALLOW["tools"]).not_contains(["sim/core"])
+	assert_array(G17_ALLOW["tools"]).contains(["sim/view"])
+
+
+func test_g17_a_tools_file_naming_a_rules_class_is_flagged() -> void:
+	var scan := SimBoundaryTest.new()
+	var classes := {"LightRules": "sim/rules", "SimDriver": "sim/view"}
+	var bad := _g17_edges(scan, "res://tools/probe.gd", "tools", "var c := LightRules.covers(g)",
+		classes)
+	var ok := _g17_edges(scan, "res://tools/probe.gd", "tools", "var d: SimDriver", classes)
+	scan.free()
+	assert_array(bad.keys()).is_equal(["res://tools/probe.gd|LightRules"])
+	assert_dict(ok).is_empty()
+
+
 func test_g17_known_row_that_no_longer_occurs_is_stale() -> void:
 	var found := _g17_fixture_edges("sim/kernel", "var s: Simulation")
 	var known := [
@@ -780,7 +797,8 @@ func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
 ## `_process` / `_physics_process` in ui/ except PROCESS_OK (decor, gated by set_process:
 ## B6 pins the gating). G6d: scenes/game.gd calls `.refresh()` on no panel except the one
 ## `hud.refresh()` in `_ready`.
-const G6_DRAIN_HOMES := ["res://scenes/game.gd"]
+## LT-147: SimDriver forwards its tool's drain (the tool stays the one consumer).
+const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
@@ -1593,14 +1611,17 @@ func test_g14_no_enemy_status_read_in_presentation() -> void:
 ## or a live sim entity: no `.state` member access (so no alias of `sim.state` either), no
 ## SimState type at all (enums live in SimEnums), no entity class, and none of the entity-returning or
 ## SimTower-taking queries. Presentation reads `game.snapshot` (records) and the `*_of(id)`
-## queries. tools/ is out of scope: bots are players with full rules access.
-const G16_DIRS := ["res://scenes", "res://ui"]
+## queries. LT-147 (owner, LT-132: tools only via view/api): tools/ too; a tool holds a
+## SimDriver and reads its snapshot(), and `simulation_for_tests(` (the driver's test door to
+## the live sim) is denied here as well.
+const G16_DIRS := ["res://scenes", "res://ui", "res://tools"]
 const G16_DENY := "\\.state\\b" \
 	+ "|\\bSimState\\b" \
 	+ "|\\b(SimEnemy|SimAlly|SimTower|SimBlast|RelicToken)\\b" \
 	+ "|\\b(enemy_by_id|enemy_position|ally_by_id|ally_position|allies_of|tower_by_id" \
 	+ "|tower_at_cell|enemies_in_range|enemies_near|debug_is_fake)\\s*\\(" \
-	+ "|\\b(upgrade_branches|upgrade_target|has_targeting|sell_refund)\\s*\\("
+	+ "|\\b(upgrade_branches|upgrade_target|has_targeting|sell_refund)\\s*\\(" \
+	+ "|\\bsimulation_for_tests\\s*\\("
 ## The same names reached by name (review N1): `get("state")`, `get(&"state")`,
 ## `x["state"]`, `call("enemy_by_id", id)`, `Callable(sim, "tower_by_id")`,
 ## `get_indexed("state:gold")`. Scanned with strings kept (comments blanked).
@@ -1666,3 +1687,18 @@ func test_g16_catches_planted_reads_and_passes_the_snapshot_forms() -> void:
 		"G16 did not fire on: " + ", ".join(missed)).is_empty()
 	assert_array(false_hits).override_failure_message(
 		"G16 fired on an allowed form: " + ", ".join(false_hits)).is_empty()
+
+
+## LT-147: a planted `simulation_for_tests(` under tools/ makes G16 fire; the snapshot form
+## and a longer name do not, and tools/ is among the scanned dirs.
+func test_g16_scans_tools_and_denies_simulation_for_tests() -> void:
+	var scan := SimBoundaryTest.new()
+	var planted := _g16_hits(scan, "res://tools/probe.gd", "var s := drv.simulation_for_tests()")
+	var spaced := _g16_hits(scan, "res://tools/probe.gd", "var s := drv.simulation_for_tests ()")
+	var near := _g16_hits(scan, "res://tools/probe.gd",
+		"var s := drv.snapshot()\nvar t := my_simulation_for_tests_x()\n# drv.simulation_for_tests()")
+	scan.free()
+	assert_array(G16_DIRS).contains(["res://tools"])
+	assert_int(planted.size()).is_equal(1)
+	assert_int(spaced.size()).is_equal(1)
+	assert_array(near).is_empty()

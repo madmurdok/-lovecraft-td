@@ -818,23 +818,26 @@ func enemy_position(e: SimEnemy, alpha: float) -> Vector2:
 ## not the sanity state at build time, which can move later in the tick or between ticks.
 ## `prev`, an earlier snapshot of this sim (Game passes its current one), only saves work:
 ## a TowerRecord of it that still copies its tower is shared, not rebuilt (LT-85/S15). The
-## result equals snapshot() field for field either way.
-func snapshot(prev: SimSnapshot = null) -> SimSnapshot:
+## result equals snapshot() field for field either way. LT-147: `movers` false leaves
+## `enemies` and `allies` empty (a tool's per-tick read of towers and scalars; SimDriver).
+func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	var snap := SimSnapshot.new()
 	var last_id := -1
 	var in_order := true
-	for e in state.enemies:
-		if e.is_live():
-			if e.id <= last_id:
-				in_order = false
-			last_id = e.id
-			snap.enemies.append(EnemyRecord.new(e))
+	if movers:
+		for e in state.enemies:
+			if e.is_live():
+				if e.id <= last_id:
+					in_order = false
+				last_id = e.id
+				snap.enemies.append(EnemyRecord.new(e))
 	for t in state.towers:
 		var r: TowerRecord = prev.tower(t.id) if prev != null else null
 		snap.towers.append(r if r != null and r.copies(t) else TowerRecord.from_tower(t))
-	for a in state.allies:
-		if a.is_live():
-			snap.allies.append(AllyRecord.new(a))
+	if movers:
+		for a in state.allies:
+			if a.is_live():
+				snap.allies.append(AllyRecord.new(a))
 	snap.tick = state.tick
 	snap.outcome = state.outcome
 	snap.phase = state.phase
@@ -925,6 +928,12 @@ func oil_for_flare() -> int:
 
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
 	return _light.light_at(p, skip_id)
+
+
+## LT-147: LightRules.covers on this sim's grid (a caster of `range_cells` on `cell` covers
+## `p`), for SimDriver: sim/view may not name sim/rules.
+func light_covers(cell: Vector2i, range_cells: float, p: Vector2) -> bool:
+	return LightRules.covers(config.map.grid, cell, range_cells, p)
 
 
 ## LT-70 §2.1: the aura / cast radius test; the rule is LightRules.in_cast_radius (kept here

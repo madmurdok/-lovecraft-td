@@ -114,14 +114,14 @@ func test_day_hires_the_cheapest_kind_up_to_crew_reserve() -> void:
 			cheapest = kind
 	var sim := _day(cfg, 0)
 	sim.state.gold = 100000
-	_strat(cfg, _table({"crew_reserve": 3})).hire_reserve(sim)
+	_strat(cfg, _table({"crew_reserve": 3})).hire_reserve(SimDriver.for_sim(sim))
 	assert_int(sim.crew_reserve()[cheapest]).is_equal(3)
 	var total := 0
 	for kind: String in sim.crew_reserve():
 		total += sim.crew_reserve()[kind]
 	assert_int(total).is_equal(3)
 	var none := _day(cfg, 100000)
-	_strat(cfg, _table({"crew_reserve": 0})).hire_reserve(none)
+	_strat(cfg, _table({"crew_reserve": 0})).hire_reserve(SimDriver.for_sim(none))
 	for kind: String in none.crew_reserve():
 		assert_int(none.crew_reserve()[kind]).is_equal(0)
 
@@ -141,7 +141,7 @@ func test_night_deploys_posts_at_post_min_live() -> void:
 		for i in live:
 			sim.spawn_enemy("cultist", false)
 		sim.drain_events()
-		_strat(cfg, table).act(sim, STRAT, 0, {})
+		_strat(cfg, table).act(SimDriver.for_sim(sim), STRAT, 0, {})
 		var posts := sim.state.towers.filter(func(t: SimTower) -> bool: return t.post)
 		assert_int(posts.size()).override_failure_message("live %d" % live) \
 			.is_equal(0 if live < 4 else 2)
@@ -155,8 +155,8 @@ func test_posts_are_not_towers_for_the_policy() -> void:
 	sim.state.crew[RIFLE] = cfg.crew.post.crew
 	assert_int(sim.call_wave()).is_equal(R.OK)
 	assert_int(sim.deploy(RIFLE, _free_cell(sim))).is_equal(R.OK)
-	assert_int(Strategies.tower_count(sim)).is_equal(0)
-	assert_array(_strat(cfg, _table()).next_upgrade(sim, STRAT)).is_empty()
+	assert_int(Strategies.tower_count(SimDriver.for_sim(sim))).is_equal(0)
+	assert_array(_strat(cfg, _table()).next_upgrade(SimDriver.for_sim(sim), STRAT)).is_empty()
 
 
 func _free_cell(sim: Simulation) -> Vector2i:
@@ -196,7 +196,8 @@ func test_a_crew_reserve_hires_deploys_and_posts_stay_out_of_tower_metrics() -> 
 	var seen := {"real_lit": 0, "real_shadow": 0, "post_lit": 0, "post_shadow": 0,
 		"post_ticks": 0, "post_shots": 0}
 	var last := {}
-	b.set("_event_sink", func(sim: Simulation, evs: Array[SimEvent]) -> void:
+	b.set("_event_sink", func(drv: SimDriver, evs: Array[SimEvent]) -> void:
+		var sim := drv.simulation_for_tests()
 		for ev in evs:
 			if ev.type == SimEvent.Type.SHOT and sim.tower_by_id(ev.id) != null \
 					and sim.tower_by_id(ev.id).post:

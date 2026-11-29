@@ -44,6 +44,12 @@ func after_test() -> void:
 	_bots.clear()
 
 
+## LT-147: the bot's _beam_lit on a driver over `sim`, for the record of live tower `t`.
+func _beam_lit(bot: Object, sim: Simulation, t: SimTower) -> bool:
+	var d := SimDriver.for_sim(sim)
+	return bot.call("_beam_lit", d, d.snapshot().tower(t.id))
+
+
 ## A bot harness instance whose constructor does nothing; `_cfg` is the real config.
 func _bot(upgrades := true, lighthouse := true, flare := true) -> Object:
 	if _bot_script == null:
@@ -141,7 +147,7 @@ func _set_sanity(sim: Simulation, v: float) -> void:
 
 
 func _next(sim: Simulation, strat: String) -> Array:
-	return _strat().next_upgrade(sim, strat)
+	return _strat().next_upgrade(SimDriver.for_sim(sim), strat)
 
 
 # --- _next_upgrade: L3 picks ---------------------------------------------------------------
@@ -200,7 +206,7 @@ func test_demolition_builds_the_dynamite_crew_and_buys_branch_a() -> void:
 	var sim := _sim()
 	var order: Array = []
 	for i in 6:
-		order.append(b.order("demolition", i, sim, {}))
+		order.append(b.order("demolition", i, SimDriver.for_sim(sim), {}))
 	assert_array(order).is_equal([RIFLE, RIFLE, "dynamite_crew", RIFLE, RIFLE, "dynamite_crew"])
 	var dyn := _place(sim, "dynamite_crew", 1)
 	assert_array(_next(sim, "demolition")).is_equal([dyn.id, "a"])
@@ -214,7 +220,7 @@ func test_gate_builds_the_silver_key_and_buys_branch_a() -> void:
 	var sim := _sim()
 	var order: Array = []
 	for i in 6:
-		order.append(b.order("gate", i, sim, {}))
+		order.append(b.order("gate", i, SimDriver.for_sim(sim), {}))
 	assert_array(order).is_equal([RIFLE, RIFLE, "silver_key", RIFLE, RIFLE, "silver_key"])
 	var gate := _place(sim, "silver_key", 1)
 	assert_array(_next(sim, "gate")).is_equal([gate.id, "a"])
@@ -228,7 +234,7 @@ func test_circle_builds_the_summoning_circle_and_buys_branch_a() -> void:
 	var sim := _sim()
 	var order: Array = []
 	for i in 6:
-		order.append(b.order("circle", i, sim, {}))
+		order.append(b.order("circle", i, SimDriver.for_sim(sim), {}))
 	assert_array(order).is_equal([RIFLE, RIFLE, "summoning_circle", RIFLE, RIFLE,
 		"summoning_circle"])
 	var circle := _place(sim, "summoning_circle", 1)
@@ -243,13 +249,13 @@ func test_branch_override_wins_over_branch_pick() -> void:
 	var harp := _place(sim, HARP, 1)
 	var b := _strat()
 	b.set("branch_override", {RIFLE: "b"})
-	assert_array(b.next_upgrade(sim, "mundane")).is_equal([rifle.id, "b"])
+	assert_array(b.next_upgrade(SimDriver.for_sim(sim), "mundane")).is_equal([rifle.id, "b"])
 	sim.state.towers.erase(rifle)
-	assert_array(b.next_upgrade(sim, "mundane")).is_equal([harp.id, "a"])
+	assert_array(b.next_upgrade(SimDriver.for_sim(sim), "mundane")).is_equal([harp.id, "a"])
 	b.set("branch_override", {HARP: "b"})
-	assert_array(b.next_upgrade(sim, "mundane")).is_equal([harp.id, "b"])
+	assert_array(b.next_upgrade(SimDriver.for_sim(sim), "mundane")).is_equal([harp.id, "b"])
 	# madness has no harpooner pick: the override alone makes it buyable.
-	assert_array(b.next_upgrade(sim, "madness")).is_equal([harp.id, "b"])
+	assert_array(b.next_upgrade(SimDriver.for_sim(sim), "madness")).is_equal([harp.id, "b"])
 	# The strategy table itself is untouched.
 	var picks: Dictionary = Table.default().row("mundane").branches
 	assert_str(picks[HARP]).is_equal("a")
@@ -348,7 +354,7 @@ func test_no_upgrade_before_five_towers() -> void:
 	assert_int(first).is_equal(5)
 	# Gold for 4 builds + one rifleman L2: the bot builds 4 and saves for the 5th.
 	var sim := _sim(_mundane_builds(4) + real_config().towers[RIFLE].levels[1].upgrade_cost)
-	_strat().act(sim, "mundane", 0, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 0, {})
 	assert_array(_levels(sim)).is_equal([0, 0, 0, 0])
 
 
@@ -356,7 +362,7 @@ func test_after_five_towers_the_cheapest_upgrade_is_bought() -> void:
 	var up := real_config().towers[RIFLE].levels[1].upgrade_cost
 	var sim := _sim(_mundane_builds(5) + up + _oil_topup())
 	var built := {}
-	var idx: int = _strat().act(sim, "mundane", 0, built)
+	var idx: int = _strat().act(SimDriver.for_sim(sim), "mundane", 0, built)
 	assert_int(idx).is_equal(5)
 	assert_array(_levels(sim)).is_equal([1, 0, 0, 0, 0])
 	assert_int(sim.state.gold).is_greater_equal(0)
@@ -375,7 +381,7 @@ func test_a_refused_upgrade_mid_wave_ends_the_round_without_building() -> void:
 	sim.state.gold = 10000
 	sim.drain_events()
 	var log_size := sim.state.command_log.size()
-	_strat().act(sim, "mundane", 5, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.state.towers.size()).is_equal(5)
 	assert_array(_levels(sim)).is_equal([0, 0, 0, 0, 0])
 	assert_int(sim.state.gold).is_equal(10000)
@@ -385,7 +391,7 @@ func test_a_refused_upgrade_mid_wave_ends_the_round_without_building() -> void:
 func test_upgrades_off_keeps_building_and_never_upgrades() -> void:
 	var sim := _sim(_mundane_builds(7))
 	sim.state.gold += _oil_topup()
-	_strat(false).act(sim, "mundane", 0, {})
+	_strat(false).act(SimDriver.for_sim(sim), "mundane", 0, {})
 	assert_array(_levels(sim)).is_equal([0, 0, 0, 0, 0, 0, 0])
 
 
@@ -418,7 +424,7 @@ func test_run_lines_carry_upgrade_keys_only_with_upgrades_on() -> void:
 # --- LT-23 pin 20: cap guard, true occult, mixed, RUN metrics -------------------------------
 
 func _cap_allows(strat: String, sim: Simulation, delta: float) -> bool:
-	return _strat().cap_allows(sim, strat, delta)
+	return _strat().cap_allows(SimDriver.for_sim(sim), strat, delta)
 
 
 func test_cap_allows_at_and_above_the_strategy_floor_only() -> void:
@@ -447,14 +453,14 @@ func test_occult_order_falls_back_to_riflemen_below_three_then_saves() -> void:
 	var sim := _sim(0, cfg)
 	var b := _bot_on(cfg)
 	assert_int(Table.default().row("occult").fallback_max).is_equal(3)
-	assert_str(b.order("occult", 0, sim, {})).is_equal(RIFLE)
+	assert_str(b.order("occult", 0, SimDriver.for_sim(sim), {})).is_equal(RIFLE)
 	# Item 1 is an Elder Sign: allowed while the cap stays >= 30.
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 30.0
-	assert_str(b.order("occult", 1, sim, {RIFLE: 1})).is_equal(SIGN)
+	assert_str(b.order("occult", 1, SimDriver.for_sim(sim), {RIFLE: 1})).is_equal(SIGN)
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 29.5
-	assert_str(b.order("occult", 1, sim, {RIFLE: 1})).is_equal(RIFLE)
-	assert_str(b.order("occult", 1, sim, {RIFLE: 2})).is_equal(RIFLE)
-	assert_str(b.order("occult", 1, sim, {RIFLE: 3})).is_equal("")
+	assert_str(b.order("occult", 1, SimDriver.for_sim(sim), {RIFLE: 1})).is_equal(RIFLE)
+	assert_str(b.order("occult", 1, SimDriver.for_sim(sim), {RIFLE: 2})).is_equal(RIFLE)
+	assert_str(b.order("occult", 1, SimDriver.for_sim(sim), {RIFLE: 3})).is_equal("")
 
 
 func test_blocked_occult_bot_out_of_riflemen_upgrades_below_build_first() -> void:
@@ -465,7 +471,7 @@ func test_blocked_occult_bot_out_of_riflemen_upgrades_below_build_first() -> voi
 	var up := cfg.towers[NECRO].levels[1].upgrade_cost
 	sim.state.gold = up  # LT-57: below build_first towers no oil top-up
 	var log_size := sim.state.command_log.size()
-	var idx: int = _bot_on(cfg).act(sim, "occult", 1, {RIFLE: 3})
+	var idx: int = _bot_on(cfg).act(SimDriver.for_sim(sim), "occult", 1, {RIFLE: 3})
 	assert_int(idx).is_equal(1)
 	assert_int(sim.state.towers.size()).is_equal(1)
 	assert_int(necro.level).is_equal(1)
@@ -480,7 +486,7 @@ func test_blocked_occult_bot_with_nothing_to_upgrade_saves_its_gold() -> void:
 	var sim := _sim(10000, cfg)
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap
 	var log_size := sim.state.command_log.size()
-	var idx: int = _bot_on(cfg).act(sim, "occult", 1, {RIFLE: 3})
+	var idx: int = _bot_on(cfg).act(SimDriver.for_sim(sim), "occult", 1, {RIFLE: 3})
 	assert_int(idx).is_equal(1)
 	assert_int(sim.state.towers.size()).is_equal(0)
 	# Only the call_wave of the round: no build, no upgrade, no oil (LT-57: below build_first).
@@ -497,7 +503,7 @@ func test_mixed_skips_a_blocked_occult_item_and_builds_the_next() -> void:
 	# Cap 100 - 41 = 59: under the mixed floor 60 (the occult floor 30 would allow it).
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 59.0
 	var built := {}
-	var idx: int = _bot_on(cfg).act(sim, "mixed", 2, built)
+	var idx: int = _bot_on(cfg).act(SimDriver.for_sim(sim), "mixed", 2, built)
 	assert_int(idx).is_equal(4)
 	assert_int(sim.state.towers.size()).is_equal(1)
 	assert_str(sim.state.towers[0].def.id).is_equal(RIFLE)
@@ -505,7 +511,7 @@ func test_mixed_skips_a_blocked_occult_item_and_builds_the_next() -> void:
 	# Not blocked: the Sign is built.
 	cfg.towers[SIGN].levels[0].sanity_reserve = sim.state.sanity_cap - 60.0
 	sim = _sim(cfg.towers[SIGN].cost, cfg)
-	idx = _bot_on(cfg).act(sim, "mixed", 2, {})
+	idx = _bot_on(cfg).act(SimDriver.for_sim(sim), "mixed", 2, {})
 	assert_int(idx).is_equal(3)
 	assert_str(sim.state.towers[0].def.id).is_equal(SIGN)
 
@@ -556,7 +562,8 @@ func test_run_line_counts_madness_entries_and_exits_from_state_changes() -> void
 	var bot := _bot(true)
 	bot.set("_cfg", cfg)
 	var seen := [0, 0, 0]  # entries, exits, sink calls
-	bot.set("_event_sink", func(sim: Simulation, evs: Array[SimEvent]) -> void:
+	bot.set("_event_sink", func(drv: SimDriver, evs: Array[SimEvent]) -> void:
+		var sim := drv.simulation_for_tests()
 		seen[2] += 1
 		if seen[2] == 10:
 			sim.debug_set_sanity(0.0)
@@ -582,7 +589,7 @@ func test_bots_never_set_target_priority() -> void:
 	var src := FileAccess.get_file_as_string(BOT_PATH)
 	assert_bool(src.contains("set_target_priority")).is_false()
 	var sim := _sim(_mundane_builds(7) + 1000)
-	_strat().act(sim, "mundane", 0, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 0, {})
 	assert_int(sim.state.towers.size()).is_greater(0)
 	for t in sim.state.towers:
 		assert_str(t.target_priority).is_equal(SimTower.DEFAULT_TARGET_PRIORITY)
@@ -600,7 +607,7 @@ func test_day_tops_the_oil_up_after_the_first_towers() -> void:
 	var first := Table.default().build_first
 	var sim := _sim(1000)
 	var start := sim.state.oil
-	_strat().act(sim, "mundane", 0, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 0, {})
 	assert_int(sim.state.oil).is_equal(target)
 	var names: Array = sim.state.command_log.map(func(c: Array) -> String: return c[1])
 	var n := target - start
@@ -616,11 +623,11 @@ func test_day_tops_the_oil_up_after_the_first_towers() -> void:
 	for i in first:
 		_place(poor, RIFLE)
 	poor.state.gold = real_config().economy.oil.price + 5
-	_strat().act(poor, "mundane", first, {})
+	_strat().act(SimDriver.for_sim(poor), "mundane", first, {})
 	assert_int(poor.state.oil).is_equal(start + 1)
 	# Below build_first towers: no oil.
 	var few := _sim(real_config().towers[RIFLE].cost)
-	_strat().act(few, "mundane", 0, {})
+	_strat().act(SimDriver.for_sim(few), "mundane", 0, {})
 	assert_int(few.state.oil).is_equal(start)
 
 
@@ -635,7 +642,7 @@ func test_no_oil_below_five_towers_and_one_flare_reserve_after() -> void:
 	assert_int(rifle - 1).is_greater_equal(price)  # the leftover could buy oil
 	# One rifle affordable, oil money left over: builds it and saves the rest.
 	var few := _sim(rifle + rifle - 1)
-	_strat().act(few, "mundane", 0, {})
+	_strat().act(SimDriver.for_sim(few), "mundane", 0, {})
 	assert_int(few.state.towers.size()).is_equal(1)
 	assert_int(few.state.oil).is_equal(0)
 	assert_int(few.state.gold).is_equal(rifle - 1)
@@ -644,7 +651,7 @@ func test_no_oil_below_five_towers_and_one_flare_reserve_after() -> void:
 	for i in first - 1:
 		_place(four, RIFLE)
 	four.state.gold = rifle - 1
-	_strat().act(four, "mundane", first - 1, {})
+	_strat().act(SimDriver.for_sim(four), "mundane", first - 1, {})
 	assert_int(four.state.oil).is_equal(0)
 	# build_first towers and the reserve held: no buy_oil.
 	var full := _sim(0)
@@ -653,7 +660,7 @@ func test_no_oil_below_five_towers_and_one_flare_reserve_after() -> void:
 	full.state.oil = cost
 	full.state.gold = 1000
 	var n := full.state.command_log.size()
-	_strat().act(full, "mundane", first, {})
+	_strat().act(SimDriver.for_sim(full), "mundane", first, {})
 	assert_int(full.state.oil).is_equal(cost)
 	for c: Array in full.state.command_log.slice(n):
 		assert_str(c[1]).is_not_equal("buy_oil")
@@ -663,16 +670,16 @@ func test_no_oil_below_five_towers_and_one_flare_reserve_after() -> void:
 		_place(part, RIFLE)
 	part.state.oil = cost - 3
 	part.state.gold = 1000
-	_strat().act(part, "mundane", first, {})
+	_strat().act(SimDriver.for_sim(part), "mundane", first, {})
 	assert_int(part.state.oil).is_equal(cost)
 
 
 func test_flare_off_never_buys_oil_nor_fires() -> void:
 	var day := _sim(1000)
-	_strat(true, true, false).act(day, "mundane", 0, {})
+	_strat(true, true, false).act(SimDriver.for_sim(day), "mundane", 0, {})
 	assert_int(day.state.oil).is_equal(real_config().economy.oil.start)
 	var night := _night_with_live(4)
-	_strat(true, true, false).act(night, "mundane", 5, {})
+	_strat(true, true, false).act(SimDriver.for_sim(night), "mundane", 5, {})
 	assert_int(night.state.flare_cooldown_ticks).is_equal(0)
 	for c: Array in day.state.command_log + night.state.command_log:
 		assert_bool(c[1] in ["buy_oil", "fire_flare"]).override_failure_message(str(c)).is_false()
@@ -700,12 +707,12 @@ func test_night_fires_the_flare_at_four_live_enemies() -> void:
 	assert_int(min_live).is_equal(4)
 	var cost := real_config().economy.flare.cost_oil
 	var sim := _night_with_live(min_live)
-	_strat().act(sim, "mundane", 5, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_array(sim.state.command_log.back()).is_equal([sim.state.tick, "fire_flare"])
 	assert_int(sim.state.oil).is_equal(0)
 	var few := _night_with_live(min_live - 1)
 	var log_size := few.state.command_log.size()
-	_strat().act(few, "mundane", 5, {})
+	_strat().act(SimDriver.for_sim(few), "mundane", 5, {})
 	assert_int(few.state.command_log.size()).is_equal(log_size)
 	assert_int(few.state.oil).is_equal(cost)
 
@@ -724,14 +731,14 @@ func test_bot_buys_lighthouse_levels_when_no_tower_upgrade_is_cheaper() -> void:
 	var levels := real_config().economy.beam.levels
 	var both := levels[1].upgrade_cost + levels[2].upgrade_cost
 	var sim := _five_l3_rifles(both)
-	_strat().act(sim, "mundane", 5, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.state.lighthouse_level).is_equal(2)
 	var names: Array = sim.state.command_log.map(func(c: Array) -> String: return c[1])
 	assert_int(names.count("upgrade_lighthouse")).is_equal(2)
 	# --lighthouse=0 and --upgrades=0 never buy it.
 	for flags: Array in [[true, false], [false, true]]:
 		var off := _five_l3_rifles(both)
-		_strat(flags[0], flags[1]).act(off, "mundane", 5, {})
+		_strat(flags[0], flags[1]).act(SimDriver.for_sim(off), "mundane", 5, {})
 		assert_int(off.state.lighthouse_level).override_failure_message(str(flags)).is_equal(0)
 		assert_bool(off.state.command_log.any(func(c: Array) -> bool:
 			return c[1] == "upgrade_lighthouse")).is_false()
@@ -745,11 +752,11 @@ func test_lighthouse_waits_for_cheaper_tower_upgrades() -> void:
 		_place(sim, RIFLE)
 	var b := _bot_on(cfg)
 	cfg.towers[RIFLE].levels[1].upgrade_cost = lh_cost - 1
-	assert_bool(b.lighthouse_next(sim, "mundane")).is_false()
+	assert_bool(b.lighthouse_next(SimDriver.for_sim(sim), "mundane")).is_false()
 	cfg.towers[RIFLE].levels[1].upgrade_cost = lh_cost  # equal: the lighthouse first
-	assert_bool(b.lighthouse_next(sim, "mundane")).is_true()
+	assert_bool(b.lighthouse_next(SimDriver.for_sim(sim), "mundane")).is_true()
 	sim.state.lighthouse_level = cfg.economy.beam.levels.size() - 1
-	assert_bool(b.lighthouse_next(sim, "mundane")).is_false()  # at the top
+	assert_bool(b.lighthouse_next(SimDriver.for_sim(sim), "mundane")).is_false()  # at the top
 
 
 ## LT-48 (LT-46 §5): the "battery" strategy builds the Coast battery in the mundane order's
@@ -762,7 +769,7 @@ func test_battery_builds_the_coast_battery_and_buys_branch_a() -> void:
 	var sim := _sim()
 	var order: Array = []
 	for i in 6:
-		order.append(b.order("battery", i, sim, {}))
+		order.append(b.order("battery", i, SimDriver.for_sim(sim), {}))
 	assert_array(order).is_equal([RIFLE, RIFLE, "coast_battery", RIFLE, RIFLE, "coast_battery"])
 	var cb := _place(sim, "coast_battery", 1)
 	assert_array(_next(sim, "battery")).is_equal([cb.id, "a"])
@@ -797,7 +804,7 @@ func test_best_cell_scores_only_path_cells_outside_the_dead_zone() -> void:
 			ring_tops = [c]
 		elif s == best_ring:
 			ring_tops.append(c)
-	var got: Vector2i = Placement.best_cell(b.cfg, sim, "coast_battery", b.score_cache)
+	var got: Vector2i = Placement.best_cell(b.cfg, SimDriver.for_sim(sim), "coast_battery", b.score_cache)
 	assert_array(ring_tops).contains([got])
 	# Precondition: no ring-best cell is also a disc-best cell, so a scorer that ignores
 	# the dead zone picks elsewhere.
@@ -836,7 +843,7 @@ func _counting_five_l3(gold: int) -> CountingSim:
 	for i in 5:
 		_place(sim, RIFLE, 2, "a")
 	sim.state.oil = real_config().economy.flare.cost_oil  # no oil top-up in the way
-	assert_bool(_strat().lighthouse_next(sim, "mundane")).is_true()
+	assert_bool(_strat().lighthouse_next(SimDriver.for_sim(sim), "mundane")).is_true()
 	return sim
 
 
@@ -846,7 +853,7 @@ func test_a_refused_lighthouse_buy_falls_through_to_the_days_build() -> void:
 	var build_cost: int = real_config().towers[id].cost
 	assert_int(build_cost).is_less(lh_cost)  # affords the build, not the lighthouse
 	var sim := _counting_five_l3(build_cost)  # a retry loop ends at RETRY_GUARD, no hang
-	var idx: int = _strat().act(sim, "mundane", 5, {})
+	var idx: int = _strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(idx).is_equal(6)
 	assert_int(sim.state.towers.size()).is_equal(6)
 	assert_str(sim.state.towers[5].def.id).is_equal(id)
@@ -856,7 +863,7 @@ func test_a_refused_lighthouse_buy_falls_through_to_the_days_build() -> void:
 
 func test_a_refused_lighthouse_buy_is_not_retried_the_same_day() -> void:
 	var sim := _counting_five_l3(real_config().economy.beam.levels[1].upgrade_cost - 1)
-	_strat().act(sim, "mundane", 5, {})
+	_strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.lighthouse_calls).is_equal(1)
 	assert_int(sim.state.lighthouse_level).is_equal(0)
 
@@ -865,7 +872,7 @@ func test_the_lighthouse_is_tried_again_the_next_day() -> void:
 	var lh_cost: int = real_config().economy.beam.levels[1].upgrade_cost
 	var sim := _counting_five_l3(0)  # day 1: refused, nothing affordable, the wave is called
 	var b := _strat()
-	b.act(sim, "mundane", 5, {})
+	b.act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.lighthouse_calls).is_equal(1)
 	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	var steps := 0
@@ -877,7 +884,7 @@ func test_the_lighthouse_is_tried_again_the_next_day() -> void:
 	sim.state.gold = lh_cost  # day 2: the same bot affords the level
 	sim.state.oil = real_config().economy.flare.cost_oil - 4  # LT-71: the same 4-oil top-up as before
 	sim.drain_events()
-	b.act(sim, "mundane", 5, {})
+	b.act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.state.lighthouse_level).is_equal(1)
 	# Day 2: level 1 bought, level 2 refused once (too poor), not retried.
 	assert_int(sim.lighthouse_calls).is_equal(3)
@@ -892,7 +899,7 @@ func test_resonator_builds_the_resonator_and_buys_branch_a() -> void:
 	var sim := _sim()
 	var order: Array = []
 	for i in 6:
-		order.append(b.order("resonator", i, sim, {}))
+		order.append(b.order("resonator", i, SimDriver.for_sim(sim), {}))
 	assert_array(order).is_equal([RIFLE, RIFLE, "resonator", RIFLE, RIFLE, "resonator"])
 	var rs := _place(sim, "resonator", 1)
 	assert_array(_next(sim, "resonator")).is_equal([rs.id, "a"])
@@ -1036,7 +1043,7 @@ func test_light_is_the_last_strategy_and_builds_a_searchlight_third() -> void:
 	var sim := _sim(0)
 	var order := []
 	for i in 6:
-		order.append(b.order("light", i, sim, {}))
+		order.append(b.order("light", i, SimDriver.for_sim(sim), {}))
 	assert_array(order).is_equal([RIFLE, RIFLE, SL, HARP, RIFLE, RIFLE])
 
 
@@ -1051,13 +1058,13 @@ func test_cast_term_signs_of_a_caster_and_of_a_firing_tower() -> void:
 	var p := _pair(sim)
 	# A new caster next to one tower: light helps mundane, hurts occult; shadow the reverse.
 	var rifle := _build_at(sim, RIFLE, p[0])
-	assert_int(Placement.cast_term(b.cfg, sim, SL, p[1])).is_equal(1)
-	assert_int(Placement.cast_term(b.cfg, sim, SIGN, p[1])).is_equal(-1)
+	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SL, p[1])).is_equal(1)
+	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SIGN, p[1])).is_equal(-1)
 	sim.sell_tower(rifle.id)
 	sim.drain_events()
 	_build_at(sim, NECRO, p[0])
-	assert_int(Placement.cast_term(b.cfg, sim, SL, p[1])).is_equal(-1)
-	assert_int(Placement.cast_term(b.cfg, sim, SIGN, p[1])).is_equal(1)
+	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SL, p[1])).is_equal(-1)
+	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SIGN, p[1])).is_equal(1)
 
 
 func test_cast_term_of_a_firing_tower_counts_the_casters_in_range() -> void:
@@ -1065,14 +1072,14 @@ func test_cast_term_of_a_firing_tower_counts_the_casters_in_range() -> void:
 		var sim := _sim(0)
 		var p := _pair(sim)
 		_build_at(sim, row[0], p[0])
-		assert_int(Placement.cast_term(real_config(), sim, row[1], p[1])) \
+		assert_int(Placement.cast_term(real_config(), SimDriver.for_sim(sim), row[1], p[1])) \
 			.override_failure_message("%s" % [row]).is_equal(row[2])
 	# Out of the caster's range: nothing.
 	var sim2 := _sim(0)
 	var far: Array = _cells(sim2).filter(func(c: Vector2i) -> bool:
 		return _dist(c, _cells(sim2)[0]) > 12.0)
 	_build_at(sim2, SIGN, _cells(sim2)[0])
-	assert_int(Placement.cast_term(real_config(), sim2, RIFLE, far[0])).is_equal(0)
+	assert_int(Placement.cast_term(real_config(), SimDriver.for_sim(sim2), RIFLE, far[0])).is_equal(0)
 
 
 func test_cast_term_is_zero_without_casts_flags() -> void:
@@ -1082,7 +1089,7 @@ func test_cast_term_is_zero_without_casts_flags() -> void:
 	_build_at(sim, RIFLE, p[0])
 	var b := _bot_on(cfg)
 	for id: String in [SL, SIGN]:
-		assert_int(Placement.cast_term(b.cfg, sim, id, p[1])).is_equal(0)
+		assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), id, p[1])).is_equal(0)
 
 
 func test_an_elder_sign_avoids_the_cell_covering_a_rifleman_and_a_searchlight_seeks_it() -> void:
@@ -1091,25 +1098,25 @@ func test_an_elder_sign_avoids_the_cell_covering_a_rifleman_and_a_searchlight_se
 	# casts_* removed from the config the pick stays on the top cell (today's placement).
 	var sim := _sim(0)
 	var b := _strat()
-	var top: Vector2i = Placement.best_cell(b.cfg, sim, SIGN, b.score_cache)
+	var top: Vector2i = Placement.best_cell(b.cfg, SimDriver.for_sim(sim), SIGN, b.score_cache)
 	var near: Vector2i = _cells(sim).filter(func(c: Vector2i) -> bool:
 		return c != top and _dist(c, top) <= 2.0)[0]
 	_build_at(sim, RIFLE, near)
-	assert_int(Placement.cast_term(b.cfg, sim, SIGN, top)).is_equal(-1)
-	assert_bool(Placement.best_cell(b.cfg, sim, SIGN, b.score_cache) != top).is_true()
+	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SIGN, top)).is_equal(-1)
+	assert_bool(Placement.best_cell(b.cfg, SimDriver.for_sim(sim), SIGN, b.score_cache) != top).is_true()
 	var cfg := _no_casts()
 	var plain := _bot_on(cfg)
 	var sim2 := _sim(0, cfg)
-	var top2: Vector2i = Placement.best_cell(plain.cfg, sim2, SIGN, plain.score_cache)
+	var top2: Vector2i = Placement.best_cell(plain.cfg, SimDriver.for_sim(sim2), SIGN, plain.score_cache)
 	_build_at(sim2, RIFLE, _cells(sim2).filter(func(c: Vector2i) -> bool:
 		return c != top2 and _dist(c, top2) <= 2.0)[0])
-	assert_that(Placement.best_cell(plain.cfg, sim2, SIGN, plain.score_cache)).is_equal(top2)
+	assert_that(Placement.best_cell(plain.cfg, SimDriver.for_sim(sim2), SIGN, plain.score_cache)).is_equal(top2)
 	# Searchlight: find a rifleman spot r and a cell c2 within the lamp's range 3 of r whose
 	# path score beats the top cell's by less than the cast weight, with the top out of r's
 	# reach; the lamp then goes to c2, while without casts it stays on the top cell.
 	var sim3 := _sim(0)
 	var b3 := _strat()
-	var top3: Vector2i = Placement.best_cell(b3.cfg, sim3, SL, b3.score_cache)
+	var top3: Vector2i = Placement.best_cell(b3.cfg, SimDriver.for_sim(sim3), SL, b3.score_cache)
 	var cache: Array = b3.score_cache[SL]
 	var top_score: int = cache[0][0]
 	var found := false
@@ -1120,8 +1127,8 @@ func test_an_elder_sign_avoids_the_cell_covering_a_rifleman_and_a_searchlight_se
 			var c2: Vector2i = e[1]
 			if c2 != r and _dist(c2, r) <= 3.0 and e[0] + weight > top_score:
 				_build_at(sim3, RIFLE, r)
-				assert_int(Placement.cast_term(b3.cfg, sim3, SL, c2)).is_equal(1)
-				assert_that(Placement.best_cell(b3.cfg, sim3, SL, b3.score_cache)).is_not_equal(top3)
+				assert_int(Placement.cast_term(b3.cfg, SimDriver.for_sim(sim3), SL, c2)).is_equal(1)
+				assert_that(Placement.best_cell(b3.cfg, SimDriver.for_sim(sim3), SL, b3.score_cache)).is_not_equal(top3)
 				found = true
 				break
 		if found:
@@ -1136,38 +1143,38 @@ func test_shadow_radius_and_beam_lit_helpers() -> void:
 	var far: Vector2i = _cells(sim).filter(
 		func(c: Vector2i) -> bool: return _dist(c, p[0]) > 12.0)[0]
 	_build_at(sim, SIGN, p[0])
-	assert_bool(Placement.in_shadow_radius(sim, p[1])).is_true()
-	assert_bool(Placement.in_shadow_radius(sim, far)).is_false()
+	assert_bool(Placement.in_shadow_radius(SimDriver.for_sim(sim), p[1])).is_true()
+	assert_bool(Placement.in_shadow_radius(SimDriver.for_sim(sim), far)).is_false()
 	var sim2 := _sim(0)
 	var q := _pair(sim2)
 	_build_at(sim2, SL, q[0])
 	var r := _build_at(sim2, RIFLE, q[1])
-	assert_bool(b.call("_beam_lit", sim2, r)).is_false()  # a Searchlight covers it
+	assert_bool(_beam_lit(b, sim2, r)).is_false()  # a Searchlight covers it
 	var sim3 := _sim(0)
 	var r3 := _build_at(sim3, RIFLE, _pair(sim3)[1])
-	assert_bool(b.call("_beam_lit", sim3, r3)).is_true()
+	assert_bool(_beam_lit(b, sim3, r3)).is_true()
 
 
 # --- LT-86: direct pins of the split ----------------------------------------------------------
 
 func test_night_flare_fires_at_the_threshold_only_and_not_with_flare_off() -> void:
 	var sim := _night_with_live(Table.default().flare_min_live)
-	_strat().night_flare(sim)
+	_strat().night_flare(SimDriver.for_sim(sim))
 	assert_array(sim.state.command_log.back()).is_equal([sim.state.tick, "fire_flare"])
 	var few := _night_with_live(Table.default().flare_min_live - 1)
 	var n := few.state.command_log.size()
-	_strat().night_flare(few)
+	_strat().night_flare(SimDriver.for_sim(few))
 	assert_int(few.state.command_log.size()).is_equal(n)
 	var off := _night_with_live(Table.default().flare_min_live)
 	n = off.state.command_log.size()
-	_strat(true, true, false).night_flare(off)
+	_strat(true, true, false).night_flare(SimDriver.for_sim(off))
 	assert_int(off.state.command_log.size()).is_equal(n)
 
 
 func test_bot_oil_target_is_one_flare_of_oil() -> void:
 	var sim := _sim(0)
-	assert_int(Strategies.bot_oil_target(sim)).is_equal(sim.flare_cost_oil())
-	assert_int(Strategies.bot_oil_target(sim)).is_equal(real_config().economy.flare.cost_oil)
+	assert_int(Strategies.bot_oil_target(SimDriver.for_sim(sim))).is_equal(sim.flare_cost_oil())
+	assert_int(Strategies.bot_oil_target(SimDriver.for_sim(sim))).is_equal(real_config().economy.flare.cost_oil)
 
 
 ## The harness's _policy() copies its fields onto the strategies object on every call, so a
