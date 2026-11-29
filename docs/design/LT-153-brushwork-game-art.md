@@ -181,3 +181,16 @@ brushwork (BRU):
    and sprite mode wait. Risk: two more style-test sprites drawn without set comparison.
 3. **Board art:** keep it procedural per LT-149 and out of brushwork's scope. Recommended:
    yes, revisit after LT-149 lands. Risk: none known; this note did not see LT-149.
+
+## 9. Owner decisions (2026-11-29)
+
+1. Art source for the style test: "B: режим sprite в brushwork". The sprite mode (anchor line,
+   trim, parts export) is built in brushwork before the style test, not deferred.
+2. brushwork work before the style test: "backdrop + сравнение с набором" (`--backdrop/--tint`
+   and the `--sibling` set composite).
+3. Board art, owner's words: "LT-149 нам выберет только примерные острова, а окончательный
+   дизайн - нуждается в отрисовке. Так что режим тайлов, возможно после того как мы утвердим
+   форматы карт - можно будет спарсить острова в тайлы/спрайты и доработать их в брашворке".
+   So the board is not procedural-only: after the map formats are approved, islands are exported
+   from the game as tiles/sprites and refined in brushwork (tile/pattern mode). Both the export
+   (LT) and the tile mode (BRU) wait on the map-format decision.
