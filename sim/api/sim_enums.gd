@@ -1,0 +1,11 @@
+class_name SimEnums
+extends RefCounted
+## LT-134: sim <-> presentation enums, moved out of SimState.
+
+enum Outcome {NONE, WON, LOST}
+## Wave flow (LT-5). NONE = no WaveDirector attached (tests with ScriptedSpawner);
+## DONE = the last wave was cleared (the win follows in the same tick).
+enum Phase {NONE, BUILD, WAVE, DONE}
+## Sanity thresholds, sanest first (GDD §5.3; sanity.json `thresholds`). Derived from
+## `sanity` by Simulation.sanity_state_for; MADNESS only at exactly 0 (LT-10).
+enum SanityState {LUCID, WHISPERS, FRAYING, MADNESS}

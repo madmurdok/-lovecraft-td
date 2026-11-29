@@ -3,12 +3,18 @@ extends RefCounted
 ## LT-66 §6.2-§6.3: turns input into the board's pan (BoardView.pan). Owned by Board, which
 ## forwards non-left mouse events, pan gestures and keys, and calls tick() once per frame.
 ## Every pan goes through BoardView.clamp_pan for the visible rect V (play_rect minus the
-## overlay while it shows, set by SidePanel.sync_visible). No zoom (§6.4).
+## overlay while it shows, set by SidePanel.sync_visible). No zoom in flat mode (§6.4).
 ## Inputs: arrows / WASD held (KEY_SPEED), right or middle drag (1:1), wheel (vertical) and
 ## Shift+wheel or wheel left/right (horizontal) one cell per notch, trackpad pan gesture, and
 ## edge pan: 16 px strips along the inside edges of V, after a dwell. A left click never pans.
 ## Ease (§6.3): when V changes the clamped target is reached over EASE_SECONDS, driven only by
 ## tick's delta (no Tween, no wall clock); any user pan cancels it.
+## LT-128 §4 (b2, view.proj set): the pan is the camera target on the ground and the camera
+## zooms (owner Q1: Ctrl/Cmd+wheel, pinch, +/-; the plain wheel still pans). fit() sets the
+## zoom-1 distance for V; distance = d_fit / zoom; every target goes through
+## view.clamp_target. A screen pan d at a point `at` moves the target by the ground delta
+## unproject(at - d) - unproject(at), so the ground under the cursor follows a drag and keys,
+## edge and wheel keep their px speeds at V's centre. Flat mode never zooms.
 
 const KEY_SPEED := 640.0  ## px/s while an arrow or WASD key is held
 const EDGE_SPEED := 480.0  ## px/s while the cursor dwells in an edge strip
@@ -17,6 +23,9 @@ const EDGE_DWELL := 0.3  ## seconds in a strip before it pans (crossing it does 
 const EASE_SECONDS := 0.25  ## owner Q5
 const WHEEL_CELLS := 1.0  ## one wheel notch pans one cell
 const REVEAL_CELLS := 0.5  ## auto-reveal brings this far around the point into V
+const ZOOM_MAX := 2.5  ## LT-128 §4: zoom in [1, ZOOM_MAX], distance = d_fit / zoom
+const ZOOM_STEP := 1.25  ## zoom factor per wheel notch or +/- press
+const ZOOM_KEYS := {KEY_EQUAL: 1, KEY_PLUS: 1, KEY_KP_ADD: 1, KEY_MINUS: -1, KEY_KP_SUBTRACT: -1}
 
 ## Held key -> the direction the view looks (Right = see more to the right).
 const KEY_DIRS := {
@@ -35,6 +44,10 @@ var _easing := false
 var _ease_from := Vector2.ZERO
 var _ease_to := Vector2.ZERO
 var _ease_t := 0.0  ## 0..1 progress of the ease
+var zoom := 1.0  ## LT-128 (b2): the zoom the camera is at or easing to
+var d_fit := 0.0  ## LT-128 (b2): the zoom-1 distance for V (fit)
+var _ease_d_from := 0.0  ## b2: the distance the ease starts from
+var _ease_d_to := 0.0  ## b2: the distance it ends at
 
 
 func _init(p_view: BoardView) -> void:
@@ -48,10 +61,17 @@ func easing() -> bool:
 
 
 ## Sets V. When the clamped pan for the new V differs from the pan, eases to it.
+## LT-128 §4 (b2): refits for the new V and eases the target and distance at this zoom.
 func set_visible_rect(v: Rect2) -> void:
 	if v == visible_rect:
 		return
 	visible_rect = v
+	if b2():
+		var goal_t := _goal_target()
+		_refit()
+		var d := d_fit / zoom
+		_ease_b2(_clamp_at(goal_t, d), d)
+		return
 	var from := view.pan
 	var target := view.clamp_pan(from, v)
 	if target == from:
@@ -64,9 +84,113 @@ func set_visible_rect(v: Rect2) -> void:
 
 
 ## A user pan by `d` (screen px): cancels any ease and applies the clamp at once.
-func pan_by(d: Vector2) -> void:
+## LT-128 (b2): the ground moves by d at screen point `at` (default V's centre); a zoom ease
+## it cancels ends at its distance at once.
+func pan_by(d: Vector2, at := Vector2.INF) -> void:
+	if b2():
+		var dist := _ease_d_to if _easing else view.proj.distance
+		_easing = false
+		view.set_target(_clamp_at(_moved_target(d, at, dist), dist), dist)
+		return
 	_easing = false
 	view.set_pan(view.clamp_pan(view.pan + d, visible_rect))
+
+
+## LT-128: true under the angled view (view.proj set).
+func b2() -> bool:
+	return view.proj != null
+
+
+## LT-128 §4 (b2): zoom 1 at once: the fit distance for V and the clamped (fit) target.
+## Board calls it when the map changes; Game at boot.
+func fit() -> void:
+	if not b2():
+		return
+	_easing = false
+	zoom = 1.0
+	_refit()
+	view.set_target(_clamp_at(view.proj.target, d_fit), d_fit)
+
+
+## LT-128 §4 (b2): multiplies the zoom by `factor` (clamped to [1, ZOOM_MAX]) towards the
+## screen point `at`: the ground under it stays under it. Eased over EASE_SECONDS unless
+## `ease` is false (a pinch). No-op in flat mode.
+func zoom_by(factor: float, at: Vector2, ease := true) -> void:
+	if not b2():
+		return
+	var z := clampf(zoom * factor, 1.0, ZOOM_MAX)
+	if z == zoom:
+		return
+	var p := view.proj
+	var keep_t := p.target
+	var keep_d := p.distance
+	p.target = _goal_target()  # zoom from where the running ease ends
+	p.distance = d_fit / zoom
+	var before := view.unproject(at)
+	p.distance = d_fit / z
+	var t := p.target + before - view.unproject(at)
+	p.target = keep_t
+	p.distance = keep_d
+	zoom = z
+	var d := d_fit / z
+	if ease:
+		_ease_b2(_clamp_at(t, d), d)
+	else:
+		_easing = false
+		view.set_target(_clamp_at(t, d), d)
+
+
+## b2: the target the camera is at, or easing to.
+func _goal_target() -> Vector2:
+	return _ease_to if _easing else view.proj.target
+
+
+## b2: d_fit for V (BoardProjection.fit); the target and distance are restored.
+func _refit() -> void:
+	var p := view.proj
+	var keep_t := p.target
+	var keep_d := p.distance
+	p.fit(view.grid.bounds(), visible_rect)
+	d_fit = p.distance
+	p.target = keep_t
+	p.distance = keep_d
+
+
+## b2: `t` clamped for V at distance `d` (the projection is restored).
+func _clamp_at(t: Vector2, d: float) -> Vector2:
+	var p := view.proj
+	var keep := p.distance
+	p.distance = d
+	var out := view.clamp_target(t, visible_rect)
+	p.distance = keep
+	return out
+
+
+## b2: the target after a screen pan `d` arriving at `at` (V's centre when INF), at distance
+## `dist`, from the current target: the ground at at - d comes to at.
+func _moved_target(d: Vector2, at: Vector2, dist: float) -> Vector2:
+	if at == Vector2.INF:
+		at = visible_rect.get_center()
+	var p := view.proj
+	var keep := p.distance
+	p.distance = dist
+	var t := p.target + view.unproject(at - d) - view.unproject(at)
+	p.distance = keep
+	return t
+
+
+## b2: eases from the current target and distance to (`t`, `d`); none when already there.
+func _ease_b2(t: Vector2, d: float) -> void:
+	var p := view.proj
+	if t == p.target and d == p.distance:
+		_easing = false
+		return
+	_easing = true
+	_ease_from = p.target
+	_ease_to = t
+	_ease_d_from = p.distance
+	_ease_d_to = d
+	_ease_t = 0.0
 
 
 ## Mouse and gesture input (in the board's screen frame, base units). Returns true when it
@@ -80,18 +204,27 @@ func input(event: InputEvent) -> bool:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, \
 					MOUSE_BUTTON_WHEEL_RIGHT:
 				if mb.pressed:
+					if b2() and (mb.ctrl_pressed or mb.meta_pressed):  # LT-128 Q1: zoom
+						var dir := _wheel_look(mb).y
+						if dir != 0.0:
+							zoom_by(pow(ZOOM_STEP, -dir * _notches(mb)), mb.position)
+						return true
 					pan_by(_wheel_look(mb) * -view.cells_to_px(WHEEL_CELLS) * _notches(mb))
 				return true
 		return false
 	var mm := event as InputEventMouseMotion
 	if mm != null:
 		if mm.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
-			pan_by(mm.relative)  # 1:1 with the mouse
+			pan_by(mm.relative, mm.position)  # 1:1 with the mouse (b2: grabs the ground)
 			return true
 		return false
 	var pg := event as InputEventPanGesture
 	if pg != null:
 		pan_by(-pg.delta * view.cells_to_px(WHEEL_CELLS))
+		return true
+	var mg := event as InputEventMagnifyGesture
+	if mg != null and b2():  # LT-128 Q1: pinch zooms at once, towards the fingers
+		zoom_by(mg.factor, mg.position, false)
 		return true
 	return false
 
@@ -119,8 +252,14 @@ static func _notches(mb: InputEventMouseButton) -> float:
 
 
 ## Arrow / WASD press and release. Returns true when the key is a pan key.
+## LT-128 Q1 (b2): + / - (also on the keypad) zoom in / out towards V's centre.
 func key_input(event: InputEvent) -> bool:
 	var k := event as InputEventKey
+	if k != null and b2() and ZOOM_KEYS.has(k.keycode):
+		if k.pressed and not (k.ctrl_pressed or k.meta_pressed or k.alt_pressed):
+			zoom_by(pow(ZOOM_STEP, ZOOM_KEYS[k.keycode]), visible_rect.get_center())
+			return true
+		return false
 	if k == null or not KEY_DIRS.has(k.keycode):
 		return false
 	if k.pressed and (k.ctrl_pressed or k.meta_pressed or k.alt_pressed):
@@ -158,10 +297,24 @@ func tick(delta: float, mouse_pos: Vector2, edge_ok := true) -> void:
 		if moving > 0.0:
 			d -= edge * EDGE_SPEED * moving
 	if d != Vector2.ZERO:
-		var target := view.clamp_pan(view.pan + d, visible_rect)
-		if target != view.pan or not _easing:
-			pan_by(d)  # a pan that moves (or no ease to keep) cancels the ease
-	if _easing:
+		if b2():
+			var dist := view.proj.distance
+			if _clamp_at(_moved_target(d, Vector2.INF, dist), dist) != view.proj.target \
+					or not _easing:
+				pan_by(d)
+		else:
+			var target := view.clamp_pan(view.pan + d, visible_rect)
+			if target != view.pan or not _easing:
+				pan_by(d)  # a pan that moves (or no ease to keep) cancels the ease
+	if _easing and b2():
+		_ease_t = minf(_ease_t + delta / EASE_SECONDS, 1.0)
+		var e := smoothstep(0.0, 1.0, _ease_t)
+		if _ease_t >= 1.0:
+			_easing = false
+			view.set_target(_ease_to, _ease_d_to)
+		else:
+			view.set_target(_ease_from.lerp(_ease_to, e), lerpf(_ease_d_from, _ease_d_to, e))
+	elif _easing:
 		_ease_t = minf(_ease_t + delta / EASE_SECONDS, 1.0)
 		if _ease_t >= 1.0:
 			_easing = false
@@ -190,7 +343,17 @@ func edge_look(p: Vector2) -> Vector2:
 
 ## LT-66 §6.1 auto-reveal: pans by the least amount that brings the point `p_cells` (with
 ## REVEAL_CELLS around it) inside V, at once. Does nothing when it is already inside.
+## LT-128 §4 (b2): the reach is REVEAL_CELLS times figure_scale at the point, and the pan
+## grabs the point itself; repeated once, since the perspective is not linear.
 func reveal(p_cells: Vector2) -> void:
+	if b2():
+		for i in 2:
+			var d := _reveal_delta(view.cell_to_screen(p_cells),
+				view.cells_to_px(REVEAL_CELLS) * view.figure_scale(p_cells))
+			if d == Vector2.ZERO:
+				return
+			pan_by(d, view.cell_to_screen(p_cells) + d)
+		return
 	var c := view.cell_to_screen(p_cells)
 	var r := view.cells_to_px(REVEAL_CELLS)
 	var v := visible_rect
@@ -204,3 +367,17 @@ func reveal(p_cells: Vector2) -> void:
 			d[axis] = v.end[axis] - hi
 	if d != Vector2.ZERO:
 		pan_by(d)
+
+
+## b2: the least screen move that brings the square of half-size `r` round `c` inside V.
+func _reveal_delta(c: Vector2, r: float) -> Vector2:
+	var v := visible_rect
+	var d := Vector2.ZERO
+	for axis in 2:
+		var lo := c[axis] - r
+		var hi := c[axis] + r
+		if lo < v.position[axis]:
+			d[axis] = v.position[axis] - lo
+		elif hi > v.end[axis]:
+			d[axis] = v.end[axis] - hi
+	return d

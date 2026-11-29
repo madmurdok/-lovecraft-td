@@ -147,7 +147,7 @@ func test_no_mark_at_night() -> void:
 	_hire(HARP, 1)
 	assert_int(_game.commands.call_wave()).is_equal(R.OK)
 	_game.advance(0.0)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	var pk := _open_picker()
 	for id: String in pk.crew_marks:
 		assert_bool(pk.crew_marks[id].visible).override_failure_message(id).is_false()

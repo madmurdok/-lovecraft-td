@@ -147,12 +147,14 @@ func test_build_upgrade_and_sell_do_not_redraw_the_map_layer() -> void:
 
 # --- 4. Board._ready wiring -----------------------------------------------------------
 
+## LT-128 §1: the MapLayer is the first child of GroundRoot, the Board's first child.
 func test_map_layer_is_the_boards_first_child_behind_it_with_the_same_light_mask() -> void:
 	await _start_game()
 	var board := _game.board
 	var layer := board.map_layer
 	assert_object(layer).is_not_null()
-	assert_object(board.get_child(0)).is_same(layer)
+	assert_object(board.get_child(0)).is_same(board.ground_root)
+	assert_object(board.ground_root.get_child(0)).is_same(layer)
 	assert_bool(layer.show_behind_parent).is_true()
 	assert_int(layer.light_mask).is_equal(1)
 	assert_int(layer.light_mask).is_equal(board.light_mask)
@@ -167,5 +169,6 @@ func test_map_layer_is_first_even_when_the_board_already_has_children() -> void:
 	board.add_child(other)
 	_vp.add_child(board)
 	await _frames(1)
-	assert_object(board.get_child(0)).is_same(board.map_layer)
+	assert_object(board.get_child(0)).is_same(board.ground_root)
+	assert_object(board.ground_root.get_child(0)).is_same(board.map_layer)
 	assert_object(board.get_child(1)).is_same(other)

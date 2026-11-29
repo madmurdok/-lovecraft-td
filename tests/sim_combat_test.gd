@@ -119,7 +119,7 @@ func _pos(e: SimEnemy) -> Vector2:
 ## A unit placed by the system itself (no tower), `hp` hit points.
 func _unit(at := Vector2(7.5, 1.5), hp := 120.0, dps := 15.0, speed := 1.5, leash := 3.5,
 		lifetime := 0, tower := 0) -> SimAlly:
-	var id := _ally.spawn(tower, SC, at, hp, dps, speed, false, lifetime, leash)
+	var id := _ally.spawn(tower, SC, at, hp, dps, speed, false, lifetime, leash, 0.4)
 	assert_int(id).is_greater(0)
 	_ctx.events.clear()  # the summon event is not what the callers look at
 	return _ally.ally_by_id(id)
@@ -152,7 +152,7 @@ func test_apply_damage_ignores_unknown_dead_and_post_outcome_targets() -> void:
 	_drain()
 	assert_float(_combat.apply_damage(e.id, 10.0, "test")).is_equal(0.0)  # already dead
 	var f := _enemy("hybrid", 8.0, 20.0)
-	_ctx.state.outcome = SimState.Outcome.LOST
+	_ctx.state.outcome = SimEnums.Outcome.LOST
 	assert_float(_combat.apply_damage(f.id, 10.0, "test")).is_equal(0.0)
 	assert_float(f.hp).is_equal(20.0)
 	assert_array(_drain()).is_empty()
@@ -363,8 +363,8 @@ func test_a_circle_summons_through_the_spawn_hook_and_spends_its_cooldown() -> v
 	assert_array(calls).has_size(1)
 	assert_array(calls[0]).is_equal([t.id, SC, t.centre(), float(s.effects["summon_hp"]),
 		TowerRules.unit_dps(s, t.power_mult), float(s.effects["summon_speed"]),
-		s.summon_flying(), SimTime.ticks(float(s.effects["summon_lifetime"])), s.range_cells + 1.0,
-		AllySystem.ALLY_CONTACT])
+		s.summon_flying(), SimTime.ticks(float(s.effects["summon_lifetime"])),
+		float(s.effects["summon_leash"]), float(s.effects["summon_contact"])])
 	assert_int(t.cooldown_ticks).is_equal(TowerRules.cooldown_ticks(s.fire_interval))
 
 
@@ -434,7 +434,7 @@ func test_a_combat_system_without_hooks_fires_a_tower_that_does_not_summon() -> 
 func test_spawn_places_a_unit_with_the_next_id_and_emits_the_event() -> void:
 	var next := _ctx.state.next_id
 	_ctx.state.tick = 5
-	var id := _ally.spawn(3, SC, Vector2(2.5, 1.5), 50.0, -1.0, -2.0, true, 40, -1.0)
+	var id := _ally.spawn(3, SC, Vector2(2.5, 1.5), 50.0, -1.0, -2.0, true, 40, -1.0, 0.4)
 	assert_int(id).is_equal(next)
 	assert_int(_ctx.state.next_id).is_equal(next + 1)
 	var a := _ally.ally_by_id(id)
@@ -456,9 +456,9 @@ func test_spawn_places_a_unit_with_the_next_id_and_emits_the_event() -> void:
 
 func test_spawn_refuses_without_hp_or_after_the_outcome_and_changes_nothing() -> void:
 	var next := _ctx.state.next_id
-	assert_int(_ally.spawn(0, SC, Vector2.ZERO, 0.0, 1.0, 1.0, false, 0, 1.0)).is_equal(0)
-	_ctx.state.outcome = SimState.Outcome.WON
-	assert_int(_ally.spawn(0, SC, Vector2.ZERO, 10.0, 1.0, 1.0, false, 0, 1.0)).is_equal(0)
+	assert_int(_ally.spawn(0, SC, Vector2.ZERO, 0.0, 1.0, 1.0, false, 0, 1.0, 0.4)).is_equal(0)
+	_ctx.state.outcome = SimEnums.Outcome.WON
+	assert_int(_ally.spawn(0, SC, Vector2.ZERO, 10.0, 1.0, 1.0, false, 0, 1.0, 0.4)).is_equal(0)
 	assert_int(_ctx.state.next_id).is_equal(next)
 	assert_array(_ctx.state.allies).is_empty()
 	assert_array(_ctx.events).is_empty()
@@ -827,7 +827,7 @@ func test_the_facade_query_forwarders_return_what_the_systems_return() -> void:
 
 func test_the_facade_ally_forwarders_reach_the_ally_system() -> void:
 	var sim := tsim()
-	var id := sim.spawn_ally(5, SC, Vector2(3.5, 1.5), 40.0, 3.0, 1.0, false, 0, 2.0)
+	var id := sim.spawn_ally(5, SC, Vector2(3.5, 1.5), 40.0, 3.0, 1.0, false, 0, 2.0, 0.4)
 	assert_int(id).is_greater(0)
 	var a := sim.ally_by_id(id)
 	assert_object(a).is_same(sim._ally.ally_by_id(id))
@@ -836,7 +836,7 @@ func test_the_facade_ally_forwarders_reach_the_ally_system() -> void:
 	a.prev_pos = Vector2(0.0, 0.0)
 	a.pos = Vector2(4.0, 2.0)
 	assert_vector(sim.ally_position(a, 0.25)).is_equal(Vector2(1.0, 0.5))
-	assert_int(sim.spawn_ally(5, SC, Vector2.ZERO, 0.0, 1.0, 1.0, false, 0, 1.0)).is_equal(0)
+	assert_int(sim.spawn_ally(5, SC, Vector2.ZERO, 0.0, 1.0, 1.0, false, 0, 1.0, 0.4)).is_equal(0)
 
 
 func test_the_facade_damage_and_test_only_forwarders_match_the_systems_on_a_twin_run() -> void:
@@ -867,8 +867,6 @@ func test_the_facade_damage_and_test_only_forwarders_match_the_systems_on_a_twin
 
 func test_the_facade_keeps_the_moved_constants_as_aliases() -> void:
 	assert_array(Array(Simulation.IMMUNITY_KEYS)).is_equal(Array(CombatSystem.IMMUNITY_KEYS))
-	assert_float(Simulation.ALLY_CONTACT).is_equal(AllySystem.ALLY_CONTACT)
-	assert_float(AllySystem.ALLY_CONTACT).is_equal(0.4)
 
 
 # --- F1: where the facade points the hooks ---------------------------------------------------------

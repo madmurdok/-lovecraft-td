@@ -6,7 +6,6 @@ extends RefCounted
 
 ## LT-82: the constants moved with their code; kept here for existing callers.
 const IMMUNITY_KEYS: PackedStringArray = CombatSystem.IMMUNITY_KEYS
-const ALLY_CONTACT := AllySystem.ALLY_CONTACT
 
 var state: SimState
 var config: GameConfig
@@ -74,7 +73,7 @@ func rng(stream: SimRng.Stream) -> RandomNumberGenerator:
 
 ## Advances exactly one tick in the fixed order of §3.3. No-op once the outcome is set.
 func step() -> void:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return
 	# 1. Tick and per-tick modifiers.
 	state.tick += 1
@@ -159,7 +158,7 @@ func apply_damage(enemy_id: int, amount: float, source: String, ignore_armor := 
 ## Whether `def_id` may be built on `cell` now; OK or the first failing reason, checked in
 ## the order of SimCommand.CommandResult. Changes nothing.
 func can_build(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	if not config.towers.has(def_id):
 		return SimCommand.CommandResult.UNKNOWN_TOWER
@@ -208,7 +207,7 @@ func build_tower(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
 ## order: OUTCOME_REACHED, NO_SUCH_TOWER, NOT_A_TOWER (a reserve post, LT-32 Q3),
 ## NOT_BUILD_PHASE (at night, LT-27 §3). Changes nothing.
 func can_sell_tower(tower_id: int) -> SimCommand.CommandResult:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var t := tower_by_id(tower_id)
 	if t == null:
@@ -301,7 +300,7 @@ func upgrade_target_of(tower_id: int, branch := "") -> TowerDef.Level:
 ## BAD_BRANCH, NOT_BUILD_PHASE (at night, _day_only), NOT_ENOUGH_GOLD. Only gold is checked,
 ## not the sanity cap. Changes nothing.
 func can_upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var t := tower_by_id(tower_id)
 	if t == null:
@@ -391,7 +390,7 @@ func has_targeting_of(tower_id: int) -> bool:
 ## failing reason in this order: OUTCOME_REACHED, NO_SUCH_TOWER, NO_TARGETING,
 ## BAD_PRIORITY. Any phase (it costs nothing). Changes nothing.
 func can_set_target_priority(tower_id: int, mode: String) -> SimCommand.CommandResult:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var t := tower_by_id(tower_id)
 	if t == null:
@@ -423,9 +422,9 @@ func set_target_priority(tower_id: int, mode: String) -> SimCommand.CommandResul
 ## Whether call_wave() would be applied now; OK, OUTCOME_REACHED, or NOT_BUILD_PHASE (no
 ## WaveDirector, or not by day). Changes nothing.
 func can_call_wave() -> SimCommand.CommandResult:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
-	if not (_spawner is WaveDirector) or state.phase != SimState.Phase.BUILD:
+	if not (_spawner is WaveDirector) or state.phase != SimEnums.Phase.BUILD:
 		return SimCommand.CommandResult.NOT_BUILD_PHASE
 	return SimCommand.CommandResult.OK
 
@@ -479,9 +478,9 @@ func debug_set_sanity(value: float) -> SimCommand.CommandResult:
 ## LT-107: debug_end_night's check, changes nothing: OUTCOME_REACHED once the run is over;
 ## NOT_NIGHT without a WaveDirector or outside a wave (phase BUILD / DONE); else OK.
 func can_debug_end_night() -> SimCommand.CommandResult:
-	if state.outcome != SimState.Outcome.NONE:
+	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
-	if not (_spawner is WaveDirector) or state.phase != SimState.Phase.WAVE:
+	if not (_spawner is WaveDirector) or state.phase != SimEnums.Phase.WAVE:
 		return SimCommand.CommandResult.NOT_NIGHT
 	return SimCommand.CommandResult.OK
 
@@ -792,7 +791,7 @@ func award_wave_sanity() -> float:
 	return _sanity.award_wave_sanity()
 
 
-func sanity_state_for(s: float) -> SimState.SanityState:
+func sanity_state_for(s: float) -> SimEnums.SanityState:
 	return _sanity.sanity_state_for(s)
 
 
@@ -887,8 +886,7 @@ func snapshot(prev: SimSnapshot = null) -> SimSnapshot:
 
 
 func spawn_ally(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,
-		flying: bool, lifetime_ticks: int, leash: float,
-		contact := AllySystem.ALLY_CONTACT) -> int:
+		flying: bool, lifetime_ticks: int, leash: float, contact: float) -> int:
 	return _ally.spawn(tower, source, at, hp, dps, speed, flying, lifetime_ticks, leash, contact)
 
 
@@ -1012,7 +1010,7 @@ func threshold() -> SanityConfig.Threshold:
 ## Lose first, so a leak that empties HP on the last enemy is a loss (§5).
 func _check_outcome() -> void:
 	if state.lighthouse_hp == 0:
-		state.outcome = SimState.Outcome.LOST
+		state.outcome = SimEnums.Outcome.LOST
 		_emit(SimEvent.Type.OUTCOME, 0, {"result": "lost"})
 		return
 	if _spawner == null or not _spawner.is_exhausted() or _spawn.has_queued_real_members():
@@ -1020,5 +1018,5 @@ func _check_outcome() -> void:
 	for e in state.enemies:
 		if not e.is_fake:
 			return
-	state.outcome = SimState.Outcome.WON
+	state.outcome = SimEnums.Outcome.WON
 	_emit(SimEvent.Type.OUTCOME, 0, {"result": "won"})

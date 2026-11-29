@@ -7,9 +7,6 @@ extends RefCounted
 ## Combat never holds this system (it spawns through a facade-set Callable).
 
 
-## LT-52 (LT-46 §2.2): an allied unit within this many cells of an enemy it chases holds it.
-const ALLY_CONTACT := 0.4
-
 var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
@@ -27,12 +24,12 @@ func _init(ctx: SimContext, combat: CombatSystem) -> void:
 ## emits ALLY_SUMMONED. `tower` is the summoning tower's id (0 = none), `source` the kill
 ## credit; `dps` is dealt to the held enemy (armor: ally_combat), `speed` in
 ## cells/s, `flying` lets it engage flyers, `leash` (cells from `at`) bounds whom it
-## engages, `contact` (cells; LT-103 Q2, default ALLY_CONTACT) is how close it holds an
-## enemy; `lifetime_ticks` <= 0 = no lifetime. Returns the new id, or 0 if the outcome
+## engages, `contact` (cells; LT-103 Q2, the circle's summon_contact) is how close it
+## holds an enemy; `lifetime_ticks` <= 0 = no lifetime. Returns the new id, or 0 if the outcome
 ## is set or `hp` <= 0 (then nothing changes and no event is emitted).
 func spawn(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,
-		flying: bool, lifetime_ticks: int, leash: float, contact := ALLY_CONTACT) -> int:
-	if _state.outcome != SimState.Outcome.NONE or hp <= 0.0:
+		flying: bool, lifetime_ticks: int, leash: float, contact: float) -> int:
+	if _state.outcome != SimEnums.Outcome.NONE or hp <= 0.0:
 		return 0
 	var a := SimAlly.new()
 	a.id = _ctx.next_id()
@@ -171,7 +168,7 @@ func _ally_target(a: SimAlly, held: Dictionary[int, bool]) -> SimEnemy:
 ## with no damage either way. The unit's dps is x madness.damage_multiplier while sanity is
 ## in MADNESS and its circle is madness_affected, read every tick (§3 "units deal").
 func ally_combat() -> void:
-	var madness := _state.sanity_state == SimState.SanityState.MADNESS
+	var madness := _state.sanity_state == SimEnums.SanityState.MADNESS
 	for a in _state.allies:
 		if not a.is_live() or a.held_id < 0:
 			continue

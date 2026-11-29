@@ -23,7 +23,7 @@ var _wave_seen := 0  ## wave_index the counter belongs to
 
 func tick(sim: Simulation, spawner: SimSpawner, rng: SimRng) -> void:
 	var s := sim.state
-	if s.phase != SimState.Phase.WAVE:
+	if s.phase != SimEnums.Phase.WAVE:
 		return
 	if s.wave_index != _wave_seen:
 		_wave_seen = s.wave_index

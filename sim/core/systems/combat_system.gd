@@ -107,7 +107,7 @@ func live_fakes_in_range(cell: Vector2i, range_cells: float) -> Array[SimEnemy]:
 ## after the kill hook (token drop first); one int test per hit when it has none. A hook
 ## must not damage its own enemy (no re-entry).
 func apply_damage(enemy_id: int, amount: float, source: String, ignore_armor := false) -> float:
-	if _state.outcome != SimState.Outcome.NONE:
+	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0.0
 	var e := enemy_by_id(enemy_id)
 	if e == null or not e.is_live():
@@ -279,7 +279,7 @@ func fire_towers() -> void:
 		# LT-30 §2 / LT-70 §2.3: lit x0.7 / shadowed x1.15 (occult), before the madness x2.
 		var damage := TowerRules.shot_damage(s, factor, t.power_mult)
 		var astray := ""
-		if s.madness_affected and _state.sanity_state == SimState.SanityState.MADNESS:
+		if s.madness_affected and _state.sanity_state == SimEnums.SanityState.MADNESS:
 			damage *= _config.sanity.madness.damage_multiplier
 			astray = _roll_astray()
 			var pool: Array[SimEnemy] = []
@@ -375,7 +375,7 @@ func _cast_banish(t: SimTower, s: TowerDef.Level) -> void:
 	var power := t.power_mult  # LT-105: the modifier channel
 	var damage := TowerRules.shot_damage(s, 1.0, power)
 	var astray := ""
-	if s.madness_affected and _state.sanity_state == SimState.SanityState.MADNESS:
+	if s.madness_affected and _state.sanity_state == SimEnums.SanityState.MADNESS:
 		damage *= _config.sanity.madness.damage_multiplier
 		astray = _roll_astray()
 		var pool: Array[SimEnemy] = []
@@ -408,7 +408,7 @@ func _cast_banish(t: SimTower, s: TowerDef.Level) -> void:
 
 
 ## LT-52 (§2.2): a Summoning Circle with fewer than summon_max live units summons one at
-## its centre (spawn_ally: leash Level.summon_leash, default range + 1; hold distance
+## its centre (spawn_ally: leash Level.summon_leash; hold distance
 ## Level.summon_contact, LT-103 Q2; lifetime summon_lifetime) and spends the
 ## cooldown. At its maximum it does not summon and stays ready, so a unit gone frees a
 ## slot at once. A circle lit (or, LT-70, shadowed) at summon time gives the unit

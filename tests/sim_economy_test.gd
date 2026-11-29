@@ -77,13 +77,13 @@ func test_relic_price_and_relics_value_read_the_config_prices() -> void:
 
 func test_can_sell_relics_reports_the_first_failing_reason_in_order() -> void:
 	var s := _ctx.state
-	s.phase = SimState.Phase.WAVE
-	s.outcome = SimState.Outcome.LOST
+	s.phase = SimEnums.Phase.WAVE
+	s.outcome = SimEnums.Outcome.LOST
 	# every reason holds: the outcome comes first, then the night, then the empty stash
 	assert_int(_eco.can_sell_relics()).is_equal(R.OUTCOME_REACHED)
-	s.outcome = SimState.Outcome.NONE
+	s.outcome = SimEnums.Outcome.NONE
 	assert_int(_eco.can_sell_relics()).is_equal(R.NOT_BUILD_PHASE)
-	s.phase = SimState.Phase.BUILD
+	s.phase = SimEnums.Phase.BUILD
 	assert_int(_eco.can_sell_relics()).is_equal(R.NO_RELICS)
 	assert_int(_eco.can_sell_relics("bone")).is_equal(R.NO_RELICS)
 	_eco.add_relics("amber", 1, "kill", 1)
@@ -123,7 +123,7 @@ func test_sell_relics_of_one_kind_leaves_the_rest_and_a_refusal_logs_nothing() -
 	_ctx.events.clear()
 	var gold := _ctx.state.gold
 	assert_int(_eco.sell_relics("bone")).is_equal(R.NO_RELICS)
-	_ctx.state.phase = SimState.Phase.WAVE
+	_ctx.state.phase = SimEnums.Phase.WAVE
 	assert_int(_eco.sell_relics()).is_equal(R.NOT_BUILD_PHASE)
 	assert_int(_ctx.state.command_log.size()).is_equal(1)
 	assert_int(_ctx.state.gold).is_equal(gold)
@@ -152,7 +152,7 @@ func test_award_wave_bonus_pays_base_plus_per_wave_and_is_zero_after_the_outcome
 		"reason": "wave_bonus"})
 	assert_int(_ctx.events[0].id).is_equal(0)
 	assert_array(_ctx.state.command_log).is_empty()  # not a player command
-	_ctx.state.outcome = SimState.Outcome.WON
+	_ctx.state.outcome = SimEnums.Outcome.WON
 	_ctx.events.clear()
 	gold = _ctx.state.gold
 	assert_int(_eco.award_wave_bonus(3)).is_equal(0)
@@ -164,14 +164,14 @@ func test_early_night_luck_takes_both_branches_of_has_director() -> void:
 	var rate := _ctx.config.economy.early_night_luck_per_second
 	assert_float(rate).is_greater(0.0)
 	var s := _ctx.state
-	s.phase = SimState.Phase.BUILD
+	s.phase = SimEnums.Phase.BUILD
 	s.build_ticks_left = SimTime.ticks(10.0) + 5  # 10 whole seconds and a bit
 	assert_float(_eco.early_night_luck(true)).is_equal_approx(1.0 + rate * 10, 1e-9)
 	assert_float(_eco.early_night_luck(false)).is_equal(1.0)  # no director: call_wave is refused
-	s.phase = SimState.Phase.WAVE
+	s.phase = SimEnums.Phase.WAVE
 	assert_float(_eco.early_night_luck(true)).is_equal(1.0)
-	s.phase = SimState.Phase.BUILD
-	s.outcome = SimState.Outcome.LOST
+	s.phase = SimEnums.Phase.BUILD
+	s.outcome = SimEnums.Outcome.LOST
 	assert_float(_eco.early_night_luck(true)).is_equal(1.0)
 
 
@@ -376,7 +376,7 @@ func test_the_facade_settle_all_tokens_forwards() -> void:
 
 func test_the_facade_early_night_luck_passes_whether_it_has_a_wave_director() -> void:
 	var plain := tsim()
-	plain.state.phase = SimState.Phase.BUILD
+	plain.state.phase = SimEnums.Phase.BUILD
 	plain.state.build_ticks_left = SimTime.ticks(10.0)
 	assert_float(plain.early_night_luck()).is_equal(1.0)  # no director
 	var sim := wsim([[group("cultist", 1)]], 25)

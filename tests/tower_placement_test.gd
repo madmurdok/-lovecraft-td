@@ -165,6 +165,6 @@ func test_build_after_outcome_is_refused_before_any_other_check() -> void:
 	var leaker := put(sim, "cultist", 14.0)
 	leaker.distance = leaker.route.length
 	run(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	_assert_rejected(sim, "rifleman", TOWER, R.OUTCOME_REACHED)
 	_assert_rejected(sim, "nope", Vector2i(3, 0), R.OUTCOME_REACHED)

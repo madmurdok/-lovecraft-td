@@ -214,7 +214,7 @@ func test_a_madness_fake_astray_shot_may_still_land_on_a_revealed_fake() -> void
 	m.shot_empty = 0.0
 	var t := build(sim, "necronomicon_reader")
 	_set_sanity(sim, 0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	var real := put(sim, "cultist", 6.0)  # the only candidate: the tower fires
 	var fake := _fake(sim, 9.0)  # 2.24 cells: in range, revealed
 	fake.revealed = true

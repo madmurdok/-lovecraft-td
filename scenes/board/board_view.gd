@@ -41,6 +41,9 @@ const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map's edge (px) a pan
 
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
 var pan := Vector2.ZERO  ## LT-66 §6.1: screen offset of the map (base units); set_pan only
+## LT-128 §2: the b2 camera; null is the identity (flat) view. Under b2 the pan lives in
+## proj.target (set_target, clamp_target), so pan stays 0 and origin() is ORIGIN.
+var proj: BoardProjection
 
 
 ## LT-66 §6.1: the fixed screen frame the board may occupy (between the HUD bar and the
@@ -52,6 +55,8 @@ static func play_rect() -> Rect2:
 
 
 ## The board's rect on screen for `g` (static so layout helpers can ask without a board).
+## LT-128 §2: the flat-frame map rect, called by tests only; for the drawn rect (under any
+## view) use world_rect().
 static func world_rect_for(g: GridTopology) -> Rect2:
 	var b := g.bounds()
 	return Rect2(ORIGIN + b.position * CELL, b.size * CELL)
@@ -61,13 +66,19 @@ static func world_rect_for(g: GridTopology) -> Rect2:
 ## equal to world_rect_for at pan 0 under today's identity projection.
 func world_rect() -> Rect2:
 	var r := project_rect(grid.bounds())
+	if proj != null:
+		r.position += origin()
+		return r
 	r.position = ORIGIN + r.position
 	r.position += pan
 	return r
 
 
 ## The board node's position on screen: the origin moved by the pan.
+## LT-128 §2: ORIGIN under b2 (the camera holds the pan).
 func origin() -> Vector2:
+	if proj != null:
+		return ORIGIN
 	return ORIGIN + pan
 
 
@@ -75,7 +86,7 @@ func origin() -> Vector2:
 ## fits in `visible` the pan is 0 there; otherwise the map grown by PAN_MARGIN keeps covering
 ## `visible`.
 func clamp_pan(p: Vector2, visible: Rect2) -> Vector2:
-	if grid == null:
+	if grid == null or proj != null:  # LT-128: b2 pans the camera target (clamp_target)
 		return Vector2.ZERO
 	var b := project_rect(grid.bounds())
 	b.position += ORIGIN
@@ -98,6 +109,24 @@ func set_pan(p: Vector2) -> void:
 	panned.emit()
 
 
+## LT-128 §4 (b2): the camera target `t` (cells) clamped for the visible rect `visible` at
+## the current distance: BoardProjection.clamp_target with PAN_MARGIN as cells of slack.
+func clamp_target(t: Vector2, visible: Rect2) -> Vector2:
+	if grid == null or proj == null:
+		return t
+	return proj.clamp_target(t, grid.bounds(), visible, px_to_cells(PAN_MARGIN))
+
+
+## LT-128 §4 (b2): stores the camera target (cells) and distance (callers clamp first) and
+## emits `panned` when either changed: the b2 counterpart of set_pan.
+func set_target(t: Vector2, distance: float) -> void:
+	if proj == null or (t == proj.target and distance == proj.distance):
+		return
+	proj.target = t
+	proj.distance = distance
+	panned.emit()
+
+
 ## The in-bounds cell under a screen point, or OFF_BOARD. The only input path to a cell.
 func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 	if grid == null:
@@ -113,7 +142,11 @@ func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 ## (b2: camera.unproject_position returns screen px with the pan already in it) must
 ## subtract origin() here, or the pan is added twice. At identity it equals ground(p) and
 ## the lift is a pure screen-up offset. Not for G sites: use ground.
+## LT-128 §2 (b2): proj.to_screen of the lifted ground point, minus origin(); h is a real
+## height in cells.
 func project(p_cells: Vector2, h_cells := 0.0) -> Vector2:
+	if proj != null:
+		return proj.to_screen(Vector3(p_cells.x, h_cells, p_cells.y)) - origin()
 	if h_cells == 0.0:
 		return p_cells * CELL
 	return p_cells * CELL + Vector2(0, -h_cells * CELL)
@@ -128,7 +161,11 @@ func ground(p_cells: Vector2) -> Vector2:
 
 ## LT-126 (LT-64 §1.3, LT-66 §4): a screen point -> cell units on the ground plane, the one
 ## inverse of project (+ origin) for points. Picking: cell_at_screen = grid.cell_at(this).
+## LT-128 §2 (b2): the ray-plane hit at y = 0 (a point off the plane is still returned;
+## cell_at_screen rejects it through grid.contains).
 func unproject(screen_pos: Vector2) -> Vector2:
+	if proj != null:
+		return proj.ground_hit(screen_pos)
 	return (screen_pos - origin()) / CELL
 
 
@@ -137,8 +174,21 @@ func unproject(screen_pos: Vector2) -> Vector2:
 ## ties by figure kind, then snapshot order). Visual only. The identity view looks straight
 ## down (orthographic), so every ground point is equally near: 0, and the tie order alone
 ## keeps today's draw order. Under b2 (§8.1) it is minus the camera distance.
-func depth(_p_cells: Vector2) -> float:
+func depth(p_cells: Vector2) -> float:
+	if proj != null:
+		return -proj.distance_to(Vector3(p_cells.x, 0, p_cells.y))
 	return 0.0
+
+
+## LT-128 §2, §3.1: how much larger than at identity an upright figure at ground point
+## `p_cells` is drawn: the projected length of 1 cell across the view at p, over CELL.
+## Exactly 1 at identity.
+func figure_scale(p_cells: Vector2) -> float:
+	if proj == null:
+		return 1.0
+	var g := Vector3(p_cells.x, 0, p_cells.y)
+	var half := Vector3(0.5, 0, 0)
+	return proj.to_screen(g - half).distance_to(proj.to_screen(g + half)) / CELL
 
 
 ## LT-126 (LT-64 §1.3, role S over U): the bbox of a ground rect (cell units) as the viewer
@@ -244,3 +294,50 @@ func outline_cell(ci: CanvasItem, cell: Vector2i, color: Color, width_px: float,
 		inset_px := 0.0) -> void:
 	for q in outline_quads(cell, width_px, inset_px):
 		ci.draw_colored_polygon(q, color)
+
+
+## LT-143: fill_cell's tile appended to `tris` as triangles (one command, one draw call).
+func mesh_fill_cell(tris: CellTris, cell: Vector2i, color: Color, inset_px := 0.0) -> void:
+	tris.add_polygon(cell_polygon(cell, inset_px), color)
+
+
+## LT-143: outline_cell's quads appended to `tris` as triangles, in the same order.
+func mesh_outline_cell(tris: CellTris, cell: Vector2i, color: Color, width_px: float,
+		inset_px := 0.0) -> void:
+	for q in outline_quads(cell, width_px, inset_px):
+		tris.add_polygon(q, color)
+
+
+## LT-143 (LT-142 §2.1): vertex-coloured triangles for one static layer, drawn as ONE
+## triangle-array command (one draw call) instead of a draw_colored_polygon per tile and per
+## grid-line quad (each its own draw call: polygons never batch). Not an ArrayMesh: a mesh
+## stores vertex colours as 8-bit, shifting the board by 1-2/255; this command keeps the
+## float colours, so the frame is pixel-identical. Triangles draw in the order added, so
+## blending (the translucent grid line under the next tile) matches the per-polygon order.
+## Each polygon is split by Geometry2D.triangulate_polygon, the triangulation
+## draw_colored_polygon uses, so even the fog shader's interpolated VERTEX is unchanged (a
+## fan put a few hex fog pixels 1/255 off).
+class CellTris:
+	var verts := PackedVector2Array()
+	var colors := PackedColorArray()
+
+	## Appends `poly` as draw_colored_polygon would triangulate it, every vertex `color`.
+	func add_polygon(poly: PackedVector2Array, color: Color) -> void:
+		for i in Geometry2D.triangulate_polygon(poly):
+			verts.append(poly[i])
+			colors.append(color)
+
+	## The triangle count.
+	func size() -> int:
+		return verts.size() / 3
+
+	## Adds the triangles to `ci` as one command; call from `ci`'s _draw.
+	func draw(ci: CanvasItem) -> void:
+		if verts.is_empty():
+			return
+		var indices := PackedInt32Array()
+		indices.resize(verts.size())
+		for i in verts.size():
+			indices[i] = i
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), indices, verts,
+			colors)

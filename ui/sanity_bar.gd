@@ -111,9 +111,9 @@ func _draw() -> void:
 	draw_rect(r, COLOR_BACK)
 	var fill := r.size.x * fill_ratio()
 	var color := STATE_COLORS[st]
-	var torn := st >= SimState.SanityState.FRAYING
+	var torn := st >= SimEnums.SanityState.FRAYING
 	if torn:
-		_draw_torn_fill(r, fill, color, st == SimState.SanityState.MADNESS)
+		_draw_torn_fill(r, fill, color, st == SimEnums.SanityState.MADNESS)
 	else:
 		draw_rect(Rect2(r.position, Vector2(fill, r.size.y)), color)
 	_draw_reserved(r, r.size.x * cap_ratio())

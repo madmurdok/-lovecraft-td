@@ -28,7 +28,7 @@ func issue(name: String, args: Array) -> SimCommand.CommandResult:
 func skip_ahead() -> SimCommand.CommandResult:
 	if not debug.sandbox:
 		return SimCommand.CommandResult.NOT_BUILD_PHASE
-	if sim.snapshot().phase == SimState.Phase.WAVE:  # LT-85: a fresh copy (debug key only)
+	if sim.snapshot().phase == SimEnums.Phase.WAVE:  # LT-85: a fresh copy (debug key only)
 		var r := sim.debug_end_night()
 		after.call()
 		return r

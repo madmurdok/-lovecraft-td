@@ -1,7 +1,7 @@
 class_name GenMap
 extends RefCounted
 ## LT-130: a generated (or fixture) map v2: a grid, one LT-18 §2 terrain kind per cell, the
-## entries and L, plus generator-only extras for the viewer (pockets, loop links, skeleton).
+## entries and L, plus generator-only extras for the viewer (pockets, loop links, trunk, Rq).
 ## Not a MapDef: today's MapDef parses one non-forking path; LT-109's MapDef v2 reads
 ## to_map_dict() and the Terrain enum moves there. Per-cell data is indexed by grid.index.
 
@@ -17,14 +17,19 @@ var height := 0
 var terrain := PackedByteArray()  ## Terrain per grid.index
 var entries: Array[Vector2i] = []  ## ascending grid.index
 var lighthouse := NO_CELL
-## Generator extras (empty for fixtures): each pocket's carved cells, mouth side first (the
-## corridor cell it opens from is not included); loop links as flat (from, to) pairs; the
-## funnel node F and one waypoint per entry; how many entries were drawn (S2 check).
+## Generator extras (empty for fixtures, LT-141): each pocket's cells, mouth side first (the
+## node it opens from is not included); required loop ends as flat (from, to) pairs of node
+## cells; the cell of the funnel node F next to the trunk; the trunk cells from L to F; per
+## grid.index 1 on the required network Rq (the viewer's shade); how many entries were drawn
+## (S2 check); and
+## "<code>: <detail>" when the layout stopped early (S1, S4, S5, S6, S7), else "".
 var pockets: Array = []  ## of Array[Vector2i]
 var links: Array[Vector2i] = []
 var funnel := NO_CELL
-var waypoints: Array[Vector2i] = []
+var trunk: Array[Vector2i] = []
+var required := PackedByteArray()
 var entries_drawn := 0
+var layout_error := ""
 
 
 ## A `width` x `height` map of `kind`, all ISLAND; null for an unregistered kind.

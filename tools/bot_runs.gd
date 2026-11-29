@@ -225,7 +225,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
 	var tick_cap := _tick_cap()
-	while st.outcome == SimState.Outcome.NONE and st.tick < tick_cap:
+	while st.outcome == SimEnums.Outcome.NONE and st.tick < tick_cap:
 		if st.tick % 30 == 0:
 			idx = _policy().act(sim, strat, idx, built)
 		sim.step()
@@ -238,7 +238,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 				shadow_tower_ticks += 1
 		ticks_in_state[st.sanity_state] += 1
 		min_sanity = minf(min_sanity, st.sanity)
-		if madness_tick < 0 and st.sanity_state == SimState.SanityState.MADNESS:
+		if madness_tick < 0 and st.sanity_state == SimEnums.SanityState.MADNESS:
 			madness_tick = st.tick
 		var reserved := 0.0
 		for t in st.towers:
@@ -288,9 +288,9 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 				posts += 1
 				post_ids[ev.id] = true
 			elif ev.type == SimEvent.Type.SANITY_STATE_CHANGED:
-				if ev.data["new"] == SimState.SanityState.MADNESS:
+				if ev.data["new"] == SimEnums.SanityState.MADNESS:
 					madness_entries += 1
-				elif ev.data["old"] == SimState.SanityState.MADNESS:
+				elif ev.data["old"] == SimEnums.SanityState.MADNESS:
 					madness_exits += 1
 			elif ev.type == SimEvent.Type.FLARE_FIRED:
 				flares += 1
@@ -306,12 +306,12 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 				upgrades[key] = upgrades.get(key, 0) + 1
 				upgrade_gold += ev.data["cost"]
 	var outcome := "timeout"
-	if st.outcome == SimState.Outcome.WON:
+	if st.outcome == SimEnums.Outcome.WON:
 		outcome = "won"
-	elif st.outcome == SimState.Outcome.LOST:
+	elif st.outcome == SimEnums.Outcome.LOST:
 		outcome = "lost"
 	var waves_survived := wave_end_sanity.size()
-	if st.outcome != SimState.Outcome.WON:
+	if st.outcome != SimEnums.Outcome.WON:
 		hp_lost_per_wave.append(hp_before - st.lighthouse_hp)  # the wave it ended in
 	var towers_final := {}  ## "<def>_L1" / "<def>_L2" / "<def>_<branch>" -> standing count
 	for t in st.towers:

@@ -34,6 +34,7 @@ var sandbox: bool:
 		debug.sandbox = v
 
 var board: Board
+var board_3d: Board3D  ## LT-128: the b2 ground in 3D; null in the flat view
 ## LT-84: the board overlay's selection; the panels write it, the board redraws on change.
 var selection := SelectionModel.new()
 var lighting: Lighting  ## LT-8: darkness, beam, tower lights, sea fog (visual only)
@@ -86,10 +87,14 @@ func _ready() -> void:
 	board.cell_clicked.connect(_on_cell_clicked)
 	board.outside_clicked.connect(close_panels)
 	board.enemy_clicked.connect(_on_enemy_clicked)
+	if debug.view == DebugArgs.VIEW_B2:
+		_add_board_3d()
 	lighting = Lighting.new()
 	lighting.name = "Lighting"
-	lighting.setup(self, self)
-	board.add_child(lighting)
+	# LT-128 §1, §3.2: under b2 the darkness is the board SubViewport's; Lighting adds
+	# FigureDarkness on this canvas for the upright figures
+	lighting.setup(self, board_3d.viewport if board_3d != null else self)
+	board.ground_root.add_child(lighting)  # LT-128 §1: lights and fog lie on the ground
 	sanity_fx = SanityFx.new()
 	sanity_fx.name = "SanityFx"
 	sanity_fx.game = self
@@ -125,6 +130,27 @@ func _ready() -> void:
 	hud.refresh()
 
 
+## LT-128 §2 (b2): the projection with the debug tilt/fov, the camera's §4 fit (zoom 1) for
+## V as the day starts (the play rect left of the side panel, so SidePanel.sync_visible
+## needs no ease), then Board3D, which takes over board.ground_root.
+func _add_board_3d() -> void:
+	var proj := BoardProjection.new()
+	proj.viewport_size = BoardProjection.base_size()
+	if debug.tilt >= 0.0:
+		proj.tilt_deg = debug.tilt
+	if debug.fov > 0.0:
+		proj.fov_deg = debug.fov
+	board.view.proj = proj
+	var v := BoardView.play_rect()
+	v.end.x = minf(v.end.x, SidePanel.panel_rect().position.x)
+	board.camera.visible_rect = v
+	board.camera.fit()
+	board_3d = Board3D.new(board.view, board.ground_root)
+	board_3d.scale_override = debug.board_scale
+	add_child(board_3d)
+	move_child(board_3d, board.get_index())
+
+
 func _process(delta: float) -> void:
 	advance(delta)
 
@@ -145,7 +171,7 @@ func spike_context(now_usec: int) -> Dictionary:
 	return {
 		"t": "%.2fs" % (now_usec / 1000000.0),
 		"tick": st.tick,
-		"sanity": SimState.SanityState.keys()[st.sanity_state],
+		"sanity": SimEnums.SanityState.keys()[st.sanity_state],
 		"enemies": st.enemies.size(),
 		"towers": st.towers.size(),
 		"effects": board.fx_layer.effects.size() if board != null else 0,
@@ -265,20 +291,20 @@ func close_panels() -> void:
 ## LT-32 §4: the HUD's crew button: the crew view replaces whatever the side panel shows.
 func open_crew_panel() -> void:
 	close_panels()
-	if snapshot.outcome == SimState.Outcome.NONE:
+	if snapshot.outcome == SimEnums.Outcome.NONE:
 		crew_panel.open()
 
 
 func _on_cell_clicked(cell: Vector2i) -> void:
 	close_panels()
-	if snapshot.outcome != SimState.Outcome.NONE:
+	if snapshot.outcome != SimEnums.Outcome.NONE:
 		return
 	if cell == snapshot.map.lighthouse:
 		lighthouse_panel.open()
 	elif snapshot.tower_at(cell) != null:
 		tower_panel.open_for(snapshot.tower_at(cell).id)
 	elif snapshot.map.is_buildable(cell) \
-			and (snapshot.phase != SimState.Phase.WAVE or sim.config.crew_on()):
+			and (snapshot.phase != SimEnums.Phase.WAVE or sim.config.crew_on()):
 		picker.open_for(cell)  # LT-66 §2: by night only the reserve-post list (crew on)
 	else:
 		return
@@ -288,7 +314,7 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 ## LT-66 §4: a night click on a drawn enemy opens its monster card.
 func _on_enemy_clicked(id: int) -> void:
 	close_panels()
-	if snapshot.outcome == SimState.Outcome.NONE:
+	if snapshot.outcome == SimEnums.Outcome.NONE:
 		monster_card.open_for(id)
 		if board.last_pos.has(id):  # LT-66 §6.1 auto-reveal at the drawn position
 			board.camera.reveal(board.last_pos[id])

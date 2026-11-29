@@ -263,7 +263,7 @@ func test_night_puts_only_by_day_in_the_title() -> void:
 	var cell := _buildable(3)
 	assert_int(_game.commands.call_wave()).is_equal(R.OK)
 	_game.sim.step()
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	await _open(cell)
 	assert_str(_game.picker.title_label.text).is_equal("Only by day")
 	for id: String in _config.towers:

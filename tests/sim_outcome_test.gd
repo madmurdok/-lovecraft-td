@@ -20,7 +20,7 @@ func test_leak_removes_enemy_and_reports_damage_and_hp_after() -> void:
 	assert_int(sim.state.lighthouse_hp).is_equal(19)
 	assert_object(sim.enemy_by_id(id)).is_null()
 	assert_array(sim.state.enemies).is_empty()
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 
 
 func test_leak_damage_comes_from_the_enemy_def() -> void:
@@ -52,12 +52,12 @@ func test_hp_zero_is_lost_with_one_outcome_and_tick_frozen() -> void:
 	assert_int(outcomes[0].tick).is_equal(90)
 	assert_int(outcomes[0].id).is_equal(0)
 	assert_dict(outcomes[0].data).is_equal({"result": "lost"})
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 
 	var after := run(sim, 25)
 	assert_int(sim.state.tick).is_equal(90)
 	assert_array(after).is_empty()
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 
 
 func test_hp_floors_at_zero_and_every_leak_of_the_tick_is_reported() -> void:
@@ -87,7 +87,7 @@ func test_hp_floor_when_leak_damage_overshoots() -> void:
 	assert_int(leaks[0].data["hp_after"]).is_equal(1)
 	assert_int(leaks[1].data["hp_after"]).is_equal(0)
 	assert_int(sim.state.lighthouse_hp).is_equal(0)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 
 
 # --- win --------------------------------------------------------------------
@@ -97,14 +97,14 @@ func test_win_when_exhausted_and_last_real_enemy_killed() -> void:
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(ScriptedSpawner.new([[1, "cultist"]]))
 	run(sim, 3)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 	sim.apply_damage(sim.state.enemies[0].id, 1000.0, "test")
 	var events := run(sim, 1)
 	var outcomes := of_type(events, SimEvent.Type.OUTCOME)
 	assert_int(outcomes.size()).is_equal(1)
 	assert_int(outcomes[0].tick).is_equal(4)
 	assert_dict(outcomes[0].data).is_equal({"result": "won"})
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	run(sim, 5)
 	assert_int(sim.state.tick).is_equal(4)
 
@@ -126,7 +126,7 @@ func test_no_win_while_spawner_has_pending_entries() -> void:
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(ScriptedSpawner.new([[50, "cultist"]]))
 	run(sim, 49)  # nothing alive yet, but more will spawn
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 
 
 func test_no_win_while_a_real_enemy_is_alive() -> void:
@@ -135,7 +135,7 @@ func test_no_win_while_a_real_enemy_is_alive() -> void:
 	sim.set_spawner(ScriptedSpawner.new([[1, "cultist"]]))
 	var events := run(sim, 149)  # exhausted after tick 1; leaks on 151
 	assert_array(of_type(events, SimEvent.Type.OUTCOME)).is_empty()
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 
 
 ## Deviation A: without a spawner nothing is ever "exhausted".
@@ -144,7 +144,7 @@ func test_without_spawner_the_run_never_wins() -> void:
 	var sim := Simulation.new(cfg, SEED)
 	sim.spawn_enemy("cultist")
 	run(sim, 100)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 	assert_int(sim.state.tick).is_equal(100)
 
 
@@ -158,7 +158,7 @@ func test_lose_takes_precedence_over_win_on_the_same_tick() -> void:
 	assert_int(outcomes.size()).is_equal(1)
 	assert_dict(outcomes[0].data).is_equal({"result": "lost"})
 	assert_int(outcomes[0].tick).is_equal(31)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 
 
 # --- fakes ------------------------------------------------------------------
@@ -177,7 +177,7 @@ func test_fake_at_the_lighthouse_dissolves_without_leaking() -> void:
 	assert_dict(gone[0].data).is_equal({"reason": "lighthouse"})
 	assert_int(sim.state.lighthouse_hp).is_equal(1)
 	assert_object(sim.enemy_by_id(id)).is_null()
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 
 
 func test_live_fake_does_not_block_the_win() -> void:
@@ -204,7 +204,7 @@ func test_after_lost_spawn_damage_and_step_change_nothing() -> void:
 	run(sim, 30)
 	var survivor := sim.spawn_enemy("cultist")
 	run_to(sim, 60)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	var e := sim.enemy_by_id(survivor)
 	assert_object(e).is_not_null()
 	var next_id := sim.state.next_id
@@ -231,7 +231,7 @@ func test_after_won_spawn_and_damage_change_nothing() -> void:
 	var fake := sim.spawn_enemy("cultist", true)
 	sim.set_spawner(ScriptedSpawner.new([]))
 	run(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	var next_id := sim.state.next_id
 	var e := sim.enemy_by_id(fake)
 	assert_int(sim.spawn_enemy("hybrid")).is_equal(0)

@@ -213,7 +213,7 @@ func test_a_disabled_tower_counts_its_cooldown_fires_nothing_and_draws_nothing()
 	sim.drain_events()
 	sim.state.sanity = 0.0
 	sim.state.sanity_state = sim.sanity_state_for(0.0)
-	assert_int(sim.state.sanity_state).is_equal(SimState.SanityState.MADNESS)
+	assert_int(sim.state.sanity_state).is_equal(SimEnums.SanityState.MADNESS)
 	assert_bool(necro.stats().madness_affected).is_true()
 	var towers: Array[SimTower] = [rifle, necro]
 	for t in towers:

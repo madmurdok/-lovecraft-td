@@ -1,8 +1,9 @@
 class_name BoardLayer
 extends Node2D
 ## LT-84 (LT-65 §3.4): base of the board's drawing layers (PhantomLayer, EntityLayer,
-## FxLayer, OverlayLayer). Each is a child Node2D of the Board with its own _draw, under the
-## same CanvasModulate and light mask as the board. Board adds them in draw order and
+## FxLayer, OverlayLayer, and LT-128's GroundLayers). Each is a Node2D under the Board (the
+## upright ones) or its GroundRoot (the ground ones) with its own _draw, under the same
+## CanvasModulate and light mask as the board. Board adds them in draw order and
 ## queues all of them on every board redraw. Shared render state stays on the Board:
 ## `game`, `alpha` (clock interpolation), `time` (effects seconds), `last_pos` (enemy
 ## positions EntityLayer drew) and the flicker helpers.
@@ -21,3 +22,9 @@ var alpha: float:  ## render interpolation between the last two ticks
 ## layers read its snapshot, built in Game.setup.
 func has_sim() -> bool:
 	return game != null and game.sim != null and game.snapshot != null
+
+
+## LT-128 §1: the ground half of this layer, drawn on `ci` (its GroundLayer in GroundRoot)
+## through view.ground / view.ring only. Layers with nothing on the ground keep this no-op.
+func draw_ground(_ci: CanvasItem) -> void:
+	pass

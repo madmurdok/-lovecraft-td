@@ -1,9 +1,9 @@
 class_name SummonReachTest
 extends TowerTestBase
 ## LT-103 owner Q2: the optional effect keys summon_contact (how close a unit holds an enemy)
-## and summon_leash (whom it engages, cells from its summon spot). Absent, they are today's
-## constants: AllySystem.ALLY_CONTACT (0.4) and range + 1; set, the circle's units use them
-## (Level.summon_contact/summon_leash -> spawn_ally -> AllySystem._holds, move_allies).
+## and summon_leash (whom it engages, cells from its summon spot). LT-133: data writes them
+## (0.4 and range + 1, the old code defaults); absent they are 0; set, the circle's units use
+## them (Level.summon_contact/summon_leash -> spawn_ally -> AllySystem._holds, move_allies).
 ## Map: TowerTestBase's 15x3 line; tower and unit home at (7.5, 1.5).
 
 const SC := "summoning_circle"
@@ -25,13 +25,12 @@ func _ally(sim: Simulation, contact: float) -> SimAlly:
 
 # --- Level -------------------------------------------------------------------------------
 
-func test_absent_keys_are_todays_constants() -> void:
+func test_absent_keys_are_neutral() -> void:
 	var l := TowerDef.Level.new()
 	l.range_cells = 2.5
 	l.effects = {"summon_max": 1.0}
-	assert_float(AllySystem.ALLY_CONTACT).is_equal(0.4)
-	assert_float(l.summon_contact()).is_equal(0.4)
-	assert_float(l.summon_leash()).is_equal(3.5)
+	assert_float(l.summon_contact()).is_equal(0.0)
+	assert_float(l.summon_leash()).is_equal(0.0)
 
 
 func test_set_keys_are_used() -> void:
@@ -57,21 +56,21 @@ func test_a_circle_gives_its_unit_the_level_contact_and_leash() -> void:
 	assert_float(a.leash).is_equal(6.0)
 
 
-func test_a_circle_without_the_keys_gives_todays_contact_and_leash() -> void:
+func test_a_circle_from_data_gives_the_old_default_contact_and_leash() -> void:
 	var sim := _sim()
 	var t := build(sim, SC)
 	sim.drain_events()
 	var ev := of_type(run(sim, 1), SimEvent.Type.ALLY_SUMMONED)
 	assert_int(ev.size()).is_equal(1)
 	var a := sim.ally_by_id(ev[0].id)
-	assert_float(a.contact).is_equal(AllySystem.ALLY_CONTACT)
+	assert_float(a.contact).is_equal(0.4)
 	assert_float(a.leash).is_equal(t.stats().range_cells + 1.0)
 
 
 # --- AllySystem ------------------------------------------------------------------------------
 
 ## move_allies: a unit with contact 1.5 holds an enemy 1 cell away on its first move; one
-## with the default 0.4 has to walk most of the way first.
+## with data's 0.4 has to walk most of the way first.
 func test_move_allies_holds_within_the_units_contact() -> void:
 	var sim := _sim()
 	var wide := _ally(sim, 1.5)
@@ -79,7 +78,7 @@ func test_move_allies_holds_within_the_units_contact() -> void:
 	sim.step()
 	assert_int(wide.held_id).is_equal(e.id)
 	var sim2 := _sim()
-	var narrow := _ally(sim2, AllySystem.ALLY_CONTACT)
+	var narrow := _ally(sim2, 0.4)
 	put(sim2, "cultist", 7.0)
 	sim2.step()
 	assert_int(narrow.held_id).is_equal(-1)

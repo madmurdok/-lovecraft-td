@@ -215,8 +215,8 @@ func any_view_open() -> bool:
 ## the picker), so NONE and DONE count as day.
 func sync_visible() -> void:
 	var s := game.snapshot
-	visible = s != null and s.outcome == SimState.Outcome.NONE \
-		and (s.phase != SimState.Phase.WAVE or any_view_open())  # night = WAVE, as game.gd
+	visible = s != null and s.outcome == SimEnums.Outcome.NONE \
+		and (s.phase != SimEnums.Phase.WAVE or any_view_open())  # night = WAVE, as game.gd
 	if game.board != null:  # LT-66 §6.3: a changed visible rect eases the pan to its clamp
 		game.board.camera.set_visible_rect(board_visible_rect())
 

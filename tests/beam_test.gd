@@ -8,8 +8,8 @@ extends WaveTestBase
 ## (14, 0), centre (14.5, 0.5); the path row lies on the axis of the starting beam (-1, 0).
 
 const T := SimEvent.Type
-const S := SimState.SanityState
-const P := SimState.Phase
+const S := SimEnums.SanityState
+const P := SimEnums.Phase
 const RIFLE := "rifleman"
 const SIGN := "elder_sign"
 const NECRO := "necronomicon_reader"
@@ -388,7 +388,7 @@ func test_upgrade_refusals_in_order() -> void:
 	assert_int(sim.state.phase).is_equal(P.WAVE)
 	sim.state.gold = 100000
 	_refused(sim, sim.upgrade_lighthouse, R.NOT_BUILD_PHASE)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	_refused(sim, sim.upgrade_lighthouse, R.OUTCOME_REACHED)
 
 
@@ -577,7 +577,7 @@ func test_buy_oil_refusals_in_order() -> void:
 	sim.state.gold = 100000
 	sim.call_wave()
 	_refused(sim, sim.buy_oil, R.NOT_BUILD_PHASE)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	_refused(sim, sim.buy_oil, R.OUTCOME_REACHED)
 
 
@@ -634,7 +634,7 @@ func test_fire_flare_refusals_in_order() -> void:
 	sim.state.phase = P.DONE
 	_refused(sim, sim.fire_flare, R.NOT_NIGHT)
 	sim.state.phase = P.WAVE
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	_refused(sim, sim.fire_flare, R.OUTCOME_REACHED)
 
 

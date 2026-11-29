@@ -15,7 +15,8 @@ const GRID_VALUE := {"burst_targets": 2.0, "pierce": 1.0, "fuse_seconds": 1.0,
 	"aoe_radius": 1.0, "sanity_scaling": 1.0, "banish_cells": 2.0, "summon_max": 1.0}
 const COMPANIONS := {"fuse_seconds": {"aoe_radius": 1.0},
 	"banish_cells": {"banish_max_hp": 100.0},
-	"summon_max": {"summon_hp": 10.0, "summon_lifetime": 5.0, "summon_speed": 1.0}}
+	"summon_max": {"summon_hp": 10.0, "summon_lifetime": 5.0, "summon_speed": 1.0,
+		"summon_contact": 0.4, "summon_leash": 3.0}}
 const SLOTS := [[0, ""], [1, ""], [2, "a"], [2, "b"]]
 
 

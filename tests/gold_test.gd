@@ -100,7 +100,7 @@ func test_wave_bonus_after_outcome_is_zero_and_changes_nothing() -> void:
 	var leaker := put(sim, "cultist", 14.0)
 	leaker.distance = leaker.route.length
 	run(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	var gold := sim.state.gold
 	assert_int(sim.award_wave_bonus(3)).is_equal(0)
 	assert_int(sim.state.gold).is_equal(gold)
@@ -191,7 +191,7 @@ func test_sell_after_outcome_is_refused_and_keeps_the_tower() -> void:
 	var leaker := put(sim, "cultist", 14.0)
 	leaker.distance = leaker.route.length
 	run(sim, 1)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.LOST)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.LOST)
 	var gold := sim.state.gold
 	sim.drain_events()
 	assert_int(sim.sell_tower(t.id)).is_equal(R.OUTCOME_REACHED)

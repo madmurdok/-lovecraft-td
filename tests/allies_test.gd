@@ -5,7 +5,7 @@ extends TowerTestBase
 ## enemy it may engage (live, not a revealed fake, ground only unless it flies, not held by
 ## another unit, within `leash` of its home), holds it on contact (<= 0.4 cells: the enemy
 ## does not move) and both trade damage: the unit deals max(0, dps - armor) per second, the
-## enemy its contact_dps (default leak_damage x 10). The unit is gone at 0 HP or after its
+## enemy its contact_dps (data: leak_damage x 10). The unit is gone at 0 HP or after its
 ## lifetime. Units are spawned here through the generic Simulation.spawn_ally (tower 0), so
 ## these tests do not depend on the circle's numbers; tests/summoning_circle_test.gd pins
 ## the tower. Map: TowerTestBase's 15x3 line; an enemy `put` at c cells is at (c + 0.5, 0.5),
@@ -31,7 +31,7 @@ func _sim(enemy_edits := {}) -> Simulation:
 ## A ghoul-like unit (L1 numbers by default) with no tower; lifetime 0 = none.
 func _ally(sim: Simulation, flying := false, lifetime := 0, at := HOME, hp := 120.0,
 		dps := 15.0, speed := 1.5, leash := LEASH) -> SimAlly:
-	var id := sim.spawn_ally(0, SRC, at, hp, dps, speed, flying, lifetime, leash)
+	var id := sim.spawn_ally(0, SRC, at, hp, dps, speed, flying, lifetime, leash, CONTACT)
 	assert_int(id).is_greater(0)
 	return sim.ally_by_id(id)
 
@@ -89,18 +89,18 @@ func test_spawn_ally_takes_the_next_entity_id_and_emits_ally_summoned() -> void:
 
 func test_spawn_ally_refuses_no_hp_and_a_finished_run() -> void:
 	var sim := _sim()
-	assert_int(sim.spawn_ally(0, SRC, HOME, 0.0, 15.0, 1.5, false, 0, LEASH)).is_equal(0)
-	sim.state.outcome = SimState.Outcome.LOST
-	assert_int(sim.spawn_ally(0, SRC, HOME, 120.0, 15.0, 1.5, false, 0, LEASH)).is_equal(0)
+	assert_int(sim.spawn_ally(0, SRC, HOME, 0.0, 15.0, 1.5, false, 0, LEASH, CONTACT)).is_equal(0)
+	sim.state.outcome = SimEnums.Outcome.LOST
+	assert_int(sim.spawn_ally(0, SRC, HOME, 120.0, 15.0, 1.5, false, 0, LEASH, CONTACT)).is_equal(0)
 	assert_int(sim.state.allies.size()).is_equal(0)
 	assert_int(of_type(sim.drain_events(), T.ALLY_SUMMONED).size()).is_equal(0)
 
 
 func test_allies_of_lists_the_live_units_of_one_tower_in_id_order() -> void:
 	var sim := _sim()
-	var a := sim.spawn_ally(5, SRC, HOME, 10.0, 1.0, 1.0, false, 0, LEASH)
-	sim.spawn_ally(6, SRC, HOME, 10.0, 1.0, 1.0, false, 0, LEASH)
-	var c := sim.spawn_ally(5, SRC, HOME, 10.0, 1.0, 1.0, false, 0, LEASH)
+	var a := sim.spawn_ally(5, SRC, HOME, 10.0, 1.0, 1.0, false, 0, LEASH, CONTACT)
+	sim.spawn_ally(6, SRC, HOME, 10.0, 1.0, 1.0, false, 0, LEASH, CONTACT)
+	var c := sim.spawn_ally(5, SRC, HOME, 10.0, 1.0, 1.0, false, 0, LEASH, CONTACT)
 	var mine := sim.allies_of(5)
 	assert_array(mine.map(func(x: SimAlly) -> int: return x.id)).is_equal([a, c])
 	assert_int(sim.allies_of(7).size()).is_equal(0)

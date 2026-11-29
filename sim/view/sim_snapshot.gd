@@ -12,8 +12,8 @@ var allies: Array[AllyRecord] = []
 
 # Scalars, copied from SimState.
 var tick := 0
-var outcome := SimState.Outcome.NONE
-var phase := SimState.Phase.NONE
+var outcome := SimEnums.Outcome.NONE
+var phase := SimEnums.Phase.NONE
 var wave_index := 0
 var waves_total := 0
 var build_ticks_left := 0
@@ -21,7 +21,7 @@ var gold := 0
 var relics: Dictionary[String, int] = {}  ## a copy: writing it changes nothing in the sim
 var sanity := 0.0
 var sanity_cap := 0.0
-var sanity_state := SimState.SanityState.LUCID
+var sanity_state := SimEnums.SanityState.LUCID
 var lighthouse_hp := 0
 var lighthouse_level := 0
 var night_luck := 1.0

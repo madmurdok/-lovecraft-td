@@ -65,7 +65,7 @@ static func effect_lines(effects: Dictionary, suffix := true) -> PackedStringArr
 				present = true
 			if TowerStatsModel.is_pending(key):
 				pending = true
-		if present:
+		if present and not entry.get("hidden", false):
 			out.append(EffectText.line_text(entry, effects)
 				+ (COMING_SOON if pending and suffix else ""))
 	for key: String in effects:

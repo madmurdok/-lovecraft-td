@@ -100,7 +100,7 @@ func _sim(gold := 0, cfg: GameConfig = null) -> Simulation:
 	var sim := Simulation.new(cfg, 1000)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	sim.state.gold = gold
 	sim.drain_events()
 	return sim
@@ -371,7 +371,7 @@ func test_a_refused_upgrade_mid_wave_ends_the_round_without_building() -> void:
 		_place(sim, RIFLE)
 	assert_int(sim.call_wave()).is_equal(R.OK)
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	sim.state.gold = 10000
 	sim.drain_events()
 	var log_size := sim.state.command_log.size()
@@ -565,9 +565,9 @@ func test_run_line_counts_madness_entries_and_exits_from_state_changes() -> void
 		for ev in evs:
 			if ev.type != SimEvent.Type.SANITY_STATE_CHANGED:
 				continue
-			if ev.data["new"] == SimState.SanityState.MADNESS:
+			if ev.data["new"] == SimEnums.SanityState.MADNESS:
 				seen[0] += 1
-			elif ev.data["old"] == SimState.SanityState.MADNESS:
+			elif ev.data["old"] == SimEnums.SanityState.MADNESS:
 				seen[1] += 1)
 	var run_line: Dictionary = bot.call("_play", "mundane", 1000)
 	assert_int(run_line["madness_entries"]).is_equal(seen[0])
@@ -830,7 +830,7 @@ func _counting_five_l3(gold: int) -> CountingSim:
 	var sim := CountingSim.new(cfg, 1000)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	sim.state.gold = gold
 	sim.drain_events()
 	for i in 5:
@@ -867,13 +867,13 @@ func test_the_lighthouse_is_tried_again_the_next_day() -> void:
 	var b := _strat()
 	b.act(sim, "mundane", 5, {})
 	assert_int(sim.lighthouse_calls).is_equal(1)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	var steps := 0
-	while sim.state.phase != SimState.Phase.BUILD and steps < 100000:
+	while sim.state.phase != SimEnums.Phase.BUILD and steps < 100000:
 		sim.step()
 		steps += 1
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 	sim.state.gold = lh_cost  # day 2: the same bot affords the level
 	sim.state.oil = real_config().economy.flare.cost_oil - 4  # LT-71: the same 4-oil top-up as before
 	sim.drain_events()

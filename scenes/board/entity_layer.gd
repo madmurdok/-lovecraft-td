@@ -8,6 +8,10 @@ extends BoardLayer
 ## figures (_draw_post), with no plate, letter, border or level pips. Reads
 ## the snapshot only (LT-85). Writes `board.last_pos` (enemy id -> drawn position), which the ward
 ## pulse, FxLayer's hit positions and astray spots read.
+## LT-128 §1 (LT-126 L1): the ground parts (aura discs, tower plates and borders, slow-mark
+## rings, summon leash rings, ally claw lines) draw in draw_ground on the GroundEntityLayer,
+## under every figure; _draw keeps the upright figures. LT-128 I2: body_anchor and
+## tower_anchor are the one place a body or a tower glyph is anchored, for draw and pick.
 
 const LIT_MARK_COLOR := Color(1.0, 0.95, 0.6)  ## LT-30: tower inside a beam
 ## LT-70 §5: the plate fill of a lit (amber) and a shadowed (violet) tower, and the weight
@@ -87,39 +91,86 @@ const BANISH_LID_CELLS := 0.33
 
 
 ## LT-126 (LT-64 §1.3): the kinds of the one depth-sorted figure pass, in their tie order:
-## at equal depth towers are drawn first, then enemies, then the summon leash rings, then
-## allies (the top-down order, so the identity view draws exactly what it drew before).
-enum Fig { TOWER, ENEMY, LEASH, ALLY }
+## at equal depth towers are drawn first, then enemies, then allies (the top-down order, so
+## the identity view draws what it drew before). LT-128: the summon leash ring left this
+## pass for the ground (draw_ground).
+enum Fig { TOWER, ENEMY, ALLY }
 
 var _flicker := 0.0  ## board.flicker_strength() for this draw's enemies (_draw_figures)
 var _madness := 0.0  ## the sanity madness grade for this draw's enemies (_draw_figures)
+## LT-128 §3.2 (b2): the CPU light gain of the figure being drawn (_lit); flat mode and day
+## leave _tint false, so every colour is drawn as given.
+var figure_light := FigureLight.new()
+var _tint := false
+var _gain := Color.WHITE
+## LT-128 §3.1: the figure being drawn: its scale k (1 at identity) and anchor, which its
+## text (_figure_text) and 3D-placed parts read; set per figure in _draw_figures.
+var _fig_k := 1.0
+var _fig_a := Vector2.ZERO
 
 
 func _draw() -> void:
 	if not has_sim():
 		return
+	_draw_figures(game.snapshot)
+
+
+## LT-128 §1 (LT-126 L1): the ground half, on `ci` (the GroundEntityLayer), under every
+## figure: the auras, then tower plates, slow marks, leash rings and claw lines in the
+## figure tie order (towers, enemies, leashes, allies; the ground needs no depth sort). It
+## runs before _draw in a frame (Board._draw), so the ward pulse reads last frame's
+## `board.last_pos` as before; the claw line reads this frame's positions from `pos`.
+func draw_ground(ci: CanvasItem) -> void:
+	if not has_sim():
+		return
 	var s := game.snapshot
-	_draw_auras(s)  # ground, under every figure; reads last frame's last_pos (ward pulse)
-	_draw_figures(s)
+	_draw_auras(s, ci)
+	_begin_figures()
+	for t in s.towers:
+		if not t.post:
+			_draw_tower_ground(ci, t)
+	var pos: Dictionary[int, Vector2] = {}
+	for e in s.enemies:
+		var p := e.position(alpha)
+		pos[e.id] = p
+		_draw_enemy_ground(ci, e, p)
+	for t in s.towers:
+		if LookCatalog.row(Board.shot_kind(t))["area"] == "summon_ring":
+			_draw_leash(ci, t)
+	for a in s.allies:
+		_draw_ally_ground(ci, a, a.position(alpha), pos)
 
 
-## LT-126 (LT-64 §1.3): towers (and posts), enemies, summon leash rings and allies in ONE
-## list sorted by figure_before (BoardView.depth, then Fig, then snapshot index), so under
-## an angled view a figure in front covers one behind. Refreshes `board.last_pos` for every
-## enemy before any figure is drawn (an ally's claw line reads it). Visual only.
-## The leash ring is ground (G) kept in this pass only for today's order (it covers the
-## enemies); under b2 the ground draws move into the board plane.
-func _draw_figures(s: SimSnapshot) -> void:
-	board.last_pos.clear()
+## LT-128 I2: where an upright body standing at ground point `p` (cells) is drawn, in board
+## px (project's frame). Board.enemy_at_screen picks round the same point (+ origin()).
+func body_anchor(p: Vector2) -> Vector2:
+	return view.project(p)
+
+
+## LT-128 I2: where the glyph and marks of the tower on `cell` are drawn, in board px; the
+## tower end of a shot line (FxLayer) starts there.
+func tower_anchor(cell: Vector2i) -> Vector2:
+	return view.cell_centre(cell)
+
+
+## The per-draw enemy state both halves read: flicker strength and madness grade.
+func _begin_figures() -> void:
 	_flicker = board.flicker_strength()
 	# LT-23 Q10: the smoothed madness grade tints and outlines every enemy alike.
 	_madness = game.sanity_fx.madness if game.sanity_fx != null else 0.0
+
+
+## LT-126 (LT-64 §1.3): towers (and posts), enemies and allies in ONE list sorted by
+## figure_before (BoardView.depth, then Fig, then snapshot index), so under an angled view
+## a figure in front covers one behind. Refreshes `board.last_pos` for every enemy before
+## any figure is drawn. Visual only. LT-128: upright parts only (draw_ground has the rest).
+func _draw_figures(s: SimSnapshot) -> void:
+	board.last_pos.clear()
+	_begin_figures()
 	var figs: Array[Array] = []
 	for i in s.towers.size():
 		var t := s.towers[i]
 		figs.append([view.depth(t.centre), Fig.TOWER, i, t])
-		if LookCatalog.row(Board.shot_kind(t))["area"] == "summon_ring":
-			figs.append([view.depth(t.centre), Fig.LEASH, i, t])
 	for i in s.enemies.size():
 		var e := s.enemies[i]
 		var p := e.position(alpha)
@@ -130,16 +181,57 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var p := a.position(alpha)
 		figs.append([view.depth(p), Fig.ALLY, i, a, p])
 	figs.sort_custom(figure_before)
+	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
+	_tint = view.proj != null and game.lighting != null and figure_light.prepare(game.lighting)
 	for f in figs:
+		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (b2 only: 1
+		# at identity, where no transform is set). Text is not scaled (_figure_text).
+		var p: Vector2 = f[3].centre if f[1] == Fig.TOWER else f[4]
+		if _tint:
+			_gain = figure_light.gain(p)
+		var k := view.figure_scale(p)
+		_fig_k = k
+		if k != 1.0:
+			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else body_anchor(p)
+			_fig_a = a
+			draw_set_transform(a * (1.0 - k), 0.0, Vector2(k, k))
 		match f[1]:
 			Fig.TOWER:
 				_draw_tower(f[3])
 			Fig.ENEMY:
 				_draw_enemy(f[3], f[4])
-			Fig.LEASH:
-				_draw_leash(f[3])
 			Fig.ALLY:
 				_draw_ally(f[3], f[4])
+		if k != 1.0:
+			draw_set_transform(Vector2.ZERO)
+	_tint = false
+	_fig_k = 1.0
+
+
+## LT-128 §3.1: the font size of `size` px text on a figure drawn at scale `k`: `size` at
+## identity, else maxi(9, roundi(size * k)), so the glyph is rasterised at its drawn size.
+static func figure_font_size(size: int, k: float) -> int:
+	return size if k == 1.0 else maxi(9, roundi(size * k))
+
+
+## LT-128 §3.1: `text` at local point `pos` of the figure being drawn, without the figure's
+## scale transform: at _fig_a + k * (pos - _fig_a), font size figure_font_size, so glyphs stay
+## raster-sharp. At k 1 a plain draw_string.
+func _figure_text(pos: Vector2, text: String, size: int, color: Color) -> void:
+	if _fig_k == 1.0:
+		draw_string(ThemeDB.fallback_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+		return
+	draw_set_transform(Vector2.ZERO)
+	draw_string(ThemeDB.fallback_font, _fig_a + (pos - _fig_a) * _fig_k, text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, figure_font_size(size, _fig_k), color)
+	draw_set_transform(_fig_a * (1.0 - _fig_k), 0.0, Vector2(_fig_k, _fig_k))
+
+
+## LT-128 §3.2: colour `c` lit by this figure's CPU gain (rgb only); `c` itself when not tinting.
+func _lit(c: Color) -> Color:
+	if not _tint:
+		return c
+	return Color(c.r * _gain.r, c.g * _gain.g, c.b * _gain.b, c.a)
 
 
 ## LT-126: the figure order, a strict total order on [depth, Fig, snapshot index, ...]:
@@ -218,45 +310,53 @@ static func tower_anchors(centre: Vector2) -> Dictionary:
 		"pip": centre + PIP_OFFSET, "branch": centre + BRANCH_OFFSET}
 
 
+## LT-128 (LT-126 L1): the ground part of a tower: its plate (tinted by lit / shadow state
+## and the BUILD preview) and borders on the tile, on `ci`. A post has none.
+func _draw_tower_ground(ci: CanvasItem, t: TowerRecord) -> void:
+	var c := attack_color(Board.shot_kind(t))
+	var preview := board.overlay_layer.preview_cast(t)
+	view.fill_cell(ci, t.cell, plate_color(t, preview), PLATE_INSET)
+	var border := state_border(t, preview)
+	if border.a > 0.0:  # LT-70 §5: outside the attack-colour frame, inside the cell
+		var w := STATE_BORDER if preview.is_empty() else PREVIEW_BORDER
+		view.outline_cell(ci, t.cell, border, w, PLATE_INSET - (w * 0.5 + 1.0))
+	view.outline_cell(ci, t.cell, c, 2.0, PLATE_INSET)
+
+
+## The upright part of a tower (its plate and borders are ground, _draw_tower_ground): the
+## letter plate, letter, corner mark, level pips and branch letter round tower_anchor.
 func _draw_tower(t: TowerRecord) -> void:
 	if t.post:
 		_draw_post(t)
 		return
-	var at := tower_anchors(view.cell_centre(t.cell))
+	var at := tower_anchors(tower_anchor(t.cell))
 	var c := attack_color(Board.shot_kind(t))
-	var preview := board.overlay_layer.preview_cast(t)
-	view.fill_cell(self, t.cell, plate_color(t, preview), PLATE_INSET)
-	var border := state_border(t, preview)
-	if border.a > 0.0:  # LT-70 §5: outside the attack-colour frame, inside the cell
-		var w := STATE_BORDER if preview.is_empty() else PREVIEW_BORDER
-		view.outline_cell(self, t.cell, border, w, PLATE_INSET - (w * 0.5 + 1.0))
-	view.outline_cell(self, t.cell, c, 2.0, PLATE_INSET)
 	# LT-28: a dark plate under the letter keeps it readable where the beam washes the
 	# light tile out (the plate stays dark under the light; the letter's colour is over 1).
-	draw_rect(at["plate"], COLOR_LETTER_PLATE)
-	draw_string(ThemeDB.fallback_font, at["glyph"], t.def.glyph,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, c)
+	draw_rect(at["plate"], _lit(COLOR_LETTER_PLATE))
+	_figure_text(at["glyph"], t.def.glyph, 16, _lit(c))
 	# LT-30: a lit tower (a beam sweeps its centre) gets a small bright corner mark.
 	if t.lit:
-		draw_circle(at["mark"], 3.5, LIT_MARK_COLOR)
+		draw_circle(at["mark"], 3.5, _lit(LIT_MARK_COLOR))
 	elif t.shadowed:  # LT-70 §5: the same corner, a dark violet dot with a pale rim
-		draw_circle(at["mark"], 3.5, SHADOW_MARK_COLOR)
-		draw_arc(at["mark"], 3.5, 0, TAU, 12, SHADOW_MARK_RIM, 1.0)
-	# LT-24 level mark: one pip per level along the bottom, the branch letter at L3.
+		draw_circle(at["mark"], 3.5, _lit(SHADOW_MARK_COLOR))
+		draw_arc(at["mark"], 3.5, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+	# LT-24 level mark: one pip per level along the bottom, the branch letter at L3 (black:
+	# no gain changes it).
 	for i in t.level + 1:
 		draw_rect(Rect2(at["pip"] + Vector2(PIP_STEP * i, 0), Vector2(4, 4)), Color.BLACK)
 	if not t.branch.is_empty():
-		draw_string(ThemeDB.fallback_font, at["branch"], t.branch,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.BLACK)
+		_figure_text(at["branch"], t.branch, 11, Color.BLACK)
 
 
 ## LT-32 §4: a reserve post: `t.crew` small figures side by side (head, body, legs and a
 ## musket held up at a slant) in its attack colour, no plate, letter, border or pips; the
 ## lit / shadowed corner dot as on a tower, so the beam's effect still reads.
 func _draw_post(t: TowerRecord) -> void:
-	var centre := view.cell_centre(t.cell)
+	var centre := tower_anchor(t.cell)
 	var c := attack_color(Board.shot_kind(t))
-	var glow := Color(c.r * POST_GLOW, c.g * POST_GLOW, c.b * POST_GLOW, 1.0)
+	var glow := _lit(Color(c.r * POST_GLOW, c.g * POST_GLOW, c.b * POST_GLOW, 1.0))
+	var rim := _lit(POST_RIM)
 	var n := maxi(1, t.crew)
 	var step := view.cells_to_px(POST_SPREAD_CELLS)
 	var head := view.cells_to_px(POST_HEAD_CELLS)
@@ -273,30 +373,31 @@ func _draw_post(t: TowerRecord) -> void:
 				neck + Vector2(head * 1.6, -body * 0.55)]),
 		]
 		for l in lines:
-			draw_line(l[0], l[1], POST_RIM, 4.0)
+			draw_line(l[0], l[1], rim, 4.0)
 		for l in lines:
 			draw_line(l[0], l[1], glow, 2.0)
 		var h := neck + Vector2(0, -head)
-		draw_circle(h, head + 1.0, POST_RIM)
+		draw_circle(h, head + 1.0, rim)
 		draw_circle(h, head, glow)
 	var mark: Vector2 = tower_anchors(centre)["mark"]
 	if t.lit:
-		draw_circle(mark, 3.5, LIT_MARK_COLOR)
+		draw_circle(mark, 3.5, _lit(LIT_MARK_COLOR))
 	elif t.shadowed:
-		draw_circle(mark, 3.5, SHADOW_MARK_COLOR)
-		draw_arc(mark, 3.5, 0, TAU, 12, SHADOW_MARK_RIM, 1.0)
+		draw_circle(mark, 3.5, _lit(SHADOW_MARK_COLOR))
+		draw_arc(mark, 3.5, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
 
 
 ## Elder Sign wards (LT-25 §1.3): a faint ring at the aura radius with 5 slowly turning
 ## dashes; brighter and pulsing while a drawn enemy is inside. LT-70 §5: a sign that casts
 ## shadow gets a faint dark fill, the opposite of the Searchlight's lit disc.
-## LT-104: dispatched on the look row's `area`; the colour is the row's.
-func _draw_auras(s: SimSnapshot) -> void:
+## LT-104: dispatched on the look row's `area`; the colour is the row's. LT-128: ground, on
+## `ci` (draw_ground).
+func _draw_auras(s: SimSnapshot, ci: CanvasItem) -> void:
 	for t in s.towers:
 		var look := LookCatalog.row(Board.shot_kind(t))
 		var area: String = look["area"]
 		if area == "searchlight":
-			_draw_searchlight(t, look["color"])
+			_draw_searchlight(ci, t, look["color"])
 			continue
 		if area != "ward":
 			continue
@@ -305,23 +406,23 @@ func _draw_auras(s: SimSnapshot) -> void:
 		var a := ward_alpha(t)
 		var bright := a > WARD_IDLE_ALPHA
 		if t.stats.casts_shadow():
-			draw_circle(view.ground(t.centre), view.cells_to_px(rc), WARD_SHADOW_FILL)
-		view.ring(self, t.centre, rc, Color(wc, a), 4.0 if bright else 2.0, 64)
+			ci.draw_circle(view.ground(t.centre), view.cells_to_px(rc), WARD_SHADOW_FILL)
+		view.ring(ci, t.centre, rc, Color(wc, a), 4.0 if bright else 2.0, 64)
 		var rot := board.time * TAU / WARD_TURN_SECONDS
 		for i in 5:
 			var st := rot + i * TAU / 5.0
-			view.ring(self, t.centre, rc, Color(wc, minf(1.0, a + 0.15)), 4.0, 6, st, st + 0.22)
+			view.ring(ci, t.centre, rc, Color(wc, minf(1.0, a + 0.15)), 4.0, 6, st, st + 0.22)
 
 
 ## LT-49: the Searchlight's aura: a faint disc and rim at the radius, and a beam wedge
 ## from the tower to the rim turning once per SEARCH_SWEEP_SECONDS (decoration: what is
-## revealed is the whole disc, sim state). `sc`: the look's colour (LT-104).
-func _draw_searchlight(t: TowerRecord, sc: Color) -> void:
+## revealed is the whole disc, sim state). `sc`: the look's colour (LT-104). Ground, on `ci`.
+func _draw_searchlight(ci: CanvasItem, t: TowerRecord, sc: Color) -> void:
 	var c := view.ground(t.centre)
 	var r := view.cells_to_px(t.stats.range_cells)
 	var a := ward_alpha(t)
-	draw_circle(c, r, Color(sc, SEARCH_DISC_ALPHA * (1.0 + a)))
-	view.ring(self, t.centre, t.stats.range_cells, Color(sc, a * 0.8), 2.0, 64)
+	ci.draw_circle(c, r, Color(sc, SEARCH_DISC_ALPHA * (1.0 + a)))
+	view.ring(ci, t.centre, t.stats.range_cells, Color(sc, a * 0.8), 2.0, 64)
 	var dir := board.time * TAU / SEARCH_SWEEP_SECONDS
 	var pts := PackedVector2Array([c])
 	var cols := PackedColorArray([Color(sc, 0.35 + 0.25 * a)])
@@ -330,95 +431,124 @@ func _draw_searchlight(t: TowerRecord, sc: Color) -> void:
 		var ang := dir - SEARCH_CONE + 2.0 * SEARCH_CONE * i / steps
 		pts.append(view.ground(t.centre + Vector2(cos(ang), sin(ang)) * t.stats.range_cells))
 		cols.append(Color(sc, 0.04))
-	draw_polygon(pts, cols)
+	ci.draw_polygon(pts, cols)
 
 
 ## LT-104: body colour, radius and rim from the enemy's look row (LookCatalog.enemy_look);
 ## every marker radius and the HP bar move out by the radius above the built-in 0.25 cell.
 ## LT-126 roles: the body and its markers are upright (U: drawn in screen px round the
-## projected foot `view.project(p)`), the slow mark is a ground ring (G, view.ring) and the
-## HP bar sits at a height (H, view.project(p, h)). `p`: the drawn position (cells).
+## projected foot, body_anchor(p)), the slow mark is a ground ring (G, view.ring; LT-128: in
+## _draw_enemy_ground) and the HP bar sits at a height (H, view.project(p, h)). `p`: the
+## drawn position (cells).
 func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
-	var fl := _flicker
 	var mad := _madness
-	var px := view.project(p)
+	var px := body_anchor(p)
 	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
 	var body: float = look["radius"]
 	var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
-	var base_color: Color = look["color"]
-	var color := base_color.lerp(COLOR_ENEMY_MAD, mad)
-	if e.revealed:
-		color = Color(REVEALED_BODY, REVEALED_ALPHA)
-	var dip := fl * board.flicker_dip(e.id) if fl > 0.0 else 0.0
-	color.a *= 1.0 - dip
+	var color := _enemy_color(e, look)
+	var dip := _enemy_dip(e)
 	if dip > 0.5:  # a torn frame: a faint double a few pixels off
 		var ghost := color
 		# LT-40: fade the double in over dip 0.5..0.7 instead of popping in at full alpha.
 		ghost.a = 0.35 * clampf((dip - 0.5) / 0.2, 0.0, 1.0)
-		draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), ghost)
+		draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), _lit(ghost))
 	var marks := e.markers
-	if marks.has("slow"):  # ground ring under the body
-		var sc := Color(WARD_COLOR, color.a)
-		for i in 6:
-			var st := i * TAU / 6.0
-			view.ring(self, p, MARK_SLOW_CELLS + dr, sc, 2.0, 4, st, st + TAU / 12.0)
-	draw_circle(px, view.cells_to_px(body), color)
+	draw_circle(px, view.cells_to_px(body), _lit(color))
 	if look["ring"]:  # LT-104: a dark rim (an enemy look's `ring`)
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a), 2.0)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a)), 2.0)
 	if marks.has("bleed"):  # two red drops dripping below the body
 		for i in 2:
 			var ph := fposmod(board.time / BLEED_DROP_SECONDS + i * 0.5, 1.0)
 			var dc := Color(MARK_BLEED, color.a * (1.0 - ph * 0.7))
 			draw_circle(px + Vector2(view.cells_to_px(i - 0.5) * 0.22, view.cells_to_px(0.3 + dr + 0.2 * ph)),
-				view.cells_to_px(0.09), dc)
+				view.cells_to_px(0.09), _lit(dc))
 	if mad > 0.0:
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(COLOR_ENEMY_OUTLINE, color.a * mad), 3.0)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a * mad)), 3.0)
 	if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
 		draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
-			Color(Board.BANISH_COLOR, 0.85 * color.a), 2.0)
+			_lit(Color(Board.BANISH_COLOR, 0.85 * color.a)), 2.0)
 	if marks.has("vuln"):  # body outline
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, Color(MARK_VULN, color.a), 2.0)
+		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(MARK_VULN, color.a)), 2.0)
 	if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body
-		var mc := Color(REVEALED_MARK, 1.0 - dip)
+		var mc := _lit(Color(REVEALED_MARK, 1.0 - dip))
 		draw_arc(px, view.cells_to_px(REVEALED_RING_CELLS + dr), 0, TAU, 24, mc, 3.0)
 		# U: the slash is a shape in screen px across the body
 		var d := Vector2(1, -1).normalized() * view.cells_to_px(REVEALED_SLASH_CELLS)
 		draw_line(px - d, px + d, mc, 3.0)
 	if game.sim.debug_is_fake_id(e.id):
-		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, COLOR_DEBUG_FAKE, 2.0)
+		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
+	# LT-128 §3.1 (S11 F2): the bar is a local offset above the body, so the figure's scale
+	# places it (a 3D lift, project(p, h), would be scaled by k a second time)
 	var w := view.cells_to_px(0.6)
-	var bar := Rect2(view.project(p, 0.4 + dr) + Vector2(-w * 0.5, 0), Vector2(w, 4))
-	draw_rect(bar, Color(COLOR_HP_BACK, 1.0 - dip))
+	var bar := Rect2(px + Vector2(-w * 0.5, -view.cells_to_px(0.4 + dr)), Vector2(w, 4))
+	draw_rect(bar, _lit(Color(COLOR_HP_BACK, 1.0 - dip)))
 	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
-	draw_rect(bar, Color(COLOR_HP, 1.0 - dip))
+	draw_rect(bar, _lit(Color(COLOR_HP, 1.0 - dip)))
 
 
-## LT-52 (P10): a Summoning Circle's leash ring (faint, ground: view.ring), drawn over the
-## enemies and under the allies. LT-104: for a tower whose look row has area "summon_ring",
-## in that row's colour.
-func _draw_leash(t: TowerRecord) -> void:
+## The flicker dip of enemy `e` this draw (0 while lucid): both halves of an enemy fade by it.
+func _enemy_dip(e: EnemyRecord) -> float:
+	return _flicker * board.flicker_dip(e.id) if _flicker > 0.0 else 0.0
+
+
+## The body colour of enemy `e` with look row `look` this draw: the look's colour tinted by
+## madness (LT-23 Q10), ghost grey for a revealed fake (LT-49), faded by the flicker dip.
+## Both halves read it, so the slow ring keeps the body's alpha.
+func _enemy_color(e: EnemyRecord, look: Dictionary) -> Color:
+	var color := Color(look["color"]).lerp(COLOR_ENEMY_MAD, _madness)
+	if e.revealed:
+		color = Color(REVEALED_BODY, REVEALED_ALPHA)
+	color.a *= 1.0 - _enemy_dip(e)
+	return color
+
+
+## LT-128 (LT-126 L1): the ground part of enemy `e` at `p` (cells), on `ci`: the dashed slow
+## ring under the body, in the body's alpha (_enemy_color).
+func _draw_enemy_ground(ci: CanvasItem, e: EnemyRecord, p: Vector2) -> void:
+	if not e.markers.has("slow"):
+		return
+	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
+	var dr: float = float(look["radius"]) - LookCatalog.ENEMY_RADIUS
+	var sc := Color(WARD_COLOR, _enemy_color(e, look).a)
+	for i in 6:
+		var st := i * TAU / 6.0
+		view.ring(ci, p, MARK_SLOW_CELLS + dr, sc, 2.0, 4, st, st + TAU / 12.0)
+
+
+## LT-52 (P10): a Summoning Circle's leash ring (faint, ground: view.ring on `ci`; LT-128:
+## under every figure). LT-104: for a tower whose look row has area "summon_ring", in that
+## row's colour.
+func _draw_leash(ci: CanvasItem, t: TowerRecord) -> void:
 	var rc: Color = LookCatalog.row(Board.shot_kind(t))["color"]
-	view.ring(self, t.centre, t.stats.summon_leash(), Color(rc, SUMMON_RING_ALPHA), 1.0, 64)
+	view.ring(ci, t.centre, t.stats.summon_leash(), Color(rc, SUMMON_RING_ALPHA), 1.0, 64)
+
+
+## LT-128 (LT-126 L1): the ground part of ally `a` at `p`: the claw line along the ground to
+## its held enemy at this frame's position (`pos`: enemy id -> cells), on `ci`.
+func _draw_ally_ground(ci: CanvasItem, a: AllyRecord, p: Vector2,
+		pos: Dictionary[int, Vector2]) -> void:
+	if a.held_id >= 0 and pos.has(a.held_id):
+		var ac := LookCatalog.ally_color(a.source)
+		ci.draw_line(view.ground(p), view.ground(pos[a.held_id]), Color(ac, 0.9), 2.0)
 
 
 ## LT-52 (P10): a live ally at its interpolated position `p` (cells), upright (U) round the
-## projected foot: a claw line to its held enemy, the body (wing strokes when it flies) and
-## its HP bar below the body. LT-104: its colour is its tower def's SUMMON look
-## (LookCatalog.ally_color, survives a sale).
+## projected foot (body_anchor): the body (wing strokes when it flies) and its HP bar below
+## the body; its claw line is ground (_draw_ally_ground). LT-104: its colour is its tower
+## def's SUMMON look (LookCatalog.ally_color, survives a sale).
 func _draw_ally(a: AllyRecord, p: Vector2) -> void:
-	var px := view.project(p)
-	var ac := LookCatalog.ally_color(a.source)
-	if a.held_id >= 0 and board.last_pos.has(a.held_id):
-		draw_line(px, view.project(board.last_pos[a.held_id]), Color(ac, 0.9), 2.0)
+	var px := body_anchor(p)
+	var ac := _lit(LookCatalog.ally_color(a.source))
 	var r := view.cells_to_px(ALLY_RADIUS_CELLS)
 	if a.flying:
 		for side: float in [-1.0, 1.0]:
 			draw_line(px + Vector2(side * r * 0.6, 0), px + Vector2(side * r * 1.9, -r * 0.9),
 				ac, 2.0)
-	draw_circle(px, r, ALLY_BODY)
+	draw_circle(px, r, _lit(ALLY_BODY))
 	draw_arc(px, r, 0, TAU, 20, ac, 2.0)
 	var w := view.cells_to_px(0.5)
 	var bar := Rect2(px + Vector2(-w * 0.5, r + 3.0), Vector2(w, 3))
-	draw_rect(bar, COLOR_HP_BACK)
+	draw_rect(bar, _lit(COLOR_HP_BACK))
 	bar.size.x = w * clampf(a.hp / a.max_hp, 0.0, 1.0) if a.max_hp > 0.0 else 0.0
-	draw_rect(bar, ALLY_HP)
+	draw_rect(bar, _lit(ALLY_HP))

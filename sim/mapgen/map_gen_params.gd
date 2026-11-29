@@ -1,6 +1,6 @@
 class_name MapGenParams
 extends RefCounted
-## LT-130: the map generator's knobs and the LT-18 §8 metric thresholds. Code defaults (owner
+## LT-130, LT-141: the map generator's knobs and the LT-18 §8 metric thresholds. Code defaults (owner
 ## Q3: no data/ file in P1); the report tool overrides them with from_dict. All integers but
 ## tower_range. The default preset is p1_large 32 x 18 (owner: "p1_large 32x18"); the field initialisers
 ## below are the p1_small values, which the pinned tests rely on.
@@ -8,18 +8,19 @@ extends RefCounted
 ## Every overridable field, in a fixed order (from_dict / to_dict never iterate a Dictionary).
 const KEYS: PackedStringArray = [
 	"grid_kind", "width", "height", "entries_min", "entries_max", "sea_min", "sea_max",
-	"funnel_steps", "waypoint_jitter", "wide_pct", "loops_min", "loops_max", "pockets_min",
+	"rock_share_pct", "island_spacing", "size_rounds", "l_zone_x", "route_jitter_pct",
+	"loop_len_max", "funnel_steps", "loops_min", "loops_max", "pockets_min",
 	"pockets_max", "pocket_len_min", "pocket_len_max", "pocket_sea_steps", "island_min",
-	"island_max", "island_seed_div", "attempt_cap", "tower_range", "choke_k", "choke_e",
+	"island_max", "attempt_cap", "terminal_tries", "tower_range", "choke_k", "choke_e",
 	"c1_m", "c1_s", "c2_g", "floor_cells", "c3_share_pct", "c4_lmin", "c4_lmax",
-	"c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
+	"c4_lmax_square", "c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
 ]
 
 ## Knobs that are counts, distances or thresholds: a negative value has no meaning (and a
-## negative waypoint_jitter would draw randi_range(j, -j)).
+## negative route_jitter_pct would draw randi_range(0, -j)).
 const NON_NEGATIVE: PackedStringArray = [
-	"waypoint_jitter", "pocket_sea_steps", "choke_k", "choke_e", "c1_m", "c1_s", "c2_g",
-	"floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
+	"route_jitter_pct", "size_rounds", "pocket_sea_steps", "choke_k", "choke_e", "c1_m", "c1_s",
+	"c2_g", "floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
 ]
 
 # --- board --------------------------------------------------------------------------------
@@ -29,12 +30,16 @@ var height := 16
 var entries_min := 1
 var entries_max := 3
 
-# --- generator steps (LT-130 §3) ----------------------------------------------------------
+# --- generator steps (LT-141 §1.2, §1.5) --------------------------------------------------
 var sea_min := 1  ## sea band depth per text row, drawn in [sea_min, sea_max]
 var sea_max := 2
-var funnel_steps := 7  ## L -> F trunk length in steps (floor_cells + 1; S24: 9 gave a trunk share near the C3 cap)
-var waypoint_jitter := 3  ## rows of jitter around the entry-to-F midpoint
-var wide_pct := 30  ## chance (percent) that a carve step is 2 cells wide
+var rock_share_pct := 50  ## 0..100: share of optional mesh segments closed to ROCK (0 = all open, 100 = only Rq)
+var island_spacing := 4  ## island seeds are >= this many steps apart (dart throwing)
+var size_rounds := 4  ## at most this many island merge / split rounds
+var l_zone_x := 3  ## L stands at text x in [1, l_zone_x]
+var route_jitter_pct := 40  ## per-segment weight jitter, percent
+var loop_len_max := 16  ## longest required loop path, cells
+var funnel_steps := 7  ## the funnel zone radius + 1 around L, and the F target's text x offset
 var loops_min := 1
 var loops_max := 2
 var pockets_min := 1
@@ -42,10 +47,10 @@ var pockets_max := 3
 var pocket_len_min := 2
 var pocket_len_max := 6
 var pocket_sea_steps := 4  ## a pocket mouth is within this many steps of the sea
-var island_min := 4  ## land components smaller than this become ROCK
-var island_max := 12  ## land components larger than this are split
-var island_seed_div := 8  ## a split uses ceil(size / island_seed_div) seed cells
+var island_min := 4  ## islands smaller than this merge into a neighbouring island (or dissolve)
+var island_max := 12  ## islands larger than this are split
 var attempt_cap := 50
+var terminal_tries := 8  ## steps 7-9 (terminals, graph, Rq) tried this many times per mesh (R4)
 
 # --- metric (LT-18 §8) --------------------------------------------------------------------
 var tower_range := 3.0  ## R: the rifleman L1 range in cells
@@ -55,10 +60,11 @@ var c1_m := 2  ## M: spaced chokepoints per route
 var c1_s := 6  ## S: their spacing in route cells
 var c2_g := 8  ## G: longest blind stretch
 var floor_cells := 6  ## flood floor in route cells from L (LT-18 §6.2, §13)
-var c3_share_pct := 50  ## max share of route cells common to every route
+var c3_share_pct := 100  ## max share of route cells common to every route (100 = no cap, Q-C3)
 var c4_lmin := 20  ## route length bounds, in steps
-var c4_lmax := 40
-var c4_ratio_pct := 140  ## longest * 100 <= shortest * c4_ratio_pct
+var c4_lmax := 52  ## on hex (Q-C4)
+var c4_lmax_square := 60  ## c4_lmax on a square grid (walks are Manhattan, Q-C4)
+var c4_ratio_pct := 200  ## longest * 100 <= shortest * c4_ratio_pct (Q-C4)
 var c5_d := 4  ## D: detour around one barricade, in cells
 var c6_extra := 3  ## some route cell at cost >= floor_cells + c6_extra cells
 var c7_hud_rows := 0  ## P1 proxy for LT-64: no ISLAND in the top text rows ...
@@ -151,23 +157,36 @@ func check() -> PackedStringArray:
 		out.append("entries_max: at most height (one band per entry)")
 	if sea_max > width - 6:
 		out.append("sea_max: at most width - 6 (entries and the funnel east of L)")
-	if funnel_steps < 1 or island_seed_div < 1 or attempt_cap < 1:
-		out.append("funnel_steps, island_seed_div, attempt_cap: at least 1")
+	if funnel_steps < 1 or attempt_cap < 1 or terminal_tries < 1:
+		out.append("funnel_steps, attempt_cap, terminal_tries: at least 1")
+	if rock_share_pct < 0 or rock_share_pct > 100:
+		out.append("rock_share_pct: in 0..100")
+	if island_spacing < 2:
+		out.append("island_spacing: at least 2")
+	if l_zone_x < 1 or l_zone_x >= width:
+		out.append("l_zone_x: in 1..width - 1")
+	if loop_len_max < c5_d:
+		out.append("loop_len_max: at least c5_d")
 	if attempt_cap > MapRng.ATTEMPT_STRIDE:
 		out.append("attempt_cap: at most %d (attempt seeds of two map seeds would collide)"
 			% MapRng.ATTEMPT_STRIDE)
-	if c4_lmin < 0 or c4_lmax < c4_lmin:
-		out.append("c4_lmin / c4_lmax: need 0 <= c4_lmin <= c4_lmax")
+	if c4_lmin < 0 or c4_lmax < c4_lmin or c4_lmax_square < c4_lmin:
+		out.append("c4_lmin / c4_lmax / c4_lmax_square: need 0 <= c4_lmin <= c4_lmax, c4_lmax_square")
 	if c7_hud_rows >= height:
 		out.append("c7_hud_rows: below height")
 	for key in NON_NEGATIVE:
 		if int(get(key)) < 0:
 			out.append("%s: at least 0" % key)
-	if wide_pct < 0 or wide_pct > 100 or c3_share_pct < 0 or c4_ratio_pct < 100:
-		out.append("wide_pct, c3_share_pct in 0..100; c4_ratio_pct at least 100")
+	if c3_share_pct < 0 or c4_ratio_pct < 100:
+		out.append("c3_share_pct at least 0; c4_ratio_pct at least 100")
 	if tower_range <= 0.0:
 		out.append("tower_range: positive")
 	return out
+
+
+## The C4 upper bound for this grid kind: c4_lmax_square on "square", else c4_lmax.
+func lmax() -> int:
+	return c4_lmax_square if grid_kind == "square" else c4_lmax
 
 
 static func _check_range(out: PackedStringArray, name: String, lo: int, hi: int, least: int) -> void:

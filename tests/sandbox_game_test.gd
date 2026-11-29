@@ -32,7 +32,7 @@ func _start(sandbox: bool) -> void:
 	_vp.add_child(_game)
 	_game.set_process(false)
 	await get_tree().process_frame
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 
 
 func _press(keycode: Key) -> void:
@@ -70,22 +70,22 @@ func test_skip_ahead_by_day_starts_the_night_and_at_night_ends_it() -> void:
 	await _start(true)
 	var s := _game.sim.state
 	assert_int(_game.commands.skip_ahead()).is_equal(R.OK)
-	assert_int(s.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(s.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_array(_log_names()).is_equal(["call_wave"])
 	_game.sim.step()  # first spawns
 	assert_int(_game.commands.skip_ahead()).is_equal(R.OK)
 	assert_array(_log_names()).is_equal(["call_wave", "debug_end_night"])
 	_game.sim.step()
-	assert_int(s.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(s.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(s.wave_index).is_equal(1)
 
 
 func test_key_n_skips_ahead_and_other_keys_do_not() -> void:
 	await _start(true)
 	await _press(KEY_M)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	await _press(KEY_N)
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_array(_log_names()).is_equal(["call_wave"])
 
 
@@ -98,11 +98,11 @@ func test_without_the_flag_skip_ahead_and_key_n_do_nothing() -> void:
 	assert_int(s.oil).is_equal(_config.economy.oil.start)
 	assert_int(_game.commands.skip_ahead()).is_equal(R.NOT_BUILD_PHASE)
 	await _press(KEY_N)
-	assert_int(s.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(s.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_array(s.command_log).is_empty()
 	# And at night too: call the wave the normal way, N must not end it.
 	assert_int(_game.commands.call_wave()).is_equal(R.OK)
 	assert_int(_game.commands.skip_ahead()).is_equal(R.NOT_BUILD_PHASE)
 	await _press(KEY_N)
 	assert_array(_log_names()).is_equal(["call_wave"])
-	assert_int(s.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(s.phase).is_equal(SimEnums.Phase.WAVE)

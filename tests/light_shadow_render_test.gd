@@ -92,7 +92,7 @@ func test_cast_of_names_the_level_flag() -> void:
 
 func test_build_preview_tints_towers_inside_the_radius_inclusive_only() -> void:
 	await _start_game()
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	var cs := _cells(3)
 	var centre_cell := cs[0]
 	var near := _place("rifleman", cs[1])
@@ -129,9 +129,9 @@ func test_no_preview_at_night() -> void:
 	b.selection.cast = "light"
 	b.selection.range_cells = 50.0
 	assert_str(b.overlay_layer.preview_cast(t)).is_equal("light")  # BUILD: the arms differ
-	_game.sim.state.phase = SimState.Phase.WAVE
+	_game.sim.state.phase = SimEnums.Phase.WAVE
 	GameFixture.sync(_game)
 	assert_str(b.overlay_layer.preview_cast(t)).is_equal("")
-	_game.sim.state.phase = SimState.Phase.NONE
+	_game.sim.state.phase = SimEnums.Phase.NONE
 	GameFixture.sync(_game)
 	assert_str(b.overlay_layer.preview_cast(t)).is_equal("")

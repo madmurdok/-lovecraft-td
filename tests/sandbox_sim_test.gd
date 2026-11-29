@@ -16,7 +16,7 @@ func _night(waves := 2, ticks := 2) -> Simulation:
 	var sim := wsim(spec, 10)  # a long day after the cleared night: no next wave in a test's span
 	assert_int(sim.call_wave()).is_equal(R.OK)
 	run(sim, ticks)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)
 	return sim
 
 
@@ -129,14 +129,14 @@ func test_end_night_by_night_clears_the_wave_on_the_next_tick_and_pays_the_wage(
 	var gold := sim.state.gold
 	assert_int(sim.debug_end_night()).is_equal(R.OK)
 	assert_int(sim.state.gold).is_equal(gold)  # the kills pay nothing
-	assert_int(sim.state.phase).is_equal(SimState.Phase.WAVE)  # cleared by the tick, not here
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)  # cleared by the tick, not here
 	sim.drain_events()
 	var ev := run(sim, 1)
 	var cleared := of_type(ev, T.WAVE_CLEARED)
 	assert_int(cleared.size()).is_equal(1)
 	assert_int(cleared[0].data["wave"]).is_equal(1)
 	assert_int(sim.state.gold).is_equal(gold + bonus_for(sim, 1))
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_array(of_type(ev, T.SPAWNED)).is_empty()
 
 
@@ -145,7 +145,7 @@ func test_end_night_on_the_last_wave_finishes_the_run() -> void:
 	assert_int(sim.debug_end_night()).is_equal(R.OK)
 	var ev := run(sim, 1)
 	assert_int(of_type(ev, T.WAVE_CLEARED).size()).is_equal(1)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.DONE)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.DONE)
 	assert_int(sim.state.lighthouse_hp).is_greater(0)
 
 
@@ -196,7 +196,7 @@ func test_end_night_drops_queued_pack_members_real_and_fake() -> void:
 func test_end_night_by_day_is_refused_not_night_and_logs_nothing() -> void:
 	var sim := wsim([[group("cultist", 1)]], 5)
 	run(sim, 3)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	var snap := [sim.state.tick, sim.state.phase, sim.state.build_ticks_left, sim.state.gold]
 	assert_int(sim.debug_end_night()).is_equal(R.NOT_NIGHT)
 	assert_array(sim.state.command_log).is_empty()
@@ -215,8 +215,8 @@ func test_end_night_in_done_is_refused_outcome_reached() -> void:
 	var sim := _night(1)
 	sim.debug_end_night()
 	run(sim, 1)
-	assert_int(sim.state.phase).is_equal(SimState.Phase.DONE)
-	assert_int(sim.state.outcome).is_equal(SimState.Outcome.WON)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.DONE)
+	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.WON)
 	var n := sim.state.command_log.size()
 	assert_int(sim.debug_end_night()).is_equal(R.OUTCOME_REACHED)
 	assert_int(sim.state.command_log.size()).is_equal(n)
@@ -224,7 +224,7 @@ func test_end_night_in_done_is_refused_outcome_reached() -> void:
 
 func test_end_night_after_the_outcome_is_refused_outcome_reached() -> void:
 	var sim := _night(2)
-	sim.state.outcome = SimState.Outcome.LOST
+	sim.state.outcome = SimEnums.Outcome.LOST
 	var n := sim.state.command_log.size()
 	assert_int(sim.debug_end_night()).is_equal(R.OUTCOME_REACHED)
 	assert_int(sim.state.command_log.size()).is_equal(n)

@@ -238,7 +238,7 @@ func test_light_the_lamp_button_starts_night_and_sets_the_luck_shown_on_it() -> 
 	assert_bool(_game.hud.call_wave_button.disabled).is_false()
 	var gold := s.gold
 	await _click_control(_game.hud.call_wave_button)
-	assert_int(s.phase).is_equal(SimState.Phase.WAVE)
+	assert_int(s.phase).is_equal(SimEnums.Phase.WAVE)
 	assert_int(s.wave_index).is_equal(1)
 	assert_int(s.gold).is_equal(gold)
 	assert_float(s.night_luck).is_equal(luck)
@@ -339,7 +339,7 @@ func test_restart_button_creates_a_fresh_game() -> void:
 	var fresh: Game = _main.game
 	assert_bool(fresh != old).is_true()
 	assert_bool(is_instance_valid(old)).is_false()
-	assert_int(fresh.sim.state.outcome).is_equal(SimState.Outcome.NONE)
+	assert_int(fresh.sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
 	assert_int(fresh.sim.state.lighthouse_hp).is_equal(_config.economy.lighthouse_hp)
 	assert_int(fresh.sim.state.towers.size()).is_equal(0)
 	assert_bool(fresh.end_screen.visible).is_false()

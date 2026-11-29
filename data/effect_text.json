@@ -42,8 +42,8 @@
     {"keys": ["summon_hp", "summon_dps"], "text": "Unit {summon_hp} HP, {summon_dps} DPS"},
     {"keys": ["summon_speed"], "text": "Unit speed {summon_speed} cells/s"},
     {"keys": ["summon_flying"], "in_row": true, "text": "Units fly, hold flyers"},
-    {"keys": ["summon_contact"], "text": "Units hold foes within {summon_contact|cells}"},
-    {"keys": ["summon_leash"], "text": "Units engage foes within {summon_leash|cells} of the circle"}
+    {"keys": ["summon_contact"], "hidden": true, "text": "Units hold foes within {summon_contact|cells}"},
+    {"keys": ["summon_leash"], "hidden": true, "text": "Units engage foes within {summon_leash|cells} of the circle"}
   ],
   "short": [
     {"key": "aoe_radius", "keep_case": true, "text": "r {aoe_radius}"},

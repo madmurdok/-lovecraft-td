@@ -205,6 +205,9 @@ func test_non_pending_effects_have_no_suffix() -> void:
 	for key: String in EffectCatalog.keys():
 		assert_bool(EffectCatalog.is_pending(key)).is_false()
 		var got := TowerText.effect_lines({key: 1.5})
+		if key in ["summon_contact", "summon_leash"]:  # LT-133: hidden, sim-only keys
+			assert_int(got.size()).is_equal(0)
+			continue
 		assert_int(got.size()).is_equal(1)
 		assert_bool(got[0].ends_with(CS)).override_failure_message(got[0]).is_false()
 

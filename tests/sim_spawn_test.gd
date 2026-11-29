@@ -100,11 +100,11 @@ func _scenario_ids() -> Array:
 	sim.state.gold = 100000
 	build(sim, "rifleman", Vector2i(2, 1))
 	sim.spawn_enemy("hybrid")
-	sim.spawn_ally(0, SC, Vector2(5.5, 1.5), 50.0, 5.0, 1.0, false, 0, 2.0)
+	sim.spawn_ally(0, SC, Vector2(5.5, 1.5), 50.0, 5.0, 1.0, false, 0, 2.0, 0.4)
 	sim.spawn_enemy("deep_one")
 	for i in _spacing():
 		sim.step()
-	sim.spawn_ally(0, SC, Vector2(6.5, 1.5), 50.0, 5.0, 1.0, false, 0, 2.0)
+	sim.spawn_ally(0, SC, Vector2(6.5, 1.5), 50.0, 5.0, 1.0, false, 0, 2.0, 0.4)
 	for i in _spacing():
 		sim.step()
 	build(sim, "rifleman", Vector2i(4, 1))
@@ -137,7 +137,7 @@ func test_a_summoning_circle_ally_and_the_enemies_share_the_counter_through_the_
 	assert_int(t.id).is_equal(1)
 	var e := put(sim, "hybrid", 3.0)
 	assert_int(e.id).is_equal(2)
-	var a := sim.ally_by_id(sim.spawn_ally(t.id, SC, t.centre(), 50.0, 5.0, 1.0, false, 0, 2.0))
+	var a := sim.ally_by_id(sim.spawn_ally(t.id, SC, t.centre(), 50.0, 5.0, 1.0, false, 0, 2.0, 0.4))
 	assert_int(a.id).is_equal(3)
 	assert_int(sim.state.next_id).is_equal(4)
 
@@ -178,7 +178,7 @@ func test_spawn_enemy_returns_zero_and_changes_nothing_for_an_unknown_def_or_a_s
 		.is_push_error("Simulation.spawn_enemy: unknown enemy \"no_such_enemy\"")
 	assert_int(r["v"]).is_equal(0)
 	assert_int(_ctx.state.next_id).is_equal(1)
-	_ctx.state.outcome = SimState.Outcome.LOST
+	_ctx.state.outcome = SimEnums.Outcome.LOST
 	assert_int(_spawn.spawn_enemy("hybrid")).is_equal(0)
 	assert_array(_ctx.state.enemies).is_empty()
 	assert_int(_ctx.state.next_id).is_equal(1)

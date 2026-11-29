@@ -152,7 +152,7 @@ func test_b1_idle_frames_do_no_panel_work() -> void:
 		await _start(_crew_config() if view == "crew" else _config)
 		_open(view)
 		assert_bool(_view_node(view).visible).override_failure_message(view).is_true()
-		assert_int(_game.sim.state.sanity_state).is_equal(SimState.SanityState.LUCID)
+		assert_int(_game.sim.state.sanity_state).is_equal(SimEnums.SanityState.LUCID)
 		var before := _counters()
 		_game.toggle_pause()  # a UI signal: it rewrites the speed group once, not per frame
 		var after_toggle := _counters()
@@ -275,12 +275,12 @@ func test_b6_sanity_bar_animates_only_while_distorted() -> void:
 	assert_bool(bar.is_processing()).override_failure_message("LUCID at start").is_false()
 	# [sanity, expected state, expected processing]
 	var steps := [
-		[100.0, SimState.SanityState.LUCID, false],
-		[55.0, SimState.SanityState.WHISPERS, false],
-		[20.0, SimState.SanityState.FRAYING, true],
-		[100.0, SimState.SanityState.LUCID, false],
-		[30.0, SimState.SanityState.FRAYING, true],
-		[0.0, SimState.SanityState.MADNESS, true],
+		[100.0, SimEnums.SanityState.LUCID, false],
+		[55.0, SimEnums.SanityState.WHISPERS, false],
+		[20.0, SimEnums.SanityState.FRAYING, true],
+		[100.0, SimEnums.SanityState.LUCID, false],
+		[30.0, SimEnums.SanityState.FRAYING, true],
+		[0.0, SimEnums.SanityState.MADNESS, true],
 	]
 	for st: Array in steps:
 		_game.sim.debug_set_sanity(st[0])
@@ -433,12 +433,12 @@ func _note_facts() -> void:
 	_facts["flare_burn"] = _facts.get("flare_burn", false) or s.flare_ticks_left > 0
 	_facts["flare_cooldown"] = _facts.get("flare_cooldown", false) or s.flare_cooldown_ticks > 0
 	_facts["madness"] = _facts.get("madness", false) \
-		or s.sanity_state == SimState.SanityState.MADNESS
+		or s.sanity_state == SimEnums.SanityState.MADNESS
 	_facts["fraying"] = _facts.get("fraying", false) \
-		or s.sanity_state == SimState.SanityState.FRAYING
-	_facts["night"] = _facts.get("night", false) or s.phase == SimState.Phase.WAVE
+		or s.sanity_state == SimEnums.SanityState.FRAYING
+	_facts["night"] = _facts.get("night", false) or s.phase == SimEnums.Phase.WAVE
 	_facts["second_day"] = _facts.get("second_day", false) \
-		or (s.phase == SimState.Phase.BUILD and s.wave_index >= 1)
+		or (s.phase == SimEnums.Phase.BUILD and s.wave_index >= 1)
 	_facts["hostile"] = _facts.get("hostile", false) or _game.hud.hostile_label.visible
 	_facts["buyout"] = _facts.get("buyout", false) or _game.hud.buyout_button.visible
 	_facts["lit"] = _facts.get("lit", false) or _game.tower_panel.lit_label.visible
@@ -468,7 +468,7 @@ func _click(cell: Vector2i, label: String) -> void:
 func _until(done: Callable, max_frames: int, delta: float, label: String) -> void:
 	var i := 0
 	while i < max_frames and not done.call() \
-			and _game.sim.state.outcome == SimState.Outcome.NONE:
+			and _game.sim.state.outcome == SimEnums.Outcome.NONE:
 		_game.advance(delta)
 		_check(label)
 		i += 1
@@ -563,7 +563,7 @@ func _script_whole_game() -> void:
 	_cmd("fire flare", func() -> int: return c.fire_flare())
 	_until(func() -> bool: return s.flare_ticks_left == 0, 600, 1.0 / 20.0, "flare burn")
 	_frames(30, 1.0 / 20.0, "flare cooldown")
-	_until(func() -> bool: return s.phase != SimState.Phase.WAVE, 4000, 1.0 / 20.0, "night 1")
+	_until(func() -> bool: return s.phase != SimEnums.Phase.WAVE, 4000, 1.0 / 20.0, "night 1")
 	# Day 2: the day timer from the start, purchases, then a night with towers.
 	_click(cells[6], "picker day 2")
 	_hook("top-up 2", func() -> void: sim._add_gold(900, "test", 0))
@@ -593,7 +593,7 @@ func _script_whole_game() -> void:
 		_frames(10, 1.0 / 20.0, "sanity %s" % v)
 	_click(cells[2], "tower night 2b")
 	_frames(100, 1.0 / 20.0, "tower night 2b")
-	_until(func() -> bool: return s.phase != SimState.Phase.WAVE, 3000, 1.0 / 20.0, "night 2")
+	_until(func() -> bool: return s.phase != SimEnums.Phase.WAVE, 3000, 1.0 / 20.0, "night 2")
 
 
 # ---- B2, LT-32 crew ------------------------------------------------------------------
@@ -697,8 +697,8 @@ func _script_crew() -> void:
 	_frames(5, 1.0 / 20.0, "post view")
 	_open_crew("crew to dawn")
 	_hook("end night", func() -> void: sim.debug_end_night())
-	_until(func() -> bool: return s.phase != SimState.Phase.WAVE, 400, 1.0 / 20.0, "to dawn")
-	assert_int(s.phase).is_not_equal(SimState.Phase.WAVE)
+	_until(func() -> bool: return s.phase != SimEnums.Phase.WAVE, 400, 1.0 / 20.0, "to dawn")
+	assert_int(s.phase).is_not_equal(SimEnums.Phase.WAVE)
 	_frames(5, 1.0 / 20.0, "day 2")
 	_cmd("hire day 2", func() -> int: return c.hire(HARPOON))
 

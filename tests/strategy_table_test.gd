@@ -75,7 +75,7 @@ func _sim(gold := 0, cfg: GameConfig = null) -> Simulation:
 	var sim := Simulation.new(cfg, 1000)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
 	sim.step()
-	assert_int(sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	sim.state.gold = gold
 	sim.drain_events()
 	return sim

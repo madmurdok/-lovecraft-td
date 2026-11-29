@@ -92,7 +92,7 @@ func test_beam_rotates_over_time() -> void:
 ## wave, and back to day at dawn; the lamp is dark by day.
 func test_ambient_is_day_by_day_and_night_after_the_fade_at_night() -> void:
 	var l := _game.lighting
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_float(l.night).is_equal(0.0)
 	assert_that(l.modulate_node.color).is_equal(Lighting.AMBIENT_DAY)
 	assert_bool(l.beam.visible).is_false()
@@ -103,7 +103,7 @@ func test_ambient_is_day_by_day_and_night_after_the_fade_at_night() -> void:
 	assert_float(l.night).is_equal(1.0)
 	assert_that(l.modulate_node.color).is_equal(Lighting.AMBIENT_NIGHT)
 	assert_bool(l.beam.visible).is_true()
-	_game.sim.state.phase = SimState.Phase.BUILD
+	_game.sim.state.phase = SimEnums.Phase.BUILD
 	GameFixture.sync(_game)
 	l.ease_night(10.0)
 	assert_that(l.modulate_node.color).is_equal(Lighting.AMBIENT_DAY)
@@ -113,7 +113,7 @@ func test_ambient_is_day_by_day_and_night_after_the_fade_at_night() -> void:
 ## axis; returns the alpha with the pixel's own d and t (the shape is evaluated at pixel centres).
 func _beam_px(tex: ImageTexture, half_angle: float, d_want: float, t_want: float) -> Dictionary:
 	var img := tex.get_image()
-	var half := Lighting.BEAM_TEX_SIZE * 0.5
+	var half := LightLook.BEAM_TEX_SIZE * 0.5
 	var ang := t_want * half_angle
 	var px := Vector2i(int(half + cos(ang) * d_want * half), int(half + sin(ang) * d_want * half))
 	var v := Vector2(px.x + 0.5 - half, px.y + 0.5 - half)
@@ -126,7 +126,7 @@ func test_beam_texture_axis_is_bright_and_outside_the_cone_is_dark() -> void:
 	var ha := 0.5
 	var tex := Lighting._beam_texture(ha)
 	var near := _beam_px(tex, ha, 0.1, 0.0)
-	assert_float(near["a"]).is_equal_approx(pow(1.0 - near["d"], Lighting.BEAM_FALLOFF_POWER), 0.01)
+	assert_float(near["a"]).is_equal_approx(pow(1.0 - near["d"], LightLook.BEAM_FALLOFF_POWER), 0.01)
 	var out := _beam_px(tex, ha, 0.5, 1.3)
 	assert_float(out["t"]).is_greater(1.0)
 	assert_float(out["a"]).is_equal(0.0)
@@ -143,9 +143,9 @@ func test_beam_texture_edge_band_is_brighter_than_the_old_soft_ramp() -> void:
 	var old_ramp_start := 0.55  # pre-LT-58 value of BEAM_FILL_EDGE_START, no rim
 	for t_want in [0.65, 0.75, 0.85]:
 		var p := _beam_px(tex, ha, 0.4, t_want)
-		var radial := pow(1.0 - p["d"], Lighting.BEAM_FALLOFF_POWER)
+		var radial := pow(1.0 - p["d"], LightLook.BEAM_FALLOFF_POWER)
 		var profile: float = p["a"] / radial
-		var fill := 1.0 - smoothstep(Lighting.BEAM_FILL_EDGE_START, 1.0, p["t"])
+		var fill := 1.0 - smoothstep(LightLook.BEAM_FILL_EDGE_START, 1.0, p["t"])
 		var old := 1.0 - smoothstep(old_ramp_start, 1.0, p["t"])
 		assert_float(profile).is_greater_equal(fill - 0.02)
 		assert_float(profile).is_greater(old + 0.1)
@@ -157,8 +157,8 @@ func test_beam_texture_rim_widens_the_solid_cone_near_the_edge() -> void:
 	var ha := 0.5
 	var tex := Lighting._beam_texture(ha)
 	var p := _beam_px(tex, ha, 0.4, 0.9)
-	var plain := (1.0 - smoothstep(Lighting.BEAM_FILL_EDGE_START, 1.0, p["t"])) \
-		* pow(1.0 - p["d"], Lighting.BEAM_FALLOFF_POWER)
+	var plain := (1.0 - smoothstep(LightLook.BEAM_FILL_EDGE_START, 1.0, p["t"])) \
+		* pow(1.0 - p["d"], LightLook.BEAM_FALLOFF_POWER)
 	assert_float(p["a"]).is_greater(plain + 0.02)
 
 

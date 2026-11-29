@@ -17,7 +17,7 @@ func before_test() -> void:
 	_vp = GameFixture.make_viewport(self)
 	_game = GameFixture.make_game(_vp, r.config, 7)
 	await get_tree().process_frame
-	assert_int(_game.sim.state.phase).is_equal(SimState.Phase.BUILD)
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 
 
 func after_test() -> void:
@@ -91,7 +91,7 @@ func test_flare_keeps_the_cone_and_burns_a_whole_board_light() -> void:
 	assert_bool(l.flare_light.visible).is_true()
 	assert_float(l.flare_light.texture_scale).is_equal_approx(
 		_game.board.view.cells_to_px(Lighting.flare_cover_cells(_game.sim.state.map) * 2.0)
-		/ Lighting.FLARE_TEX_SIZE, 1e-6)
+		/ LightLook.FLARE_TEX_SIZE, 1e-6)
 	_steps(SimTime.ticks(_game.sim.flare_seconds()))
 	await get_tree().process_frame
 	assert_int(_game.sim.state.flare_ticks_left).is_equal(0)
@@ -113,7 +113,7 @@ func test_flare_cover_reaches_every_board_corner() -> void:
 		alt.lighthouse = cell
 		maps.append(alt)
 	for map in maps:
-		var core := Lighting.flare_cover_cells(map) * Lighting.FLARE_CORE
+		var core := Lighting.flare_cover_cells(map) * LightLook.FLARE_CORE
 		var c := Vector2(map.lighthouse) + Vector2(0.5, 0.5)
 		for corner: Vector2 in [Vector2.ZERO, Vector2(map.width, 0), Vector2(0, map.height),
 				Vector2(map.width, map.height)]:

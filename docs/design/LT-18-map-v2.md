@@ -64,7 +64,7 @@ near a jittered edge may pick the neighbour (LT-64 decides the tolerance).
 Today's square text maps read the same way: `#`/`S` = CHANNEL/ENTRY, `.` = ISLAND, `~` = SEA, so a
 one-path square map is a channel network with one route (§10, golden stays byte-identical).
 
-Channels are 1-2 cells wide. Islands are never walked, so towers can never block; that is the
+Channels are 1 cell wide (LT-141). Islands are never walked, so towers can never block; that is the
 owner's rule 2 enforced by terrain, not by a placement check.
 
 ## 3. Route weight and the route field
@@ -267,8 +267,8 @@ Constraints a map must pass (all thresholds in data, tuned in the lab):
 |---|---|---|---|
 | C1 | every entry route has `>= M` chokepoints, spaced `>= S` route cells apart | M 2, S 6, K 3, E 4 | the owner's "guarantee chokepoints" |
 | C2 | no stretch of `> G` route cells with no buildable cell within `R` | G 8 | no blind channels |
-| C3 | all entry routes share the last chokepoint before the floor; shared route share `<= 50 %` | | fairness (§4a) without "one lane" |
-| C4 | route lengths within `[Lmin, Lmax]`; max/min across entries `<= 1.4` | 20-40 | wave timing stays balanced |
+| C3 | all entry routes share the last chokepoint before the floor; shared route share `<= c3_share_pct` | 100 % (no cap; LT-141 Q-C3, was 50 %) | fairness (§4a); the share cap could not be met by any generator rule tried (LT-141 §8.1) |
+| C4 | route lengths within `[Lmin, Lmax]`; max/min across entries `<= ratio` | 20-52 hex, 20-60 square, ratio 2.0 (LT-141 Q-C4, was 20-40, 1.4) | wave timing stays balanced |
 | C5 | for each chokepoint, the best detour around one barricade there is `>= D` cells longer | D 4 | a barricade is a real choice, not free |
 | C6 | flood floor reachable: some channel cell at route cost `>= floor + 3` from `L` per entry | | flood has room |
 | C7 | every buildable cell is reachable by a click (not hidden under `L`/UI) | | LT-64 view |
