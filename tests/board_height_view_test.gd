@@ -192,13 +192,13 @@ func test_without_a_projection_every_height_is_zero_and_picking_is_flat() -> voi
 	assert_float(v.surface_h(land)).is_equal(0.0)
 	assert_float(v.top_h()).is_equal(0.0)
 	assert_float(v.flight_h()).is_equal(0.0)
-	assert_vector(v.on_surface(land)).is_equal(land * BoardView.CELL)
+	assert_vector(v.on_surface(land)).is_equal(v.project(land))
 	assert_vector(v.on_surface(land, 0.5)).is_equal(v.project(land, 0.5))
 	var layer := EntityLayer.new()
 	auto_free(layer)
 	layer.view = v
-	assert_vector(layer.figure_anchor(land, true)).is_equal(land * BoardView.CELL)
-	assert_vector(Vector2(v.cell_at_screen(v.origin() + land * BoardView.CELL))) \
+	assert_vector(layer.figure_anchor(land, true)).is_equal(v.project(land))
+	assert_vector(Vector2(v.cell_at_screen(v.origin() + v.project(land)))) \
 		.is_equal(Vector2(ISLAND))
 	assert_vector(Vector2(v.cell_at_screen(Vector2(-5, -5)))).is_equal(Vector2(BoardView.OFF_BOARD))
 
