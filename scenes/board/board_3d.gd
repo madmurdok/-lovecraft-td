@@ -6,9 +6,9 @@ extends Node3D
 ## SeaPlane, a large flat-colour plane just under the board, covers the screen past the
 ## board's edge. The upright layer (Board) draws on the root canvas over this 3D view.
 ## Placement is absolute: a Node3D does not inherit its Node2D parent's transform.
-## LT-162 (LT-149 §3 D5, H3): on a hex map with raised cells, BoardTerrace (TerraceBuilder's
-## mesh, the same texture) is drawn instead of BoardPlane, never both, so the draw calls stay
-## the plane's. Square maps and maps with nothing raised keep BoardPlane.
+## LT-162 (LT-149 §3 D5, H3): on a map with raised cells (hex or square), BoardTerrace
+## (TerraceBuilder's mesh, the same texture) is drawn instead of BoardPlane, never both, so the
+## draw calls stay the plane's. A map with nothing raised keeps BoardPlane.
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -90,6 +90,7 @@ func _ready() -> void:
 
 	var tm := bm.duplicate() as StandardMaterial3D
 	tm.vertex_color_use_as_albedo = true  # wall shade (TerraceBuilder.SHADE_*); tops are white
+	tm.vertex_color_is_srgb = true  # the shade numbers are display-space (LT-149 §3), not linear
 	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	board_terrace = MeshInstance3D.new()
 	board_terrace.name = "BoardTerrace"
@@ -142,7 +143,7 @@ func _sync_terrace() -> void:
 ## Shows BoardTerrace with a fresh mesh when the current map has a raised cell, else BoardPlane.
 func _build_terrace() -> void:
 	var arrays := []
-	if _map != null and _look != null and _look.grid == _map.grid and _plane_rect.has_area():
+	if _map != null and _plane_rect.has_area() and _look_fits():
 		arrays = TerraceBuilder.build(_map, _look, _plane_rect)
 	terrace_tris = TerraceBuilder.triangle_count(arrays)
 	var raised := terrace_tris > 0
@@ -154,6 +155,13 @@ func _build_terrace() -> void:
 		board_terrace.mesh = null
 	board_terrace.visible = raised
 	board_plane.visible = not raised
+
+
+## Whether `_look` is the look of `_map`: its own on hex, none on square (CellLook.for_map).
+func _look_fits() -> bool:
+	if _look != null:
+		return _look.grid == _map.grid
+	return _map.grid.kind() != "hex"
 
 
 ## Copies the projection into the Camera3D (§2: the camera follows the math, not the reverse).

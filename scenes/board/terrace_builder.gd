@@ -2,13 +2,15 @@ class_name TerraceBuilder
 extends RefCounted
 ## LT-162 (LT-149 §3 D5, H3): the raised b2 board as pure geometry, no nodes. Board3D drapes
 ## the BoardViewport texture over it, as over BoardPlane. One floor quad covers the plane rect
-## at y = 0; every raised cell adds its CellLook 12-gon as a fan at its height, and a wall
+## at y = 0; every raised cell adds its tile (the CellLook 12-gon on hex, the plain
+## GridTopology polygon when there is no look: square maps) as a fan at its height, and a wall
 ## quad per polygon segment where it is higher than the cell across that edge (or the map
 ## edge). Only the higher side builds a wall, so each edge gets at most one. Cells at h 0 add
 ## nothing: the floor already shows them, with the same UV.
 ## UV: a vertex's UV is the flat plane's UV at its xz (uv_at), so every ground draw in the
 ## SubViewport (lights, fog, rings, plates, fx) lands on the tops unchanged. A wall samples
-## the top WALL_INSET inside its edge, times a vertex shade from SHADE_TOP to SHADE_FOOT.
+## the top WALL_INSET inside its edge, times a vertex shade from SHADE_TOP to SHADE_FOOT
+## (display-space values: Board3D's material reads vertex colours as sRGB).
 ## Points are in cells (x, z = board x, y), the same space as BoardPlane.
 
 const H := 0.2  ## owner Q2 (LT-149): "Terrace, h 0.2, скалы 0.3 (Recommended)"; land tops
@@ -31,8 +33,8 @@ static func uv_at(p: Vector2, rect: Rect2) -> Vector2:
 
 
 ## Mesh arrays (Mesh.ARRAY_MAX; vertices, UVs and colours, unindexed triangles) for map `m`
-## drawn with `look` under a plane covering `rect`, or [] when no cell of `m` is raised (the
-## caller keeps BoardPlane).
+## drawn with `look` (null: plain grid polygons) under a plane covering `rect`, or [] when no
+## cell of `m` is raised (the caller keeps BoardPlane).
 static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -42,20 +44,21 @@ static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
 		var hc := height_of(m.kind_at(c))
 		if hc <= 0.0:
 			continue
-		var poly := look.polygon(c)
+		var poly := look.polygon(c) if look != null else g.polygon(c)
 		var n := poly.size()
+		var segs := 2 if look != null else 1  # polygon segments per grid edge
 		var ctr := g.centre(c)
 		for i in n:
 			_tri(verts, uvs, cols, rect, [Vector3(ctr.x, hc, ctr.y),
 				_at(poly[i], hc), _at(poly[(i + 1) % n], hc)])
-		for e in n >> 1:  # 12 points: corner, midpoint per hex edge
-			var nb := look.edge_neighbour(c, e)
+		for e in n / segs:  # look: corner, midpoint per grid edge; plain: one corner per edge
+			var nb := _across(g, c, e)
 			var hn := height_of(m.kind_at(nb)) if g.contains(nb) else 0.0
 			if hn >= hc:
 				continue
-			for k in 2:
-				_wall(verts, uvs, cols, rect, poly[2 * e + k], poly[(2 * e + k + 1) % n], ctr,
-					hc, hn)
+			for k in segs:
+				var i := segs * e + k
+				_wall(verts, uvs, cols, rect, poly[i], poly[(i + 1) % n], ctr, hc, hn)
 	if verts.is_empty():
 		return []
 	var r0 := rect.position
@@ -75,6 +78,15 @@ static func triangle_count(arrays: Array) -> int:
 	if arrays.is_empty():
 		return 0
 	return (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+
+
+## The cell across grid edge `e` of `c` (corner e -> e + 1 of g.polygon), maybe off the map:
+## `c`'s centre mirrored through that edge's midpoint (CellLook.edge_neighbour's rule).
+static func _across(g: GridTopology, c: Vector2i, e: int) -> Vector2i:
+	var base := g.polygon(c)
+	var ctr := g.centre(c)
+	var mid := (base[e] + base[(e + 1) % base.size()]) * 0.5
+	return g.cell_at(ctr + (mid - ctr) * 2.0)
 
 
 static func _at(p: Vector2, y: float) -> Vector3:
