@@ -69,10 +69,16 @@ func ray(s: Vector2) -> Array[Vector3]:
 ## Where the ray through `s` meets the ground (y = 0), in cells. A ray at or above the
 ## horizon still returns a point, far along its ground direction.
 func ground_hit(s: Vector2) -> Vector2:
+	return plane_hit(s, 0.0)
+
+
+## LT-163 (LT-149 §4.1): where the ray through `s` meets the level plane y = `y` (cells), as
+## ground_hit does for y = 0.
+func plane_hit(s: Vector2, y: float) -> Vector2:
 	var r := ray(s)
 	var o: Vector3 = r[0]
 	var d: Vector3 = r[1]
-	var k := -o.y / d.y if d.y < -1e-6 else 1e6
+	var k := (y - o.y) / d.y if d.y < -1e-6 else 1e6
 	var h := o + d * k
 	return Vector2(h.x, h.z)
 
@@ -82,34 +88,40 @@ func distance_to(p: Vector3) -> float:
 	return -(camera_transform().affine_inverse() * p).z
 
 
-## The screen bbox (base units) of the ground rect `r` (cells): its four projected corners.
-func screen_bbox(r: Rect2) -> Rect2:
+## The screen bbox (base units) of the ground rect `r` (cells): its four projected corners;
+## LT-163: with `top` > 0 also the four corners raised to y = `top` (a raised board's box).
+func screen_bbox(r: Rect2, top := 0.0) -> Rect2:
 	var lo := Vector2.INF
 	var hi := -Vector2.INF
-	for c: Vector2 in [r.position, Vector2(r.end.x, r.position.y), r.end,
-			Vector2(r.position.x, r.end.y)]:
-		var s := to_screen(Vector3(c.x, 0, c.y))
-		lo = lo.min(s)
-		hi = hi.max(s)
+	var ys: Array[float] = [0.0]
+	if top > 0.0:
+		ys.append(top)
+	for y in ys:
+		for c: Vector2 in [r.position, Vector2(r.end.x, r.position.y), r.end,
+				Vector2(r.position.x, r.end.y)]:
+			var s := to_screen(Vector3(c.x, y, c.y))
+			lo = lo.min(s)
+			hi = hi.max(s)
 	return Rect2(lo, hi - lo)
 
 
 ## §4 fit (zoom 1): the smallest distance at which the ground rect `bounds` (cells) fits
 ## inside `rect` (base units, V), its bbox centred there. BoardCamera.fit calls it, then
-## sets the target through clamp_target.
-func fit(bounds: Rect2, rect: Rect2) -> void:
+## sets the target through clamp_target. LT-163 (LT-149 §4.4): `top` (cells, the map's
+## highest surface) bounds the raised far edge as well as y = 0.
+func fit(bounds: Rect2, rect: Rect2, top := 0.0) -> void:
 	var lo := 1.0
 	var hi := 1000.0
 	for i in 40:
 		distance = (lo + hi) * 0.5
-		_centre_on(bounds, rect.get_center())
-		var bb := screen_bbox(bounds)
+		_centre_on(bounds, rect.get_center(), top)
+		var bb := screen_bbox(bounds, top)
 		if rect.grow(0.01).encloses(bb):
 			hi = distance
 		else:
 			lo = distance
 	distance = hi
-	_centre_on(bounds, rect.get_center())
+	_centre_on(bounds, rect.get_center(), top)
 
 
 ## LT-128 §4 pan bounds: the target `t` clamped, at the current distance, for the map
@@ -170,7 +182,7 @@ func _centre_rows(bounds: Rect2, v: Rect2, a_top: float, a_bot: float) -> float:
 
 ## Moves the target so the bbox of `bounds` is centred on screen point `c`: a pan by v
 ## shows ground point g where g - v was, so v = (point under the bbox centre) - (under c).
-func _centre_on(bounds: Rect2, c: Vector2) -> void:
+func _centre_on(bounds: Rect2, c: Vector2, top := 0.0) -> void:
 	target = bounds.get_center()
 	for i in 6:
-		target += ground_hit(screen_bbox(bounds).get_center()) - ground_hit(c)
+		target += ground_hit(screen_bbox(bounds, top).get_center()) - ground_hit(c)

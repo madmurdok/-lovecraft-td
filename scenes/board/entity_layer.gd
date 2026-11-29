@@ -143,8 +143,18 @@ func draw_ground(ci: CanvasItem) -> void:
 
 ## LT-128 I2: where an upright body standing at ground point `p` (cells) is drawn, in board
 ## px (project's frame). Board.enemy_at_screen picks round the same point (+ origin()).
+## LT-163 (LT-149 §4.4): on the surface under p (view.on_surface); project(p) in flat mode.
 func body_anchor(p: Vector2) -> Vector2:
-	return view.project(p)
+	return view.on_surface(p)
+
+
+## LT-163 (LT-149 §4.4): the anchor of a body that may fly: body_anchor, and for a flyer
+## (`flying`) moved up to the absolute view.flight_h(), so it does not hop at coasts. Through
+## body_anchor either way, so draw, pick and fx endpoints still share it (LT-128 I2).
+func figure_anchor(p: Vector2, flying: bool) -> Vector2:
+	if not flying:
+		return body_anchor(p)
+	return body_anchor(p) + view.project(p, view.flight_h()) - view.on_surface(p)
 
 
 ## LT-128 I2: where the glyph and marks of the tower on `cell` are drawn, in board px; the
@@ -166,6 +176,7 @@ func _begin_figures() -> void:
 ## any figure is drawn. Visual only. LT-128: upright parts only (draw_ground has the rest).
 func _draw_figures(s: SimSnapshot) -> void:
 	board.last_pos.clear()
+	board.last_air.clear()
 	_begin_figures()
 	var figs: Array[Array] = []
 	for i in s.towers.size():
@@ -175,6 +186,8 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var e := s.enemies[i]
 		var p := e.position(alpha)
 		board.last_pos[e.id] = p
+		if e.def.flying:
+			board.last_air[e.id] = true
 		figs.append([view.depth(p), Fig.ENEMY, i, e, p])
 	for i in s.allies.size():
 		var a := s.allies[i]
@@ -192,7 +205,7 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var k := view.figure_scale(p)
 		_fig_k = k
 		if k != 1.0:
-			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else body_anchor(p)
+			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else figure_anchor(p, _flies(f))
 			_fig_a = a
 			draw_set_transform(a * (1.0 - k), 0.0, Vector2(k, k))
 		match f[1]:
@@ -206,6 +219,16 @@ func _draw_figures(s: SimSnapshot) -> void:
 			draw_set_transform(Vector2.ZERO)
 	_tint = false
 	_fig_k = 1.0
+
+
+## LT-163: whether figure entry `f` (_draw_figures) is a flyer: a flying enemy or ally.
+static func _flies(f: Array) -> bool:
+	match f[1]:
+		Fig.ENEMY:
+			return (f[3] as EnemyRecord).def.flying
+		Fig.ALLY:
+			return (f[3] as AllyRecord).flying
+	return false
 
 
 ## LT-128 §3.1: the font size of `size` px text on a figure drawn at scale `k`: `size` at
@@ -442,7 +465,7 @@ func _draw_searchlight(ci: CanvasItem, t: TowerRecord, sc: Color) -> void:
 ## drawn position (cells).
 func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 	var mad := _madness
-	var px := body_anchor(p)
+	var px := figure_anchor(p, e.def.flying)
 	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
 	var body: float = look["radius"]
 	var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
@@ -538,7 +561,7 @@ func _draw_ally_ground(ci: CanvasItem, a: AllyRecord, p: Vector2,
 ## the body; its claw line is ground (_draw_ally_ground). LT-104: its colour is its tower
 ## def's SUMMON look (LookCatalog.ally_color, survives a sale).
 func _draw_ally(a: AllyRecord, p: Vector2) -> void:
-	var px := body_anchor(p)
+	var px := figure_anchor(p, a.flying)
 	var ac := _lit(LookCatalog.ally_color(a.source))
 	var r := view.cells_to_px(ALLY_RADIUS_CELLS)
 	if a.flying:

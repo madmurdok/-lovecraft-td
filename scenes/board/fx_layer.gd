@@ -201,7 +201,8 @@ func _shot_fx(t: TowerRecord, data: Dictionary) -> Dictionary:
 	var to: Vector2 = data["to"]
 	var fx := {"kind": kind, "look": look, "color": row["color"], "tower": t.id,
 		"from": t.centre, "to": to, "end": to,
-		"hits": hits.duplicate(), "hit_pos": _hit_positions(hits),
+		"hits": hits.duplicate(), "hit_pos": _hit_positions(hits), "hit_air": _hit_air(hits),
+		"target_air": _flies(data.get("target", 0)),  # LT-163: a miss ends at a flyer's altitude
 		"miss": data.get("miss", false), "astray": data.get("astray", false),
 		"seed": _fx_rng.randi(), "crit": data.get("crit", false)}
 	var pulled: Array = data.get("pulled", [])
@@ -277,6 +278,29 @@ func _add_attack_fx(fx: Dictionary, cap := MAX_FX_PER_TOWER) -> void:
 	for k in range(drop - 1, -1, -1):
 		effects.remove_at(mine[k])
 	effects.append(fx)
+
+
+## LT-163: per entry of _hit_positions(hits), whether that enemy flies (_flies), so a
+## shot's body end meets it at its altitude.
+func _hit_air(hits: Array) -> Array[bool]:
+	var out: Array[bool] = []
+	for id: int in hits:
+		if game.snapshot.enemy(id) != null or board.last_pos.has(id):
+			out.append(_flies(id))
+	return out
+
+
+## LT-163: whether enemy `id` flies: its def while it is in the snapshot; once gone (killed by
+## this shot), whether it was last drawn as a flyer (board.last_air).
+func _flies(id: int) -> bool:
+	var e := game.snapshot.enemy(id)
+	return e.def.flying if e != null else board.last_air.has(id)
+
+
+## Whether the `i`-th hit of `fx` flies (false past the list, or for fx without one).
+static func _air(fx: Dictionary, i := 0) -> bool:
+	var air: Array = fx.get("hit_air", [])
+	return i < air.size() and air[i]
 
 
 ## Positions (cells) of the hit enemies at the shot's tick; real and fake alike.
@@ -417,9 +441,9 @@ func _tower_end(from_cells: Vector2) -> Vector2:
 
 
 ## LT-128 I2: the body end of a shot line at ground point `p` (cells), where the hit body is
-## drawn (EntityLayer.body_anchor).
-func _body_end(p: Vector2) -> Vector2:
-	return board.entity_layer.body_anchor(p)
+## drawn (EntityLayer.body_anchor; LT-163: figure_anchor, at its altitude when `flying`).
+func _body_end(p: Vector2, flying := false) -> Vector2:
+	return board.entity_layer.figure_anchor(p, flying)
 
 
 ## A wavering bolt from the tower to an empty spot (upright, gci null), ending in a small
@@ -465,7 +489,7 @@ func _draw_tracer(fx: Dictionary) -> void:
 	var col: Color = fx.get("color", Board.TRACER_COLOR)
 	var el := _elapsed(fx)
 	var a := _tower_end(fx["from"])
-	var b := _body_end(fx["end"])
+	var b := _body_end(fx["end"], _air(fx) or fx.get("target_air", false))
 	var dir := (b - a).normalized()
 	if el < TRACER_MUZZLE:
 		draw_circle(a, view.cells_to_px(0.12), col)
@@ -478,11 +502,14 @@ func _draw_tracer(fx: Dictionary) -> void:
 		var fade := clampf(1.0 - (el - TRACER_TRAVEL) / (TRACER_SECONDS - TRACER_TRAVEL),
 			0.0, 1.0)
 		var ray := CRIT_SPARK_SCALE if fx.get("crit", false) else 1.0  # LT-29
-		for p: Vector2 in fx["hit_pos"]:
+		var hp: Array = fx["hit_pos"]
+		for j in hp.size():
+			var p: Vector2 = hp[j]
+			var lift := view.flight_h() - view.surface_h(p) if _air(fx, j) else 0.0  # LT-163
 			for i in 4:
 				var v := Vector2.from_angle(PI * 0.25 + i * PI * 0.5)
-				draw_line(view.project(p + v * 0.05), view.project(p + v * 0.2 * ray),
-					Color(col, fade), 2.0)
+				draw_line(view.on_surface(p + v * 0.05, lift),
+					view.on_surface(p + v * 0.2 * ray, lift), Color(col, fade), 2.0)
 
 
 ## Harpooner (LT-25 §1.2): a head flying the whole line on a rope, a cross tick on each
@@ -491,13 +518,13 @@ func _draw_harpoon(fx: Dictionary) -> void:
 	var col: Color = fx.get("color", Board.HARPOON_COLOR)
 	var el := _elapsed(fx)
 	var a := _tower_end(fx["from"])
-	var b := _body_end(fx["to"])
+	var b := _body_end(fx["to"], _air(fx))
 	var dir := (b - a).normalized()
 	var fade := clampf(1.0 - (el - (HARPOON_SECONDS - HARPOON_FADE)) / HARPOON_FADE, 0.0, 1.0)
 	if fade > 0.0:
 		var head := a.lerp(b, clampf(el / HARPOON_TRAVEL, 0.0, 1.0))
 		if fx["miss"] and el > HARPOON_TRAVEL:  # H: the spent head drops below its end point
-			head = view.project(fx["to"], -0.3 * (1.0 - fade))
+			head = view.on_surface(fx["to"], -0.3 * (1.0 - fade))
 		var base := head - dir * view.cells_to_px(0.3)  # U: the head's shape in screen px
 		draw_line(a, base, Color(col, 0.6 * fade), 1.0)
 		var w := dir.orthogonal() * view.cells_to_px(0.09)
@@ -509,14 +536,14 @@ func _draw_harpoon(fx: Dictionary) -> void:
 		var chain: Dictionary = fx.get("chain", {})
 		for id: int in chain:
 			var p: Vector2 = board.last_pos.get(id, chain[id])
-			draw_dashed_line(_body_end(p), a, cc, 2.0, CHAIN_DASH)
+			draw_dashed_line(_body_end(p, board.last_air.has(id)), a, cc, 2.0, CHAIN_DASH)
 	var pos: Array = fx["hit_pos"]
 	var passes: Array = fx.get("pass_t", [])
 	for i in mini(pos.size(), passes.size()):
 		var since: float = el - passes[i]
 		if since < 0.0 or since >= HARPOON_TICK_SECONDS:
 			continue
-		var p := _body_end(pos[i])
+		var p := _body_end(pos[i], _air(fx, i))
 		var c := Color(col, 1.0 - since / HARPOON_TICK_SECONDS * 0.6)
 		var h := view.cells_to_px(0.125)
 		draw_line(p + Vector2(-h, -h), p + Vector2(h, h), c, 3.0)
@@ -639,19 +666,19 @@ func _draw_shell(fx: Dictionary, gci: CanvasItem) -> void:
 		if ie >= 0.0 and not fx["miss"]:
 			_draw_shell_impact(fx, gci, col, ie, k, grow)
 		return
-	var a: Vector2 = view.project(fx["from"])
-	var b: Vector2 = view.project(fx["end"])
+	var a: Vector2 = view.on_surface(fx["from"])  # LT-163: gun and impact on their surfaces
+	var b: Vector2 = view.on_surface(fx["end"])
 	var dir := (b - a).normalized()
 	var gun: Vector2 = fx["from"]  # cells; the muzzle sits on the ground towards the aim
 	var end_cells: Vector2 = fx["end"]
 	var aim := (end_cells - gun).normalized()
 	var k_all := clampf(el / SHELL_SECONDS, 0.0, 1.0)
 	# Smoke puff at the gun, rising (H) and fading over the whole effect.
-	draw_circle(view.project(gun + aim * 0.35, 0.25 * k_all),
+	draw_circle(view.on_surface(gun + aim * 0.35, 0.25 * k_all),
 		view.cells_to_px(0.18 + 0.22 * k_all), Color(SHELL_SMOKE, 0.5 * (1.0 - k_all)))
 	if el < SHELL_MUZZLE:
 		var mk := 1.0 - el / SHELL_MUZZLE
-		draw_circle(view.project(gun + aim * 0.3), view.cells_to_px(0.2) * (0.6 + 0.4 * mk),
+		draw_circle(view.on_surface(gun + aim * 0.3), view.cells_to_px(0.2) * (0.6 + 0.4 * mk),
 			Color(3.0, 2.4, 1.4, mk))
 	if ie < 0.0:
 		var kk := clampf(el / SHELL_TRAVEL, 0.0, 1.0)
@@ -663,7 +690,7 @@ func _draw_shell(fx: Dictionary, gci: CanvasItem) -> void:
 		draw_circle(head, 3.5, Color(3.0, 2.6, 2.0))
 		return
 	if fx["miss"]:
-		draw_circle(view.project(fx["end"], 0.2 * k), view.cells_to_px(0.15 + 0.25 * grow),
+		draw_circle(view.on_surface(fx["end"], 0.2 * k), view.cells_to_px(0.15 + 0.25 * grow),
 			Color(SHELL_SMOKE, 0.6 * (1.0 - k)))
 
 
@@ -719,7 +746,7 @@ func _draw_charge(fx: Dictionary, gci: CanvasItem) -> void:
 		var spin := dir.rotated(el * 0.6)
 		_draw_stick(pos, spin, true, el, col)
 		return
-	var b := view.project(to)
+	var b := view.on_surface(to)
 	var lying := el - flight
 	var left := fuse - el  # ticks to detonation
 	if left > 0.0:
@@ -736,7 +763,7 @@ func _draw_charge(fx: Dictionary, gci: CanvasItem) -> void:
 		# A dud: the stick lies dead and a grey puff rises.
 		var dk := clampf(-left / DYN_DUD_TICKS, 0.0, 1.0)
 		_draw_stick(b, Vector2.RIGHT.rotated(0.35), false, lying, col)
-		draw_circle(view.project(to, 0.3 * dk), view.cells_to_px(0.15 + 0.2 * dk),
+		draw_circle(view.on_surface(to, 0.3 * dk), view.cells_to_px(0.15 + 0.2 * dk),
 			Color(DYN_SMOKE, 0.6 * (1.0 - dk)))
 
 
@@ -751,7 +778,7 @@ func _draw_lift(fx: Dictionary, gci: CanvasItem) -> void:
 	if gci != null:
 		view.ring(gci, to, 0.2 + 0.3 * k, fade, 2.0, 24)
 		return
-	if view.project(from).distance_to(view.project(to)) > 1.0:
+	if view.on_surface(from).distance_to(view.on_surface(to)) > 1.0:
 		var pts := PackedVector2Array()
 		var n := 12
 		for i in n + 1:
@@ -763,8 +790,12 @@ func _draw_lift(fx: Dictionary, gci: CanvasItem) -> void:
 ## LT-128 I1: a point of an arc at k in [0, 1] from ground point `from` to `to` (cells),
 ## lifted by a parabola peaking `h_peak` cells high at the middle: a real height through
 ## view.project, so it foreshortens with the view and never bends sideways.
+## LT-163 (LT-149 §4.4): it starts and ends on the surfaces under `from` and `to` (the lift
+## is over the straight line between them), not on the surface under each point, so it does
+## not jump at a coast. Flat mode: both are 0, as before.
 func arc_point(from: Vector2, to: Vector2, h_peak: float, k: float) -> Vector2:
-	return view.project(from.lerp(to, k), h_peak * 4.0 * k * (1.0 - k))
+	var base := lerpf(view.surface_h(from), view.surface_h(to), k)
+	return view.project(from.lerp(to, k), base + h_peak * 4.0 * k * (1.0 - k))
 
 
 ## One stick of dynamite at `p` along `dir`, its fuse end spitting a flickering spark.

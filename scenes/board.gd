@@ -87,6 +87,7 @@ var game: Game
 var alpha := 0.0  ## render interpolation between the last two ticks
 var time := 0.0  ## seconds of effects time, drives the flicker, pulses and sweeps
 var last_pos: Dictionary[int, Vector2] = {}  ## enemy id -> last drawn position (cells)
+var last_air: Dictionary[int, bool] = {}  ## LT-163: ids in last_pos drawn as flyers (at altitude)
 ## LT-84: what the overlay outlines; the Game hands its own model in before adding the board.
 var selection := SelectionModel.new()
 var map_layer: MapLayer  ## LT-41: the cached static map, drawn below everything else here
@@ -154,6 +155,7 @@ func sync_map() -> void:
 	if game != null and game.snapshot != null and map_layer != null:
 		var changed := view.grid != game.snapshot.map.grid
 		view.grid = game.snapshot.map.grid
+		view.map = game.snapshot.map  # LT-163: cell heights under b2
 		map_layer.set_map(game.snapshot.map)
 		if changed and view.proj != null:  # LT-128 §4: a new map is fitted at zoom 1
 			camera.fit()
@@ -215,13 +217,15 @@ func enemy_at_screen(p: Vector2) -> int:
 	var best_d := INF
 	var o := view.origin()
 	for id: int in last_pos:
-		var d := p.distance_squared_to(o + entity_layer.body_anchor(last_pos[id]))
+		var e := game.snapshot.enemy(id)
+		if e == null:  # drawn last frame, gone since
+			continue
+		# LT-163: a flyer is drawn (and picked) at its altitude, a walker on its surface
+		var d := p.distance_squared_to(o + entity_layer.figure_anchor(last_pos[id], e.def.flying))
 		var reach := base_reach
 		if view.proj != null:  # LT-128 §5: the drawn body's size, floored for far rows
 			reach = maxf(base_reach * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
 		if d > reach * reach or d > best_d or (d == best_d and best != 0 and id > best):
-			continue
-		if game.snapshot.enemy(id) == null:  # drawn last frame, gone since
 			continue
 		best = id
 		best_d = d

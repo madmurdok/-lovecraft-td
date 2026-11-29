@@ -113,30 +113,51 @@ func _enemy_at(at: Vector2) -> int:
 	return id
 
 
+## The centre of the first buildable (raised, LT-163) cell of the running map, in cells.
+func _land_point() -> Vector2:
+	var m := _game.sim.state.map
+	for y in m.height:
+		for x in m.width:
+			if m.is_buildable(Vector2i(x, y)):
+				return m.grid.centre(Vector2i(x, y))
+	return Vector2(-1, -1)
+
+
 func test_the_enemy_pick_follows_the_drawn_body_anchor() -> void:
 	await _start_game()
 	_night()
 	var board := _game.board
 	var view := board.view
-	var at := Vector2(9.5, 6.5)
+	var at := _land_point()
+	assert_float(view.surface_h(at)).is_equal(TerraceBuilder.H)  # a raised top: the lift is real
 	var id := _enemy_at(at)
 	var o := view.origin()
-	assert_vector(board.entity_layer.body_anchor(at)).is_equal(view.project(at))
-	assert_int(board.enemy_at_screen(o + view.project(at))).is_equal(id)
+	var reach := maxf(view.cells_to_px(Board.PICK_RADIUS) * view.figure_scale(at),
+		Board.PICK_FLOOR_PX)
+	var lifted := board.entity_layer.body_anchor(at)
+	assert_float(lifted.distance_to(view.project(at))).is_greater(1.0)  # off the y = 0 point
+	assert_vector(lifted).is_equal(view.on_surface(at))
+	# Near the far edge of the reach round the lifted anchor: inside it, but beyond the reach
+	# of the y = 0 point (a flat anchor would miss).
+	var up := Vector2(0, -0.9 * reach)
+	assert_int(board.enemy_at_screen(o + lifted)).is_equal(id)
+	assert_int(board.enemy_at_screen(o + lifted + up)).is_equal(id)
+	assert_int(board.enemy_at_screen(o + view.project(at) - up)).is_equal(0)
 	var real := board.entity_layer
 	var spy := ShiftedBody.new()
 	spy.board = board
 	spy.view = view
-	spy.shift = Vector2(0, -view.cells_to_px(2.0))  # well past any pick reach
+	var shift := Vector2(0, -view.cells_to_px(2.0))  # well past any pick reach
+	spy.shift = shift
 	board.entity_layer = spy
-	var on_spy := board.enemy_at_screen(o + view.project(at) + spy.shift)
-	var on_old := board.enemy_at_screen(o + view.project(at))
+	var on_spy := board.enemy_at_screen(o + lifted + shift)
+	var on_old := board.enemy_at_screen(o + lifted)
 	var shot_end := board.fx_layer._body_end(at)
 	board.entity_layer = real
 	spy.free()
 	assert_int(on_spy).is_equal(id)
 	assert_int(on_old).is_equal(0)
-	assert_vector(shot_end).is_equal(view.project(at) + Vector2(0, -view.cells_to_px(2.0)))
+	assert_vector(shot_end).is_equal(lifted + shift)
 
 
 func test_the_b2_enemy_reach_scales_with_the_figure_and_is_floored_on_far_rows() -> void:
@@ -291,8 +312,9 @@ func test_the_hp_bar_is_placed_from_the_body_anchor_by_a_local_cell_offset() -> 
 	# scaled once by the figure transform; never a 3D lift (project(p, h)), which _draw_figures'
 	# transform would scale a second time
 	var body := _func_body("res://scenes/board/entity_layer.gd", "_draw_enemy")
-	assert_bool(RegEx.create_from_string("var px := body_anchor\\(p\\)").search(body) != null) \
-		.is_true()
+	# LT-163: figure_anchor (body_anchor, raised for a flyer)
+	assert_bool(RegEx.create_from_string("var px := figure_anchor\\(p, e\\.def\\.flying\\)")
+		.search(body) != null).is_true()
 	var bar := RegEx.create_from_string(
 		"var bar := Rect2\\(px \\+ Vector2\\([^\\n]*-view\\.cells_to_px\\(0\\.4 \\+ dr\\)")
 	assert_bool(bar.search(body) != null).override_failure_message(
@@ -300,7 +322,7 @@ func test_the_hp_bar_is_placed_from_the_body_anchor_by_a_local_cell_offset() -> 
 	assert_bool(RegEx.create_from_string("view\\.project\\(").search(body) == null) \
 		.override_failure_message("_draw_enemy lifts through view.project").is_true()
 	var figs := _func_body("res://scenes/board/entity_layer.gd", "_draw_figures")
-	assert_bool(figs.contains("body_anchor(p)")).is_true()  # the transform's anchor is px
+	assert_bool(figs.contains("figure_anchor(p, _flies(f))")).is_true()  # anchor is px
 
 
 # --- S11 F3: the warm-up on the ground layer under b2 ----------------------------------------
