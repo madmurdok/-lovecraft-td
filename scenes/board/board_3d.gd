@@ -6,6 +6,9 @@ extends Node3D
 ## SeaPlane, a large flat-colour plane just under the board, covers the screen past the
 ## board's edge. The upright layer (Board) draws on the root canvas over this 3D view.
 ## Placement is absolute: a Node3D does not inherit its Node2D parent's transform.
+## LT-162 (LT-149 §3 D5, H3): on a map with raised cells (hex or square), BoardTerrace
+## (TerraceBuilder's mesh, the same texture) is drawn instead of BoardPlane, never both, so the
+## draw calls stay the plane's. A map with nothing raised keeps BoardPlane.
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -20,11 +23,18 @@ var scale_override := -1.0
 var web := OS.has_feature("web")
 var viewport: SubViewport  ## BoardViewport
 var board_plane: MeshInstance3D
+var board_terrace: MeshInstance3D  ## LT-162: shown instead of board_plane when a cell is raised
+## LT-162: returns the current MapDef (Game sets it); unset or null keeps BoardPlane.
+var map_source := Callable()
+var terrace_tris := 0  ## triangles in board_terrace's mesh (0 while BoardPlane is shown)
 var sea_plane: MeshInstance3D
 var sea_material: StandardMaterial3D  ## Lighting sets its colour (COLOR_WATER * ambient)
 var camera: Camera3D
 var _bounds := Rect2()  ## the map bounds (cells) the planes and the viewport were sized for
 var _stretch := -1.0  ## the root stretch the viewport was sized for
+var _plane_rect := Rect2()  ## cells covered by BoardPlane (and BoardTerrace's floor)
+var _map: MapDef  ## the map and look the terrace was last built for
+var _look: CellLook
 
 
 ## The §7 SubViewport scale: pixel parity with the flat board at the root stretch `stretch`
@@ -78,6 +88,16 @@ func _ready() -> void:
 	board_plane.material_override = bm
 	add_child(board_plane)
 
+	var tm := bm.duplicate() as StandardMaterial3D
+	tm.vertex_color_use_as_albedo = true  # wall shade (TerraceBuilder.SHADE_*); tops are white
+	tm.vertex_color_is_srgb = true  # the shade numbers are display-space (LT-149 §3), not linear
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	board_terrace = MeshInstance3D.new()
+	board_terrace.name = "BoardTerrace"
+	board_terrace.material_override = tm
+	board_terrace.visible = false
+	add_child(board_terrace)
+
 	sea_material = StandardMaterial3D.new()
 	sea_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sea_material.albedo_color = BoardPalette.COLOR_WATER
@@ -105,7 +125,43 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if view.grid != null and view.grid.bounds() != _bounds:
 		_resize()
+	_sync_terrace()
 	_sync_camera()
+
+
+## Rebuilds the terrace when the map or its look changed (O(1) otherwise). The look follows
+## the map one draw later (MapLayer.set_map), so a stale look builds nothing until it does.
+func _sync_terrace() -> void:
+	var m: MapDef = map_source.call() if map_source.is_valid() else null
+	if m == _map and view.look == _look:
+		return
+	_map = m
+	_look = view.look
+	_build_terrace()
+
+
+## Shows BoardTerrace with a fresh mesh when the current map has a raised cell, else BoardPlane.
+func _build_terrace() -> void:
+	var arrays := []
+	if _map != null and _plane_rect.has_area() and _look_fits():
+		arrays = TerraceBuilder.build(_map, _look, _plane_rect)
+	terrace_tris = TerraceBuilder.triangle_count(arrays)
+	var raised := terrace_tris > 0
+	if raised:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		board_terrace.mesh = mesh
+	else:
+		board_terrace.mesh = null
+	board_terrace.visible = raised
+	board_plane.visible = not raised
+
+
+## Whether `_look` is the look of `_map`: its own on hex, none on square (CellLook.for_map).
+func _look_fits() -> bool:
+	if _look != null:
+		return _look.grid == _map.grid
+	return _map.grid.kind() != "hex"
 
 
 ## Copies the projection into the Camera3D (§2: the camera follows the math, not the reverse).
@@ -141,3 +197,5 @@ func _resize() -> void:
 	board_plane.position = Vector3(c.x, 0, c.y)
 	sea_plane.position = Vector3(c.x, -SEA_DROP, c.y)
 	ground_root.position = view.ground(-top_left)  # map top-left at SUB_MARGIN
+	_plane_rect = Rect2(top_left, plane_cells)
+	_build_terrace()  # its UVs follow the plane rect

@@ -147,6 +147,7 @@ func _add_board_3d() -> void:
 	board.camera.fit()
 	board_3d = Board3D.new(board.view, board.ground_root)
 	board_3d.scale_override = debug.board_scale
+	board_3d.map_source = func() -> MapDef: return snapshot.map if snapshot != null else null
 	add_child(board_3d)
 	move_child(board_3d, board.get_index())
 

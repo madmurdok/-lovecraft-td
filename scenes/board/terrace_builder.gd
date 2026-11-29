@@ -1,0 +1,118 @@
+class_name TerraceBuilder
+extends RefCounted
+## LT-162 (LT-149 §3 D5, H3): the raised b2 board as pure geometry, no nodes. Board3D drapes
+## the BoardViewport texture over it, as over BoardPlane. One floor quad covers the plane rect
+## at y = 0; every raised cell adds its tile (the CellLook 12-gon on hex, the plain
+## GridTopology polygon when there is no look: square maps) as a fan at its height, and a wall
+## quad per polygon segment where it is higher than the cell across that edge (or the map
+## edge). Only the higher side builds a wall, so each edge gets at most one. Cells at h 0 add
+## nothing: the floor already shows them, with the same UV.
+## UV: a vertex's UV is the flat plane's UV at its xz (uv_at), so every ground draw in the
+## SubViewport (lights, fog, rings, plates, fx) lands on the tops unchanged. A wall samples
+## the top WALL_INSET inside its edge, times a vertex shade from SHADE_TOP to SHADE_FOOT
+## (display-space values: Board3D's material reads vertex colours as sRGB).
+## Points are in cells (x, z = board x, y), the same space as BoardPlane.
+
+const H := 0.2  ## owner Q2 (LT-149): "Terrace, h 0.2, скалы 0.3 (Recommended)"; land tops
+const ROCK_H := 0.3  ## 1.5 H, for ROCK once MapDef v2 carries it (LT-109); v1 has no rock kind
+const WALL_INSET := 0.05  ## cells: a wall samples the top this far inside its edge
+const SHADE_TOP := 0.62  ## wall vertex shade at the lip
+const SHADE_FOOT := 0.38  ## wall vertex shade at the foot
+
+
+## The surface height (cells) of a MapDef kind: land (BUILDABLE) at H; PATH (channels,
+## entries, the lighthouse) and WATER at 0. -1 (off the map) is 0 too.
+static func height_of(kind: int) -> float:
+	return H if kind == MapDef.Kind.BUILDABLE else 0.0
+
+
+## The flat plane's UV at board point `p` (cells) for a plane covering `rect`: (0, 0) at its
+## top-left, (1, 1) at its bottom-right, as PlaneMesh maps the SubViewport texture.
+static func uv_at(p: Vector2, rect: Rect2) -> Vector2:
+	return (p - rect.position) / rect.size
+
+
+## Mesh arrays (Mesh.ARRAY_MAX; vertices, UVs and colours, unindexed triangles) for map `m`
+## drawn with `look` (null: plain grid polygons) under a plane covering `rect`, or [] when no
+## cell of `m` is raised (the caller keeps BoardPlane).
+static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	var g := m.grid
+	for c in g.cells():
+		var hc := height_of(m.kind_at(c))
+		if hc <= 0.0:
+			continue
+		var poly := look.polygon(c) if look != null else g.polygon(c)
+		var n := poly.size()
+		var segs := 2 if look != null else 1  # polygon segments per grid edge
+		var ctr := g.centre(c)
+		for i in n:
+			_tri(verts, uvs, cols, rect, [Vector3(ctr.x, hc, ctr.y),
+				_at(poly[i], hc), _at(poly[(i + 1) % n], hc)])
+		for e in n / segs:  # look: corner, midpoint per grid edge; plain: one corner per edge
+			var nb := _across(g, c, e)
+			var hn := height_of(m.kind_at(nb)) if g.contains(nb) else 0.0
+			if hn >= hc:
+				continue
+			for k in segs:
+				var i := segs * e + k
+				_wall(verts, uvs, cols, rect, poly[i], poly[(i + 1) % n], ctr, hc, hn)
+	if verts.is_empty():
+		return []
+	var r0 := rect.position
+	var r1 := rect.end
+	_tri(verts, uvs, cols, rect, [_at(r0, 0.0), _at(Vector2(r1.x, r0.y), 0.0), _at(r1, 0.0)])
+	_tri(verts, uvs, cols, rect, [_at(r0, 0.0), _at(r1, 0.0), _at(Vector2(r0.x, r1.y), 0.0)])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = cols
+	return arrays
+
+
+## Triangles in `arrays` (a build result; [] has none).
+static func triangle_count(arrays: Array) -> int:
+	if arrays.is_empty():
+		return 0
+	return (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+
+
+## The cell across grid edge `e` of `c` (corner e -> e + 1 of g.polygon), maybe off the map:
+## `c`'s centre mirrored through that edge's midpoint (CellLook.edge_neighbour's rule).
+static func _across(g: GridTopology, c: Vector2i, e: int) -> Vector2i:
+	var base := g.polygon(c)
+	var ctr := g.centre(c)
+	var mid := (base[e] + base[(e + 1) % base.size()]) * 0.5
+	return g.cell_at(ctr + (mid - ctr) * 2.0)
+
+
+static func _at(p: Vector2, y: float) -> Vector3:
+	return Vector3(p.x, y, p.y)
+
+
+## One triangle at its plane UV, shade 1.
+static func _tri(verts: PackedVector3Array, uvs: PackedVector2Array, cols: PackedColorArray,
+		rect: Rect2, pts: Array) -> void:
+	for v: Vector3 in pts:
+		verts.append(v)
+		uvs.append(uv_at(Vector2(v.x, v.z), rect))
+		cols.append(Color.WHITE)
+
+
+## The wall under segment a -> b of a top at `top` down to `foot`: two triangles whose UV is
+## the top's, WALL_INSET towards the cell centre `ctr`, shaded SHADE_TOP at the lip to
+## SHADE_FOOT at the foot.
+static func _wall(verts: PackedVector3Array, uvs: PackedVector2Array, cols: PackedColorArray,
+		rect: Rect2, a: Vector2, b: Vector2, ctr: Vector2, top: float, foot: float) -> void:
+	var ua := uv_at(a + (ctr - a).normalized() * WALL_INSET, rect)
+	var ub := uv_at(b + (ctr - b).normalized() * WALL_INSET, rect)
+	var lip := Color(SHADE_TOP, SHADE_TOP, SHADE_TOP)
+	var base := Color(SHADE_FOOT, SHADE_FOOT, SHADE_FOOT)
+	for q: Array in [[_at(a, top), ua, lip], [_at(b, top), ub, lip], [_at(b, foot), ub, base],
+			[_at(a, top), ua, lip], [_at(b, foot), ub, base], [_at(a, foot), ua, base]]:
+		verts.append(q[0])
+		uvs.append(q[1])
+		cols.append(q[2])
