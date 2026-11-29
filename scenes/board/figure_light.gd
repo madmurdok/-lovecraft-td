@@ -7,7 +7,7 @@ extends RefCounted
 ## Godot's 2D additive light (measured, Compatibility): out = albedo * (ambient + Σ L) with
 ## L = color * energy * value², value being the light texture's rgb (= its alpha). FigureDarkness
 ## gives albedo * ambient, so the gain per channel is g = (ambient + Σ L) / ambient (alpha kept).
-## Values come from Lighting.beam_value / glow_value / flare_value, the textures' own maths.
+## Values come from LightLook.beam_value / glow_value / flare_value, the textures' own maths.
 ## Visual only; by day (night 0, every light dark) prepare() returns false and the gain is 1.
 
 const GRID_STEP := 0.5  ## cells between the static grid's samples
@@ -31,15 +31,16 @@ var _flare_color := Color.BLACK
 var _flare_r := 1.0
 
 
-## Reads this frame's lights from `l`. Returns false when no light shines (by day), so the
-## caller skips the gain (= 1).
-func prepare(l: Lighting) -> bool:
+## Reads this frame's lights from `l`, the game's Lighting node (untyped, LT-151: scenes/board
+## names no scenes class, G17). Returns false when no light shines (by day), so the caller
+## skips the gain (= 1).
+func prepare(l) -> bool:
 	_night = l.night
 	if _night <= 0.0:
 		return false
-	var view := l.game.board.view
+	var view: BoardView = l.game.board.view
 	_ambient = l.modulate_node.color
-	var m := l.game.snapshot.map
+	var m: MapDef = l.game.snapshot.map
 	_lh = m.grid.centre(m.lighthouse)
 	_sync_grid(l, m)
 	_beam_angles.clear()
@@ -48,11 +49,11 @@ func prepare(l: Lighting) -> bool:
 		if b.visible and b.energy > 0.0:
 			_beam_angles.append(b.rotation)
 			_beam_colors.append(b.color * b.energy)
-			_beam_reach = view.px_to_cells(b.texture_scale * Lighting.BEAM_TEX_SIZE * 0.5)
+			_beam_reach = view.px_to_cells(b.texture_scale * LightLook.BEAM_TEX_SIZE * 0.5)
 	_beam_half = atan(l.game.sim.config.economy.beam.half_width_ratio)
-	var f := l.flare_light
+	var f: PointLight2D = l.flare_light
 	_flare_color = f.color * f.energy if f.visible else Color.BLACK
-	_flare_r = view.px_to_cells(f.texture_scale * Lighting.FLARE_TEX_SIZE * 0.5)
+	_flare_r = view.px_to_cells(f.texture_scale * LightLook.FLARE_TEX_SIZE * 0.5)
 	return true
 
 
@@ -63,11 +64,11 @@ func gain(p: Vector2) -> Color:
 	var o := p - _lh
 	for i in _beam_angles.size():
 		var q := o.rotated(-_beam_angles[i]) / _beam_reach
-		var v := Lighting.beam_value(q.x, q.y, _beam_half)
+		var v := LightLook.beam_value(q.x, q.y, _beam_half)
 		if v > 0.0:
 			lsum += _beam_colors[i] * (v * v)
 	if _flare_color.r > 0.0:
-		var fv := Lighting.flare_value(o.length() / _flare_r)
+		var fv := LightLook.flare_value(o.length() / _flare_r)
 		lsum += _flare_color * (fv * fv)
 	return Color(1.0 + lsum.r / _ambient.r, 1.0 + lsum.g / _ambient.g,
 		1.0 + lsum.b / _ambient.b, 1.0)
@@ -90,9 +91,9 @@ func _grid_at(p: Vector2) -> Color:
 
 ## Rebuilds the grid when the lamps, the glow or the map change (key: those positions and
 ## radii, the map bounds). Each light only touches the samples inside its radius.
-func _sync_grid(l: Lighting, m: MapDef) -> void:
-	var lamps := l.tower_light_cells()
-	var glow_r := l.game.board.view.px_to_cells(l.glow.texture_scale * 128.0)  # gradient radius
+func _sync_grid(l, m: MapDef) -> void:
+	var lamps: PackedVector2Array = l.tower_light_cells()
+	var glow_r: float = l.game.board.view.px_to_cells(l.glow.texture_scale * 128.0)  # gradient radius
 	var b := m.grid.bounds().grow(GRID_MARGIN)
 	var key: Array = [b, _lh, glow_r, lamps]
 	if key == _grid_key:
@@ -104,9 +105,9 @@ func _sync_grid(l: Lighting, m: MapDef) -> void:
 	_grid = PackedColorArray()
 	_grid.resize(_grid_w * _grid_h)
 	_grid.fill(Color(0, 0, 0, 0))
-	_add_radial(_lh, glow_r, Lighting.BEAM_COLOR)
-	var lamp_r := Lighting.TOWER_LIGHT_CELLS
-	var lamp_c := Lighting.TOWER_LIGHT_COLOR * Lighting.TOWER_LIGHT_ENERGY
+	_add_radial(_lh, glow_r, LightLook.BEAM_COLOR)
+	var lamp_r := LightLook.TOWER_LIGHT_CELLS
+	var lamp_c := LightLook.TOWER_LIGHT_COLOR * LightLook.TOWER_LIGHT_ENERGY
 	for c in lamps:
 		_add_radial(c, lamp_r, lamp_c)
 
@@ -118,7 +119,7 @@ func _add_radial(c: Vector2, r: float, col: Color) -> void:
 	for y in range(maxi(0, int(lo.y)), mini(_grid_h, int(hi.y) + 1)):
 		for x in range(maxi(0, int(lo.x)), mini(_grid_w, int(hi.x) + 1)):
 			var pt := _grid_origin + Vector2(x, y) * GRID_STEP
-			var v := Lighting.glow_value(pt.distance_to(c) / r)
+			var v := LightLook.glow_value(pt.distance_to(c) / r)
 			if v > 0.0:
 				var i := y * _grid_w + x
 				_grid[i] += col * (v * v)
