@@ -273,6 +273,8 @@ Recommendation: **B**. The owner's concern (LT-132) is tools reaching the runtim
 pure generator are not runtime, while a rule call from a bot is the one remaining way to compute
 a sim answer outside the sim.
 
+**Owner decision (2026-11-29):** "B: убрать sim/rules (Recommended)". The code slice implements B.
+
 ## 5. Edit map for the code slice (S2)
 
 Starts after LT-146 merges (rebase on the release branch first). Functions to change:
