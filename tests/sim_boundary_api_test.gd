@@ -531,7 +531,7 @@ func _ready_sim() -> Array:
 func test_bad_entries_cover_every_replayable_command() -> void:
 	var keys: Array = BAD_ENTRIES.keys()
 	keys.sort()
-	var want: Array = Simulation.COMMANDS.keys()
+	var want: Array = CommandTable.COMMANDS.keys()
 	want.sort()
 	assert_array(keys).is_equal(want)
 
@@ -614,7 +614,7 @@ func test_buyout_applies_ignores_gold_cap_and_outcome() -> void:
 	assert_bool(sim.buyout_applies()).is_true()
 
 
-# --- LT-107: the command table (Simulation.COMMANDS, issue, can_issue) --------------------
+# --- LT-107: the command table (CommandTable.COMMANDS, issue, can_issue) --------------------
 
 const SIM_SCRIPT := "res://sim/core/simulation.gd"
 ## A command_log entry written by a log_command site: [tick, "<name>", ...].
@@ -660,10 +660,10 @@ func test_commands_keys_are_the_names_log_command_writes() -> void:
 		for m: RegExMatch in re.search_all(FileAccess.get_file_as_string(f)):
 			names[m.get_string(1)] = true
 			sites += 1
-	assert_int(sites).is_greater_equal(Simulation.COMMANDS.size())
+	assert_int(sites).is_greater_equal(CommandTable.COMMANDS.size())
 	var got: Array = names.keys()
 	got.sort()
-	var want: Array = Simulation.COMMANDS.keys()
+	var want: Array = CommandTable.COMMANDS.keys()
 	want.sort()
 	assert_array(want).is_equal(got)
 	assert_int(want.size()).is_equal(14)
@@ -675,8 +675,8 @@ func test_every_command_entry_is_well_formed() -> void:
 	var methods := {}
 	for m: Dictionary in (load(SIM_SCRIPT) as Script).get_script_method_list():
 		methods[m.name] = m
-	for cmd: String in Simulation.COMMANDS:
-		var e: Dictionary = Simulation.COMMANDS[cmd]
+	for cmd: String in CommandTable.COMMANDS:
+		var e: Dictionary = CommandTable.COMMANDS[cmd]
 		var fields: Array = e.keys()
 		fields.sort()
 		assert_array(fields).override_failure_message("%s fields %s" % [cmd, fields]) \
@@ -748,7 +748,7 @@ func test_can_and_apply_agree_for_every_command() -> void:
 			var call: Array = _calls(p[1])[i]
 			var args: Array = call[1]
 			var cmd: String = call[0]
-			var e: Dictionary = Simulation.COMMANDS[cmd]
+			var e: Dictionary = CommandTable.COMMANDS[cmd]
 			var where := "%s %s %s" % [st, cmd, args]
 			var before := _digest_all(sim)
 			var can: int = sim.callv(e.can, args)
@@ -766,7 +766,7 @@ func test_can_and_apply_agree_for_every_command() -> void:
 				assert_int(applied).override_failure_message("apply %s" % where).is_equal(can)
 				assert_str(_digest_all(sim)).override_failure_message("apply %s" % where) \
 					.is_equal(before)
-	for cmd: String in Simulation.COMMANDS:
+	for cmd: String in CommandTable.COMMANDS:
 		assert_bool(ok.has(cmd)).override_failure_message("%s never OK" % cmd).is_true()
 		assert_bool(refused.has(cmd)).override_failure_message("%s never refused" % cmd) \
 			.is_true()
@@ -855,7 +855,7 @@ func test_issue_equals_the_direct_call_for_every_command() -> void:
 		names[e[1]] = true
 	var got: Array = names.keys()
 	got.sort()
-	var want: Array = Simulation.COMMANDS.keys()
+	var want: Array = CommandTable.COMMANDS.keys()
 	want.sort()
 	assert_array(got).is_equal(want)  # every command applied at least once
 
@@ -891,6 +891,6 @@ func test_command_paths_have_no_per_name_dispatch() -> void:
 		assert_bool(body.strip_edges().is_empty()).override_failure_message(fname).is_false()
 		assert_object(match_re.search(body)).override_failure_message(
 			"%s has a match" % fname).is_null()
-		for cmd: String in Simulation.COMMANDS:
+		for cmd: String in CommandTable.COMMANDS:
 			assert_bool(body.contains("\"%s\"" % cmd)).override_failure_message(
 				"%s names the command %s" % [fname, cmd]).is_false()

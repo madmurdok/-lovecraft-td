@@ -590,8 +590,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://ui/hud.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 	["res://ui/lighthouse_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/text/command_text.gd", "Simulation",
-		"owner, LT-132: violation, move the COMMANDS table to sim/api later"],
 	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://tools/proto/map_viewer.gd", "DebugArgs",
