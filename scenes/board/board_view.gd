@@ -132,7 +132,19 @@ func set_target(t: Vector2, distance: float) -> void:
 func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 	if grid == null:
 		return OFF_BOARD
-	var c := grid.cell_at(unproject(screen_pos))
+	var u := unproject(screen_pos)
+	var c := grid.cell_at(u)
+	if look == null or look.grid != grid:
+		return c if grid.contains(c) else OFF_BOARD
+	# LT-161 (LT-149 D4): hex maps pick the cell whose drawn (jittered) polygon holds the
+	# point: the hex cell and its in-bounds neighbours, in board-plane px like cell_polygon.
+	var p := ground(u)
+	var cands: Array[Vector2i] = grid.neighbours(c)
+	if grid.contains(c):
+		cands.push_front(c)
+	for cand in cands:
+		if Geometry2D.is_point_in_polygon(p, cell_polygon(cand)):
+			return cand
 	return c if grid.contains(c) else OFF_BOARD
 
 
