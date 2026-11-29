@@ -54,6 +54,13 @@ func _night() -> void:
 
 # --- §2 / §15 / S11 F6: which view runs, with which camera ---------------------------------
 
+func test_the_default_camera_is_the_owner_pick_from_the_lt164_sweep() -> void:
+	# LT-164 owner decision "35°/20°": the only pair besides 30° that keeps every far-row cell
+	# >= 20 px on the square harbour and the hex map with the terrace (docs/design/LT-164-tilt-sweep.md).
+	assert_float(BoardProjection.DEFAULT_TILT).is_equal(35.0)
+	assert_float(BoardProjection.DEFAULT_FOV).is_equal(20.0)
+
+
 func test_a_b2_game_runs_the_default_camera_and_board3d_copies_it() -> void:
 	await _start_game()
 	var proj := _game.board.view.proj
