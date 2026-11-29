@@ -370,11 +370,13 @@ class MapLayer extends Node2D:
 			return
 		map = m
 		view.grid = m.grid
+		view.look = CellLook.for_map(m)  # LT-160: null on square, so square tiles are unchanged
 		tris = build_tris()
 		queue_redraw()
 
 	## Per cell its fill, then its 1 px grid line (LT-108 §3 site 1), then the start and
 	## lighthouse insets: the order the per-polygon draw used, so blending is unchanged.
+	## LT-160: on hex (view.look) each fill is tinted and the grid lines become seams.
 	func build_tris() -> BoardView.CellTris:
 		var m := map
 		var out := BoardView.CellTris.new()
@@ -385,11 +387,38 @@ class MapLayer extends Node2D:
 					color = Board.COLOR_BUILDABLE
 				MapDef.Kind.PATH:
 					color = Board.COLOR_PATH
-			view.mesh_fill_cell(out, c, color)
-			view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
+			if view.look == null:
+				view.mesh_fill_cell(out, c, color)
+				view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
+			else:
+				view.mesh_fill_cell(out, c, view.look.tint(c, color))
+		if view.look != null:
+			_add_seams(out)
 		view.mesh_fill_cell(out, m.spawn, Board.COLOR_START, 4.0)
 		view.mesh_fill_cell(out, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
 		return out
+
+	## LT-160 (LT-149 D3): every shared hex edge once (and each map-edge one), over all fills:
+	## faint between land cells, none inside water, a firm coast (CellLook.seam_of).
+	func _add_seams(out: BoardView.CellTris) -> void:
+		var m := map
+		var look := view.look
+		for c in m.grid.cells():
+			var poly := look.polygon(c)
+			for e in poly.size() >> 1:  # 12 points: corner, midpoint per hex edge
+				var n := look.edge_neighbour(c, e)
+				var on := m.grid.contains(n)
+				if on and m.grid.index(n) < m.grid.index(c):
+					continue
+				var seam := CellLook.seam_of(m.kind_at(c), m.kind_at(n) if on else -1)
+				if seam == CellLook.Seam.NONE:
+					continue
+				var faint := seam == CellLook.Seam.FAINT
+				var col := CellLook.SEAM_FAINT if faint else CellLook.SEAM_COAST
+				var w := CellLook.SEAM_FAINT_PX if faint else CellLook.SEAM_COAST_PX
+				for k in 2:
+					view.mesh_seam(out, poly[2 * e + k], poly[(2 * e + k + 1) % poly.size()], w,
+						col)
 
 	func _draw() -> void:
 		if map == null:
