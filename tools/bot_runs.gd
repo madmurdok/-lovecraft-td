@@ -13,8 +13,9 @@ extends SceneTree
 ##   [--bot-strategies=<path>] (LT-112: play the strategy table in this file instead of
 ##   tools/bot/strategies.json; validated like the default, a bad file quits 1 before any run.
 ##   Set by tools/balance/ for a variant with a "bot" key)
-## For each strategy x seed it plays one full run on data/ with a fresh Simulation +
-## WaveDirector and prints one "RUN {json}" line per run, then a "SUMMARY {json}" line.
+## For each strategy x seed it plays one full run on data/ with a fresh sim (SimDriver.start:
+## Simulation + WaveDirector; LT-147: tools hold only the driver) and prints one "RUN {json}"
+## line per run, then a "SUMMARY {json}" line.
 ##
 ## Strategies (LT-101): one row each in tools/bot/strategies.json, in play order, with its
 ## description (`about`); the bot builds the next item of its order (`prefix`, then `cycle`
@@ -90,8 +91,9 @@ var _flare := true  ## false with --flare=0
 var _branch_override := {}  ## tower def id -> branch from --branch=, wins over the row's branches
 var _strategies: Array = []  ## strategies to play (the table's names), narrowed by --strategies=
 var _max_ticks := 0  ## run cap in ticks; 0: TICKS_PER_WAVE x the config's wave count
-## LT-73 golden replay (tests/golden_runs.gd): when valid, _play calls it with (sim, events)
-## after every drain; it only reads them, so the runs and RUN lines do not change.
+## LT-73 golden replay (tests/golden_runs.gd): when valid, _play calls it with (driver, events)
+## after every drain; a golden sink only reads them, so the runs and RUN lines do not change
+## (LT-147: a test sink reaches the live sim through SimDriver.simulation_for_tests).
 var _event_sink := Callable()
 var _strategy: Strategies  ## created on first use by _policy()
 var _table: StrategyTable = null  ## --bot-strategies= table; null: the policy's default table
@@ -175,13 +177,11 @@ func _init() -> void:
 
 
 func _play(strat: String, run_seed: int) -> Dictionary:
-	var sim := Simulation.new(_cfg, run_seed)
-	sim.set_spawner(WaveDirector.new(_cfg.waves))
 	# Fakes are counted via the debug accessor: the render isolation test bans the raw flag.
-	sim.debug_reveal_fakes = OS.is_debug_build()
-	if not sim.debug_reveal_fakes:
+	var sim := SimDriver.start(_cfg, run_seed, OS.is_debug_build())
+	if not sim.reveals_fakes():
 		push_warning("release build: fakes are not counted")
-	var st := sim.state
+	var st := sim.board_snapshot()  # re-read after every step and sink; towers and scalars only
 	var idx := 0
 	var ticks_in_state := [0, 0, 0, 0]
 	var wave_end_sanity: Array = []
@@ -229,6 +229,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		if st.tick % 30 == 0:
 			idx = _policy().act(sim, strat, idx, built)
 		sim.step()
+		st = sim.board_snapshot()
 		for t in st.towers:
 			if t.post:
 				continue  # LT-32: tower ticks count real towers only, as towers_final
@@ -240,17 +241,15 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		min_sanity = minf(min_sanity, st.sanity)
 		if madness_tick < 0 and st.sanity_state == SimEnums.SanityState.MADNESS:
 			madness_tick = st.tick
-		var reserved := 0.0
-		for t in st.towers:
-			reserved += sim.reserve_of(t)
-		reserve_peak = maxf(reserve_peak, reserved)
-		for e in st.enemies:
-			if sim.debug_is_fake(e) and e.id > last_fake_id:
-				last_fake_id = e.id
+		reserve_peak = maxf(reserve_peak, sim.reserve_total())
+		for id in sim.debug_fake_ids():
+			if id > last_fake_id:
+				last_fake_id = id
 				fakes += 1
 		var evs := sim.drain_events()
 		if _event_sink.is_valid():
 			_event_sink.call(sim, evs)
+			st = sim.board_snapshot()  # a test sink may have written the sim
 		for ev in evs:
 			if ev.type == SimEvent.Type.WAVE_CLEARED:
 				wave_end_sanity.append(snappedf(st.sanity, 0.1))
@@ -266,7 +265,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 				shots += 1
 				if post_ids.has(ev.id):
 					post_shots += 1
-				var shooter := sim.tower_by_id(ev.id)
+				var shooter := st.tower(ev.id)
 				if shooter != null and shooter.lit and _beam_lit(sim, shooter):
 					lit_shots += 1
 				if ev.data.get("miss", false):
@@ -373,5 +372,5 @@ func _policy() -> Strategies:
 ## no other casts_light tower covers (Simulation.light_at's light_casters). A tower under both
 ## the beam and a Searchlight is not counted (an undercount, kept so the RUN lines stay
 ## identical; light_at's `beam` would count it); `lit_tower_ticks` counts every light source.
-func _beam_lit(sim: Simulation, t: SimTower) -> bool:
-	return int(sim.light_at(t.centre(), t.id)["light_casters"]) == 0
+func _beam_lit(sim: SimDriver, t: TowerRecord) -> bool:
+	return int(sim.light_at(t.centre, t.id)["light_casters"]) == 0

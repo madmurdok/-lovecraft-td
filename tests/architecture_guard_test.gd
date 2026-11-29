@@ -546,7 +546,8 @@ const G17_ALLOW := {
 	"sim/core/systems": ["sim", "sim/kernel", "sim/api", "sim/grid", "sim/defs", "sim/rules",
 		"sim/core", "sim/core/traits"],
 	"sim/core/traits": ["sim/kernel", "sim/defs", "sim/core", "sim/core/systems"],
-	"sim/view": ["sim/kernel", "sim/api", "sim/defs", "sim/core"],
+	# sim root: SimDriver (LT-147) takes the GameConfig a run starts from.
+	"sim/view": ["sim", "sim/kernel", "sim/api", "sim/defs", "sim/core"],
 	"io": ["sim", "sim/kernel"],
 	"ui/model": ["sim", "sim/defs", "sim/rules"],
 	"ui/text": ["io", "sim", "sim/api", "sim/defs", "ui/model"],
@@ -554,8 +555,10 @@ const G17_ALLOW := {
 	"scenes/board": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules", "sim/view"],
 	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
 		"ui/text"],
-	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here.
-	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/rules", "sim/view", "tests"],
+	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here; and
+	# (LT-147 owner decision B) no sim/rules: rule answers come from SimDriver. Config data
+	# (sim, defs, grid) and the pure generator (mapgen) stay.
+	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/view", "tests"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
 const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"]}
@@ -592,11 +595,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
-	["res://tools/bot_runs.gd", "Simulation", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot_runs.gd", "SimTower", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot_runs.gd", "WaveDirector", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot/bot_placement.gd", "Simulation", "owner: tools only via view/api, LT-132"],
-	["res://tools/bot/bot_strategies.gd", "Simulation", "owner: tools only via view/api, LT-132"],
 ]
 
 
@@ -780,7 +778,8 @@ func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
 ## `_process` / `_physics_process` in ui/ except PROCESS_OK (decor, gated by set_process:
 ## B6 pins the gating). G6d: scenes/game.gd calls `.refresh()` on no panel except the one
 ## `hud.refresh()` in `_ready`.
-const G6_DRAIN_HOMES := ["res://scenes/game.gd"]
+## LT-147: SimDriver forwards its tool's drain (the tool stays the one consumer).
+const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
@@ -1593,14 +1592,17 @@ func test_g14_no_enemy_status_read_in_presentation() -> void:
 ## or a live sim entity: no `.state` member access (so no alias of `sim.state` either), no
 ## SimState type at all (enums live in SimEnums), no entity class, and none of the entity-returning or
 ## SimTower-taking queries. Presentation reads `game.snapshot` (records) and the `*_of(id)`
-## queries. tools/ is out of scope: bots are players with full rules access.
-const G16_DIRS := ["res://scenes", "res://ui"]
+## queries. LT-147 (owner, LT-132: tools only via view/api): tools/ too; a tool holds a
+## SimDriver and reads its snapshot(), and `simulation_for_tests(` (the driver's test door to
+## the live sim) is denied here as well.
+const G16_DIRS := ["res://scenes", "res://ui", "res://tools"]
 const G16_DENY := "\\.state\\b" \
 	+ "|\\bSimState\\b" \
 	+ "|\\b(SimEnemy|SimAlly|SimTower|SimBlast|RelicToken)\\b" \
 	+ "|\\b(enemy_by_id|enemy_position|ally_by_id|ally_position|allies_of|tower_by_id" \
 	+ "|tower_at_cell|enemies_in_range|enemies_near|debug_is_fake)\\s*\\(" \
-	+ "|\\b(upgrade_branches|upgrade_target|has_targeting|sell_refund)\\s*\\("
+	+ "|\\b(upgrade_branches|upgrade_target|has_targeting|sell_refund)\\s*\\(" \
+	+ "|\\bsimulation_for_tests\\s*\\("
 ## The same names reached by name (review N1): `get("state")`, `get(&"state")`,
 ## `x["state"]`, `call("enemy_by_id", id)`, `Callable(sim, "tower_by_id")`,
 ## `get_indexed("state:gold")`. Scanned with strings kept (comments blanked).

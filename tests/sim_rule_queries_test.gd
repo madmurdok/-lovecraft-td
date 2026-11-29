@@ -55,6 +55,12 @@ func _fire_flare(sim: Simulation) -> void:
 	assert_int(sim.fire_flare()).is_equal(SimCommand.CommandResult.OK)
 
 
+## LT-147: the bot's _beam_lit on a driver over `sim`, for the record of live tower `t`.
+func _beam_lit(bot: Object, sim: Simulation, t: SimTower) -> bool:
+	var d := SimDriver.for_sim(sim)
+	return bot.call("_beam_lit", d, d.snapshot().tower(t.id))
+
+
 ## A bot harness instance whose constructor does nothing (see bot_upgrade_test).
 func _bot() -> Object:
 	if _bot_script == null:
@@ -386,7 +392,7 @@ func test_bot_light_checks_equal_the_sims_light_at() -> void:
 	sim.step()
 	# Beam only: the bot's lit check, the sim's flag and light_at's casters agree.
 	assert_bool(rifle.lit).is_true()
-	assert_bool(bot.call("_beam_lit", sim, rifle)).is_true()
+	assert_bool(_beam_lit(bot, sim, rifle)).is_true()
 	# A Searchlight in range lights it too, but not by the beam: the bot's check is
 	# light_at's light_casters == 0, so it drops to false while the sim flag stays lit.
 	build(sim, SL, _at(9))
@@ -394,15 +400,15 @@ func test_bot_light_checks_equal_the_sims_light_at() -> void:
 	assert_bool(rifle.lit).is_true()
 	var q := sim.light_at(rifle.centre(), rifle.id)
 	assert_int(q["light_casters"]).is_equal(1)
-	assert_bool(bot.call("_beam_lit", sim, rifle)).is_equal(int(q["light_casters"]) == 0)
-	assert_bool(bot.call("_beam_lit", sim, rifle)).is_false()
+	assert_bool(_beam_lit(bot, sim, rifle)).is_equal(int(q["light_casters"]) == 0)
+	assert_bool(_beam_lit(bot, sim, rifle)).is_false()
 	# Shadow radius: the bot asks light_at's shadow_casters on a cell centre.
 	var s2 := _sim()
 	build(s2, SIGN, _at(7))
 	for x in [4, 5, 6, 8, 9, 10]:
 		var cell := _at(x)
 		var want: bool = int(s2.light_at(s2.state.map.grid.centre(cell))["shadow_casters"]) > 0
-		assert_bool(Placement.in_shadow_radius(s2, cell)).override_failure_message(
+		assert_bool(Placement.in_shadow_radius(SimDriver.for_sim(s2), cell)).override_failure_message(
 			"cell %d" % x).is_equal(want)
-	assert_bool(Placement.in_shadow_radius(s2, _at(6))).is_true()
-	assert_bool(Placement.in_shadow_radius(s2, _at(3))).is_false()
+	assert_bool(Placement.in_shadow_radius(SimDriver.for_sim(s2), _at(6))).is_true()
+	assert_bool(Placement.in_shadow_radius(SimDriver.for_sim(s2), _at(3))).is_false()

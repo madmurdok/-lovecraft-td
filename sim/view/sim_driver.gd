@@ -1,0 +1,146 @@
+class_name SimDriver
+extends RefCounted
+## LT-147: the one handle a tool holds on a running Simulation (owner, LT-132: tools reach the
+## sim only through sim/view and sim/api). Reads go through snapshot() (a SimSnapshot, rebuilt
+## after step() or an OK command) and the id/value queries below; writes only through issue()
+## (the names and arg types of CommandTable.COMMANDS). Its API names no sim entity.
+
+## The shared immutable config the sim was built with (read-only).
+var config: GameConfig:
+	get:
+		return _sim.config
+
+var _sim: Simulation
+var _snap: SimSnapshot = null  ## null: stale
+var _snap_full := false  ## _snap has enemies and allies (snapshot(), not board_snapshot())
+var _prev: SimSnapshot = null  ## the last one built, passed as `prev` (TowerRecord reuse)
+
+
+## A fresh run: Simulation.new(cfg, run_seed) with a WaveDirector on cfg.waves and
+## debug_reveal_fakes = reveal_fakes, in that order (tools/bot_runs.gd before LT-147).
+static func start(cfg: GameConfig, run_seed: int, reveal_fakes := false) -> SimDriver:
+	var sim := Simulation.new(cfg, run_seed)
+	sim.set_spawner(WaveDirector.new(cfg.waves))
+	sim.debug_reveal_fakes = reveal_fakes
+	return for_sim(sim)
+
+
+## Tests: a driver on a sim the test built. A test that writes the sim directly wraps a fresh
+## driver per bot call, so no driver holds a snapshot older than the sim.
+static func for_sim(sim: Simulation) -> SimDriver:
+	return SimDriver.new(sim)
+
+
+func _init(sim: Simulation) -> void:
+	_sim = sim
+
+
+## Tests only (denied in tools/ by G16): the live sim, e.g. for a golden sink. The caller may
+## write it, so the cached snapshot is dropped.
+func simulation_for_tests() -> Simulation:
+	_snap = null
+	return _sim
+
+
+func step() -> void:
+	_sim.step()
+	_snap = null
+
+
+func drain_events() -> Array[SimEvent]:
+	return _sim.drain_events()
+
+
+## Simulation.issue (a CommandTable.COMMANDS name and its args); an OK command makes the
+## snapshot stale. A refused one changes nothing, so the snapshot stays.
+func issue(name: String, args: Array) -> SimCommand.CommandResult:
+	var r := _sim.issue(name, args)
+	if r == SimCommand.CommandResult.OK:
+		_snap = null
+	return r
+
+
+## The sim now, as records; the same object until step(), an OK issue() or
+## simulation_for_tests(). Read-only by contract.
+func snapshot() -> SimSnapshot:
+	if _snap == null or not _snap_full:
+		_build(true)
+	return _snap
+
+
+## Towers and scalars only: `enemies` and `allies` may be empty (they are filled when a full
+## snapshot() is cached). Cheap per-tick reads; cached like snapshot().
+func board_snapshot() -> SimSnapshot:
+	if _snap == null:
+		_build(false)
+	return _snap
+
+
+func _build(movers: bool) -> void:
+	_snap = _sim.snapshot(_prev, movers)
+	_snap_full = movers
+	_prev = _snap
+
+
+# --- rule queries: ids and values in, defs and values out ---------------------------------
+
+func planned_route_cells() -> Array[Vector2i]:
+	return _sim.planned_route_cells()
+
+
+func light_at(p: Vector2, skip_id := -1) -> Dictionary:
+	return _sim.light_at(p, skip_id)
+
+
+## Whether a caster of `range_cells` on `cell` covers point `p` (Simulation.light_covers).
+func light_covers(cell: Vector2i, range_cells: float, p: Vector2) -> bool:
+	return _sim.light_covers(cell, range_cells, p)
+
+
+func upgrade_branches_of(tower_id: int) -> PackedStringArray:
+	return _sim.upgrade_branches_of(tower_id)
+
+
+func upgrade_target_of(tower_id: int, branch := "") -> TowerDef.Level:
+	return _sim.upgrade_target_of(tower_id, branch)
+
+
+## The sanity cap all towers reserve: Simulation.reserve_of summed over the towers in state
+## order (posts included), from 0.0.
+func reserve_total() -> float:
+	var total := 0.0
+	for t in _sim.state.towers:
+		total += _sim.reserve_of(t)
+	return total
+
+
+func reserve_delta(def_id: String, from: TowerDef.Level, to: TowerDef.Level) -> float:
+	return _sim.reserve_delta(def_id, from, to)
+
+
+func lighthouse_upgrade_cost() -> int:
+	return _sim.lighthouse_upgrade_cost()
+
+
+func flare_cost_oil() -> int:
+	return _sim.flare_cost_oil()
+
+
+func crew_reserve() -> Dictionary:
+	return _sim.crew_reserve()
+
+
+func reveals_fakes() -> bool:
+	return _sim.debug_reveal_fakes
+
+
+## Ids of the fakes in the sim's enemy list, in its order: dead ones of this tick too (the
+## list is compacted later), unlike snapshot().enemies. Empty unless reveals_fakes().
+func debug_fake_ids() -> PackedInt64Array:
+	var ids := PackedInt64Array()
+	if not _sim.debug_reveal_fakes:
+		return ids
+	for e in _sim.state.enemies:
+		if _sim.debug_is_fake(e):
+			ids.append(e.id)
+	return ids
