@@ -12,7 +12,7 @@ extends GdUnitTestSuite
 ##
 ## Controls (code revert -> failing test), described for the verify slice:
 ##  T4: chokepoints() counts a cell without the K test (every CHANNEL route cell)
-##      -> test_c1_removing_one_cluster_fails_c1_only fails (no C1 after the removal).
+##      -> test_c1_removing_one_cluster_fails_c1_only fails (26 chokepoint cells, not 5).
 ##  T5: c2_max_blind returns 0 -> test_c2_nine_blind_cells_fail_eight_pass fails.
 ##  T6: c3_convergence skips the same-cell check
 ##      -> test_c3_different_last_chokepoints_fail fails.
@@ -106,28 +106,39 @@ func test_disc_counts_only_islands() -> void:
 ## Two clusters of 2 islands per side row (x 5-6 and 18-19). A route cell xc has >= K = 3 islands
 ## of exposure >= E = 4 in its disc iff it sees both cells of a cluster: xc in [a - 2, a + 2], so
 ## chokepoints are x 3..7 and 16..20. Route positions are 27 - x: 7..11 and 20..24; greedy
-## spacing S = 6 from the entry takes 7 and 20 -> 2 = M. Every chokepoint is a cut (one lane),
-## so C5 passes; C3 is n/a; length 27 fits C4; C6 needs cost >= 9 (S is at 27); no island is near
-## L or in a HUD row (C7).
+## spacing S = 6 from the entry takes 7 and 20 -> 2 cells. LT-141 §2.1: the lane is one segment
+## (L ... S), so it is one chokepoint segment, representative x = 20 (nearest the entry): C1
+## fails (1 < M = 2), and C5 fails too (the one barricade cuts; a cut does not count, Q2); C3 is
+## n/a; length 27 fits C4; C6 needs cost >= 9 (S is at 27); no island is near L or in a HUD row.
 func test_c1_two_spaced_clusters_pass() -> void:
 	var m := _lane([5, 6, 18, 19])
-	var rep := ChokepointMetric.evaluate(m, _c1_params())
+	var p := _c1_params()
+	var rep := ChokepointMetric.evaluate(m, p)
+	var r: Array[Vector2i] = rep.routes[0]
+	var discs := ChokepointMetric.disc_table(m, rep.routes, 3.0)
+	var pos := ChokepointMetric.chokepoints(m, r, discs, ChokepointMetric.exposures(m, r, discs), p)
 	var want: Array[Vector2i] = []
 	for x in [20, 19, 18, 17, 16, 7, 6, 5, 4, 3]:
 		want.append(_at(m, x, 1))
-	assert_array(rep.chokepoints[0]).is_equal(want)
-	assert_int(rep.spaced[0]).is_equal(2)
-	assert_array(rep.reasons).is_empty()
-	assert_bool(rep.passed).is_true()
+	var cells: Array[Vector2i] = []
+	for i in pos:
+		cells.append(r[i])
+	assert_array(cells).is_equal(want)
+	assert_int(ChokepointMetric.c1_spaced(pos, p.c1_s)).is_equal(2)
+	assert_int(rep.choke_cells[0]).is_equal(10)
+	assert_array(rep.chokepoints[0]).is_equal([_at(m, 20, 1)])
+	assert_int(rep.spaced[0]).is_equal(1)
+	assert_array(rep.reasons).is_equal(PackedStringArray(["C1", "C5"]))
 	assert_int(ChokepointMetric.exposure(m.grid, _at(m, 5, 0), rep.routes[0], 3.0)).is_equal(6)
 
 
 func test_c1_removing_one_cluster_fails_c1_only() -> void:
 	var m := _lane([5, 6])
 	var rep := ChokepointMetric.evaluate(m, _c1_params())
-	assert_int(rep.chokepoints[0].size()).is_equal(5)
+	assert_int(rep.choke_cells[0]).is_equal(5)
+	assert_int(rep.chokepoints[0].size()).is_equal(1)
 	assert_int(rep.spaced[0]).is_equal(1)
-	assert_array(rep.reasons).is_equal(PackedStringArray(["C1"]))
+	assert_array(rep.reasons).is_equal(PackedStringArray(["C1", "C5"]))
 	assert_bool(rep.passed).is_false()
 
 
@@ -142,10 +153,45 @@ func test_entry_and_lighthouse_are_never_chokepoints() -> void:
 	p.choke_k = 0
 	p.choke_e = 0
 	var rep := ChokepointMetric.evaluate(_lane([]), p)
-	var cells: Array = rep.chokepoints[0]
-	assert_int(cells.size()).is_equal(LANE_W - 2)
-	assert_bool(cells.has(rep.routes[0][0])).is_false()
-	assert_bool(cells.has(rep.routes[0].back())).is_false()
+	assert_int(rep.choke_cells[0]).is_equal(LANE_W - 2)
+	# one segment: its representative is the cell after the entry, never S or L
+	assert_array(rep.chokepoints[0]).is_equal([rep.routes[0][1]])
+
+
+# --- LT-141 segment grouping ---------------------------------------------------------------------
+
+## _bypass(2): the route runs S (11,2) .. L (0,2) along row 2, index = 11 - x. The junctions
+## (7,2) = index 4 and (3,2) = index 8 are node cells; the segments are x 8..10 (indexes 1..3),
+## x 4..6 (5..7) and x 1..2 (9..10). One representative per segment: its first position (nearest
+## the entry); a position on a node cell stands for nothing.
+func test_choke_segments_group_positions_by_segment() -> void:
+	var m := _bypass(2)
+	var graph := SegmentGraph.build(m)
+	var r := RouteField.build(m).route(m.entries[0])
+	var all := PackedInt64Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+	assert_array(ChokepointMetric.choke_segments(graph, r, all)) \
+		.is_equal(PackedInt64Array([1, 5, 9]))
+	assert_array(ChokepointMetric.choke_segments(graph, r, PackedInt64Array([2, 3, 6, 10]))) \
+		.is_equal(PackedInt64Array([2, 6, 10]))
+	assert_array(ChokepointMetric.choke_segments(graph, r, PackedInt64Array([4, 8]))).is_empty()
+	assert_array(ChokepointMetric.route_segments(graph, r)).is_equal(PackedInt64Array([
+		graph.seg_of(_at(m, 10, 2)), graph.seg_of(_at(m, 5, 2)), graph.seg_of(_at(m, 1, 2))]))
+
+
+## The report names the route's segments by id (lowest grid.index, width 12: (8,2) = 32, (4,2) = 28,
+## (1,2) = 25), in route order; the cut share counts the bridges among the segments outside the
+## entry stub (x 8..10) and the last one (no trunk on a fixture): x 4..6 only, which has the
+## bypass beside it, so 0 %.
+func test_report_lists_segment_ids_and_cut_share() -> void:
+	var p := MapGenParams.p1_small()
+	p.choke_k = 0
+	p.choke_e = 0
+	var rep := ChokepointMetric.evaluate(_bypass(2), p)
+	assert_array(rep.segments[0]).is_equal([32, 28, 25])
+	assert_array(rep.cut_share_pct).is_equal([0])
+	# a plain lane has one segment: nothing outside the entry stub, so -1
+	var lane := ChokepointMetric.evaluate(_lane([]), _c1_params())
+	assert_array(lane.cut_share_pct).is_equal([-1])
 
 
 # --- T5 / C2 -----------------------------------------------------------------------------------
@@ -205,6 +251,25 @@ func test_c3_different_last_chokepoints_fail() -> void:
 	assert_that(out["last_shared"]).is_equal(GenMap.NO_CELL)
 
 
+## LT-141 §2.1: C3 compares the SEGMENT of each route's last chokepoint, not the cell. The routes
+## name different cells (3,3) and (2,3) of the one trunk segment: same segment, C3 holds, and
+## last_shared is route 0's cell.
+func test_c3_compares_segments_not_cells() -> void:
+	var m := _y()
+	var out := _c3(m, [PackedInt64Array([9]), PackedInt64Array([10])], 2)
+	assert_bool(out["ok"]).is_true()
+	assert_that(out["last_shared"]).is_equal(Vector2i(3, 3))
+
+
+## A chokepoint position on a node cell never names a segment: the junction (4,3) is route
+## index 8, so a route whose only chokepoint is there has no last segment and C3 fails.
+func test_c3_ignores_chokepoints_on_node_cells() -> void:
+	var m := _y()
+	var out := _c3(m, [PackedInt64Array([8]), PackedInt64Array([8])], 2)
+	assert_bool(out["ok"]).is_false()
+	assert_that(out["last_shared"]).is_equal(GenMap.NO_CELL)
+
+
 ## A shared chokepoint inside the floor (cost 1 < floor 2) does not count: the last ones before
 ## the floor are the branch cells, which differ.
 func test_c3_chokepoint_inside_the_floor_does_not_count() -> void:
@@ -229,12 +294,12 @@ func test_c3_one_entry_is_not_applicable() -> void:
 # --- C4 ----------------------------------------------------------------------------------------
 
 func test_c4_lengths_and_ratio() -> void:
-	var p := MapGenParams.p1_small()  # 20..40, longest * 100 <= shortest * 140
-	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 28]), p)).is_true()
-	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 29]), p)).is_false()
+	var p := MapGenParams.p1_small()  # hex 20..52, longest * 100 <= shortest * 200
+	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 40]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([20, 41]), p)).is_false()
 	assert_bool(ChokepointMetric.c4_lengths(_ints([19]), p)).is_false()
-	assert_bool(ChokepointMetric.c4_lengths(_ints([41]), p)).is_false()
-	assert_bool(ChokepointMetric.c4_lengths(_ints([40]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_false()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([52]), p)).is_true()
 
 
 # --- T7 / C5 -----------------------------------------------------------------------------------
@@ -266,40 +331,63 @@ func test_c5_cut_cells_report_cut() -> void:
 	assert_array(_detours(_bypass(1), [2, 6, 10])).is_equal([cut, 2, cut])
 
 
-## stop_at_d walks from the L end and stops at the first cut or >= D; the rest are SKIPPED.
+## stop_at_d walks from the L end and stops at the first finite detour >= D (LT-141 Q2: a cut
+## does not stop it); the rest are SKIPPED.
 func test_c5_early_exit_from_the_lighthouse_end() -> void:
 	var sk := ChokepointMetric.SKIPPED
-	assert_array(_detours(_bypass(1), [2, 6, 10], 4)).is_equal([sk, sk, ChokepointMetric.CUT])
+	var cut := ChokepointMetric.CUT
+	assert_array(_detours(_bypass(1), [2, 6, 10], 4)).is_equal([cut, 2, cut])
 	assert_array(_detours(_bypass(3), [2, 6], 4)).is_equal([sk, 6])
 
 
-## Owner Q2: a route passes with at least one chokepoint that is cut or >= D.
+## Owner LT-141 Q2: a route passes with at least one chokepoint segment whose detour is finite
+## and >= D; a cut does not count.
 func test_c5_passes_needs_one_cut_or_long_detour() -> void:
 	var cut := ChokepointMetric.CUT
 	assert_bool(ChokepointMetric.c5_passes(_ints([2]), 4)).is_false()
 	assert_bool(ChokepointMetric.c5_passes(_ints([6]), 4)).is_true()
 	assert_bool(ChokepointMetric.c5_passes(_ints([4]), 4)).is_true()
-	assert_bool(ChokepointMetric.c5_passes(_ints([cut]), 4)).is_true()
+	assert_bool(ChokepointMetric.c5_passes(_ints([cut]), 4)).is_false()
 	assert_bool(ChokepointMetric.c5_passes(_ints([2, 2, 6]), 4)).is_true()
 	assert_bool(ChokepointMetric.c5_passes(_ints([]), 4)).is_false()
 
 
-## Three parallel channel rows, L and S on the middle one: a barricade anywhere on the middle row
-## costs exactly +2 (around through row 0), so with every route cell a chokepoint (K = E = 0)
-## the map fails C5 at D = 4 and passes at D = 2.
+## The thin bypass lane _bypass(2) (LT-141: chokepoints are segments; the old three-row fixture
+## had no chain cells): with every CHANNEL route cell a chokepoint (K = E = 0) the route has three
+## chokepoint segments, x 8..10, 4..6 and 1..2 of row 2 (nodes (3,2) and (7,2) are junctions).
+## Their barricades cut, detour +4 (up 2, across, down 2) and cut, so the map fails C5 at D = 5
+## (cuts do not count) and passes at D = 4; at D = 5 every segment was measured.
 func test_c5_evaluate_two_cell_detours_everywhere() -> void:
-	var m := GenMap.from_rows("square", ["############", "L##########S", "############"])
+	var m := _bypass(2)
 	var p := MapGenParams.p1_small()
 	p.choke_k = 0
 	p.choke_e = 0
+	p.c5_d = 5
 	var rep := ChokepointMetric.evaluate(m, p)
-	assert_int(rep.chokepoints[0].size()).is_equal(10)
-	var twos: Array[int] = []
-	for i in 10:
-		twos.append(2)
-	assert_array(rep.detour_deltas[0]).is_equal(twos)
+	assert_array(rep.chokepoints[0]).is_equal([Vector2i(10, 2), Vector2i(6, 2), Vector2i(2, 2)])
+	var cut := ChokepointMetric.CUT
+	assert_array(rep.detour_deltas[0]).is_equal([cut, 4, cut])
+	assert_int(rep.c5_builds).is_equal(3)
 	assert_bool(rep.reasons.has("C5")).is_true()
-	p.c5_d = 2
+	p.c5_d = 4
+	assert_bool(ChokepointMetric.evaluate(m, p).reasons.has("C5")).is_false()
+
+
+## LT-141 Q2(a): _bypass(3) with every cell a chokepoint has three segments, barricade deltas
+## [cut, +6, cut]. At D = 7 the only finite detour (6) is short and the cuts do not count: C5
+## fails. At D = 6 the finite detour qualifies: C5 holds. Three segments, so three fields.
+func test_c5_cuts_do_not_count_toward_the_detour() -> void:
+	var m := _bypass(3)
+	var p := MapGenParams.p1_small()
+	p.choke_k = 0
+	p.choke_e = 0
+	p.c5_d = 7
+	var rep := ChokepointMetric.evaluate(m, p)
+	var cut := ChokepointMetric.CUT
+	assert_array(rep.detour_deltas[0]).is_equal([cut, 6, cut])
+	assert_int(rep.c5_builds).is_equal(3)
+	assert_bool(rep.reasons.has("C5")).is_true()
+	p.c5_d = 6
 	assert_bool(ChokepointMetric.evaluate(m, p).reasons.has("C5")).is_false()
 
 
@@ -340,3 +428,55 @@ func test_unreached_entry_is_s1_and_skips_the_rules() -> void:
 	assert_array(rep.reasons).is_equal(PackedStringArray(["S1"]))
 	assert_bool(rep.passed).is_false()
 	assert_array(rep.lengths).is_empty()
+
+
+# --- LT-141 §8.2 (S24): C3 without a cap, C4 per grid kind ------------------------------------------
+
+## Square Y with a long trunk: L (0,3), trunk y = 3 to the junction (9,3), branches up to S (9,0)
+## and down to S (9,6). Each route has 13 cells; the 10 trunk cells are common: share 76 %.
+func _y_long() -> GenMap:
+	return GenMap.from_rows("square", [
+		"^^^^^^^^^S",
+		"^^^^^^^^^#",
+		"^^^^^^^^^#",
+		"L#########",
+		"^^^^^^^^^#",
+		"^^^^^^^^^#",
+		"^^^^^^^^^S",
+	])
+
+
+func test_c3_has_no_share_cap_by_default() -> void:
+	var m := _y_long()
+	var default_cap := MapGenParams.new().c3_share_pct
+	assert_int(default_cap).is_equal(100)
+	# both routes name (4,3) on the trunk: route index 8
+	var out := _c3(m, [PackedInt64Array([8]), PackedInt64Array([8])], 2, default_cap)
+	assert_int(out["share_pct"]).is_equal(76)
+	assert_bool(out["ok"]).is_true()
+	assert_that(out["last_shared"]).is_equal(Vector2i(4, 3))
+	# the cap still works when a test sets one
+	assert_bool(_c3(m, [PackedInt64Array([8]), PackedInt64Array([8])], 2, 50)["ok"]).is_false()
+
+
+## No cap does not drop the guarantee: routes whose last chokepoints sit on different segments
+## (one on each branch) still fail C3 at the default share.
+func test_c3_shared_last_chokepoint_is_still_required_without_a_cap() -> void:
+	var m := _y_long()
+	var out := _c3(m, [PackedInt64Array([1]), PackedInt64Array([1])], 2,
+		MapGenParams.new().c3_share_pct)
+	assert_bool(out["ok"]).is_false()
+	assert_that(out["last_shared"]).is_equal(GenMap.NO_CELL)
+
+
+func test_c4_square_uses_c4_lmax_square() -> void:
+	var p := MapGenParams.p1_small()
+	p.grid_kind = "square"  # 20..60, ratio 200
+	assert_bool(ChokepointMetric.c4_lengths(_ints([60]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([61]), p)).is_false()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([30, 60]), p)).is_true()
+	assert_bool(ChokepointMetric.c4_lengths(_ints([30, 61]), p)).is_false()
+	p.grid_kind = "hex"  # the same 60 / 61 are over the hex bound
+	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_false()
+	p.grid_kind = "square"
+	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_true()
