@@ -68,7 +68,7 @@ func _tile_colour(m: MapDef, c: Vector2i) -> Color:
 			return Board.COLOR_BUILDABLE
 		MapDef.Kind.PATH:
 			return Board.COLOR_PATH
-	return Board.COLOR_WATER
+	return BoardPalette.COLOR_WATER
 
 
 ## The old per-polygon path as [polygon, colour] pairs in draw order.

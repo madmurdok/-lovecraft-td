@@ -237,7 +237,7 @@ func test_a_figure_in_the_beam_gains_the_beam_textures_value_squared() -> void:
 	for b: PointLight2D in l.beams:
 		b.visible = b == beam
 	beam.rotation = 0.7
-	var n := Lighting.BEAM_TEX_SIZE
+	var n := LightLook.BEAM_TEX_SIZE
 	var half_angle := atan(_game.sim.config.economy.beam.half_width_ratio)
 	var probes: Array[Vector2i] = [Vector2i(roundi(n * 0.65), n / 2),
 		Vector2i(roundi(n * 0.85), n / 2)]
@@ -268,12 +268,12 @@ func test_the_beam_texture_is_built_from_the_shared_beam_formula() -> void:
 	var half := atan(0.35)
 	var img := Lighting._beam_texture(half).get_image()
 	var n := img.get_width()
-	assert_int(n).is_equal(Lighting.BEAM_TEX_SIZE)
+	assert_int(n).is_equal(LightLook.BEAM_TEX_SIZE)
 	for y in range(0, n, 7):
 		for x in range(0, n, 7):
 			var uv := (Vector2(x, y) + Vector2(0.5, 0.5) - Vector2(n, n) * 0.5) / (n * 0.5)
 			assert_float(img.get_pixel(x, y).a).is_equal_approx(
-				Lighting.beam_value(uv.x, uv.y, half), 1.0 / 255.0 + 1e-6)
+				LightLook.beam_value(uv.x, uv.y, half), 1.0 / 255.0 + 1e-6)
 
 
 # --- S11 F2: the HP bar is a local offset under the figure transform -------------------------

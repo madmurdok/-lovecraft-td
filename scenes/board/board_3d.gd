@@ -12,8 +12,8 @@ const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale 
 const SEA_SIZE := 4000.0  ## cells; past every camera the fit or a zoom can reach
 const SEA_DROP := 0.01  ## cells below the board plane
 
-var board: Board
 var view: BoardView
+var ground_root: Node2D  ## the board's GroundRoot, moved into the SubViewport in _ready
 ## SubViewport px per board px; <= 0 picks scale_policy (§7), > 0 overrides it
 ## (`--board-scale`, the measure slice).
 var scale_override := -1.0
@@ -46,9 +46,11 @@ func logical_px(b: Rect2) -> Vector2i:
 	return Vector2i(ceili(view.cells_to_px(l.x)), ceili(view.cells_to_px(l.y)))
 
 
-func _init(p_board: Board) -> void:
-	board = p_board
-	view = board.view
+## LT-151: takes the board's view and GroundRoot, not the Board (G17: scenes/board names no
+## scenes class).
+func _init(p_view: BoardView, p_ground_root: Node2D) -> void:
+	view = p_view
+	ground_root = p_ground_root
 	name = "Board3D"
 
 
@@ -61,7 +63,7 @@ func _ready() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.size_2d_override_stretch = true
 	add_child(viewport)
-	var gr := board.ground_root
+	var gr := ground_root
 	gr.get_parent().remove_child(gr)
 	gr.show_behind_parent = false
 	viewport.add_child(gr)
@@ -78,7 +80,7 @@ func _ready() -> void:
 
 	sea_material = StandardMaterial3D.new()
 	sea_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sea_material.albedo_color = Board.COLOR_WATER
+	sea_material.albedo_color = BoardPalette.COLOR_WATER
 	var sea_mesh := PlaneMesh.new()
 	sea_mesh.size = Vector2(SEA_SIZE, SEA_SIZE)
 	sea_plane = MeshInstance3D.new()
@@ -138,4 +140,4 @@ func _resize() -> void:
 	(board_plane.mesh as PlaneMesh).size = plane_cells
 	board_plane.position = Vector3(c.x, 0, c.y)
 	sea_plane.position = Vector3(c.x, -SEA_DROP, c.y)
-	board.ground_root.position = view.ground(-top_left)  # map top-left at SUB_MARGIN
+	ground_root.position = view.ground(-top_left)  # map top-left at SUB_MARGIN

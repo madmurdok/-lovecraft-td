@@ -48,7 +48,6 @@ signal enemy_clicked(id: int)  ## LT-66 §4: a left click within PICK_RADIUS of 
 ## tower letter, FxLayer's effect). Constants used by one layer live in that layer.
 const COLOR_BUILDABLE := Color(0.30, 0.36, 0.28)
 const COLOR_PATH := Color(0.55, 0.48, 0.36)
-const COLOR_WATER := Color(0.12, 0.20, 0.32)
 const COLOR_GRID := Color(0, 0, 0, 0.25)
 const COLOR_START := Color(0.45, 0.20, 0.20)
 const COLOR_LIGHTHOUSE := Color(0.95, 0.90, 0.55)
@@ -380,7 +379,7 @@ class MapLayer extends Node2D:
 		var m := map
 		var out := BoardView.CellTris.new()
 		for c in m.grid.cells():
-			var color := Board.COLOR_WATER
+			var color := BoardPalette.COLOR_WATER
 			match m.kind_at(c):
 				MapDef.Kind.BUILDABLE:
 					color = Board.COLOR_BUILDABLE
@@ -405,6 +404,6 @@ class MapLayer extends Node2D:
 			play.size.x, play.size.y, play.size.x, play.size.y)
 		if view.proj != null:  # LT-128 §1: b2 draws only Board3D's margin; SeaPlane is past it
 			sea = view.ground_rect(bounds).grow(view.cells_to_px(Board3D.SUB_MARGIN) + 1.0)
-		draw_rect(sea, Board.COLOR_WATER)
+		draw_rect(sea, BoardPalette.COLOR_WATER)
 		if tris != null:
 			tris.draw(self)

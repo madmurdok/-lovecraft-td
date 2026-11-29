@@ -19,37 +19,16 @@ const AMBIENT_NIGHT := Color(0.30, 0.32, 0.42)
 const AMBIENT_DAY := Color(0.80, 0.80, 0.76)  ## LT-27 §4: grey daylight
 const NIGHT_EASE_SECONDS := 0.6  ## time constant of the day <-> night fade
 const FOG_DAY_ALPHA := 0.45  ## fog opacity by day, relative to the night fog
-const BEAM_COLOR := Color(1.0, 0.94, 0.72)
+## LT-151: the lights' colours, sizes and texture maths shared with FigureLight are LightLook's.
 const BEAM_ENERGY := 2.6  ## LT-58: was 1.6 ("readable but weak", LT-54 playtest)
-## LT-58 cone texture shape (fractions of the half angle / of the reach):
-const BEAM_FILL_EDGE_START := 0.8  ## the fill stays solid up to here, then drops to 0 at 1.0 (was 0.55)
-## The rim term lifts the 0.8..1.0 falloff back towards full (the fill is already 1 below 0.8,
-## so the clamp hides it there): a wider solid cone with a sharper edge, not a brighter band.
-const BEAM_RIM_START := 0.62
-const BEAM_RIM_PEAK := 0.9
-const BEAM_RIM_GAIN := 0.35  ## how far the falloff zone is lifted (0 = plain smoothstep edge)
-const BEAM_FALLOFF_POWER := 0.5  ## brightness ~ (1 - d)^power along the length (was 0.8)
 const LIGHTHOUSE_GLOW_CELLS := 3.0
-const TOWER_LIGHT_COLOR := Color(1.0, 0.78, 0.48)
-const TOWER_LIGHT_ENERGY := 0.9
-const TOWER_LIGHT_CELLS := 2.2  ## radius
 ## Compatibility renderer: all lights hit the board's layer canvas items (LT-84; draw calls
 ## measured unchanged vs one item), so keep the count small. Towers past the cap stay unlit.
 const MAX_TOWER_LIGHTS := 12
-const BEAM_TEX_SIZE := 256
 ## LT-69: the flare light, a disc around the lighthouse whose bright core covers the board.
 const FLARE_ENERGY := 1.3
 const FLARE_EASE_IN := 0.15  ## seconds from the shot to full energy
 const FLARE_EASE_OUT := 0.5  ## the last seconds of the flare fade to 0
-const FLARE_TEX_SIZE := 256
-## The flare texture's near-flat bright core ends at this fraction of its radius
-## (_flare_texture); flare_cover_cells() puts every board corner inside it.
-const FLARE_CORE := 0.7
-## LT-128 §3.2: the radial gradients of the glow and flare textures as [offset, value] stops
-## (rgb = alpha = value); glow_value / flare_value read the same stops, so FigureLight and
-## the textures share one formula.
-const GLOW_STOPS := [[0.0, 1.0], [0.5, 0.45], [1.0, 0.0]]
-const FLARE_STOPS := [[0.0, 1.0], [FLARE_CORE, 0.8], [0.94, 0.55], [1.0, 0.0]]
 ## LT-92 / LT-123: a tiny light over FxLayer.WARMUP_RECT (boot: Main shows its Loading frame
 ## in iteration 1 and adds the Game in iteration 2). It is created hidden: the first
 ## UNLIT_FRAMES game frames (iteration 2) draw every item unlit, so the unlit variants
@@ -132,10 +111,10 @@ func _ready() -> void:
 	fog.material = mat
 	add_child(fog)
 
-	glow = _light("LighthouseGlow", _glow_texture(), BEAM_COLOR, 1.0,
+	glow = _light("LighthouseGlow", _glow_texture(), LightLook.BEAM_COLOR, 1.0,
 		view.cells_to_px(LIGHTHOUSE_GLOW_CELLS * 2.0) / 256.0)
 	glow.position = lh_center
-	flare_light = _light("FlareLight", _flare_texture(), BEAM_COLOR, 0.0, 1.0)
+	flare_light = _light("FlareLight", _flare_texture(), LightLook.BEAM_COLOR, 0.0, 1.0)
 	flare_light.position = lh_center
 	_sync_beams()
 	beam = beams[0]
@@ -157,7 +136,7 @@ func _process(delta: float) -> void:
 ## it, so every day/night rule stays as it is.
 func _add_warm_light() -> void:
 	var r := FxLayer.WARMUP_RECT
-	warm_light = _light("WarmLight", _glow_texture(), BEAM_COLOR, WARM_ENERGY,
+	warm_light = _light("WarmLight", _glow_texture(), LightLook.BEAM_COLOR, WARM_ENERGY,
 		maxf(r.size.x, r.size.y) * WARM_COVER / _glow_texture().get_width())
 	warm_light.position = r.get_center()
 	warm_light.visible = false
@@ -205,14 +184,14 @@ func _apply_night() -> void:
 	if figure_darkness != null:  # LT-128 §3.2: the upright figures' ambient
 		figure_darkness.color = amb
 	if game.board_3d != null:  # LT-128 §1: the sea past the board, as the darkened water
-		game.board_3d.sea_material.albedo_color = Board.COLOR_WATER * amb
+		game.board_3d.sea_material.albedo_color = BoardPalette.COLOR_WATER * amb
 	for b: PointLight2D in beams:
 		b.energy = BEAM_ENERGY * night
 		b.visible = night > 0.0
 	glow.energy = night
 	glow.visible = night > 0.0
 	for l: PointLight2D in _tower_lights.values():
-		l.energy = TOWER_LIGHT_ENERGY * night
+		l.energy = LightLook.TOWER_LIGHT_ENERGY * night
 		l.visible = night > 0.0
 	fog.modulate.a = lerpf(FOG_DAY_ALPHA, 1.0, night)
 
@@ -228,10 +207,11 @@ func _sync_beams() -> void:
 		game.snapshot.map.lighthouse))
 	var cfg := sim.config.economy
 	var tex := _beam_texture(atan(cfg.beam.half_width_ratio))
-	var tex_scale := view.cells_to_px(cfg.beam.reach_cells * 2.0) / BEAM_TEX_SIZE
+	var tex_scale := view.cells_to_px(cfg.beam.reach_cells * 2.0) / LightLook.BEAM_TEX_SIZE
 	var want := sim.beam_count()
 	while beams.size() < want:
-		var b := _light("Beam%d" % beams.size(), tex, BEAM_COLOR, BEAM_ENERGY * night, tex_scale)
+		var b := _light("Beam%d" % beams.size(), tex, LightLook.BEAM_COLOR, BEAM_ENERGY * night,
+			tex_scale)
 		b.position = lh_center
 		b.rotation = PI  # starts pointing left (the sim's first direction)
 		b.visible = night > 0.0
@@ -252,13 +232,13 @@ func _sync_beams() -> void:
 func _sync_flare() -> void:
 	var sim := game.sim
 	flare_light.texture_scale = game.board.view.cells_to_px(
-		flare_cover_cells(game.snapshot.map) * 2.0) / FLARE_TEX_SIZE
+		flare_cover_cells(game.snapshot.map) * 2.0) / LightLook.FLARE_TEX_SIZE
 	flare_light.energy = FLARE_ENERGY * night * flare_strength(sim)
 	flare_light.visible = flare_light.energy > 0.0
 
 
 ## LT-69: the flare disc's radius in cells: the farthest board corner from the lighthouse
-## cell centre, divided by FLARE_CORE so the whole board lies in the bright core.
+## cell centre, divided by LightLook.FLARE_CORE so the whole board lies in the bright core.
 static func flare_cover_cells(m: MapDef) -> float:
 	var c := m.grid.centre(m.lighthouse)
 	var far := 0.0
@@ -266,7 +246,7 @@ static func flare_cover_cells(m: MapDef) -> float:
 	for corner: Vector2 in [b.position, Vector2(b.end.x, b.position.y),
 			Vector2(b.position.x, b.end.y), b.end]:
 		far = maxf(far, c.distance_to(corner))
-	return far / FLARE_CORE
+	return far / LightLook.FLARE_CORE
 
 
 ## 0..1 brightness of the flare now: 0 when none burns, ramps up over FLARE_EASE_IN seconds
@@ -291,9 +271,9 @@ func _sync_tower_lights() -> void:
 			break
 		seen[t.id] = true
 		if not _tower_lights.has(t.id):
-			var l := _light("TowerLight%d" % t.id, _glow_texture(), TOWER_LIGHT_COLOR,
-				TOWER_LIGHT_ENERGY * night,
-				game.board.view.cells_to_px(TOWER_LIGHT_CELLS * 2.0) / 256.0)
+			var l := _light("TowerLight%d" % t.id, _glow_texture(), LightLook.TOWER_LIGHT_COLOR,
+				LightLook.TOWER_LIGHT_ENERGY * night,
+				game.board.view.cells_to_px(LightLook.TOWER_LIGHT_CELLS * 2.0) / 256.0)
 			l.visible = night > 0.0
 			_tower_lights[t.id] = l
 		# LT-117: placed on every sync, so a lifted tower's light follows it.
@@ -327,28 +307,6 @@ func _light(node_name: String, tex: Texture2D, color: Color, energy: float,
 	return l
 
 
-## LT-128 §3.2: the value (rgb = alpha) of the glow texture at `t` = distance / radius.
-static func glow_value(t: float) -> float:
-	return _stops_value(GLOW_STOPS, t)
-
-
-## LT-128 §3.2: the value (rgb = alpha) of the flare texture at `t` = distance / radius.
-static func flare_value(t: float) -> float:
-	return _stops_value(FLARE_STOPS, t)
-
-
-## Linear interpolation over [offset, value] stops (Gradient's default), clamped at the ends.
-static func _stops_value(stops: Array, t: float) -> float:
-	if t <= stops[0][0]:
-		return stops[0][1]
-	for i in range(1, stops.size()):
-		if t < stops[i][0]:
-			var a: Array = stops[i - 1]
-			var b: Array = stops[i]
-			return lerpf(a[1], b[1], (t - a[0]) / (b[0] - a[0]))
-	return stops[-1][1]
-
-
 ## A radial Gradient with rgb = alpha = value at each stop (the first and last replace the
 ## default ends, the middle ones are added in order).
 static func _stops_gradient(stops: Array) -> Gradient:
@@ -363,10 +321,10 @@ static func _stops_gradient(stops: Array) -> Gradient:
 	return g
 
 
-## Soft radial falloff, 256 px across (GLOW_STOPS).
+## Soft radial falloff, 256 px across (LightLook.GLOW_STOPS).
 static func _glow_texture() -> GradientTexture2D:
 	if _glow_tex == null:
-		var g := _stops_gradient(GLOW_STOPS)
+		var g := _stops_gradient(LightLook.GLOW_STOPS)
 		_glow_tex = GradientTexture2D.new()
 		_glow_tex.gradient = g
 		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
@@ -377,18 +335,19 @@ static func _glow_texture() -> GradientTexture2D:
 	return _glow_tex
 
 
-## The flare disc, FLARE_TEX_SIZE across: near-flat bright core out to FLARE_CORE (LT-69:
-## the whole board is lit in the sim, flare_cover_cells() keeps it inside) falling to 0 at the rim.
+## The flare disc, LightLook.FLARE_TEX_SIZE across: near-flat bright core out to
+## LightLook.FLARE_CORE (LT-69: the whole board is lit in the sim, flare_cover_cells() keeps it
+## inside) falling to 0 at the rim.
 static func _flare_texture() -> GradientTexture2D:
 	if _flare_tex == null:
-		var g := _stops_gradient(FLARE_STOPS)
+		var g := _stops_gradient(LightLook.FLARE_STOPS)
 		_flare_tex = GradientTexture2D.new()
 		_flare_tex.gradient = g
 		_flare_tex.fill = GradientTexture2D.FILL_RADIAL
 		_flare_tex.fill_from = Vector2(0.5, 0.5)
 		_flare_tex.fill_to = Vector2(0.5, 0.0)
-		_flare_tex.width = FLARE_TEX_SIZE
-		_flare_tex.height = FLARE_TEX_SIZE
+		_flare_tex.width = LightLook.FLARE_TEX_SIZE
+		_flare_tex.height = LightLook.FLARE_TEX_SIZE
 	return _flare_tex
 
 
@@ -397,31 +356,16 @@ static func _flare_texture() -> GradientTexture2D:
 static func _beam_texture(half_angle: float) -> ImageTexture:
 	var key := roundi(half_angle * 1000.0)
 	if not _beam_texs.has(key):
-		var n := BEAM_TEX_SIZE
+		var n := LightLook.BEAM_TEX_SIZE
 		var half := n * 0.5
 		var img := Image.create(n, n, false, Image.FORMAT_LA8)
 		for y in n:
 			for x in n:
-				var a := beam_value((x + 0.5 - half) / half, (y + 0.5 - half) / half, half_angle)
+				var a := LightLook.beam_value((x + 0.5 - half) / half, (y + 0.5 - half) / half,
+					half_angle)
 				img.set_pixel(x, y, Color(a, a, a, a))
 		_beam_texs[key] = ImageTexture.create_from_image(img)
 	return _beam_texs[key]
-
-
-## LT-128 §3.2: the beam texture's value (rgb = alpha) at (u, v), the offset from the
-## lighthouse in units of the reach, +u along the beam's axis: soft edges across the cone of
-## half angle `half_angle` (radians), a falloff along its length, 0 outside or behind it.
-## The texture and FigureLight both read it.
-static func beam_value(u: float, v: float, half_angle: float) -> float:
-	var q := Vector2(u, v)
-	var d := q.length()
-	var a := 0.0
-	if d < 1.0 and q.x > 0.0:
-		var t := absf(q.angle()) / half_angle  # 0 on the axis, 1 at the edge
-		var edge := 1.0 - smoothstep(BEAM_FILL_EDGE_START, 1.0, t)
-		var rim := smoothstep(BEAM_RIM_START, BEAM_RIM_PEAK, t) * edge * BEAM_RIM_GAIN
-		a = minf(edge + rim, 1.0) * pow(1.0 - d, BEAM_FALLOFF_POWER) * smoothstep(0.0, 0.04, d)
-	return maxf(a, 0.0)
 
 
 ## Fog quads over every water cell; the shader does the noise (it reads VERTEX: the same

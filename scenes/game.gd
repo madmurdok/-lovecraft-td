@@ -145,7 +145,7 @@ func _add_board_3d() -> void:
 	v.end.x = minf(v.end.x, SidePanel.panel_rect().position.x)
 	board.camera.visible_rect = v
 	board.camera.fit()
-	board_3d = Board3D.new(board)
+	board_3d = Board3D.new(board.view, board.ground_root)
 	board_3d.scale_override = debug.board_scale
 	add_child(board_3d)
 	move_child(board_3d, board.get_index())
