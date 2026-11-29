@@ -404,36 +404,48 @@ Segment grouping (`choke_segments`) and C3 by segment id are pinned by S4 fixtur
 (one-line rules; the C1/C3 fixtures fail on any grouping change). LT-130's T1, T2, T8 stay valid
 and are re-run only if their code changes.
 
-## 7. Measurements (S16)
+## 7. Measurements (S33, rewritten generator)
 
-Tip f247961, hex only (`mapgen-report.sh` has no grid switch; `--params` could set `grid_kind`, not run). 1000 seeds from 1,
-attempt cap 50, no code changes. Each screenshot is one window with seeds 1-20 side by side.
+Tip eb38948 (the §8 rules in `sim/mapgen/`), `scripts/mapgen-report.sh --preset <p> --seeds 1000 --from 1 --share <n>`,
+attempt cap 50, no code changes. Square via `--params` with `{"grid_kind":"square"}`. The S16 numbers (pre-§8, tip f247961:
+reject 89-91 %, large p95 540-1400 ms) are in git at 282f07b; they are not comparable with this table.
 
-| Preset | Share | Reject (attempts) | Seeds w/o map | Top codes (share of attempts) | segs / chokes per route (median) | cut (median) | detour (median) | C5 per map | attempt() / check() ms | ms p95 (mean) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| large | 25 | 90.1 % | 1.0 % | S5 36, S2 22, C5 16 | 6 / 6 | 0 | 6 | 2 | 33.3 / 10.2 | 1232 (435) |
-| large | 50 | 89.4 % | 0.5 % | S5 36, S2 22, C3 12, C5 13 | 5 / 5 | 0 | 6 | 2 | 37.0 / 10.8 | 1392 (447) |
-| large | 100 | 89.0 % | 0.1 % | S5 36, S2 22, C4 15, C3 13 | 4 / 4 | 33 | 7 | 2 | 30.0 / 7.7 | 989 (342) |
-| small | 25 | 90.9 % | 0.7 % | S5 57, S2 14, S1 9 | 4 / 4 | 0 | 6 | 2 | 18.9 / 2.9 | 672 (237) |
-| small | 50 | 89.9 % | 0.3 % | S5 57, S2 14, S1 9 | 4 / 4 | 0 | 7 | 2 | 20.1 / 3.0 | 686 (229) |
-| small | 100 | 88.6 % | 0.1 % | S5 57, S2 14, S1 9 | 3 / 3 | 0 | 7 | 2 | 19.0 / 2.7 | 542 (191) |
+Targets: reject (attempts) < 30 %, large p95 < 200 ms per accepted map. All 12 rows meet both, no cap failure (every row 1000/1000 seeds accepted).
 
-"cut" is the report's median cut figure per route; "ms" is per accepted map including rejected attempts.
-Raw: C1 stays under 1.5 %, C3/C4 vary with share (large C4 9 -> 15 % from 25 to 100).
+| Grid | Preset | Share | Reject (attempts) | First-attempt pass | Top codes (attempts) | segs / chokes per route (median) | cut (median) | attempt() / check() ms | ms p95 (mean, max) | Load at start | real / user / sys s | Targets |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hex | large | 25 | 9.3 % | 90.7 % | C5 6.4, S7 1.6 | 6 / 6 | 0 | 59.7 / 25.9 | 169 (94, 372) | 4.7 | 113.0 / 110.5 / 0.5 | met (p95 margin 31 ms) |
+| hex | large | 50 | 8.6 % | 91.2 % | C5 5.8, S7 1.6 | 6 / 6 | 20 | 62.8 / 26.0 | 175 (97, 381) | 4.2 | 116.8 / 113.8 / 0.6 | met (25 ms) |
+| hex | large | 100 | 8.6 % | 91.2 % | C5 5.0, S7 1.6, C1 0.9 | 5 / 5 | 25 | 56.9 / 22.9 | 156 (87, 325) | 6.2 | 105.2 / 102.6 / 0.5 | met (44 ms) |
+| hex | small | 25 | 17.6 % | 82.9 % | C5 6.4, S5 4.9, C1 3.4 | 4 / 4 | 0 | 41.1 / 15.6 | 139 (69, 303) | 3.9 | 81.7 / 79.2 / 0.4 | met |
+| hex | small | 50 | 17.5 % | 82.9 % | C5 6.0, S5 4.9, C1 3.9 | 4 / 4 | 0 | 37.1 / 14.0 | 126 (62, 308) | 6.1 | 73.5 / 71.9 / 0.3 | met |
+| hex | small | 100 | 18.0 % | 82.4 % | C5 5.7, S5 5.0, C1 4.8 | 4 / 4 | 0 | 44.8 / 16.6 | 164 (75, 411) | 7.2 (*) | 89.3 / 87.1 / 0.4 | met |
+| square | large | 25 | 3.1 % | 97.1 % | C5 2.3 | 7 / 7 | 14 | 58.6 / 22.7 | 187 (84, 479) | 4.8 | 98.1 / 94.5 / 0.8 | met (13 ms) |
+| square | large | 50 | 3.8 % | 96.3 % | C5 2.9 | 6 / 6 | 20 | 38.4 / 14.7 | 94 (55, 268) | 5.7 | 65.6 / 63.6 / 0.4 | met |
+| square | large | 100 | 4.3 % | 95.9 % | C5 2.9, C1 0.6 | 6 / 6 | 25 | 35.4 / 13.1 | 78 (51, 170) | 4.9 | 59.8 / 58.3 / 0.3 | met |
+| square | small | 25 | 5.8 % | 94.1 % | C5 2.4, S5 1.5, C1 1.0 | 5 / 5 | 0 | 22.5 / 8.6 | 60 (33, 175) | 3.8 | 39.1 / 38.0 / 0.3 | met |
+| square | small | 50 | 6.5 % | 93.3 % | C5 2.7, S5 1.5, C1 1.5 | 5 / 5 | 0 | 22.8 / 8.5 | 60 (34, 121) | 3.7 | 39.8 / 38.6 / 0.3 | met |
+| square | small | 100 | 7.1 % | 92.6 % | C5 3.1, C1 1.7, S5 1.5 | 4 / 4 | 0 | 25.7 / 9.7 | 69 (38, 248) | 3.5 | 45.0 / 43.7 / 0.3 | met |
 
-Machine: load average 6.3 at the start (large 50), falling to 3.6-3.9 for the later runs (`uptime` is the first line of each log);
-`real` ~= `user` (e.g. 460.5 s / 446.3 s), so the runs were CPU-bound, not waiting; sys ~1-2 s. The load was
-moderate, so treat ms as indicative (the earlier runs may be inflated), not exact.
+"ms" is per accepted map including rejected attempts. "Top codes" is the share of attempts failing a code (codes co-occur).
+The report's per-route medians: detour 6 in every row, C5 2 per map.
+
+Machine: load average (first `uptime` line of each log) 3.5-7.2 for all rows above; `real` ~= `user` in every row (sys under 1 s), so the runs were
+CPU-bound, not waiting. (*) hex small 100 came from the first batch: its 1-minute load was 7.2 but the 5-minute load was 82
+(another job had just ended), so its ms (p95 164 vs 126 at share 50) are indicative, not exact. A first batch of hex large 25/50/100
+and hex small 25/50 ran at load 200-320 (real 570-730 s vs user 450-490 s for large: waiting, p95 1269 ms at large 50); those were discarded and
+re-run after the load fell (logs kept in scratchpad `s33/loaded/`).
 
 Reading:
-1. Targets fail at every share: reject rate ~89-91 % (target < 30 %) and large p95 540-1400 ms (target < 200 ms); first-attempt pass 9-12 %.
-   Share barely moves either; the lever is `S5` (36 % large, 57 % small) and `S2` (22 % / 14 %), not the share.
-2. Share changes the structure only at the top: chokepoint segments per route fall 6 -> 5 -> 4 (large) as share rises, and the median cut
-   is 0 at 25 and 50, 33 at 100 on large; on small it stays 0. Detour is flat (6-7). No 25/50/100 value brackets a sensible spot on
-   the reject/time targets, so the bisect step was not run.
-3. Fewest cap failures and fastest at 100 (large 1 cap failure, p95 989 vs 1392 at 50), but that is the cheapest, not a verified-best, share; the owner picks.
+1. Both targets are met on all 12 rows. Hex large (the slowest board) p95 is 156-175 ms: under 200 ms with a margin of 25-44 ms,
+   so noise at a busier load could cross it; max single map 325-381 ms. Reject rate is 8.6-9.3 % hex large, 17.5-18.0 % hex small,
+   3-7 % square. The worst reject rate is hex small, still 12 points under the target.
+2. Share barely moves reject or time (hex large 9.3 / 8.6 / 8.6 %); it moves structure: segments per route 6 -> 5 and median cut 0 -> 20 -> 25 on large.
+   Remaining rejects are `C5` (about 5-6 % hex large), `S5` and `C1` on small, `S7` 1.6 % on hex large.
+3. Cost per attempt on hex large is 57-63 ms `attempt()` + 23-26 ms `check()`, with 1.09-1.10 attempts per map.
 
-Screenshots (`docs/design/LT-141/`, seeds 1-20 each; next to LT-130's `docs/design/LT-130/p1-*.png`):
+Screenshots (`docs/design/LT-141/`, seeds 1-20 each, regenerated at eb38948 with `tools/proto/map_viewer.tscn -- --mute --preset <p> --from 1 --share <n> --screenshot <png>`;
+next to LT-130's `docs/design/LT-130/p1-*.png`):
 [large 0](LT-141/p1-large-s1-20-share0.png), [large 50](LT-141/p1-large-s1-20-share50.png), [large 100](LT-141/p1-large-s1-20-share100.png),
 [small 0](LT-141/p1-small-s1-20-share0.png), [small 50](LT-141/p1-small-s1-20-share50.png), [small 100](LT-141/p1-small-s1-20-share100.png).
 
