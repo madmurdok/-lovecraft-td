@@ -749,6 +749,25 @@ func test_g17_a_script_in_an_unmapped_folder_has_no_block() -> void:
 	assert_str(_g17_block_of("res://tests/a.gd")).is_equal("tests")
 
 
+## LT-147 decision B: tools no longer reach sim/rules (nor sim/core); rule answers come from
+## SimDriver.
+func test_g17_tools_block_no_longer_allows_sim_rules_or_core() -> void:
+	assert_array(G17_ALLOW["tools"]).not_contains(["sim/rules"])
+	assert_array(G17_ALLOW["tools"]).not_contains(["sim/core"])
+	assert_array(G17_ALLOW["tools"]).contains(["sim/view"])
+
+
+func test_g17_a_tools_file_naming_a_rules_class_is_flagged() -> void:
+	var scan := SimBoundaryTest.new()
+	var classes := {"LightRules": "sim/rules", "SimDriver": "sim/view"}
+	var bad := _g17_edges(scan, "res://tools/probe.gd", "tools", "var c := LightRules.covers(g)",
+		classes)
+	var ok := _g17_edges(scan, "res://tools/probe.gd", "tools", "var d: SimDriver", classes)
+	scan.free()
+	assert_array(bad.keys()).is_equal(["res://tools/probe.gd|LightRules"])
+	assert_dict(ok).is_empty()
+
+
 func test_g17_known_row_that_no_longer_occurs_is_stale() -> void:
 	var found := _g17_fixture_edges("sim/kernel", "var s: Simulation")
 	var known := [
@@ -1668,3 +1687,18 @@ func test_g16_catches_planted_reads_and_passes_the_snapshot_forms() -> void:
 		"G16 did not fire on: " + ", ".join(missed)).is_empty()
 	assert_array(false_hits).override_failure_message(
 		"G16 fired on an allowed form: " + ", ".join(false_hits)).is_empty()
+
+
+## LT-147: a planted `simulation_for_tests(` under tools/ makes G16 fire; the snapshot form
+## and a longer name do not, and tools/ is among the scanned dirs.
+func test_g16_scans_tools_and_denies_simulation_for_tests() -> void:
+	var scan := SimBoundaryTest.new()
+	var planted := _g16_hits(scan, "res://tools/probe.gd", "var s := drv.simulation_for_tests()")
+	var spaced := _g16_hits(scan, "res://tools/probe.gd", "var s := drv.simulation_for_tests ()")
+	var near := _g16_hits(scan, "res://tools/probe.gd",
+		"var s := drv.snapshot()\nvar t := my_simulation_for_tests_x()\n# drv.simulation_for_tests()")
+	scan.free()
+	assert_array(G16_DIRS).contains(["res://tools"])
+	assert_int(planted.size()).is_equal(1)
+	assert_int(spaced.size()).is_equal(1)
+	assert_array(near).is_empty()
