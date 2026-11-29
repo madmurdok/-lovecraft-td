@@ -545,36 +545,8 @@ func beam_directions(alpha: float) -> Array[Vector2]:
 	return _light.beam_directions(alpha)
 
 
-## LT-107 (LT-36): one entry per player command. Key = the command_log entry name (entry[1]);
-## the order is the old REPLAY_ARGS order. "args": the types of entry[2..], the order of the
-## public command's parameters (TYPE_STRING also takes a StringName, TYPE_FLOAT an int).
-## "can": the Simulation check (same params, changes nothing). "apply": the public command
-## (checks "can" first, logs itself on OK). "text": key into CommandText.BY_COMMAND, "" = the
-## shared refusal text only.
-const COMMANDS: Dictionary[String, Dictionary] = {
-	"build": {"args": [TYPE_STRING, TYPE_VECTOR2I], "can": &"can_build", "apply": &"build_tower", "text": ""},
-	"sell": {"args": [TYPE_INT], "can": &"can_sell_tower", "apply": &"sell_tower", "text": ""},
-	"upgrade": {"args": [TYPE_INT, TYPE_STRING], "can": &"can_upgrade", "apply": &"upgrade_tower", "text": ""},
-	"set_target_priority": {"args": [TYPE_INT, TYPE_STRING], "can": &"can_set_target_priority",
-		"apply": &"set_target_priority", "text": ""},
-	"call_wave": {"args": [], "can": &"can_call_wave", "apply": &"call_wave", "text": ""},
-	"buy_sanity": {"args": [], "can": &"can_buy_sanity", "apply": &"buy_sanity", "text": ""},
-	"sell_relics": {"args": [TYPE_STRING], "can": &"can_sell_relics", "apply": &"sell_relics", "text": ""},
-	"debug_set_sanity": {"args": [TYPE_FLOAT], "can": &"can_debug_set_sanity",
-		"apply": &"debug_set_sanity", "text": ""},
-	"upgrade_lighthouse": {"args": [], "can": &"can_upgrade_lighthouse", "apply": &"upgrade_lighthouse",
-		"text": ""},
-	"buy_oil": {"args": [], "can": &"can_buy_oil", "apply": &"buy_oil", "text": ""},
-	"fire_flare": {"args": [], "can": &"can_fire_flare", "apply": &"fire_flare", "text": ""},
-	"debug_end_night": {"args": [], "can": &"can_debug_end_night", "apply": &"debug_end_night", "text": ""},
-	"hire": {"args": [TYPE_STRING], "can": &"can_hire", "apply": &"hire", "text": "hire"},
-	"deploy": {"args": [TYPE_STRING, TYPE_VECTOR2I], "can": &"can_deploy", "apply": &"deploy",
-		"text": "deploy"},
-}
-
-
 ## LT-107: runs the command `name` with `args` through its public method (so it is checked
-## and logged as a direct call). UNKNOWN_COMMAND (and an error) for a name not in COMMANDS;
+## and logged as a direct call). UNKNOWN_COMMAND (and an error) for a name not in CommandTable.COMMANDS;
 ## BAD_ARGS (and an error) when args do not match its "args" in count and type; a refused
 ## call changes nothing.
 func issue(name: String, args: Array) -> SimCommand.CommandResult:
@@ -582,7 +554,7 @@ func issue(name: String, args: Array) -> SimCommand.CommandResult:
 	if r != SimCommand.CommandResult.OK:
 		push_error("Simulation.issue: %s %s %s" % [SimCommand.CommandResult.find_key(r), name, args])
 		return r
-	return callv(COMMANDS[name].apply, args)
+	return callv(CommandTable.COMMANDS[name].apply, args)
 
 
 ## LT-107: the command's "can" check for `name` with `args`; changes nothing. Bad input as
@@ -592,13 +564,13 @@ func can_issue(name: String, args: Array) -> SimCommand.CommandResult:
 	if r != SimCommand.CommandResult.OK:
 		push_error("Simulation.can_issue: %s %s %s" % [SimCommand.CommandResult.find_key(r), name, args])
 		return r
-	return callv(COMMANDS[name].can, args)
+	return callv(CommandTable.COMMANDS[name].can, args)
 
 
 ## LT-34: re-applies one command_log entry [tick, name, args...] now (the caller steps the
 ## sim to entry[0] first) through the same public command, so it is logged again.
 ## UNKNOWN_COMMAND (and an error) for an entry naming no command; BAD_ARGS (and an error)
-## for a known name whose args do not match COMMANDS in count and type (LT-36). Never
+## for a known name whose args do not match CommandTable.COMMANDS in count and type (LT-36). Never
 ## raises a script error, and a refused entry changes nothing.
 func replay_command(entry: Array) -> SimCommand.CommandResult:
 	var cmd: Variant = entry[1] if entry.size() > 1 else ""
@@ -610,15 +582,15 @@ func replay_command(entry: Array) -> SimCommand.CommandResult:
 	if r == SimCommand.CommandResult.BAD_ARGS:
 		push_error("Simulation.replay_command: bad args %s" % [entry])
 		return r
-	return callv(COMMANDS[String(cmd)].apply, args)
+	return callv(CommandTable.COMMANDS[String(cmd)].apply, args)
 
 
-## LT-107: UNKNOWN_COMMAND unless `cmd` is a String/StringName naming a COMMANDS entry;
+## LT-107: UNKNOWN_COMMAND unless `cmd` is a String/StringName naming a CommandTable.COMMANDS entry;
 ## BAD_ARGS unless `args` match its "args"; else OK. No side effect, no error.
 func _check(cmd: Variant, args: Array) -> SimCommand.CommandResult:
-	if typeof(cmd) not in [TYPE_STRING, TYPE_STRING_NAME] or not COMMANDS.has(String(cmd)):
+	if typeof(cmd) not in [TYPE_STRING, TYPE_STRING_NAME] or not CommandTable.COMMANDS.has(String(cmd)):
 		return SimCommand.CommandResult.UNKNOWN_COMMAND
-	if not _args_ok(args, COMMANDS[String(cmd)].args):
+	if not _args_ok(args, CommandTable.COMMANDS[String(cmd)].args):
 		return SimCommand.CommandResult.BAD_ARGS
 	return SimCommand.CommandResult.OK
 

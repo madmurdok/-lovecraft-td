@@ -15,7 +15,7 @@ func _init(p_sim: Simulation, p_debug: DebugArgs, p_after: Callable) -> void:
 	after = p_after
 
 
-## LT-107: runs the Simulation.COMMANDS entry `name` with `args` (sim.issue), then calls
+## LT-107: runs the CommandTable.COMMANDS entry `name` with `args` (sim.issue), then calls
 ## `after` once, OK or refused. Returns the sim result.
 func issue(name: String, args: Array) -> SimCommand.CommandResult:
 	var r := sim.issue(name, args)

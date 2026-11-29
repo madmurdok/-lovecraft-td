@@ -1,6 +1,6 @@
 class_name GameCommandsTest
 extends WaveTestBase
-## LT-107: GameCommands.issue runs a Simulation.COMMANDS entry and calls `after` once, OK or
+## LT-107: GameCommands.issue runs a CommandTable.COMMANDS entry and calls `after` once, OK or
 ## refused; the named forwarders are one-liners over it and match the direct sim call.
 ## A bare GameCommands over a sim (no Game, no nodes).
 
