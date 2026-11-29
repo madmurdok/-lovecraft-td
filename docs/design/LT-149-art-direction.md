@@ -337,6 +337,17 @@ Estimate [I]:
    edge 1 px; coast only.
 5. **D4 picking:** "Exact by jittered polygon (Recommended)". Other option: hex `cell_at`.
 
+**Owner decisions (2026-11-29)**, after the full screenshot gallery:
+1. D1/D2: "(a) углы + середины рёбер (Recommended)", "0.15 / 0.08 (Recommended)".
+2. D5: "Terrace, h 0.2, скалы 0.3 (Recommended)".
+3. Tilt/fov: "Решить после F5". 30°/25° is provisional; F5 re-runs the sweep in the game and
+   the owner picks then.
+4. D3: "(a) бледные на суше (Recommended)".
+5. D4: "Точно по полигону (Recommended)".
+6. Board art beyond this note (owner, LT-153): these islands are approximate; the final design
+   is drawn (islands exported as tiles/sprites and refined in brushwork after map formats are
+   approved, LT-158 / BRU-98).
+
 ## 7. Follow-up implementation cut (draft; no tracker tasks created)
 
 Each task gets one design-free code slice from this note, plus tests and verify.
