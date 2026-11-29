@@ -594,8 +594,6 @@ const G17_KNOWN_VIOLATIONS := [
 		"owner, LT-132: violation, move the COMMANDS table to sim/api later"],
 	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
-	["res://tools/proto/map_viewer.gd", "DebugArgs",
-		"owner, LT-132: violation, move DebugArgs to io/ later"],
 	["res://tools/bot_runs.gd", "Simulation", "owner: tools only via view/api, LT-132"],
 	["res://tools/bot_runs.gd", "SimTower", "owner: tools only via view/api, LT-132"],
 	["res://tools/bot_runs.gd", "WaveDirector", "owner: tools only via view/api, LT-132"],
