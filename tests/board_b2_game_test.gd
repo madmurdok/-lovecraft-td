@@ -121,7 +121,7 @@ func test_the_enemy_pick_follows_the_drawn_body_anchor() -> void:
 	var at := Vector2(9.5, 6.5)
 	var id := _enemy_at(at)
 	var o := view.origin()
-	assert_vector(board.entity_layer.body_anchor(at)).is_equal(view.project(at))
+	assert_vector(board.entity_layer.body_anchor(at)).is_equal(view.on_surface(at))  # LT-163
 	assert_int(board.enemy_at_screen(o + view.project(at))).is_equal(id)
 	var real := board.entity_layer
 	var spy := ShiftedBody.new()
@@ -136,7 +136,7 @@ func test_the_enemy_pick_follows_the_drawn_body_anchor() -> void:
 	spy.free()
 	assert_int(on_spy).is_equal(id)
 	assert_int(on_old).is_equal(0)
-	assert_vector(shot_end).is_equal(view.project(at) + Vector2(0, -view.cells_to_px(2.0)))
+	assert_vector(shot_end).is_equal(view.on_surface(at) + Vector2(0, -view.cells_to_px(2.0)))
 
 
 func test_the_b2_enemy_reach_scales_with_the_figure_and_is_floored_on_far_rows() -> void:
@@ -291,8 +291,9 @@ func test_the_hp_bar_is_placed_from_the_body_anchor_by_a_local_cell_offset() -> 
 	# scaled once by the figure transform; never a 3D lift (project(p, h)), which _draw_figures'
 	# transform would scale a second time
 	var body := _func_body("res://scenes/board/entity_layer.gd", "_draw_enemy")
-	assert_bool(RegEx.create_from_string("var px := body_anchor\\(p\\)").search(body) != null) \
-		.is_true()
+	# LT-163: figure_anchor (body_anchor, raised for a flyer)
+	assert_bool(RegEx.create_from_string("var px := figure_anchor\\(p, e\\.def\\.flying\\)")
+		.search(body) != null).is_true()
 	var bar := RegEx.create_from_string(
 		"var bar := Rect2\\(px \\+ Vector2\\([^\\n]*-view\\.cells_to_px\\(0\\.4 \\+ dr\\)")
 	assert_bool(bar.search(body) != null).override_failure_message(
@@ -300,7 +301,7 @@ func test_the_hp_bar_is_placed_from_the_body_anchor_by_a_local_cell_offset() -> 
 	assert_bool(RegEx.create_from_string("view\\.project\\(").search(body) == null) \
 		.override_failure_message("_draw_enemy lifts through view.project").is_true()
 	var figs := _func_body("res://scenes/board/entity_layer.gd", "_draw_figures")
-	assert_bool(figs.contains("body_anchor(p)")).is_true()  # the transform's anchor is px
+	assert_bool(figs.contains("figure_anchor(p, _flies(f))")).is_true()  # anchor is px
 
 
 # --- S11 F3: the warm-up on the ground layer under b2 ----------------------------------------

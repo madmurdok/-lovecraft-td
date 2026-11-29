@@ -15,6 +15,9 @@ extends RefCounted
 
 const H := 0.2  ## owner Q2 (LT-149): "Terrace, h 0.2, скалы 0.3 (Recommended)"; land tops
 const ROCK_H := 0.3  ## 1.5 H, for ROCK once MapDef v2 carries it (LT-109); v1 has no rock kind
+## LT-163 (LT-149 §4.1): the surface levels, top down: BoardView.cell_at_screen tries a plane
+## per level, and a flyer keeps the first one as its altitude.
+const LEVELS: Array[float] = [ROCK_H, H, 0.0]
 const WALL_INSET := 0.05  ## cells: a wall samples the top this far inside its edge
 const SHADE_TOP := 0.62  ## wall vertex shade at the lip
 const SHADE_FOOT := 0.38  ## wall vertex shade at the foot

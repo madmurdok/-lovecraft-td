@@ -41,6 +41,9 @@ const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map's edge (px) a pan
 
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
 var look: CellLook  ## LT-160: hex tiles drawn as 12-gons; null on square; MapLayer.set_map sets it
+## LT-163 (LT-149 §4.4): the map whose kinds give the cell heights (TerraceBuilder.height_of)
+## under b2; Board.sync_map keeps it current. Null (tests, flat mode) reads every height as 0.
+var map: MapDef
 var pan := Vector2.ZERO  ## LT-66 §6.1: screen offset of the map (base units); set_pan only
 ## LT-128 §2: the b2 camera; null is the identity (flat) view. Under b2 the pan lives in
 ## proj.target (set_target, clamp_target), so pan stays 0 and origin() is ORIGIN.
@@ -129,10 +132,25 @@ func set_target(t: Vector2, distance: float) -> void:
 
 
 ## The in-bounds cell under a screen point, or OFF_BOARD. The only input path to a cell.
+## LT-163 (LT-149 §4.1): under b2 the level planes (TerraceBuilder.LEVELS) are tried from the
+## top down; the first plane whose hit lies in a cell at least that high is the pick (a top,
+## an island seen through its wall, else the ground cell). Flat mode: all heights are 0, so
+## only the ground plane is tried, as before. unproject (camera math) stays the y = 0 hit.
 func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 	if grid == null:
 		return OFF_BOARD
-	var u := unproject(screen_pos)
+	if not _raised():
+		return cell_at_ground(unproject(screen_pos))
+	for lv: float in TerraceBuilder.LEVELS:
+		var c := cell_at_ground(proj.plane_hit(screen_pos, lv))
+		if lv <= 0.0 or (c != OFF_BOARD and cell_h(c) >= lv):
+			return c
+	return OFF_BOARD
+
+
+## The in-bounds cell whose tile holds ground point `u` (cells), or OFF_BOARD: the grid cell,
+## or on hex (LT-161) the cell whose drawn polygon holds it.
+func cell_at_ground(u: Vector2) -> Vector2i:
 	var c := grid.cell_at(u)
 	if look == null or look.grid != grid:
 		return c if grid.contains(c) else OFF_BOARD
@@ -165,6 +183,52 @@ func project(p_cells: Vector2, h_cells := 0.0) -> Vector2:
 	return p_cells * CELL + Vector2(0, -h_cells * CELL)
 
 
+## LT-163 (LT-149 §4.4): whether cells have heights: b2 with the current map known. Flat
+## mode (and a view without its map) keeps every height 0.
+func _raised() -> bool:
+	return proj != null and map != null and map.grid == grid
+
+
+## LT-163: the surface height (cells) of `cell` (TerraceBuilder.height_of its kind), 0 off
+## the map and in flat mode.
+func cell_h(cell: Vector2i) -> float:
+	if not _raised() or not grid.contains(cell):
+		return 0.0
+	return TerraceBuilder.height_of(map.kind_at(cell))
+
+
+## LT-163 (LT-149 §4.4): the surface height (cells) under ground point `p_cells`: the height of
+## the cell whose tile holds it (cell_at_ground), 0 in flat mode.
+func surface_h(p_cells: Vector2) -> float:
+	if not _raised():
+		return 0.0
+	return cell_h(cell_at_ground(p_cells))
+
+
+## LT-163 (LT-149 §4.4): the highest surface of the map (cells): BoardProjection.fit bounds
+## the board at this height too, so the raised far edge is not clipped. 0 in flat mode.
+func top_h() -> float:
+	var top := 0.0
+	if _raised():
+		for c in grid.cells():
+			top = maxf(top, cell_h(c))
+	return top
+
+
+## LT-163 (LT-149 §4.4): the absolute altitude (cells) a flyer is drawn at: the top level, so
+## it does not hop at coasts. 0 in flat mode.
+func flight_h() -> float:
+	return TerraceBuilder.LEVELS[0] if _raised() else 0.0
+
+
+## LT-163 (LT-149 §4.4, role U on the surface): what stands on the ground at `p_cells` (a
+## figure, a mark, an arc end), lifted `h_cells` above that surface: project at
+## surface_h(p) + h. project itself stays absolute (flyers, arc peaks). Equal to project in
+## flat mode.
+func on_surface(p_cells: Vector2, h_cells := 0.0) -> Vector2:
+	return project(p_cells, surface_h(p_cells) + h_cells)
+
+
 ## LT-126 (LT-64 §1.3, role G): a point on the board plane (cell units) -> board-plane px,
 ## where every ground draw lands (see the header). Never lifted: heights are project(p, h).
 ## Unchanged under b2 (the ground draws flat in the SubViewport); at identity == project(p).
@@ -189,7 +253,7 @@ func unproject(screen_pos: Vector2) -> Vector2:
 ## keeps today's draw order. Under b2 (§8.1) it is minus the camera distance.
 func depth(p_cells: Vector2) -> float:
 	if proj != null:
-		return -proj.distance_to(Vector3(p_cells.x, 0, p_cells.y))
+		return -proj.distance_to(Vector3(p_cells.x, surface_h(p_cells), p_cells.y))
 	return 0.0
 
 
@@ -199,7 +263,7 @@ func depth(p_cells: Vector2) -> float:
 func figure_scale(p_cells: Vector2) -> float:
 	if proj == null:
 		return 1.0
-	var g := Vector3(p_cells.x, 0, p_cells.y)
+	var g := Vector3(p_cells.x, surface_h(p_cells), p_cells.y)  # LT-163: on the surface
 	var half := Vector3(0.5, 0, 0)
 	return proj.to_screen(g - half).distance_to(proj.to_screen(g + half)) / CELL
 
@@ -280,8 +344,9 @@ func cell_polygon(cell: Vector2i, inset_px := 0.0) -> PackedVector2Array:
 
 ## The centre of `cell` as the viewer sees it (role U, through project): the anchor of text
 ## and marks on a tile (glyph, pips, corner marks, "L"). The tile itself is G (cell_polygon).
+## LT-163: at the cell's surface height (cell_h), so marks sit on a raised top.
 func cell_centre(cell: Vector2i) -> Vector2:
-	return project(grid.centre(cell))
+	return project(grid.centre(cell), cell_h(cell))
 
 
 ## A centred outline of width `width_px` along the tile inset by `inset_px`, as n
