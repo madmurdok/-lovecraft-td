@@ -96,3 +96,7 @@ eye. The owner should confirm by panning once in the real game.
 
 Recommendation: option 1, and confirm shimmer and wall readability by panning at 30° in the
 real game (F5) before the owner decides.
+
+## Owner decision (2026-11-30)
+
+"35°/20°". The b2 camera ships at tilt 35°, fov 20° (was 40°/25°); every far-row cell stays at least 20 px on both maps (square channel 20.5 px is the tightest).
