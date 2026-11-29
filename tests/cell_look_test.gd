@@ -7,7 +7,8 @@ extends GdUnitTestSuite
 
 const SEEDS: Array[int] = [0, 3, 123456789, -5]
 const SIZES: Array[Vector2i] = [Vector2i(4, 3), Vector2i(24, 16), Vector2i(7, 20)]
-const MIN_FROM_CENTRE := 0.20
+const MIN_FROM_CENTRE := 0.20  ## midpoints (LT-149 §1 D2)
+const MIN_CORNER_FROM_CENTRE := 0.36  ## corners (LT-149 §1 D2)
 const EPS := 1e-5
 
 const B := MapDef.Kind.BUILDABLE
@@ -74,12 +75,20 @@ func test_every_corner_and_midpoint_stays_at_least_a_fifth_of_a_cell_from_the_ce
 		var g := _hex(size.x, size.y)
 		for s in SEEDS:
 			var look := CellLook.new(g, s)
-			var least := INF
+			var least_corner := INF
+			var least_mid := INF
 			for c in g.cells():
 				var ctr := g.centre(c)
-				for p in look.polygon(c):
-					least = minf(least, (p - ctr).length())
-			assert_float(least).override_failure_message("seed %d %s" % [s, size]) \
+				var poly := look.polygon(c)
+				for i in poly.size():  # corner i at even indices, midpoint of edge i after it
+					var d := (poly[i] - ctr).length()
+					if i % 2 == 0:
+						least_corner = minf(least_corner, d)
+					else:
+						least_mid = minf(least_mid, d)
+			assert_float(least_corner).override_failure_message("corner seed %d %s" % [s, size]) \
+				.is_greater_equal(MIN_CORNER_FROM_CENTRE)
+			assert_float(least_mid).override_failure_message("midpoint seed %d %s" % [s, size]) \
 				.is_greater_equal(MIN_FROM_CENTRE)
 
 
