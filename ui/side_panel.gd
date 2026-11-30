@@ -109,7 +109,8 @@ func _ready() -> void:
 	_make_card(views)
 	tower_panel = TowerPanel.new()
 	tower_panel.name = "TowerPanel"
-	tower_panel.game = game
+	tower_panel.scroll = scroll
+	tower_panel.ctx = game.ui_context
 	views.add_child(tower_panel)
 	lighthouse_panel = LighthousePanel.new()
 	lighthouse_panel.name = "LighthousePanel"
@@ -157,7 +158,7 @@ func show_card(def_id: String) -> void:
 		card_path.text = TowerText.upgrade_path_text(def)
 		card_upgrades.visible = post_kind.is_empty()
 		if not post_kind.is_empty():
-			card_role.text = TowerPicker.post_crew_text(game.sim, post_kind)
+			card_role.text = TowerPicker.post_crew_text(game.sim.config.crew, post_kind)
 			card_role.visible = true
 			card_path.text = "Not a tower: no upgrades, no sale. Returns to the reserve at dawn."
 	_update_idle()

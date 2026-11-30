@@ -235,9 +235,8 @@ func _make_posts() -> void:
 
 
 ## LT-32 §4: "2 Harpooners, fighting as riflemen" (the post card's role line).
-static func post_crew_text(sim: Simulation, kind: String) -> String:
-	return "%d %s, fighting as riflemen" % [sim.config.crew.post_of(kind).crew,
-		sim.config.crew.crews[kind].name]
+static func post_crew_text(crew: CrewConfig, kind: String) -> String:
+	return "%d %s, fighting as riflemen" % [crew.post_of(kind).crew, crew.crews[kind].name]
 
 
 ## A group line: the kind's title, and (`with_heads`) the column heads with tooltips.
@@ -499,7 +498,7 @@ func _refresh_posts() -> int:
 			crew.name, reserve.get(kind, 0)]
 		b.disabled = r != SimCommand.CommandResult.OK
 		b.modulate = DIM if b.disabled else Color.WHITE
-		b.tooltip_text = post_crew_text(game.sim, kind) + ", until dawn"
+		b.tooltip_text = post_crew_text(game.sim.config.crew, kind) + ", until dawn"
 		if b.disabled:
 			b.tooltip_text += " (%s)" % CommandText.reason(r, "deploy")
 		if r == SimCommand.CommandResult.OK:

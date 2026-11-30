@@ -40,6 +40,9 @@ const NO_CELL := Vector2i(-1, -1)
 
 
 # Commands (same arguments and results as GameCommands).
+@abstract func sell(tower_id: int) -> SimCommand.CommandResult
+@abstract func upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult
+@abstract func set_target_priority(tower_id: int, mode: String) -> SimCommand.CommandResult
 @abstract func hire(kind: String) -> SimCommand.CommandResult
 @abstract func upgrade_lighthouse() -> SimCommand.CommandResult
 @abstract func buy_flare_oil() -> SimCommand.CommandResult

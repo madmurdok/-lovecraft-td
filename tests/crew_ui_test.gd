@@ -170,7 +170,8 @@ func test_night_picker_lists_post_rows_and_a_click_deploys() -> void:
 	pk._set_hovered(TowerPicker.POST_PREFIX + HARP)
 	var sp := _game.side_panel
 	assert_bool(sp.card.visible).is_true()
-	assert_str(sp.card_role.text).is_equal(TowerPicker.post_crew_text(_game.sim, HARP))
+	assert_str(sp.card_role.text).is_equal(
+		TowerPicker.post_crew_text(_game.sim.config.crew, HARP))
 	assert_bool(sp.card_upgrades.visible).is_false()
 	assert_str(sp.card_path.text).contains("Not a tower")
 	# Click.
@@ -229,7 +230,8 @@ func test_post_view_has_no_upgrade_or_sell_and_closes_at_dawn() -> void:
 	var tp := _game.tower_panel
 	assert_bool(tp.visible).is_true()
 	assert_str(tp.title_label.text).is_equal(_game.sim.config.crew.post.def.name)
-	assert_str(tp.role_label.text).is_equal(TowerPicker.post_crew_text(_game.sim, RIFLE))
+	assert_str(tp.role_label.text).is_equal(
+		TowerPicker.post_crew_text(_game.sim.config.crew, RIFLE))
 	assert_bool(tp.sell_button.visible).is_false()
 	assert_bool(tp.max_label.visible).is_false()
 	assert_bool(tp.upgrade_title.visible).is_false()

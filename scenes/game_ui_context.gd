@@ -37,3 +37,15 @@ func select_cell(cell: Vector2i) -> void:
 
 func set_ring(range_cells: float, cast: String) -> void:
 	game.selection.set_ring(range_cells, cast)
+
+
+func sell(tower_id: int) -> SimCommand.CommandResult:
+	return game.commands.sell(tower_id)
+
+
+func upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult:
+	return game.commands.upgrade(tower_id, branch)
+
+
+func set_target_priority(tower_id: int, mode: String) -> SimCommand.CommandResult:
+	return game.commands.set_target_priority(tower_id, mode)
