@@ -151,7 +151,8 @@ static func live_count(sim: SimDriver) -> int:
 
 ## LT-32 §5, night: when at least the table's `post_min_live` live enemies are on the map,
 ## deploys the reserve as posts: crew kinds in crew.json order, each while its reserve holds
-## a post's crew, at the rifleman's best free cell (a post fights as a rifleman), until a
+## a post's crew, at the best free cell of the table's `post_tower` (LT-139; shipped: the
+## rifleman, as a post fights as one), until a
 ## deploy is refused. No-op with crew off or an empty reserve (crew_reserve 0).
 func night_posts(sim: SimDriver) -> void:
 	if not cfg.crew_on() or sim.crew_reserve().is_empty():
@@ -160,7 +161,7 @@ func night_posts(sim: SimDriver) -> void:
 		return
 	for kind: String in cfg.crew.crews:
 		while sim.crew_reserve().get(kind, 0) >= cfg.crew.post_of(kind).crew:
-			var cell := Placement.best_cell(cfg, sim, "rifleman", score_cache)
+			var cell := Placement.best_cell(cfg, sim, table.post_tower, score_cache)
 			if cell.x < 0 or sim.issue("deploy", [kind, cell]) != SimCommand.CommandResult.OK:
 				return
 

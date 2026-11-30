@@ -70,8 +70,16 @@ extends SceneTree
 ## deployed, so every RUN line equals the crew-off run's. RUN lines add "crew_hired" (men),
 ## "crew_gold" ($ of hires), "posts" (posts deployed) and "post_shots" (shots by a post);
 ## "towers_final" lists real towers only.
-## A run is capped at 6 simulated minutes per wave of the config (LT-101 §7; 30 minutes for
-## 5 waves; outcome "timeout").
+## A run is capped at the table's `ticks_per_wave` (strategies.json tunables, LT-139; shipped
+## 10800 = 6 simulated minutes) per wave of the config (LT-101 §7; outcome "timeout").
+## LT-139: every sim event is counted generically, so a new SimEvent type needs no harness
+## edit. RUN lines add "events" (every SimEvent.Type name -> count, zeros included),
+## "event_deltas" ("<TYPE>:<reason>" -> sum of data.delta over the events carrying a String
+## reason and a numeric delta) and "event_flags" ("<TYPE>.<field>" -> events whose data field
+## is the bool true). Keys are sorted by name (JSON.stringify sorts every RUN key). The plain counts and sums among the
+## named fields above (shots, missed, astray, flares, lifts, posts, relics_sold, wage,
+## oil_bought, oil_gold, crew_hired, crew_gold) are read from these tallies; the rest stay
+## explicit derived metrics (_play).
 
 ## LT-86: the harness (this file: CLI args, seed loop, RUN lines) plays the strategies of
 ## tools/bot/bot_strategies.gd, which place towers with tools/bot/bot_placement.gd. LT-101:
@@ -81,8 +89,6 @@ const Strategies := preload("res://tools/bot/bot_strategies.gd")
 const Placement := preload("res://tools/bot/bot_placement.gd")
 const StrategyTable := preload("res://tools/bot/strategy_table.gd")
 
-const TICKS_PER_WAVE := 6 * 60 * 30
-
 var _cfg: GameConfig
 var _score_cache := {}  ## def id -> Array of [score, cell] sorted best first
 var _upgrades := true  ## false with --upgrades=0
@@ -90,13 +96,14 @@ var _lighthouse := true  ## false with --lighthouse=0
 var _flare := true  ## false with --flare=0
 var _branch_override := {}  ## tower def id -> branch from --branch=, wins over the row's branches
 var _strategies: Array = []  ## strategies to play (the table's names), narrowed by --strategies=
-var _max_ticks := 0  ## run cap in ticks; 0: TICKS_PER_WAVE x the config's wave count
+var _max_ticks := 0  ## run cap in ticks; 0: the table's ticks_per_wave x the config's waves
 ## LT-73 golden replay (tests/golden_runs.gd): when valid, _play calls it with (driver, events)
 ## after every drain; a golden sink only reads them, so the runs and RUN lines do not change
 ## (LT-147: a test sink reaches the live sim through SimDriver.simulation_for_tests).
 var _event_sink := Callable()
 var _strategy: Strategies  ## created on first use by _policy()
 var _table: StrategyTable = null  ## --bot-strategies= table; null: the policy's default table
+var _type_names: Array = SimEvent.Type.keys()  ## SimEvent.Type value -> its name (enum order)
 
 
 func _init() -> void:
@@ -187,9 +194,6 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	var wave_end_sanity: Array = []
 	var fakes := 0
 	var last_fake_id := 0
-	var astray := 0
-	var missed := 0
-	var shots := 0
 	var built := {}
 	var upgrades := {}  ## "<def>_L2" or "<def>_<branch>" -> count
 	var upgrade_gold := 0
@@ -202,25 +206,22 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	var hp_lost_per_wave: Array = []
 	var hp_before := st.lighthouse_hp
 	# LT-27 §5 metrics.
-	var relics_sold := 0
-	var wage := 0
 	var drops := {}
-	var flares := 0
-	var lifts := 0
-	var oil_bought := 0
-	var oil_gold := 0
 	var lit_shots := 0
 	var lit_tower_ticks := 0
 	var shadow_tower_ticks := 0
 	# LT-32 §5 metrics.
-	var crew_hired := 0
-	var crew_gold := 0
-	var posts := 0
 	var post_shots := 0
 	var post_ids := {}  ## ids of deployed posts (a post may be gone at dawn by the drain)
 	# LT-121 §4 metrics: transitions into and out of MADNESS (SANITY_STATE_CHANGED).
 	var madness_entries := 0
 	var madness_exits := 0
+	# LT-139: generic tallies of every event (see tally_event).
+	var events := {}
+	for name: String in _type_names:
+		events[name] = 0
+	var event_deltas := {}
+	var event_flags := {}
 	_policy().shadowed_builds = 0
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
@@ -251,59 +252,42 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 			_event_sink.call(sim, evs)
 			st = sim.board_snapshot()  # a test sink may have written the sim
 		for ev in evs:
-			if ev.type == SimEvent.Type.WAVE_CLEARED:
-				wave_end_sanity.append(snappedf(st.sanity, 0.1))
-				cap_per_wave.append(snappedf(st.sanity_cap, 0.1))
-				hp_lost_per_wave.append(hp_before - st.lighthouse_hp)
-				hp_before = st.lighthouse_hp
-			elif ev.type == SimEvent.Type.SANITY_CAP_CHANGED:
-				if ev.data["delta"] < 0.0:
-					free_reserve -= ev.data["delta"]
-			elif ev.type == SimEvent.Type.SANITY_CHANGED and ev.data["reason"] == "reserve":
-				free_reserve += ev.data["delta"]  # negative: the part paid from sanity
-			elif ev.type == SimEvent.Type.SHOT:
-				shots += 1
-				if post_ids.has(ev.id):
-					post_shots += 1
-				var shooter := st.tower(ev.id)
-				if shooter != null and shooter.lit and _beam_lit(sim, shooter):
-					lit_shots += 1
-				if ev.data.get("miss", false):
-					missed += 1
-				if ev.data.get("astray", false):
-					astray += 1
-			elif ev.type == SimEvent.Type.GOLD_CHANGED:
-				if ev.data["reason"] == "relic_sale":
-					relics_sold += ev.data["delta"]
-				elif ev.data["reason"] == "wave_bonus":
-					wage += ev.data["delta"]
-				elif ev.data["reason"] == "oil":
-					oil_gold -= ev.data["delta"]
-				elif ev.data["reason"] == "hire":
-					crew_gold -= ev.data["delta"]
-			elif ev.type == SimEvent.Type.CREW_CHANGED and ev.data["reason"] == "hire":
-				crew_hired += ev.data["delta"]
-			elif ev.type == SimEvent.Type.POST_DEPLOYED:
-				posts += 1
-				post_ids[ev.id] = true
-			elif ev.type == SimEvent.Type.SANITY_STATE_CHANGED:
-				if ev.data["new"] == SimEnums.SanityState.MADNESS:
-					madness_entries += 1
-				elif ev.data["old"] == SimEnums.SanityState.MADNESS:
-					madness_exits += 1
-			elif ev.type == SimEvent.Type.FLARE_FIRED:
-				flares += 1
-			elif ev.type == SimEvent.Type.TOWER_LIFTED:
-				lifts += 1
-			elif ev.type == SimEvent.Type.OIL_CHANGED and ev.data["reason"] == "buy":
-				oil_bought += ev.data["delta"]
-			elif ev.type == SimEvent.Type.RELICS_CHANGED and ev.data["reason"] == "kill":
-				drops[ev.data["kind"]] += ev.data["delta"]
-			elif ev.type == SimEvent.Type.TOWER_UPGRADED:
-				var b: String = ev.data["branch"]
-				var key := "%s_%s" % [ev.data["def"], b if b != "" else "L%d" % (ev.data["level"] + 1)]
-				upgrades[key] = upgrades.get(key, 0) + 1
-				upgrade_gold += ev.data["cost"]
+			tally_event(ev, _type_names, events, event_deltas, event_flags)
+			# Derived metrics that are more than a count or a reason sum (LT-139 keeps them).
+			match ev.type:
+				SimEvent.Type.WAVE_CLEARED:
+					wave_end_sanity.append(snappedf(st.sanity, 0.1))
+					cap_per_wave.append(snappedf(st.sanity_cap, 0.1))
+					hp_lost_per_wave.append(hp_before - st.lighthouse_hp)
+					hp_before = st.lighthouse_hp
+				SimEvent.Type.SANITY_CAP_CHANGED:
+					if ev.data["delta"] < 0.0:
+						free_reserve -= ev.data["delta"]
+				SimEvent.Type.SANITY_CHANGED:
+					if ev.data["reason"] == "reserve":
+						free_reserve += ev.data["delta"]  # negative: the part paid from sanity
+				SimEvent.Type.SHOT:
+					if post_ids.has(ev.id):
+						post_shots += 1
+					var shooter := st.tower(ev.id)
+					if shooter != null and shooter.lit and _beam_lit(sim, shooter):
+						lit_shots += 1
+				SimEvent.Type.POST_DEPLOYED:
+					post_ids[ev.id] = true
+				SimEvent.Type.SANITY_STATE_CHANGED:
+					if ev.data["new"] == SimEnums.SanityState.MADNESS:
+						madness_entries += 1
+					elif ev.data["old"] == SimEnums.SanityState.MADNESS:
+						madness_exits += 1
+				SimEvent.Type.RELICS_CHANGED:
+					if ev.data["reason"] == "kill":
+						drops[ev.data["kind"]] += ev.data["delta"]
+				SimEvent.Type.TOWER_UPGRADED:
+					var b: String = ev.data["branch"]
+					var key := "%s_%s" % [ev.data["def"],
+						b if b != "" else "L%d" % (ev.data["level"] + 1)]
+					upgrades[key] = upgrades.get(key, 0) + 1
+					upgrade_gold += ev.data["cost"]
 	var outcome := "timeout"
 	if st.outcome == SimEnums.Outcome.WON:
 		outcome = "won"
@@ -326,20 +310,27 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		"seconds": {
 			"lucid": ticks_in_state[0] / 30.0, "whispers": ticks_in_state[1] / 30.0,
 			"fraying": ticks_in_state[2] / 30.0, "madness": ticks_in_state[3] / 30.0},
-		"fakes": fakes, "astray": astray, "missed": missed, "shots": shots,
+		"fakes": fakes, "astray": event_flags.get("SHOT.astray", 0),
+		"missed": event_flags.get("SHOT.miss", 0), "shots": events["SHOT"],
 		"towers": built, "lighthouse_hp": st.lighthouse_hp, "ticks": st.tick,
 		"min_sanity": snappedf(min_sanity, 0.1), "final_cap": snappedf(st.sanity_cap, 0.1),
 		"cap_per_wave": cap_per_wave, "madness_tick": madness_tick,
 		"reserve_peak": snappedf(reserve_peak, 0.1), "free_reserve": snappedf(free_reserve, 0.1),
 		"hp_lost_per_wave": hp_lost_per_wave, "towers_final": towers_final,
-		"relics_sold": relics_sold, "drops": drops, "star_stones": drops.get("star_stone", 0),
-		"wage": wage, "lighthouse_level": st.lighthouse_level, "flares": flares, "lifts": lifts,
-		"oil_bought": oil_bought, "oil_gold": oil_gold, "lit_shots": lit_shots,
+		"relics_sold": event_deltas.get("GOLD_CHANGED:relic_sale", 0), "drops": drops,
+		"star_stones": drops.get("star_stone", 0),
+		"wage": event_deltas.get("GOLD_CHANGED:wave_bonus", 0),
+		"lighthouse_level": st.lighthouse_level, "flares": events["FLARE_FIRED"],
+		"lifts": events["TOWER_LIFTED"], "oil_bought": event_deltas.get("OIL_CHANGED:buy", 0),
+		"oil_gold": -event_deltas.get("GOLD_CHANGED:oil", 0), "lit_shots": lit_shots,
 		"lit_tower_ticks": lit_tower_ticks, "shadow_tower_ticks": shadow_tower_ticks,
 		"shadowed_mundane_builds": _policy().shadowed_builds,
-		"crew_hired": crew_hired, "crew_gold": crew_gold, "posts": posts,
-		"post_shots": post_shots,
+		"crew_hired": event_deltas.get("CREW_CHANGED:hire", 0),
+		"crew_gold": -event_deltas.get("GOLD_CHANGED:hire", 0),
+		"posts": events["POST_DEPLOYED"], "post_shots": post_shots,
 		"madness_entries": madness_entries, "madness_exits": madness_exits,
+		"events": events, "event_deltas": _sorted_keys(event_deltas),
+		"event_flags": _sorted_keys(event_flags),
 	}
 	if _upgrades:
 		run["upgrades"] = upgrades
@@ -347,9 +338,40 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	return run
 
 
-## The run cap in ticks: `_max_ticks` when set (golden cuts), else TICKS_PER_WAVE per wave.
+## The run cap in ticks: `_max_ticks` when set (golden cuts), else the strategy table's
+## ticks_per_wave (LT-139) per wave of the config.
 func _tick_cap() -> int:
-	return _max_ticks if _max_ticks > 0 else TICKS_PER_WAVE * _cfg.waves.waves.size()
+	return _max_ticks if _max_ticks > 0 else _policy().table.ticks_per_wave * _cfg.waves.waves.size()
+
+
+## LT-139: adds one event to the generic tallies, whatever its type. `events`: type name ->
+## count (the caller seeds every name with 0, so the RUN key set is fixed). `deltas`:
+## "<TYPE>:<reason>" -> sum of data.delta when data holds a String reason and a numeric delta
+## (ints stay ints). `flags`: "<TYPE>.<field>" -> events whose data field is the bool true.
+static func tally_event(ev: SimEvent, type_names: Array, events: Dictionary,
+		deltas: Dictionary, flags: Dictionary) -> void:
+	var name: String = type_names[ev.type]
+	events[name] = events.get(name, 0) + 1
+	var reason: Variant = ev.data.get("reason")
+	var delta: Variant = ev.data.get("delta")
+	if typeof(reason) == TYPE_STRING and typeof(delta) in [TYPE_INT, TYPE_FLOAT]:
+		var k := "%s:%s" % [name, reason]
+		deltas[k] = deltas.get(k, 0) + delta
+	for field: Variant in ev.data:
+		var v: Variant = ev.data[field]
+		if typeof(v) == TYPE_BOOL and v:
+			var k := "%s.%s" % [name, field]
+			flags[k] = flags.get(k, 0) + 1
+
+
+## A copy of `d` with its keys in sorted order (deterministic RUN key order, LT-139).
+static func _sorted_keys(d: Dictionary) -> Dictionary:
+	var keys := d.keys()
+	keys.sort()
+	var out := {}
+	for k: Variant in keys:
+		out[k] = d[k]
+	return out
 
 
 ## The strategies object, its fields synced from the harness's (a test sets those after
