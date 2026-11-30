@@ -69,7 +69,7 @@ static func make_button(node_name: String, on_pressed: Callable, text := "") -> 
 static func panel_rect() -> Rect2:
 	var base := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
 		ProjectSettings.get_setting("display/window/size/viewport_height"))
-	var top := BoardView.HUD_H
+	var top := ScreenFrame.HUD_H
 	return Rect2(base.x - PANEL_W, top, PANEL_W, base.y - top)
 
 
@@ -221,9 +221,9 @@ func sync_visible() -> void:
 		game.board.camera.set_visible_rect(board_visible_rect())
 
 
-## LT-66 §6.1: where the map is seen: BoardView.play_rect, minus the overlay while it shows.
+## LT-66 §6.1: where the map is seen: ScreenFrame.play_rect, minus the overlay while it shows.
 func board_visible_rect() -> Rect2:
-	var play := BoardView.play_rect()
+	var play := ScreenFrame.play_rect()
 	if visible:
 		play.end.x = minf(play.end.x, panel_rect().position.x)
 	return play
