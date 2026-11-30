@@ -210,6 +210,79 @@ func test_a_blast_takes_the_colour_of_its_tower_defs_fuse_look() -> void:
 	await _frame()
 
 
+# --- LT-137 P10, P12: a recoloured built-in and accents reach the effects --------------------
+
+func test_a_recoloured_built_in_reaches_the_shot_effect_and_a_blast() -> void:
+	assert_array(LookCatalog.use({"looks": {"tracer": {"color": [1, 0, 0]},
+		"dynamite": {"color": [0, 1, 0]}}})).is_empty()
+	await _start_game()
+	var t := _tower("rifleman")
+	_shoot(t, Vector2(4.5, 2.5))
+	var fx: Dictionary = _game.board.fx_layer.effects.back()
+	assert_str(fx["kind"]).is_equal("tracer")
+	assert_bool(fx["color"] == Color(1, 0, 0)).is_true()
+	assert_bool(EntityLayer.attack_color("tracer") == Color(1, 0, 0)).is_true()
+	assert_bool(_blast("dynamite_crew")["color"] == Color(0, 1, 0)).is_true()
+	await _frame()
+
+
+func test_a_beam_accent_reaches_the_shot_and_a_dynamite_accent_reaches_the_blast() -> void:
+	assert_array(LookCatalog.use({"looks": {
+		"beam": {"accent": [0.1, 0.2, 0.3]},
+		"dynamite": {"accent": [0.4, 0.5, 0.6]},
+		"green_fuse": {"base": "dynamite", "accent": [0.9, 0.8, 0.7]}},
+		"towers": {"dynamite_crew": "green_fuse"}})).is_empty()
+	await _start_game()
+	var r := _tower("resonator")
+	_shoot(r, Vector2(4.5, 2.5))
+	var fx: Dictionary = _game.board.fx_layer.effects.back()
+	assert_str(fx["kind"]).is_equal("beam")
+	assert_bool(fx["accent"] == Color(0.1, 0.2, 0.3)).is_true()
+	assert_bool(_blast("rifleman")["accent"] == Color(0.4, 0.5, 0.6)).is_true()
+	assert_bool(_blast("dynamite_crew")["accent"] == Color(0.9, 0.8, 0.7)).is_true()
+	await _frame()
+
+
+func test_with_the_shipped_file_accents_are_the_code_constants_and_tracers_have_none() -> void:
+	LookCatalog.use(null)
+	await _start_game()
+	var r := _tower("resonator")
+	_shoot(r, Vector2(4.5, 2.5))
+	assert_bool(_game.board.fx_layer.effects.back()["accent"] == FxLayer.BEAM_CORE).is_true()
+	assert_bool(_blast("dynamite_crew")["accent"] == FxLayer.DYN_SMOKE).is_true()
+	var t := _tower("rifleman")
+	_shoot(t, Vector2(4.5, 2.5))
+	assert_bool(_game.board.fx_layer.effects.back().has("accent")).is_false()
+
+
+# --- LT-137 P8: banish cap through the renderer; P6: an unknown kind in a frame -----------------
+
+func test_the_banish_renderer_keeps_the_larger_of_the_row_cap_and_its_targets() -> void:
+	LookCatalog.use({})
+	await _start_game()
+	var t := _tower("silver_key")
+	var rec := _rec(t)
+	var banish: FxRenderer = FxRegistry.all()["banish"]
+	assert_int(rec.stats.banish_targets()).is_equal(1)
+	assert_int(banish.cap(rec, 2)).is_equal(2)
+	t.level = TowerDef.LEVEL_COUNT
+	t.branch = "a"
+	rec = _rec(t)
+	assert_int(rec.stats.banish_targets()).is_equal(3)
+	assert_int(banish.cap(rec, 2)).is_equal(3)
+	assert_int((FxRegistry.all()["tracer"] as FxRenderer).cap(rec, 2)).is_equal(2)
+
+
+func test_an_unknown_effect_kind_survives_both_draw_passes_of_a_frame() -> void:
+	LookCatalog.use({})
+	await _start_game()
+	_game.board.fx_layer.effects.append({"kind": "no_such_kind", "ttl": 30.0})
+	await _frame()
+	await _frame()
+	assert_bool(_game.board.fx_layer.effects.any(
+		func(fx: Dictionary) -> bool: return fx["kind"] == "no_such_kind")).is_true()
+
+
 # --- 3, 9: the enemy body from its look, markers offset by the radius ------------------------
 
 ## The body of `func name(` in `src` up to the next top-level func.

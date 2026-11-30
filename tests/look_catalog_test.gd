@@ -112,6 +112,78 @@ func test_built_in_rows_keep_todays_colours_effects_areas_and_caps() -> void:
 	assert_str(LookCatalog.row("no_such_look")["fx"]).is_empty()
 
 
+# --- LT-137 P2: the leak red, P9: defaults byte-identical -----------------------------------
+
+func test_the_leak_red_is_todays_literal() -> void:
+	assert_that(BoardPalette.COLOR_LEAK).is_equal(Color(1, 0.1, 0.1))
+
+
+func test_with_the_shipped_file_every_row_is_the_code_row_and_only_five_looks_have_an_accent() -> void:
+	LookCatalog.use(null)
+	var accents := {"wave": FxLayer.WAVE_FILL, "shell": FxLayer.SHELL_SMOKE,
+		"beam": FxLayer.BEAM_CORE, "dynamite": FxLayer.DYN_SMOKE, "banish": FxLayer.BANISH_GHOST}
+	var rows := LookCatalog.builtin()
+	for id: String in rows:
+		var row := LookCatalog.row(id) if id != "enemy" else LookCatalog.enemy_row(id)
+		assert_that(row["color"]).override_failure_message(id).is_equal(rows[id]["color"])
+		assert_bool(row.has("accent")).override_failure_message(id).is_equal(accents.has(id))
+		if accents.has(id):
+			assert_that(row["accent"]).override_failure_message(id).is_equal(accents[id])
+			assert_that(LookCatalog.accent(id)).override_failure_message(id).is_equal(accents[id])
+			assert_that(rows[id]["accent"]).override_failure_message(id).is_equal(accents[id])
+		else:
+			assert_that(LookCatalog.accent(id)).override_failure_message(id).is_equal(Color.BLACK)
+	assert_float(LookCatalog.accent("wave").a).is_equal_approx(0.55, 0.0001)
+
+
+# --- LT-137 P10, P11: looks.json recolours a built-in; a variant inherits it -------------------
+
+func test_a_built_in_id_entry_recolours_that_row_and_builtin_keeps_the_code_colour() -> void:
+	var code: Color = LookCatalog.builtin()["tracer"]["color"]
+	assert_array(LookCatalog.use({"looks": {"tracer": {"color": [1, 0, 0]}}})).is_empty()
+	assert_that(LookCatalog.row("tracer")["color"]).is_equal(Color(1, 0, 0))
+	assert_that(LookCatalog.color("tracer")).is_equal(Color(1, 0, 0))
+	assert_that(EntityLayer.attack_color("tracer")).is_equal(Color(1, 0, 0))
+	assert_that(LookCatalog.builtin()["tracer"]["color"]).is_equal(code)
+	assert_that(code).is_equal(Color(2.2, 2.0, 1.2))
+	# The other rows are untouched, and the accent of a recoloured look can be set too.
+	assert_that(LookCatalog.color("harpoon")).is_equal(Color(0.4, 1.3, 2.6))
+	assert_array(LookCatalog.use({"looks": {"beam": {"accent": [0.1, 0.2, 0.3]}}})).is_empty()
+	assert_that(LookCatalog.accent("beam")).is_equal(Color(0.1, 0.2, 0.3))
+	assert_that(LookCatalog.color("beam")).is_equal(Color(1.5, 0.55, 2.7))
+	assert_that(LookCatalog.builtin()["beam"]["accent"]).is_equal(FxLayer.BEAM_CORE)
+	# Back to the code defaults.
+	LookCatalog.use({})
+	assert_that(LookCatalog.color("tracer")).is_equal(code)
+	assert_that(LookCatalog.accent("beam")).is_equal(FxLayer.BEAM_CORE)
+
+
+func test_a_variant_inherits_a_recoloured_base_and_keeps_its_own_colour() -> void:
+	var table := {"looks": {
+		"dynamite": {"color": [0.1, 0.2, 0.3], "accent": [0.4, 0.5, 0.6], "cap": 4},
+		"inherits": {"base": "dynamite"},
+		"own": {"base": "dynamite", "color": [0.9, 0.8, 0.7], "accent": [0.7, 0.6, 0.5]}}}
+	assert_array(LookCatalog.use(table)).is_empty()
+	var inh := LookCatalog.row("inherits")
+	assert_that(inh["color"]).is_equal(Color(0.1, 0.2, 0.3))
+	assert_that(inh["accent"]).is_equal(Color(0.4, 0.5, 0.6))
+	assert_int(inh["cap"]).is_equal(4)
+	var own := LookCatalog.row("own")
+	assert_that(own["color"]).is_equal(Color(0.9, 0.8, 0.7))
+	assert_that(own["accent"]).is_equal(Color(0.7, 0.6, 0.5))
+	assert_int(own["cap"]).is_equal(4)
+
+
+func test_accent_and_blast_accent_follow_the_tower_def_look() -> void:
+	assert_array(LookCatalog.use({"looks": {
+		"green_fuse": {"base": "dynamite", "accent": [0.9, 0.8, 0.7]}},
+		"towers": {"dynamite_crew": "green_fuse"}})).is_empty()
+	assert_that(LookCatalog.blast_accent("dynamite_crew")).is_equal(Color(0.9, 0.8, 0.7))
+	assert_that(LookCatalog.blast_accent("rifleman")).is_equal(FxLayer.DYN_SMOKE)
+	assert_that(LookCatalog.blast_accent("")).is_equal(FxLayer.DYN_SMOKE)
+	assert_that(LookCatalog.accent("no_such_look")).is_equal(Color.BLACK)
+
+
 # --- 3: Q2, every enemy derives `enemy` ----------------------------------------------------
 
 func test_every_enemy_derives_the_enemy_look_a_boss_too() -> void:
@@ -302,3 +374,38 @@ func test_check_config_flags_unknown_ids_and_a_dead_override() -> void:
 func test_check_config_passes_the_fixture() -> void:
 	assert_array(LookCatalog.use(_fixture())).is_empty()
 	assert_array(LookCatalog.check_config(_config)).is_empty()
+
+
+# --- LT-137 P13: validation of built-in recolours and accents ---------------------------------
+
+func test_validate_accepts_built_in_recolours_and_accents_where_a_row_has_one() -> void:
+	_assert_accepts({"looks": {"tracer": {"color": [1, 0, 0], "cap": 3},
+		"wave": {"accent": [0.1, 0.2, 0.3]},
+		"beam": {"accent": [0, 0, 0, 0.5]},
+		"enemy": {"color": [0.4, 0.7, 0.9], "radius": 0.3},
+		"v": {"base": "shell", "accent": [4, 4, 4, 4]}}})
+
+
+func test_validate_rejects_an_accent_on_a_look_without_one_and_a_base_on_a_built_in() -> void:
+	var table := {"looks": {"tracer": {"accent": [1, 0, 0]}}}
+	_assert_rejects(table, "looks.tracer.accent: look tracer has no accent colour")
+	_assert_rejects({"looks": {"v": {"base": "tracer", "accent": [1, 0, 0]}}},
+		"looks.v.accent: look tracer has no accent colour")
+	_assert_rejects({"looks": {"enemy": {"accent": [1, 0, 0]}}},
+		"looks.enemy.accent: unknown field for an enemy look")
+	_assert_rejects({"looks": {"beam": {"base": "beam"}}},
+		"looks.beam.base: a built-in look takes no base")
+	# Each problem is an error in use(), and the table then reads as {} (code defaults).
+	assert_bool(_has(LookCatalog.use(table), "looks.tracer.accent")).is_true()
+	assert_array(LookCatalog.errors()).is_not_empty()
+	assert_bool(LookCatalog.row("tracer").has("accent")).is_false()
+	assert_that(LookCatalog.color("tracer")).is_equal(Color(2.2, 2.0, 1.2))
+
+
+func test_validate_rejects_a_bad_accent_value() -> void:
+	_assert_rejects({"looks": {"beam": {"accent": [5, 0, 0]}}}, "looks.beam.accent")
+	_assert_rejects({"looks": {"beam": {"accent": [1, 1]}}}, "looks.beam.accent")
+	_assert_rejects({"looks": {"v": {"base": "wave", "accent": "red"}}}, "looks.v.accent")
+	assert_bool(_has(LookCatalog.use({"looks": {"beam": {"accent": [5, 0, 0]}}}),
+		"looks.beam.accent")).is_true()
+	assert_that(LookCatalog.accent("beam")).is_equal(FxLayer.BEAM_CORE)  # {} in use
