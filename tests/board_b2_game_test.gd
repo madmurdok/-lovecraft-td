@@ -76,6 +76,17 @@ func test_a_b2_game_runs_the_default_camera_and_board3d_copies_it() -> void:
 	assert_bool(_game.board.ground_root.get_parent() == _game.board_3d.viewport).is_true()
 
 
+func test_tilt_and_fov_args_override_the_default_camera() -> void:
+	# LT-167: --tilt/--fov (debug build) reach the projection and, through Board3D, the Camera3D.
+	await _start_game(["--view=b2", "--tilt=50", "--fov=40"])
+	var proj := _game.board.view.proj
+	assert_float(proj.tilt_deg).is_equal(50.0)
+	assert_float(proj.fov_deg).is_equal(40.0)
+	assert_float(_game.board_3d.camera.fov).is_equal_approx(40.0, 1e-4)
+	var xf := proj.camera_transform()
+	assert_float(_game.board_3d.camera.transform.origin.distance_to(xf.origin)).is_less(1e-4)
+
+
 func test_a_desktop_game_without_a_view_flag_is_flat() -> void:
 	await _start_game([])
 	assert_object(_game.board.view.proj).is_null()
