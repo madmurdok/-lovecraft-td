@@ -49,6 +49,13 @@ var lighthouse_panel: LighthousePanel  ## LT-30: lighthouse view of side_panel
 var crew_panel: CrewPanel  ## LT-32 §4: crew view of side_panel (opened from the HUD)
 var monster_card: MonsterCard  ## LT-66 §5: monster view of side_panel (a night enemy click)
 var end_screen: EndScreen
+## LT-135: what Game drives each view for. A view registers with the roles it serves, and
+## Game calls every view of a role in registration order (see _register_views):
+## EVENTS `on_event(ev)` per drained event, FLUSH `flush()` once per drain, CLOSE `close()`
+## (close_panels), STEPPED `on_stepped()` on a frame that stepped the sim, TICK `tick(delta)`
+## every frame.
+enum ViewRole { EVENTS = 1, FLUSH = 2, CLOSE = 4, STEPPED = 8, TICK = 16 }
+var _views := {}  ## ViewRole -> Array of views, in registration order
 
 
 ## `args` are the launch user args (after a bare `--`); tests pass their own.
@@ -125,9 +132,39 @@ func _ready() -> void:
 	end_screen.name = "EndScreen"
 	ui.add_child(end_screen)
 	end_screen.restart_pressed.connect(func() -> void: restart_requested.emit())
+	_register_views()
 	_apply_speed()
 	_consume_events()  # BUILD_STARTED from set_spawner
 	hud.refresh()
+
+
+## LT-135: the one place that lists the views, in the order Game calls them (events, flush,
+## close, stepped and tick all follow this order). A new view adds one line here.
+func _register_views() -> void:
+	register_view(board, ViewRole.EVENTS)
+	register_view(sanity_fx, ViewRole.EVENTS)
+	register_view(relic_tokens, ViewRole.EVENTS | ViewRole.TICK)
+	register_view(hud, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.STEPPED)
+	register_view(picker, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
+	register_view(tower_panel, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
+	register_view(lighthouse_panel, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
+	register_view(crew_panel, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
+	register_view(monster_card, ViewRole.EVENTS | ViewRole.CLOSE | ViewRole.STEPPED)
+
+
+## LT-135: appends `view` to every role in `roles` (a ViewRole bit mask), after the views
+## already registered for it. A view registered twice for a role is called twice.
+func register_view(view: Object, roles: int) -> void:
+	for role: int in ViewRole.values():
+		if roles & role:
+			if not _views.has(role):
+				_views[role] = []
+			_views[role].append(view)
+
+
+## LT-135: the views registered for `role`, in call order (a copy).
+func views(role: ViewRole) -> Array:
+	return _views.get(role, []).duplicate()
 
 
 ## LT-128 §2 (b2): the projection with the debug tilt/fov, the camera's §4 fit (zoom 1) for
@@ -201,11 +238,12 @@ func advance(delta: float) -> void:
 	if _consume_events() > 0 or steps > 0:
 		_flush_ui()
 	if steps > 0:
-		hud.on_stepped()
-		monster_card.on_stepped()  # LT-66 §5: after the snapshot rebuild above
+		for view in _views.get(ViewRole.STEPPED, []):  # LT-66 §5: after the snapshot rebuild
+			view.on_stepped()
 	board.alpha = clock.alpha()
 	board.tick_effects(delta)
-	relic_tokens.tick(delta)
+	for view in _views.get(ViewRole.TICK, []):
+		view.tick(delta)
 	board.queue_redraw()
 
 
@@ -241,15 +279,8 @@ func _consume_events() -> int:
 		if frame_stats != null:
 			var type_name: String = SimEvent.Type.keys()[ev.type]
 			_frame_events[type_name] = _frame_events.get(type_name, 0) + 1
-		board.on_event(ev)
-		sanity_fx.on_event(ev)
-		relic_tokens.on_event(ev)
-		hud.on_event(ev)
-		picker.on_event(ev)
-		tower_panel.on_event(ev)
-		lighthouse_panel.on_event(ev)
-		crew_panel.on_event(ev)
-		monster_card.on_event(ev)
+		for view in _views.get(ViewRole.EVENTS, []):
+			view.on_event(ev)
 		if ev.type == SimEvent.Type.WAVE_STARTED:  # LT-66 §2 (owner Q3): dusk closes every view
 			close_panels()
 		if ev.type == SimEvent.Type.BUILD_STARTED or ev.type == SimEvent.Type.WAVE_STARTED:
@@ -258,11 +289,7 @@ func _consume_events() -> int:
 				and ev.data.get("kind", "") == RelicTokens.STAR_STONE:
 			star_stones_found += 1
 		if ev.type == SimEvent.Type.OUTCOME:
-			picker.close()
-			tower_panel.close()
-			lighthouse_panel.close()
-			crew_panel.close()
-			monster_card.close()
+			close_panels()
 			side_panel.visible = false
 			end_screen.show_result(ev.data.get("result", "") == "won", snapshot,
 				star_stones_found)
@@ -272,21 +299,15 @@ func _consume_events() -> int:
 ## LT-78 §1: once per drain (never per event), each panel rebuilds the field groups the
 ## drained events marked, so a command that emits several events is read in its final state.
 func _flush_ui() -> void:
-	hud.flush()
-	picker.flush()
-	tower_panel.flush()
-	lighthouse_panel.flush()
-	crew_panel.flush()
+	for view in _views.get(ViewRole.FLUSH, []):
+		view.flush()
 
 
 ## LT-28: closes every side panel view (a click on a cell, or one off the grid; Esc).
 ## LT-66 §2: by day the idle text shows, by night the overlay hides (SidePanel.sync_visible).
 func close_panels() -> void:
-	picker.close()
-	tower_panel.close()
-	lighthouse_panel.close()
-	crew_panel.close()
-	monster_card.close()
+	for view in _views.get(ViewRole.CLOSE, []):
+		view.close()
 
 
 ## LT-32 §4: the HUD's crew button: the crew view replaces whatever the side panel shows.
