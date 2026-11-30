@@ -255,10 +255,12 @@ static func _jetties(m: GenMap, adj: Array[PackedInt64Array]) -> void:
 
 
 ## Step 7 on a two-front map: L is placed already (step 1). Land entries first: k_land =
-## randi_range(entries_min, entries_max) row bands over the whole height, per band one drawn
-## mesh cell on text column 0 not next to SEA (the coast water) nor to a placed entry; when the
-## band has none, one drawn inlet (an ISLAND cell there next to the mesh passing _inlet_ok).
-## Then the sea entries: k_sea bands, per band as _terminals but only east of the spine. Any
+## randi_range(entries_min, entries_max) row bands over the mainland rows (§1.2: the text-column-0
+## rows from the first to the last whose cell is not next to SEA, i.e. between the actual coast
+## water of column 1; no draws), per band one drawn mesh cell on text column 0 not next to SEA
+## (the coast water) nor to a placed entry; when the band has none, one drawn inlet (an ISLAND
+## cell there next to the mesh passing _inlet_ok). Then the sea entries: k_sea bands over the
+## whole height, per band as _terminals but only east of the spine. Any
 ## band with neither: S2 (false). GenMap.entries end in ascending grid.index; entries_drawn =
 ## k_land + k_sea. Then thinning around the terminals, as _terminals.
 @warning_ignore("integer_division")
@@ -270,12 +272,24 @@ static func _terminals_two(m: GenMap, rng: MapRng, p: MapGenParams,
 	var lx := m.spine_x()
 	m.lighthouse = l_cell
 	var li := g.index(l_cell)
+	# Mainland rows on the land edge: column-0 cells not next to the coast water.
+	var top := h
+	var bottom := -1
+	for y in h:
+		var at_sea := false
+		for j in adj[g.index(g.cell_of_text(0, y))]:
+			at_sea = at_sea or m.terrain[j] == T.SEA
+		if not at_sea:
+			top = mini(top, y)
+			bottom = y
 	for side in [-1, 1]:
 		var k := rng.randi_range(p.entries_min, p.entries_max)
 		m.entries_drawn += k
+		var y0 := top if side < 0 else 0
+		var rows := maxi(0, bottom - top + 1) if side < 0 else h
 		for band in k:
-			var lo := band * h / k
-			var hi := (band + 1) * h / k - 1
+			var lo := y0 + band * rows / k
+			var hi := y0 + (band + 1) * rows / k - 1
 			var ec := PackedInt64Array()
 			var inlets := PackedInt64Array()
 			for i in g.cell_count():
