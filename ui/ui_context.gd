@@ -30,3 +30,7 @@ func _init(p_reader: SimReader) -> void:
 # Selection (owner Q1: forwarders onto the board's SelectionModel, which stays in scenes/).
 ## The monster view's enemy (0: none).
 @abstract func show_enemy(id: int) -> void
+
+
+# Commands (same arguments and results as GameCommands).
+@abstract func hire(kind: String) -> SimCommand.CommandResult

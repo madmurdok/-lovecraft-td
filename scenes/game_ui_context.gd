@@ -17,3 +17,7 @@ func _get_snapshot() -> SimSnapshot:
 
 func show_enemy(id: int) -> void:
 	game.selection.show_enemy(id)
+
+
+func hire(kind: String) -> SimCommand.CommandResult:
+	return game.commands.hire(kind)

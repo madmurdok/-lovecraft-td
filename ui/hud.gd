@@ -290,7 +290,7 @@ func _refresh_relics() -> void:
 func _refresh_crew() -> void:
 	refresh_count += 1
 	crew_button.text = crew_text(game.sim)
-	crew_button.tooltip_text = crew_tooltip(game.sim, game.snapshot)
+	crew_button.tooltip_text = crew_tooltip(game.ui_context.reader, game.snapshot)
 
 
 func _refresh_hp() -> void:
@@ -478,10 +478,10 @@ static func crew_text(sim: Simulation) -> String:
 
 
 ## LT-32 §4: one line per crew kind in crew.json order: "Harpooners 4 in reserve, 2 on duty".
-static func crew_tooltip(sim: Simulation, snap: SimSnapshot) -> String:
+static func crew_tooltip(reader: SimReader, snap: SimSnapshot) -> String:
 	var lines := PackedStringArray()
-	for kind: String in sim.config.crew.crews:
-		lines.append(CrewPanel.count_text(sim, snap, kind))
+	for kind: String in reader.config.crew.crews:
+		lines.append(CrewPanel.count_text(reader, snap, kind))
 	return "\n".join(lines)
 
 
