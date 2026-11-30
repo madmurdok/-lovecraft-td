@@ -35,11 +35,19 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func select_cell(cell: Vector2i) -> void
 ## The selected cell's range ring and its light / shadow cast ("" for none).
 @abstract func set_ring(range_cells: float, cast: String) -> void
+## The build list's hover preview at the shown cell: range ring, glyph and cast.
+@abstract func set_preview(range_cells: float, glyph: String, cast: String) -> void
+## Shows `cell` (the build list's target) without a ring.
+@abstract func show_cell(cell: Vector2i) -> void
+## No selection at all.
+@abstract func clear_selection() -> void
 ## The monster view's enemy (0: none).
 @abstract func show_enemy(id: int) -> void
 
 
 # Commands (same arguments and results as GameCommands).
+@abstract func build(def_id: String, cell: Vector2i) -> SimCommand.CommandResult
+@abstract func deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult
 @abstract func sell(tower_id: int) -> SimCommand.CommandResult
 @abstract func upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult
 @abstract func set_target_priority(tower_id: int, mode: String) -> SimCommand.CommandResult

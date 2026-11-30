@@ -49,3 +49,23 @@ func upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult:
 
 func set_target_priority(tower_id: int, mode: String) -> SimCommand.CommandResult:
 	return game.commands.set_target_priority(tower_id, mode)
+
+
+func build(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
+	return game.commands.build(def_id, cell)
+
+
+func deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult:
+	return game.commands.deploy(kind, cell)
+
+
+func set_preview(range_cells: float, glyph: String, cast: String) -> void:
+	game.selection.set_preview(range_cells, glyph, cast)
+
+
+func show_cell(cell: Vector2i) -> void:
+	game.selection.show_cell(cell)
+
+
+func clear_selection() -> void:
+	game.selection.clear()

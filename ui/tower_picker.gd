@@ -101,7 +101,7 @@ const TRAIT_TIPS := {
 const COLOR_FRAME := Color(0.95, 0.75, 0.3)  ## gold frame of the hovered row
 const FRAME_FILL := Color(0.95, 0.75, 0.3, 0.12)  ## its faint fill
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by SidePanel before the list enters the tree
 var cell := Vector2i(-1, -1)
 var buttons: Dictionary[String, Button] = {}  ## tower def id -> its row button
 var costs: Dictionary[String, Label] = {}  ## tower def id -> its cost cell
@@ -146,10 +146,10 @@ func _ready() -> void:
 	cancel_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cancel_button.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_line.add_child(cancel_button)
-	if game.sim.config.crew_on():
+	if ctx.config.crew_on():
 		_make_posts()
 
-	var towers := game.sim.config.towers
+	var towers := ctx.config.towers
 	var groups: Array[Array] = []  ## [kind, ids]
 	for kind in TowerDef.KINDS:
 		var ids: Array = towers.keys().filter(
@@ -190,7 +190,7 @@ func _ready() -> void:
 func _layout_rows() -> void:
 	var posts := post_box.get_child_count() if post_box != null and post_box.visible else 0
 	var cap := maxi(LIST_MAX_ROWS - posts, LIST_MIN_ROWS)
-	var marks := game.snapshot.phase != SimEnums.Phase.WAVE  # as refresh() shows them
+	var marks := ctx.snapshot.phase != SimEnums.Phase.WAVE  # as refresh() shows them
 	if cap == list_rows and marks == _marks_shown:
 		return
 	list_rows = cap
@@ -217,7 +217,7 @@ func _make_posts() -> void:
 	post_box = _vbox("Posts")
 	post_box.visible = false
 	add_child(post_box)
-	for kind: String in game.sim.config.crew.crews:
+	for kind: String in ctx.config.crew.crews:
 		var b := Button.new()
 		b.name = "Post_" + kind
 		b.focus_mode = Control.FOCUS_NONE
@@ -279,7 +279,7 @@ func _row(id: String, def: TowerDef) -> Button:
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names[id] = name_label
 	h.add_child(name_label)
-	if game.sim.crew_need(id) > 0:
+	if ctx.reader.crew_need(id) > 0:
 		var mark := _cell("CrewMark", "", CREW_MARK_COLOR)
 		mark.add_theme_font_size_override("font_size", CREW_FONT_SIZE)
 		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -294,7 +294,7 @@ func _row(id: String, def: TowerDef) -> Button:
 	var gap := _spacer(COST_GAP)
 	gap.name = "Gap"
 	h.add_child(gap)
-	var dps_text := TowerText.dps_text(s, game.sim.config)
+	var dps_text := TowerText.dps_text(s, ctx.config)
 	var dps := _value("Dps", dps_text, StatsTable.color_for("dps", dps_text), DPS_W)
 	h.add_child(dps)
 	var dps_gap := _spacer(DPS_GAP)
@@ -325,7 +325,7 @@ func _fit_names(bar_w: int) -> void:
 			l.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		elif crew_marks.has(id):
 			var m := crew_marks[id]
-			var need := game.sim.crew_need(id)
+			var need := ctx.reader.crew_need(id)
 			var widest := crew_mark_text(maxi(need - 1, 0), mini(need, 1))
 			var room := ceili(m.get_theme_font("font").get_string_size(widest,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, CREW_FONT_SIZE).x) + CREW_GAP + CREW_END_GAP
@@ -346,7 +346,7 @@ func open_for(p_cell: Vector2i) -> void:
 	cell = p_cell
 	visible = true
 	refresh()
-	game.selection.show_cell(p_cell)
+	ctx.show_cell(p_cell)
 
 
 func close() -> void:
@@ -354,7 +354,7 @@ func close() -> void:
 		return
 	visible = false
 	_set_hovered("")
-	game.selection.clear()
+	ctx.clear_selection()
 
 
 ## LT-78 §1: marks the rows when `ev` may change them; flush() rebuilds them once per drain.
@@ -380,8 +380,8 @@ func refresh() -> void:
 	var shared := SimCommand.CommandResult.OK  ## LT-61 §6: the first refusal not about gold
 	var any_ok := false
 	for id in buttons:
-		var def: TowerDef = game.sim.config.towers[id]
-		var r := game.sim.can_build(id, cell)
+		var def: TowerDef = ctx.config.towers[id]
+		var r := ctx.reader.can_build(id, cell)
 		var b := buttons[id]
 		b.disabled = r != SimCommand.CommandResult.OK
 		var poor := r == SimCommand.CommandResult.NOT_ENOUGH_GOLD
@@ -389,11 +389,11 @@ func refresh() -> void:
 			shared = r
 		any_ok = any_ok or not b.disabled
 		var cost := costs[id]
-		var price := game.sim.build_price(id)  # LT-32: def.cost unless the reserve has crew
+		var price := ctx.reader.build_price(id)  # LT-32: def.cost unless the reserve has crew
 		cost.text = TowerText.cost_text(price)
 		cost.add_theme_color_override("font_color",
 			STATUS_COLOR if poor else StatsTable.COLOR_VALUE)
-		var mad := not b.disabled and game.sim.would_drive_mad_build(id)
+		var mad := not b.disabled and ctx.reader.would_drive_mad_build(id)
 		var trait_cell: Label = cells[id]["trait"]
 		var base := _traits[id]
 		trait_cell.text = base + MAD_MARK if mad else base
@@ -411,20 +411,20 @@ func refresh() -> void:
 			tip += TowerText.MADNESS_WARNING
 		if crew_marks.has(id):  # LT-118: where the crew comes from
 			var from_reserve := _from_reserve(id)
-			var hired := game.sim.crew_need(id) - from_reserve
+			var hired := ctx.reader.crew_need(id) - from_reserve
 			crew_marks[id].text = crew_mark_text(from_reserve, hired)
-			crew_marks[id].visible = game.snapshot.phase != SimEnums.Phase.WAVE
+			crew_marks[id].visible = ctx.snapshot.phase != SimEnums.Phase.WAVE
 		var trait_tip := _trait_tip(base)
 		if not trait_tip.is_empty():
 			tip += "\n" + trait_tip
 		if crew_marks.has(id):  # LT-118: the price split, after the trait line (LT-61 §3)
-			tip += "\n" + crew_price_text(game.sim, id)
+			tip += "\n" + crew_price_text(ctx.reader, id)
 		b.tooltip_text = tip
 	# Every row poor: can_build reports gold before the phase, so the title says the night
 	# itself, or by day that nothing is affordable.
 	if shared == SimCommand.CommandResult.OK and not any_ok and not buttons.is_empty():
 		shared = SimCommand.CommandResult.NOT_BUILD_PHASE \
-			if game.snapshot.phase == SimEnums.Phase.WAVE \
+			if ctx.snapshot.phase == SimEnums.Phase.WAVE \
 			else SimCommand.CommandResult.NOT_ENOUGH_GOLD
 	# LT-32: once some post can be deployed the title invites it; otherwise it keeps the
 	# towers' refusal ("Only by day") and each dimmed post row says its own in the tooltip.
@@ -454,51 +454,51 @@ static func crew_mark_text(from_reserve: int, hired: int) -> String:
 ## Harpooners: 2 from the reserve" / "Frame $20 + Harpooners: hire 2 × $25" / "Frame $20 +
 ## Harpooners: 1 from the reserve, hire 1 × $25"; "" when the def needs no crew (or crew is
 ## off).
-static func crew_price_text(sim: Simulation, def_id: String) -> String:
-	var need := sim.crew_need(def_id)
+static func crew_price_text(reader: SimReader, def_id: String) -> String:
+	var need := reader.crew_need(def_id)
 	if need == 0:
 		return ""
-	var crew: CrewConfig.CrewKind = sim.config.crew.crews[def_id]
-	var from_reserve := mini(need, sim.crew_reserve().get(def_id, 0))
+	var crew: CrewConfig.CrewKind = reader.config.crew.crews[def_id]
+	var from_reserve := mini(need, reader.crew_reserve().get(def_id, 0))
 	var hired := need - from_reserve
 	var parts: PackedStringArray = []
 	if from_reserve > 0:
 		parts.append("%d from the reserve" % from_reserve)
 	if hired > 0:
 		parts.append("hire %d × %s" % [hired, TowerText.money(crew.hire)])
-	return "Frame %s + %s: %s" % [TowerText.money(sim.frame_price(def_id)), crew.name,
+	return "Frame %s + %s: %s" % [TowerText.money(reader.frame_price(def_id)), crew.name,
 		", ".join(parts)]
 
 
 ## LT-32 §4: men of crewed tower `def_id` a build would take from the reserve now (0 when
 ## crew is off or the def needs none).
 func _from_reserve(def_id: String) -> int:
-	var need := game.sim.crew_need(def_id)
+	var need := ctx.reader.crew_need(def_id)
 	if need == 0:
 		return 0
-	return mini(need, game.sim.crew_reserve().get(def_id, 0))
+	return mini(need, ctx.reader.crew_reserve().get(def_id, 0))
 
 
 ## LT-32 §4: shows the post rows at night (crew on) and re-evaluates them against
 ## Simulation.can_deploy; returns OK when some post can be deployed, else the first row's
 ## refusal, or -1 when the section is hidden (by day, crew off).
 func _refresh_posts() -> int:
-	var night := post_box != null and game.snapshot.phase == SimEnums.Phase.WAVE
+	var night := post_box != null and ctx.snapshot.phase == SimEnums.Phase.WAVE
 	if post_box != null:
 		post_box.visible = night
 	if not night:
 		return -1
 	var first := -1
-	var reserve := game.sim.crew_reserve()
+	var reserve := ctx.reader.crew_reserve()
 	for kind: String in post_buttons:
 		var b := post_buttons[kind]
-		var r := game.sim.can_deploy(kind, cell)
-		var crew: CrewConfig.CrewKind = game.sim.config.crew.crews[kind]
-		b.text = "Post: %d %s (%d in reserve)" % [game.sim.config.crew.post_of(kind).crew,
+		var r := ctx.reader.can_deploy(kind, cell)
+		var crew: CrewConfig.CrewKind = ctx.config.crew.crews[kind]
+		b.text = "Post: %d %s (%d in reserve)" % [ctx.config.crew.post_of(kind).crew,
 			crew.name, reserve.get(kind, 0)]
 		b.disabled = r != SimCommand.CommandResult.OK
 		b.modulate = DIM if b.disabled else Color.WHITE
-		b.tooltip_text = post_crew_text(game.sim.config.crew, kind) + ", until dawn"
+		b.tooltip_text = post_crew_text(ctx.config.crew, kind) + ", until dawn"
 		if b.disabled:
 			b.tooltip_text += " (%s)" % CommandText.reason(r, "deploy")
 		if r == SimCommand.CommandResult.OK:
@@ -525,13 +525,13 @@ static func _trait_color(tag: String) -> Color:
 
 
 func _on_tower_pressed(def_id: String) -> void:
-	if game.commands.build(def_id, cell) == SimCommand.CommandResult.OK:
+	if ctx.build(def_id, cell) == SimCommand.CommandResult.OK:
 		close()
 
 
 ## LT-32 §4: deploys a reserve post of crew `kind` on the picker's cell.
 func _on_post_pressed(kind: String) -> void:
-	if game.commands.deploy(kind, cell) == SimCommand.CommandResult.OK:
+	if ctx.deploy(kind, cell) == SimCommand.CommandResult.OK:
 		close()
 
 
@@ -556,15 +556,15 @@ func _set_hovered(def_id: String) -> void:
 	var post_kind := def_id.trim_prefix(POST_PREFIX) if def_id.begins_with(POST_PREFIX) else ""
 	if post_buttons.has(post_kind):  # LT-32: a post shows its range, no tower glyph ghost
 		_frame(post_buttons[post_kind], true)
-		r = game.sim.post_def(post_kind).levels[0].range_cells
+		r = ctx.reader.post_def(post_kind).levels[0].range_cells
 	elif buttons.has(def_id):
 		_frame(buttons[def_id], true)
-		var def: TowerDef = game.sim.config.towers[def_id]
+		var def: TowerDef = ctx.config.towers[def_id]
 		r = def.levels[0].range_cells
 		glyph = def.glyph
 		cast = def.levels[0].cast_kind()
 	if visible:
-		game.selection.set_preview(r, glyph, cast)  # redraws only when it changed
+		ctx.set_preview(r, glyph, cast)  # redraws only when it changed
 	hovered_changed.emit(def_id)
 
 

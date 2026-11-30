@@ -92,7 +92,7 @@ func _ready() -> void:
 	add_child(layout)
 	picker = TowerPicker.new()
 	picker.name = "TowerPicker"
-	picker.game = game
+	picker.ctx = game.ui_context
 	layout.add_child(picker)
 	scroll = ScrollContainer.new()
 	scroll.name = "Scroll"
