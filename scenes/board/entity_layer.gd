@@ -490,7 +490,7 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a * mad)), 3.0)
 	if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
 		draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
-			_lit(Color(Board.BANISH_COLOR, 0.85 * color.a)), 2.0)
+			_lit(Color(LookCatalog.color("banish"), 0.85 * color.a)), 2.0)
 	if marks.has("vuln"):  # body outline
 		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(MARK_VULN, color.a)), 2.0)
 	if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body

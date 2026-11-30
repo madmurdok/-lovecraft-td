@@ -131,8 +131,8 @@ func test_with_the_shipped_file_a_shot_keeps_its_built_in_look_colour_and_cap() 
 	assert_int(mine.size()).is_equal(FxLayer.MAX_FX_PER_TOWER)
 	assert_str(mine[0]["kind"]).is_equal("tracer")
 	assert_str(mine[0]["look"]).is_equal("tracer")
-	assert_bool(mine[0]["color"] == Board.TRACER_COLOR).is_true()
-	assert_bool(_blast("dynamite_crew")["color"] == Board.DYNAMITE_COLOR).is_true()
+	assert_bool(mine[0]["color"] == LookCatalog.color("tracer")).is_true()
+	assert_bool(_blast("dynamite_crew")["color"] == LookCatalog.color("dynamite")).is_true()
 
 
 # --- 2, 10: a variant reused through looks.json, end to end ---------------------------------
@@ -154,7 +154,7 @@ func test_a_variant_from_looks_json_reaches_the_shot_effect_and_tower_colour() -
 	fx = _game.board.fx_layer.effects.back()
 	assert_str(fx["kind"]).is_equal("tracer")
 	assert_str(fx["look"]).is_equal("tracer")
-	assert_bool(fx["color"] == Board.TRACER_COLOR).is_true()
+	assert_bool(fx["color"] == LookCatalog.color("tracer")).is_true()
 	await _frame()
 
 
@@ -206,7 +206,7 @@ func test_a_blast_takes_the_colour_of_its_tower_defs_fuse_look() -> void:
 	await _start_game()
 	# Tower 999 does not exist (sold): the colour comes from the def id alone.
 	assert_bool(_blast("dynamite_crew")["color"] == Color(0.5, 2.0, 0.5)).is_true()
-	assert_bool(_blast("rifleman")["color"] == Board.DYNAMITE_COLOR).is_true()
+	assert_bool(_blast("rifleman")["color"] == LookCatalog.color("dynamite")).is_true()
 	await _frame()
 
 

@@ -572,7 +572,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://scenes/board/board_layer.gd", "Game", "Fable L6 / Opus L15: layer derives Game"],
 	["res://scenes/board/entity_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/fx_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
-	["res://scenes/board/look_catalog.gd", "Board", "Opus L12: look catalog reads Board colours"],
 	["res://scenes/board/overlay_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/phantom_layer.gd", "Board", "Fable L6: board layer knows its parent"],
 	["res://ui/crew_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],

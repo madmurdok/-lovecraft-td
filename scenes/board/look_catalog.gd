@@ -31,7 +31,7 @@ const ENEMY_RADIUS := 0.25  ## the built-in enemy body, cells (marker geometry i
 static var _table := {}
 static var _loaded := false
 static var _errors: Array[String] = []
-static var _builtin_rows := {}  ## built once (a const could not name Board's colours)
+static var _builtin_rows := {}  ## built once (a const could not name EntityLayer / FxLayer)
 static var _none_row := {}  ## row() of an unknown id: no fx, no area, BLACK
 static var _rows := {}  ## look id -> row: the built-ins plus the table's variants
 static var _tower_over := {}  ## tower def id -> look id (the table's `towers`)
@@ -86,13 +86,30 @@ static func builtin() -> Dictionary:
 		var m := EffectCatalog.Mode
 		var cap := FxLayer.MAX_FX_PER_TOWER
 		_builtin_rows = {
-			"tracer": _tower_row(Board.TRACER_COLOR, "tracer", "", [m.SINGLE, m.BURST], cap),
-			"harpoon": _tower_row(Board.HARPOON_COLOR, "harpoon", "", [m.LINE], cap),
-			"wave": _tower_row(Board.WAVE_RIM, "wave", "", [m.BLAST], cap),
-			"shell": _tower_row(Board.SHELL_COLOR, "shell", "", [m.SINGLE, m.BURST, m.BLAST], cap),
-			"beam": _tower_row(Board.BEAM_COLOR, "beam", "", [m.BEAM], cap),
-			"dynamite": _tower_row(Board.DYNAMITE_COLOR, "dynamite", "", [m.FUSE], cap),
-			"banish": _tower_row(Board.BANISH_COLOR, "banish", "", [m.BANISH], cap),
+			"tracer": _tower_row(Color(2.2, 2.0, 1.2), "tracer", "", [m.SINGLE, m.BURST], cap),
+			"harpoon": _tower_row(Color(0.4, 1.3, 2.6), "harpoon", "", [m.LINE], cap),
+			"wave": _tower_row(Color(1.8, 0.6, 2.4), "wave", "", [m.BLAST], cap),
+			# LT-48 Coast battery: a muzzle flash and smoke puff at the gun, a heavy shell racing to
+			# `to` in SHELL_TRAVEL with a smoke trail, then an impact: a dust burst (AP) or a ring
+			# out to aoe_radius (HE). A miss lands off target and only throws up dust.
+			"shell": _tower_row(Color(2.5, 0.8, 0.55), "shell", "", [m.SINGLE, m.BURST, m.BLAST],
+				cap),
+			# LT-50 Tillinghast Resonator (LT-46 P14): one held beam per tower, a violet glow with a
+			# bright quivering core from the tower to its (moving) target, a pulsing node at the
+			# tower and a crackling ring on the target. SHOT every 6 ticks refreshes it instead of
+			# adding a new effect; it fades BEAM_FADE seconds after the last SHOT's interval ran
+			# out. Thicker and brighter as sanity falls (the SHOT's sanity_factor).
+			"beam": _tower_row(Color(1.5, 0.55, 2.7), "beam", "", [m.BEAM], cap),
+			# LT-47 Dynamite crew: the charge flies DYN_FLIGHT_TICKS (or the whole fuse if shorter)
+			# on an arc DYN_ARC_BASE + DYN_ARC_PER_CELL x distance cells high, then lies with a
+			# burning fuse until its detonate_tick; a dud fizzles out in grey smoke for
+			# DYN_DUD_TICKS more.
+			"dynamite": _tower_row(Color(2.6, 1.4, 0.45), "dynamite", "", [m.FUSE], cap),
+			# LT-51 Silver Key Gate: per banished enemy, a silver thread from the gate to the
+			# enemy's old spot, a keyhole there while the enemy "folds" (arcs collapsing on a fading
+			# ghost), a dotted trail back to where it reappears and a ring opening around it there.
+			# Banish immunity shows as a silver lid arc over the body.
+			"banish": _tower_row(Color(2.0, 2.1, 2.6), "banish", "", [m.BANISH], cap),
 			"aura": _tower_row(EntityLayer.WARD_COLOR, "", "ward", [m.AURA], cap),
 			"searchlight": _tower_row(EntityLayer.SEARCHLIGHT_COLOR, "", "searchlight", [m.AURA],
 				cap),

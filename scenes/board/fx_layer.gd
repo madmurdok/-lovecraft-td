@@ -364,7 +364,7 @@ func astray_end(aim: Vector2) -> Vector2:
 ## LT-128 (S11 F3): it draws on _warm_ci when set (draw_ground under b2), else on this item.
 func _draw_warmup() -> void:
 	var ci: CanvasItem = self if _warm_ci == null else _warm_ci
-	var c := Color(Board.TRACER_COLOR, WARMUP_ALPHA)
+	var c := Color(LookCatalog.color("tracer"), WARMUP_ALPHA)
 	if not _line_drawn:
 		ci.draw_line(Vector2(2, 2), Vector2(6, 2), c, 2.0)
 	if not _polyline_drawn:
@@ -429,7 +429,7 @@ func draw_ground(ci: CanvasItem) -> void:
 			"dissolve":
 				view.ring(ci, fx["from"], 0.35, COLOR_DISSOLVE, 2.0, 24)
 			"leak":
-				view.outline_cell(ci, fx["cell"], Board.COLOR_LEAK, 4.0)  # LT-108 F4
+				view.outline_cell(ci, fx["cell"], BoardPalette.COLOR_LEAK, 4.0)  # LT-108 F4
 			"lift":
 				_draw_lift(fx, ci)
 
@@ -486,7 +486,7 @@ func _elapsed(fx: Dictionary) -> float:
 ## Rifleman (LT-25 §1.1): muzzle dot, a short dash racing to `end`, then a spark of 4 rays
 ## on each hit enemy. A miss ends off target with no spark.
 func _draw_tracer(fx: Dictionary) -> void:
-	var col: Color = fx.get("color", Board.TRACER_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("tracer"))
 	var el := _elapsed(fx)
 	var a := _tower_end(fx["from"])
 	var b := _body_end(fx["end"], _air(fx) or fx.get("target_air", false))
@@ -515,7 +515,7 @@ func _draw_tracer(fx: Dictionary) -> void:
 ## Harpooner (LT-25 §1.2): a head flying the whole line on a rope, a cross tick on each
 ## pierced enemy as it passes. A miss leaves no ticks and the head drops at the end.
 func _draw_harpoon(fx: Dictionary) -> void:
-	var col: Color = fx.get("color", Board.HARPOON_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("harpoon"))
 	var el := _elapsed(fx)
 	var a := _tower_end(fx["from"])
 	var b := _body_end(fx["to"], _air(fx))
@@ -555,7 +555,7 @@ func _draw_harpoon(fx: Dictionary) -> void:
 ## growing to `radius` and a flash on each hit enemy. Astray: wavering tendril, astray rim.
 ## Ground, on `ci`.
 func _draw_wave(fx: Dictionary, ci: CanvasItem) -> void:
-	var col: Color = fx.get("color", Board.WAVE_RIM)
+	var col: Color = fx.get("color", LookCatalog.color("wave"))
 	var el := _elapsed(fx)
 	var a: Vector2 = view.ground(fx["from"])  # G: the tendril and disc lie on the ground
 	var b: Vector2 = view.ground(fx["to"])
@@ -582,7 +582,7 @@ func _draw_wave(fx: Dictionary, ci: CanvasItem) -> void:
 ## enemy is live (else the shot's `to`); width and glow grow with `factor` (sanity_factor).
 ## Ground, on `ci`.
 func _draw_beam(fx: Dictionary, ci: CanvasItem) -> void:
-	var col: Color = fx.get("color", Board.BEAM_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("beam"))
 	var a: Vector2 = view.ground(fx["from"])  # G: the beam lies on the ground
 	var end: Vector2 = fx["to"]
 	var e := game.snapshot.enemy(fx["target"]) if game != null and game.snapshot != null \
@@ -616,7 +616,7 @@ func _draw_beam(fx: Dictionary, ci: CanvasItem) -> void:
 ## dotted trail to the new spot, where a ring opens around the enemy (it is already drawn
 ## there: the sim moved it without a slide). Ground, on `ci`.
 func _draw_banish(fx: Dictionary, ci: CanvasItem) -> void:
-	var col: Color = fx.get("color", Board.BANISH_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("banish"))
 	var el := _elapsed(fx)
 	var dur: float = fx["dur"]
 	var k := clampf(el / dur, 0.0, 1.0)
@@ -657,7 +657,7 @@ func _draw_banish(fx: Dictionary, ci: CanvasItem) -> void:
 ## beside the aim point and throws up only grey dust. Upright (gci null): smoke puff, muzzle,
 ## flight, dust; ground (on gci): the impact.
 func _draw_shell(fx: Dictionary, gci: CanvasItem) -> void:
-	var col: Color = fx.get("color", Board.SHELL_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("shell"))
 	var el := _elapsed(fx)
 	var ie := el - SHELL_TRAVEL
 	var k := clampf(ie / (SHELL_SECONDS - SHELL_TRAVEL), 0.0, 1.0)
@@ -724,7 +724,7 @@ func _draw_shell_impact(fx: Dictionary, ci: CanvasItem, col: Color, ie: float, k
 ## flying stick's shadow and the lying charge's blast radius. The arc is a height in cells
 ## (arc_point, I1): its peak is DYN_ARC_BASE + DYN_ARC_PER_CELL per cell of range.
 func _draw_charge(fx: Dictionary, gci: CanvasItem) -> void:
-	var col: Color = fx.get("color", Board.DYNAMITE_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("dynamite"))
 	var el := float(game.snapshot.tick - int(fx["throw_tick"])) + alpha  # ticks
 	var fuse := maxf(1.0, float(int(fx["detonate_tick"]) - int(fx["throw_tick"])))
 	var flight := minf(float(DYN_FLIGHT_TICKS), fuse)
@@ -817,7 +817,7 @@ func _draw_stick(p: Vector2, dir: Vector2, burning: bool, el: float, col: Color)
 ## LT-47: a white flash, an orange ring racing out to the blast radius over a fading smoke
 ## disc, flying debris, and a flash ring on each hit enemy. Ground, on `ci`.
 func _draw_blast(fx: Dictionary, ci: CanvasItem) -> void:
-	var col: Color = fx.get("color", Board.DYNAMITE_COLOR)
+	var col: Color = fx.get("color", LookCatalog.color("dynamite"))
 	var el := _elapsed(fx)
 	var c: Vector2 = view.ground(fx["from"])  # G: the whole blast lies on the ground
 	var rc := float(fx["radius"])

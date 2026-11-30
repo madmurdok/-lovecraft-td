@@ -5,3 +5,5 @@ extends RefCounted
 ## Static, never instanced.
 
 const COLOR_WATER := Color(0.12, 0.20, 0.32)
+## The leak red: FxLayer's leak flash and OverlayLayer's dead zone (LT-137: was Board.COLOR_LEAK).
+const COLOR_LEAK := Color(1, 0.1, 0.1)

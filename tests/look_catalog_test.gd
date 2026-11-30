@@ -90,13 +90,13 @@ func test_with_no_override_every_shipped_tower_slot_gets_its_derived_look() -> v
 func test_built_in_rows_keep_todays_colours_effects_areas_and_caps() -> void:
 	LookCatalog.use({})
 	var want := {
-		"tracer": [Board.TRACER_COLOR, "tracer", ""],
-		"harpoon": [Board.HARPOON_COLOR, "harpoon", ""],
-		"wave": [Board.WAVE_RIM, "wave", ""],
-		"shell": [Board.SHELL_COLOR, "shell", ""],
-		"beam": [Board.BEAM_COLOR, "beam", ""],
-		"dynamite": [Board.DYNAMITE_COLOR, "dynamite", ""],
-		"banish": [Board.BANISH_COLOR, "banish", ""],
+		"tracer": [Color(2.2, 2.0, 1.2), "tracer", ""],
+		"harpoon": [Color(0.4, 1.3, 2.6), "harpoon", ""],
+		"wave": [Color(1.8, 0.6, 2.4), "wave", ""],
+		"shell": [Color(2.5, 0.8, 0.55), "shell", ""],
+		"beam": [Color(1.5, 0.55, 2.7), "beam", ""],
+		"dynamite": [Color(2.6, 1.4, 0.45), "dynamite", ""],
+		"banish": [Color(2.0, 2.1, 2.6), "banish", ""],
 		"aura": [EntityLayer.WARD_COLOR, "", "ward"],
 		"searchlight": [EntityLayer.SEARCHLIGHT_COLOR, "", "searchlight"],
 		"summon": [EntityLayer.SUMMON_COLOR, "", "summon_ring"],
@@ -172,10 +172,10 @@ func test_a_variant_copies_its_base_and_overrides_colour_and_cap_only() -> void:
 	for k: String in ["fx", "area", "modes", "marker", "kind"]:
 		assert_that(v[k]).override_failure_message(k).is_equal(b[k])
 	# The base row is not recoloured (Q4).
-	assert_that(b["color"]).is_equal(Board.TRACER_COLOR)
+	assert_that(b["color"]).is_equal(LookCatalog.color("tracer"))
 	assert_int(b["cap"]).is_equal(FxLayer.MAX_FX_PER_TOWER)
 	assert_int(LookCatalog.row("wide_gate")["cap"]).is_equal(5)
-	assert_that(LookCatalog.row("wide_gate")["color"]).is_equal(Board.BANISH_COLOR)
+	assert_that(LookCatalog.row("wide_gate")["color"]).is_equal(LookCatalog.color("banish"))
 	assert_that(LookCatalog.row("violet_pack")["color"]).is_equal(Color(1.5, 0.4, 2.0, 0.9))
 
 
@@ -183,16 +183,16 @@ func test_a_variant_copies_its_base_and_overrides_colour_and_cap_only() -> void:
 
 func test_blast_and_ally_colours_follow_the_tower_def_look() -> void:
 	LookCatalog.use({})
-	assert_that(LookCatalog.blast_color("dynamite_crew")).is_equal(Board.DYNAMITE_COLOR)
-	assert_that(LookCatalog.blast_color("")).is_equal(Board.DYNAMITE_COLOR)
+	assert_that(LookCatalog.blast_color("dynamite_crew")).is_equal(LookCatalog.color("dynamite"))
+	assert_that(LookCatalog.blast_color("")).is_equal(LookCatalog.color("dynamite"))
 	assert_that(LookCatalog.ally_color("summoning_circle")).is_equal(EntityLayer.SUMMON_COLOR)
 	assert_array(LookCatalog.use(_fixture())).is_empty()
 	assert_that(LookCatalog.blast_color("dynamite_crew")).is_equal(Color(0.5, 2.0, 0.5))
 	assert_that(LookCatalog.ally_color("summoning_circle")).is_equal(Color(1.5, 0.4, 2.0, 0.9))
 	# An override that draws no FUSE / SUMMON leaves the built-in colour.
-	assert_that(LookCatalog.blast_color("rifleman")).is_equal(Board.DYNAMITE_COLOR)
+	assert_that(LookCatalog.blast_color("rifleman")).is_equal(LookCatalog.color("dynamite"))
 	assert_that(LookCatalog.ally_color("rifleman")).is_equal(EntityLayer.SUMMON_COLOR)
-	assert_that(LookCatalog.blast_color("no_such_tower")).is_equal(Board.DYNAMITE_COLOR)
+	assert_that(LookCatalog.blast_color("no_such_tower")).is_equal(LookCatalog.color("dynamite"))
 
 
 # --- 6: validate --------------------------------------------------------------------------
