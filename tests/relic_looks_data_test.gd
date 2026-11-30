@@ -6,7 +6,6 @@ extends ConfigTestBase
 const EC := "economy.json"
 const EN := "enemies.json"
 const CUSTOM := "moon_dust"
-const GREY := Color(0.9, 0.9, 0.9)
 
 var _vp: SubViewport
 
@@ -101,11 +100,14 @@ func test_parse_defaults_absent_fields_and_reads_present_ones() -> void:
 		r["relics"]["idol"]["rare"] = true
 		r["relics"]["idol"]["color"] = [0.0, 1.0, 0.5])
 	var bone := c.economy.relic("bone")
-	assert_bool(bone.color == GREY).is_true()
+	assert_array(bone.color).is_equal([0.9, 0.9, 0.9, 1.0])
 	assert_bool(bone.rare).is_false()
-	assert_bool(c.economy.relic("amber").color == Color(0.25, 0.5, 0.75, 0.5)).is_true()
-	assert_bool(c.economy.relic("idol").color == Color(0.0, 1.0, 0.5, 1.0)).is_true()
+	assert_array(c.economy.relic("amber").color).is_equal([0.25, 0.5, 0.75, 0.5])
+	assert_array(c.economy.relic("idol").color).is_equal([0.0, 1.0, 0.5, 1.0])
 	assert_bool(c.economy.relic("idol").rare).is_true()
+	# LT-199: a 3-value entry gets alpha 1.0 appended and stays exactly 4 floats.
+	assert_int(c.economy.relic("idol").color.size()).is_equal(4)
+	assert_float(c.economy.relic("idol").color[3]).is_equal(1.0)
 
 
 # --- 2. RelicTokens reads the data -----------------------------------------------------
@@ -123,6 +125,32 @@ func test_relic_tokens_colour_and_rarity_follow_the_data_row() -> void:
 	assert_bool(view.is_rare("star_stone")).is_false()
 	assert_bool(view.kind_color("no_such_kind") == RelicTokens.COLOR_DEFAULT).is_true()
 	assert_bool(view.is_rare("no_such_kind")).is_false()
+
+
+## LT-199: kind_color builds the Color from the float channels, channel by channel.
+func test_kind_color_builds_the_exact_color_from_the_configured_floats() -> void:
+	var c := _load(func(r: Dictionary) -> void:
+		r["relics"]["star_stone"]["color"] = [0.1, 0.2, 0.3, 0.4]
+		r["relics"]["amber"]["color"] = [0.5, 0.6, 0.7]
+		r["relics"]["bone"].erase("color"))
+	var game := await _game(c)
+	var view := game.relic_tokens
+	var star := view.kind_color("star_stone")
+	assert_float(star.r).is_equal_approx(0.1, 0.0001)
+	assert_float(star.g).is_equal_approx(0.2, 0.0001)
+	assert_float(star.b).is_equal_approx(0.3, 0.0001)
+	assert_float(star.a).is_equal_approx(0.4, 0.0001)
+	var amber := view.kind_color("amber")
+	assert_float(amber.r).is_equal_approx(0.5, 0.0001)
+	assert_float(amber.g).is_equal_approx(0.6, 0.0001)
+	assert_float(amber.b).is_equal_approx(0.7, 0.0001)
+	assert_float(amber.a).is_equal_approx(1.0, 0.0001)
+	var grey := view.kind_color("bone")
+	assert_float(grey.r).is_equal_approx(0.9, 0.0001)
+	assert_float(grey.g).is_equal_approx(0.9, 0.0001)
+	assert_float(grey.b).is_equal_approx(0.9, 0.0001)
+	assert_float(grey.a).is_equal_approx(1.0, 0.0001)
+	assert_bool(view.kind_color("no_such_kind") == RelicTokens.COLOR_DEFAULT).is_true()
 
 
 # --- 3. Game counts rare kills ---------------------------------------------------------
@@ -161,5 +189,6 @@ func test_shipped_relic_colours_and_rarity_equal_the_former_constants() -> void:
 	}
 	assert_array(Array(e.relic_ids())).is_equal(former.keys())
 	for id: String in former:
-		assert_bool(e.relic(id).color == former[id]).override_failure_message(id).is_true()
+		var ch: Array[float] = e.relic(id).color
+		assert_bool(Color(ch[0], ch[1], ch[2], ch[3]) == former[id]).override_failure_message(id).is_true()
 		assert_bool(e.relic(id).rare).override_failure_message(id).is_equal(id == "star_stone")

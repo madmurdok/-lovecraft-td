@@ -20,22 +20,22 @@ var config: GameConfig:
 	get:
 		return _ask.call(&"config", [])
 
-var _ask: Callable  ## (query: StringName, args: Array) -> Variant; see the header
+var _ask: Callable  ## (query: String, args: Array) -> Variant; see the header
 
 
 func _init(sim: Simulation) -> void:
-	var allowed := {&"config": true}
+	var allowed := {"config": true}
 	for m: Dictionary in get_script().get_script_method_list():
 		var n := String(m["name"])
 		if not n.begins_with("_") and not n.begins_with("@"):
-			allowed[StringName(n)] = true
+			allowed[n] = true
 	# No member is named here: the closure must not hold `self` (no cycle, nothing to reach).
-	_ask = func(q: StringName, args: Array) -> Variant:
+	_ask = func(q: String, args: Array) -> Variant:
 		if not allowed.has(q):
 			# Inside the branch: the message is formatted only on a refusal, not per call.
 			assert(false, "SimReader: not a query: %s" % q)
 			return null
-		if q == &"config":
+		if q == "config":
 			return sim.config
 		return sim.callv(q, args)
 
