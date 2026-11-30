@@ -28,9 +28,18 @@ func _init(p_reader: SimReader) -> void:
 
 
 # Selection (owner Q1: forwarders onto the board's SelectionModel, which stays in scenes/).
+## No selected cell; equals SelectionModel.NONE.
+const NO_CELL := Vector2i(-1, -1)
+
+## Selects `cell` (ring and preview cleared).
+@abstract func select_cell(cell: Vector2i) -> void
+## The selected cell's range ring and its light / shadow cast ("" for none).
+@abstract func set_ring(range_cells: float, cast: String) -> void
 ## The monster view's enemy (0: none).
 @abstract func show_enemy(id: int) -> void
 
 
 # Commands (same arguments and results as GameCommands).
 @abstract func hire(kind: String) -> SimCommand.CommandResult
+@abstract func upgrade_lighthouse() -> SimCommand.CommandResult
+@abstract func buy_flare_oil() -> SimCommand.CommandResult

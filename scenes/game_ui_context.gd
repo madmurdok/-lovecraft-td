@@ -21,3 +21,19 @@ func show_enemy(id: int) -> void:
 
 func hire(kind: String) -> SimCommand.CommandResult:
 	return game.commands.hire(kind)
+
+
+func upgrade_lighthouse() -> SimCommand.CommandResult:
+	return game.commands.upgrade_lighthouse()
+
+
+func buy_flare_oil() -> SimCommand.CommandResult:
+	return game.commands.buy_flare_oil()
+
+
+func select_cell(cell: Vector2i) -> void:
+	game.selection.set_cell(cell)
+
+
+func set_ring(range_cells: float, cast: String) -> void:
+	game.selection.set_ring(range_cells, cast)

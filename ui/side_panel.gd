@@ -113,7 +113,7 @@ func _ready() -> void:
 	views.add_child(tower_panel)
 	lighthouse_panel = LighthousePanel.new()
 	lighthouse_panel.name = "LighthousePanel"
-	lighthouse_panel.game = game
+	lighthouse_panel.ctx = game.ui_context
 	views.add_child(lighthouse_panel)
 	crew_panel = CrewPanel.new()
 	crew_panel.name = "CrewPanel"

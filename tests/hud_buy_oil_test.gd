@@ -138,7 +138,8 @@ func test_text_is_the_panels_with_the_config_price() -> void:
 	p.refresh()
 	assert_str(_hud.buy_oil_button.text).is_equal(
 		"Buy oil for a flare (%s)" % TowerText.money(FLARE_OIL * PRICE))
-	assert_str(_hud.buy_oil_button.text).is_equal(LighthousePanel.buy_oil_text(_game.sim))
+	assert_str(_hud.buy_oil_button.text).is_equal(
+		LighthousePanel.buy_oil_text(_game.ui_context.reader))
 	assert_str(p.oil_button.text).starts_with(_hud.buy_oil_button.text)
 	_s.oil = CAP - 2  # room for 2 units: less than a flare's 5
 	_hud.refresh()

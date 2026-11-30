@@ -24,7 +24,7 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 	SimEvent.Type.OUTCOME: _PH,
 }
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by SidePanel before the panel enters the tree
 var title_label: Label
 var stats_label: Label
 var upgrade_button: Button
@@ -40,19 +40,19 @@ func _ready() -> void:
 	add_child(title_label)
 	stats_label = SidePanel.make_label("Stats", SidePanel.COLOR_INFO)
 	add_child(stats_label)
-	upgrade_button = SidePanel.make_button("UpgradeButton", game.commands.upgrade_lighthouse)
+	upgrade_button = SidePanel.make_button("UpgradeButton", ctx.upgrade_lighthouse)
 	add_child(upgrade_button)
 	oil_label = SidePanel.make_label("OilLabel", SidePanel.COLOR_INFO)
 	add_child(oil_label)
-	oil_button = SidePanel.make_button("BuyOilButton", game.commands.buy_flare_oil)
+	oil_button = SidePanel.make_button("BuyOilButton", ctx.buy_flare_oil)
 	add_child(oil_button)
 	add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
 
 
 func open() -> void:
 	visible = true
-	game.selection.set_cell(game.snapshot.map.lighthouse)
-	game.selection.set_ring(0.0, "")
+	ctx.select_cell(ctx.snapshot.map.lighthouse)
+	ctx.set_ring(0.0, "")
 	refresh()
 
 
@@ -60,7 +60,7 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
-	game.selection.set_cell(SelectionModel.NONE)
+	ctx.select_cell(UiContext.NO_CELL)
 
 
 ## Share (0..1) of the full circle that `beams` beams of half-width ratio
@@ -112,19 +112,19 @@ func _rebuild(mask: int) -> void:
 
 
 func _refresh_head() -> void:
-	var sim := game.sim
-	var beams := sim.beam_count()
-	title_label.text = "Lighthouse  L%d" % (game.snapshot.lighthouse_level + 1)
+	var reader := ctx.reader
+	var beams := reader.beam_count()
+	title_label.text = "Lighthouse  L%d" % (ctx.snapshot.lighthouse_level + 1)
 	stats_label.text = "Beams: %d\nCoverage: %d %%\nThe lamp is lit at night only." % [
-		beams, coverage_percent(beams, sim.config.economy.beam.half_width_ratio)]
+		beams, coverage_percent(beams, reader.config.economy.beam.half_width_ratio)]
 
 
 func _refresh_upgrade() -> void:
-	var sim := game.sim
-	var eco := sim.config.economy
-	var level := game.snapshot.lighthouse_level
-	var cost := sim.lighthouse_upgrade_cost()
-	var up := sim.can_upgrade_lighthouse()
+	var reader := ctx.reader
+	var eco := reader.config.economy
+	var level := ctx.snapshot.lighthouse_level
+	var cost := reader.lighthouse_upgrade_cost()
+	var up := reader.can_upgrade_lighthouse()
 	if cost == 0:
 		upgrade_button.text = "Max level"
 	else:
@@ -140,19 +140,19 @@ func _refresh_upgrade() -> void:
 
 
 func _refresh_oil() -> void:
-	var sim := game.sim
-	var eco := sim.config.economy
+	var reader := ctx.reader
+	var eco := reader.config.economy
 	var has_oil := eco.oil != null
 	oil_label.visible = has_oil
 	oil_button.visible = has_oil
 	if not has_oil:
 		return
-	oil_label.text = "Lamp oil: %d / %d" % [game.snapshot.oil, sim.oil_cap()]
+	oil_label.text = "Lamp oil: %d / %d" % [ctx.snapshot.oil, reader.oil_cap()]
 	if eco.flare != null:
 		oil_label.text += "\nFlare: %d oil, whole map, %s s; fired at night." % [
-			sim.flare_cost_oil(), TowerText.fmt(sim.flare_seconds())]
-	var buy := sim.can_buy_oil()
-	oil_button.text = buy_oil_text(sim)
+			reader.flare_cost_oil(), TowerText.fmt(reader.flare_seconds())]
+	var buy := reader.can_buy_oil()
+	oil_button.text = buy_oil_text(reader)
 	if buy != SimCommand.CommandResult.OK and CommandText.panel_reason(buy) != "":
 		oil_button.text += "\n" + CommandText.panel_reason(buy)
 	oil_button.disabled = buy != SimCommand.CommandResult.OK
@@ -162,11 +162,11 @@ func _refresh_oil() -> void:
 ## shared by this panel and the HUD footer button. With a flare, one flare's missing oil
 ## (a full flare's worth when nothing is missing), else one unit; price from config.
 ## Needs economy.oil.
-static func buy_oil_text(sim: Simulation) -> String:
-	var eco := sim.config.economy
+static func buy_oil_text(reader: SimReader) -> String:
+	var eco := reader.config.economy
 	if eco.flare == null:
 		return "Buy oil (%s)" % TowerText.money(eco.oil.price)
-	var units := sim.oil_for_flare()
+	var units := reader.oil_for_flare()
 	if units == 0:
-		units = sim.flare_cost_oil()
+		units = reader.flare_cost_oil()
 	return "Buy oil for a flare (%s)" % TowerText.money(units * eco.oil.price)

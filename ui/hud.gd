@@ -407,7 +407,7 @@ func _refresh_buy_oil(night: bool, right: float, y: float) -> float:
 	var sim := game.sim
 	buy_oil_button.visible = not night
 	var buy := sim.can_buy_oil()
-	buy_oil_button.text = LighthousePanel.buy_oil_text(sim)
+	buy_oil_button.text = LighthousePanel.buy_oil_text(game.ui_context.reader)
 	buy_oil_button.disabled = buy != SimCommand.CommandResult.OK
 	if buy == SimCommand.CommandResult.OK:
 		buy_oil_button.tooltip_text = "Oil for one flare; the flare is fired at night"
