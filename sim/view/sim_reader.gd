@@ -31,8 +31,9 @@ func _init(sim: Simulation) -> void:
 			allowed[StringName(n)] = true
 	# No member is named here: the closure must not hold `self` (no cycle, nothing to reach).
 	_ask = func(q: StringName, args: Array) -> Variant:
-		assert(allowed.has(q), "SimReader: not a query: %s" % q)
 		if not allowed.has(q):
+			# Inside the branch: the message is formatted only on a refusal, not per call.
+			assert(false, "SimReader: not a query: %s" % q)
 			return null
 		if q == &"config":
 			return sim.config
