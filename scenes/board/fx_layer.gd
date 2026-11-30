@@ -103,6 +103,9 @@ var _polyline_drawn := false  ## draw_polyline with a width
 var _polygon_drawn := false  ## draw_colored_polygon
 var _warm_ci: CanvasItem = null  ## LT-128: the canvas _draw_warmup draws on (null: this item)
 var _fx_rng := RandomNumberGenerator.new()  ## presentation-only; never the sim's RNG
+## LT-137 §2.3: the shared fx renderers of each pass, by kind (FxRegistry, scenes/board/fx).
+var _up := FxRegistry.upright()
+var _ground := FxRegistry.ground()
 
 
 func _ready() -> void:
@@ -379,19 +382,9 @@ func _draw_warmup() -> void:
 ## halves are draw_ground's.
 func _draw_effects() -> void:
 	for fx in effects:
-		match fx["kind"]:
-			"tracer":
-				_draw_tracer(fx)
-			"harpoon":
-				_draw_harpoon(fx)
-			"astray":
-				_draw_astray(fx, null)
-			"dynamite":
-				_draw_charge(fx, null)
-			"shell":
-				_draw_shell(fx, null)
-			"lift":
-				_draw_lift(fx, null)
+		var r: FxRenderer = _up.get(fx["kind"])
+		if r != null:
+			r.draw(self, fx, null)
 
 
 ## LT-128 §1 / §8: the ground pass on `ci` (the GroundFxLayer), under every figure: ground
@@ -409,29 +402,9 @@ func draw_ground(ci: CanvasItem) -> void:
 		_draw_warmup()
 		_warm_ci = null
 	for fx in effects:
-		match fx["kind"]:
-			"wave":
-				_draw_wave(fx, ci)
-			"astray":
-				_draw_astray(fx, ci)
-			"dynamite":
-				_draw_charge(fx, ci)
-			"shell":
-				_draw_shell(fx, ci)
-			"beam":
-				_draw_beam(fx, ci)
-			"banish":
-				_draw_banish(fx, ci)
-			"blast":
-				_draw_blast(fx, ci)
-			"death":
-				ci.draw_circle(view.ground(fx["from"]), view.cells_to_px(0.35), COLOR_DEATH)
-			"dissolve":
-				view.ring(ci, fx["from"], 0.35, COLOR_DISSOLVE, 2.0, 24)
-			"leak":
-				view.outline_cell(ci, fx["cell"], BoardPalette.COLOR_LEAK, 4.0)  # LT-108 F4
-			"lift":
-				_draw_lift(fx, ci)
+		var r: FxRenderer = _ground.get(fx["kind"])
+		if r != null:
+			r.draw(self, fx, ci)
 
 
 ## LT-128 I2: the tower end of a shot line, where the shooting tower's glyph is drawn
