@@ -1,7 +1,8 @@
 # LT-168: Two-front map (lighthouse in the centre, land west, sinking islands east)
 
 Design note (LT-168/S1), docs only. Branch `docs/LT-168-two-front-map` from `release-0.18.0`
-(4a5d5a0). Code goes in a later release, after the owner approves this note.
+(4a5d5a0). Status: owner answered all questions 2026-11-30 (§5); code goes in a later release,
+after LT-18's game integration (§6, Q7).
 
 Owner idea (2026-11-30): a longer map with the lighthouse in the centre. West: the mainland, with
 water above and below it. East: a chain of islands sinking into the sea. Deep Ones and floods come
@@ -43,11 +44,10 @@ x:  0 ............................ Lx ........................... W-1
 (`E` = land entry on the west edge, `S` = sea entry, `^` = the ROCK spine; a sketch, not a
 generated map.)
 
-- **Size (Q1).** Proposed `57 x 18` hex: two `p1_large` halves (32 columns each, minus the L zone
+- **Size (Q1, decided).** `57 x 18` hex: two `p1_large` halves (32 columns each, minus the L zone
   and the sea band they no longer need on the inner side) around a centre column `Lx = 28`. Each
   side then has about today's route lengths, so LT-141's measured thresholds (C4 20-52 hex) and
-  reject rates stay meaningful per side. Alternative `45 x 18` (sides of 22): shorter waves, but
-  routes near C4's `Lmin` 20.
+  reject rates stay meaningful per side.
 - **Lighthouse.** Fixed column `Lx = W / 2`, row drawn in the middle half (as today's L zone,
   with `l_zone_x` replaced by the fixed column).
 - **Spine.** Every cell of column `Lx` except `L` is ROCK. The two channel networks therefore meet
@@ -90,8 +90,7 @@ generated map.)
     cells (C1/C2 re-checked after) and adds flood sources (SEA next to CHANNEL) in the outer band
     only, which pulls the flood front a little east-to-west but never past `sink_from`.
   - The ring channels around a drowned island read as causeways over shoals: "the chain sinks".
-- **Height (Q6)**: optionally, outer islands also draw lower in b2 (`h` 0.1 instead of 0.2).
-  Not proposed for the first cut (one more picking plane in `TerraceBuilder.LEVELS`).
+- **Height (Q6, decided)**: drowned islands only; no lower terrace level for outer islands.
 
 ### 1.4 Generator steps (one attempt)
 
@@ -147,16 +146,17 @@ gets its own pinned digests (computed by running the code).
   side is a load error (`_check_routes`, reported at `waves[i].groups[j].route`).
 - **`"flood"`** (LT-18 §6.6) is allowed only on `side: "sea"`; the land block (§3) only on
   `side: "land"`.
-- **Enemy fronts**: `enemies.json` gains an optional `"fronts"` list (default both). Proposed:
-  `deep_one` (and Dagon later) `["sea"]`; a `deep_one` group in a land wave is a load error.
+- **Enemy fronts**: `enemies.json` gains an optional `"fronts"` list (default both). Decided (Q4):
+  `deep_one` (and Dagon later) `["sea"]`, `shoggoth` `["land"]`, cultists, hybrids and
+  night-gaunts both; a group whose type lacks the wave's side is a load error.
   Flyers start at their side's entries (`SimRoute.straight` from the side's entry cell).
 - **Telegraph**: at dawn `route_next` (LT-109) already plans only the next wave's groups, so the
   highlighted routes show one side. Added: a side marker in the HUD ("from the sea" / "from the
   land") and the camera pan of §4.5.
 
-### 2.3 Which side each wave takes (Q3)
+### 2.3 Which side each wave takes (Q3, decided: fixed in data)
 
-Proposed: fixed in data (balance reproducible, lab-tunable). Mechanical first cut from today's
+Fixed in `waves.json` (balance reproducible, lab-tunable). Mechanical first cut from today's
 waves: sea if the wave lists Deep Ones, else land.
 
 | Wave | Content today | Side |
@@ -169,86 +169,74 @@ waves: sea if the wave lists Deep Ones, else land.
 | 6 | 30 cultists, 5 Deep Ones, 14 hybrids | sea |
 | 7 | shoggoth, 30 cultists, 16 hybrids, 8 gaunts | land |
 | 8 | 28 hybrids, 22 gaunts, 5 Deep Ones | sea |
-| 9 | shoggoth, 46 cultists, 18 hybrids, 6 Deep Ones, 10 gaunts | sea |
-| 10 | 2 shoggoths, 46 cultists, 18 hybrids, 6 Deep Ones, 16 gaunts | sea |
+| 9 | shoggoth, 46 cultists, 18 hybrids, 6 Deep Ones, 10 gaunts | sea (conflict) |
+| 10 | 2 shoggoths, 46 cultists, 18 hybrids, 6 Deep Ones, 16 gaunts | sea (conflict) |
 
-That is 4 land / 6 sea with the last three at sea; moving wave 9's Deep Ones into the land block
-(as rift creatures, §3) would make it land. The owner picks; the lab checks.
+**Conflict with Q4**: waves 9 and 10 list both shoggoths (land only) and Deep Ones (sea only), so
+neither side loads as written. Task T14 (data) has to split them; the simplest cut is wave 9 land
+(its Deep Ones become rift spawns of an existing land type) and wave 10 sea (its shoggoths become
+hybrids of equal HP budget), for the owner to confirm with the lab numbers.
 
-## 3. Land-side flood analogue (proposals; the owner picks)
+Before that fix the table is 4 land / 6 sea with the last three at sea; moving wave 9's Deep Ones into the land block
+(as rift creatures, §3) would make it land. The owner sets the shipped table (task T14); the lab
+checks.
 
-What the flood does (LT-18 §6), as the template: a per-wave strength (`V`) that grows with the wave
-and difficulty; a front that creeps toward `L` and stops at the floor (`floor_cells` 6); a day
-telegraph that the player can change with barricades; spawns on cells with routes from there.
+## 3. Land-side mechanic: rifts (Разрывы, owner Q2)
 
-### 3.1 Option A: Rifts (Разрывы) — owner's idea
+The flood (LT-18 §6) is the template: a per-wave strength that grows with the wave and difficulty,
+a front that creeps toward `L` and stops at the floor (`floor_cells` 6), a day telegraph the player
+can answer, spawns on cells that then walk the route field.
+
+### 3.1 Rule
 
 - **Lore.** The lighthouse's light is a ward; where it fails, the moor's old stones remember
   what stood beyond them. On land nights reality tears close to the lighthouse and things climb
-  through. Light keeps reality whole.
-- **Spread rule (the analogue of `V`).** The block
-  `"rift": {"count": 3, "near": 12, "spread": 4, "spawns": [{"type": "...", "count": 6}],
-  "at_s": 10, "open_s": 8}`. Rift sites are land-side CHANNEL cells (pockets included) with
-  route-field cost in `[near', near' + spread]`, where `near' = max(floor_cells, near / difficulty
-  mult)`, so harder waves tear closer to `L` and stop at the floor, as the flood does. Sites are
-  drawn on a new `RIFT` stream (appended last in `SimRng`, LT-109 §2.7 rule), spaced `>= 3` steps
-  apart, never on a barricade. Spawn counts are split over the sites by largest remainder (no RNG).
-- **Counterplay (the analogue of barricades shaping water).** A candidate cell inside any
-  tower's light radius at plan time (`LightRules.covers`, LT-70) is excluded; lit cells are
-  used only when unlit candidates run out (lowest index first). Building or selling a lit tower by
-  day moves the rift band, shown live.
-- **Telegraph.** Day: the candidate band as a faint violet hatch (`rift_preview()`, like
-  `flood_preview()`), updated as towers change. Freeze at wave start; the drawn sites pulse for
-  `at_s`, open (`RIFT_OPEN` event), spawn during `open_s`, close (`RIFT_CLOSE`).
-- **Towers.** No effect (recommended, as LT-18 §6.5 (a)). Option: each open rift is a horror
-  source (sanity drain 0.2/s, the existing `horror_drain` path).
-- **Routes.** Each creature takes the route from its cell via the field (LT-18 §3), like flood
-  Deep Ones; barricades between a rift and `L` still stop it; creatures in a pocket walk out.
-  Entry groups of the same wave still come from the land edge.
-- **Benefit**: owner's own idea; distinct from the flood (point sources near `L`, not a front from
-  the edge); no spreading sim (a band filter on the route field); uses light, which the player
-  already manages. **Risk**: spawns near `L` skip the land chokepoints, so towers near the centre
-  matter more (§4.4); light exclusion can be gamed by lighting the whole band (fallback keeps
-  it bounded); a new creature type may be wanted (Q4).
+  through. Light does not close a tear, but it thins what comes through it.
+- **Data** (land waves only):
+  `"rift": {"count": 3, "near": 12, "spread": 4, "spawns": [{"type": "hybrid", "count": 6}],
+  "at_s": 10, "open_s": 8}`. `spawns` uses existing land types (Q4).
+- **Band.** Candidate cells: land-side CHANNEL cells (pockets included, ENTRY and `L` excluded)
+  with route-field cost in `[near', near' + spread]`, `near' = max(floor_cells,
+  floor(near / difficulty_mult))`, so harder waves tear closer to `L` and stop at the floor.
+- **Sites, drawn at dawn.** At `_begin_build` of the day before a land wave (the moment
+  `route_next` is planned, LT-109 §2.6), on the dawn field (no barricades placed yet that day),
+  `count` sites are drawn on a new `RIFT` stream (appended last in `SimRng`): repeatedly
+  `pick` from the candidates in ascending `grid.index`, then drop candidates within 2 steps of
+  the pick. Fewer candidates than `count` gives fewer sites (logged, no crash). The sites are then
+  fixed for that day and night: later barricades do not move them, and a barricade may not be
+  placed on a site cell (placement check, like the floor ban).
+- **Light never touches the draw.** Sites are drawn before and independently of any light test,
+  so the `RIFT` stream makes exactly the same draws whatever the player builds; light changes only
+  counts. The golden-style determinism pins rest on this.
+- **Base counts.** Each `spawns` entry's `count` is split over the sites by largest remainder
+  (ties to the lower site index), no RNG: `n[i][t]` per site `i` and type `t`.
+- **Halving (owner Q8: "Свет режет спавн вдвое").** A site is *lit* when any tower's light covers
+  it (`LightRules.covers(grid, site, tower_light_radius, tower_pos)`, LT-70; the rotating
+  lighthouse beam does not count, it would make the result depend on the beam angle at one tick).
+  The lit test runs once, **at wave start** (`freeze`), on the towers standing then; towers built
+  during the night do not change it (as the flood set is frozen at rise). A lit site spawns
+  `ceil(n[i][t] / 2)` = `(n + 1) / 2` in integers of each type; an unlit one spawns `n[i][t]`.
+  - **Per rift, per type**: halving is applied to each site's own share, so lighting one of three
+    sites removes about a sixth of the wave's rift spawns, not half. The removed creatures are
+    not moved to other sites.
+  - **Round up** so a lit rift always yields at least one creature of each type it had: a lit
+    1-creature rift is weakened, never closed (closing would be the exclusion the owner rejected).
+- **Timeline.** `at_s` after wave start the sites open (`RIFT_OPEN`, with the lit flag); each spawns
+  its count evenly over `open_s` (first at open, interval `open_s / count`); then `RIFT_CLOSE`.
+  Each creature takes the route field route from its site (LT-18 §3), like flood Deep Ones;
+  barricades between a site and `L` still stop it; creatures in a pocket walk out. The wave's entry
+  groups still come from the land edge.
+- **Towers.** No effect on towers.
 
-### 3.2 Option B: Moor fog (Мгла с пустоши)
+### 3.2 Telegraph
 
-- **Lore.** A grey fog rolls off the moor; when it thins, the things that walked inside it
-  are already on the roads.
-- **Spread rule.** LT-18 §6.1 exactly, with the land edge as the source instead of the sea:
-  volume `V` in cells, priority flood over land CHANNEL/ENTRY, barricades' `water_weight_cells`
-  push it to detours, pockets soak it up, floor stops it. Spawn gradient §6.3 (falloff from the
-  edge). Block `"fog": {"volume", "spawns", "at_s"}`.
-- **Telegraph.** As the flood: day forecast outline, rise, peak spawns, recede.
-- **Towers.** None (as the flood). Option: towers in or next to fog lose their light radius while
-  it stands (a light-system modifier; LT-18 §6.5 (c) rejected the analogue for water).
-- **Routes.** As flood Deep Ones.
-- **Benefit**: one `flood_rules` with a source-set parameter serves both sides; symmetric and
-  already understood. **Risk**: reads as a re-skin of the flood, not a second idea; nothing near
-  `L` changes.
-
-### 3.3 Option C: Ghoul burrows (Норы гулей)
-
-- **Lore.** Ghouls dig under the moor (Pickman, the Dream-Quest); the ground cracks where they
-  will come up.
-- **Spread rule.** A burrow takes a land entry route and skips `depth` cells underground: its exit
-  is the route cell at cost `entry_cost - depth`, clamped at the floor; `depth` grows per wave and
-  with difficulty. Creatures spawn at the entry, travel underground (untargetable, not drawn,
-  counted for wave end) at their speed, and surface at the exit.
-- **Telegraph.** Day: cracked ground on the exit cell. A barricade on the exit cell collapses
-  the burrow: they surface at the nearest earlier route cell instead.
-- **Towers.** None. **Routes.** Barricades between the entry and the exit are bypassed.
-- **Benefit**: a genuinely different threat (bypass, not spawn); strong lore. **Risk**: a new
-  enemy state (underground) in movement, targeting, the view and the bot; it bypasses the
-  chokepoints the player built, which tends to feel unfair; most code of the three.
-
-### 3.4 Recommendation
-
-**Option A (rifts)**, no tower effect, light exclusion as the counter-lever, spawning an
-existing land type in the first cut (Q4 decides whether a new creature follows). It is the
-owner's idea, the cheapest in code (a band filter plus one RNG stream), and it gives the land side a
-different shape of threat from the sea side. B is the fallback if the owner wants symmetry with the
-least new concept; C is not proposed for the first cut.
+- **Day**: each drawn site is a dark violet crack with a count badge (`6`). When a tower's light
+  covers it, the crack is drawn half-closed with the light's tint and the badge shows the halved
+  count (`3`); this updates live as towers are built, sold or upgraded (light radius), through a
+  `rift_preview()` query returning `{cell, counts, lit}` per site. The day preview uses the same
+  lit test as the freeze, so the number shown at the end of the day is the number spawned.
+- **Night**: at wave start the badges freeze; at `at_s` the cracks open (lit ones smaller, with a
+  light rim), and close after `open_s`.
 
 ## 4. Impact
 
@@ -259,6 +247,8 @@ least new concept; C is not proposed for the first cut.
   side routes, so the telegraph and the frozen plan need no change beyond the side filter (§2.2).
 - `RouteProvider.ids()`: `land_*` then `sea_*`; `ids()[0]` is the default only on maps without
   `two_front`.
+- Rift sites use the dawn field for the band; their creatures use the frozen wave field for
+  routes (a barricade built by day can lengthen their walk, never move the site).
 
 ### 4.2 Chokepoint metric (`sim/mapgen/chokepoint_metric.gd`)
 
@@ -266,100 +256,120 @@ least new concept; C is not proposed for the first cut.
   shared trunk and its own length bounds).
 - New **C8 side balance**: the longest route of one side over the shortest of the other
   `<= c4_ratio_pct` (default 200), so neither front is a sprint.
+- New **C9 rift room**: the land side has at least `rift_count_max` cells (default 3) in the
+  band `[floor_cells, floor_cells + spread]` spaced 2 steps apart, so the hardest band still
+  holds every site.
 - Reported, not constrained: the **centre overlap** = buildable cells within `R` of both trunks.
 - The report (`tools/mapgen/mapgen_report.gd`) prints every per-route field with a side tag and
-  per-side medians; the viewer (`tools/proto/map_viewer.gd`) colours the sides' networks and drowned
-  islands.
+  per-side medians; the viewer (`tools/proto/map_viewer.gd`) colours the sides' networks and
+  drowned islands.
 
 ### 4.3 Bot (`tools/bot/`)
 
-`bot_placement.gd` already scores cells against `planned_route_cells()` (LT-109 §2.8), so it
-builds for the next wave's side with no change. That is also its weakness: it never builds for
-the other side in advance. Proposed: no new strategy in the first cut; the lab shows whether a
-"both sides" scorer is needed.
+`bot_placement.gd` scores cells against `planned_route_cells()` (LT-109 §2.8), so it builds for
+the next wave's side with no change. It does not know about rifts: a tower next to a site scores
+only for the route cells it sees. Proposed: none in the first cut; the lab reports the share of
+lit sites per run, and if it stays near 0 a scorer term "covers a rift site" (worth `n/2`
+creatures) is added.
 
 ### 4.4 Balance lab (`tools/balance/`)
 
-- The lab plays `data/map.json`; it gets a two-front map by a variant that replaces the map file
-  (or a `--map-seed` option once maps are generated per run). Lab maps come from fixed seeds.
-- **Centre dominance** is the main risk: towers next to `L` see both trunks and the rifts, so the
-  best play may be "build only at the centre". Non-saturating metrics added to the report:
-  share of kills by towers within `R` of `L`, wave reached, lighthouse HP left (local rule).
+- The lab plays `data/map.json`; it gets a two-front map by a variant that replaces the map file.
+  Lab maps come from fixed seeds.
+- **Centre dominance** is the main risk: towers next to `L` see both trunks, and rifts tear close
+  to `L` too. Non-saturating metrics added to the report: share of kills by towers within `R` of
+  `L`, **share of lit rift sites**, rift creatures spawned vs base, wave reached, lighthouse HP
+  left.
 - First sweeps (double/halve): `near` (12 -> 24 / 6), rift `count` (3 -> 6 / 1 or 2), `sink_pct`
-  (60 -> 100 / 30), and the side table of §2.3 against an all-sea control.
-- Per-side idle towers halve the effective defence per wave, so economy (`economy.json`) is
-  likely re-tuned after; LT-169 (full refund by day) interacts and is measured with it.
+  (60 -> 100 / 30), and the side table of §2.3 against an all-sea control. The halving factor is
+  the owner's rule, not a lab knob.
+- Per-side idle towers halve the effective defence per wave, so `economy.json` is likely re-tuned
+  after; LT-169 (full refund by day) interacts and is measured with it.
 
 ### 4.5 b2 view (`scenes/board/`)
 
-- At fit zoom a 57-wide map would give far-row cells of roughly half today's 16-21 px tap height
-  (LT-128 §6), under the tap bar. Proposed (Q5): **zoom 1 fits the active side plus `L`** (about 31
-  columns, near today's 32) and the camera eases to the next wave's side at dawn; pan covers the
-  whole map; a zoom-out step below 1 shows the whole map as an overview (picking works at any zoom,
-  so building there is allowed).
+- Camera (Q5, decided: the active side): **zoom 1 fits the active side plus `L`** (about 31
+  columns, near today's 32, so LT-128 §6's far-row tap height holds); at dawn the camera eases to
+  the next wave's side; pan covers the whole map; a zoom-out step below 1 shows the whole map as an
+  overview (picking works at any zoom, so building there is allowed).
 - Terraces (LT-162): mainland ISLAND at `H` 0.2, east islands at `H`, ROCK spine 0.3. Drowned
-  islands are SEA, so the chain visibly thins eastward with no new level. Q6 covers an extra lower
-  level.
+  islands are SEA (Q6, decided), so the chain thins eastward with no new level.
 - Looks per side: CHANNEL as road/mud on land, as wet sand/shoal at sea; ISLAND as moor/fields vs
   rock; `CellLook` picks by the §1.1 side rule (presentation only).
+- Rift layer: ground-level cracks and badges (§3.2) in the board SubViewport, the creatures as
+  ordinary upright figures.
 
 ### 4.6 Tests and golden replays
 
 - **Golden: no regen.** Golden data and the v1 map have no `two_front` and no `side`, so every
   path is today's; a test pins that a wave without `side` on a v1 map plans exactly today's routes.
 - New pins: generator digests of the `two_front` preset (computed, never typed); spine and the
-  "networks meet only at L" property; per-side C3/C4/C8; sinking leaves the route field identical
-  (field digest before vs after); waves `side` parsing and its load errors (missing side on a
-  two-front map, a route or flood of the wrong side, a sea-only enemy on land); round-robin group
-  routes; rift band, light exclusion, floor clamp and largest-remainder counts; RIFT stream
-  appended last (existing streams' draws unchanged).
-- Controls (6-8 per task, CLAUDE.md): e.g. drop the per-side 5c keep (one side vanishes), drop the
-  spine (a land route crosses to the sea side), drop light exclusion (a rift opens on a lit cell),
-  drop the floor clamp (a rift below `floor_cells`).
+  "networks meet only at L" property; per-side C3/C4/C8/C9; sinking leaves the route field
+  identical; waves `side` parsing and its load errors (missing side on a two-front map, a route
+  or flood of the wrong side, a type without the wave's front); round-robin group routes; rift
+  band and floor clamp; largest-remainder split; halving rounds up per site and type (1 -> 1,
+  5 -> 3, 6 -> 3); the `RIFT` draws are identical with and without a lit site; a tower built at
+  night does not change the frozen counts; `rift_preview()` counts equal spawned counts.
+- Controls (6-8 per task): drop the per-side 5c keep (one side vanishes); drop the spine (a land
+  route crosses to the sea side); round down instead of up (a lit 1-rift spawns 0); test light at
+  open instead of at freeze (a night tower halves); let light reorder the draw (the stream test
+  fails); drop the floor clamp (a site below `floor_cells`).
 
-## 5. Owner questions
+## 5. Owner decisions (2026-11-30)
 
-- **Q1 Map size.** (a) 57x18, two p1_large halves (recommended: per-side thresholds stay
-  measured; risk: needs the side-fit camera, Q5). (b) 45x18 (fits better; routes near `Lmin`).
-- **Q2 Land mechanic.** (a) Rifts near the lighthouse, light keeps them away (recommended).
-  (b) Moor fog, the flood from the land edge. (c) Ghoul burrows that skip part of the route.
-- **Q3 Side per wave.** (a) Fixed in `waves.json`, table §2.3 as the start (recommended:
-  reproducible). (b) Drawn per run from a seeded stream (variety; harder to balance).
-  (c) Strict alternation.
-- **Q4 Roster per side.** Deep Ones sea only, cultists and hybrids both, night-gaunts both (from
-  their side), shoggoth land (proposed). Rift creatures: reuse an existing type first
-  (recommended) or a new land creature now.
-- **Q5 Camera.** (a) Fit the active side plus `L`, ease to the next side at dawn, overview zoom-out
-  (recommended). (b) Fit the whole map (tap targets too small at 57 wide).
-- **Q6 Sinking look.** (a) Drowned islands only (recommended: no view change). (b) Also a lower
-  terrace level for outer islands.
-- **Q7 Order of work.** LT-18's game integration (MapDef v2 kinds, field routes, flood, barricades)
-  has no tasks yet and this task depends on it. (a) Create and ship the integration first, then
-  this (recommended: one change at a time). (b) Build the two-front layout into the integration.
-- **Q8 Rifts and light (if Q2 a).** (a) Lit cells excluded (recommended). (b) No light rule.
-  (c) Light halves a rift's spawns.
+- Q1 map size: "57x18 (Recommended)".
+- Q2 land mechanic: "Разрывы (Recommended)" (rifts near the lighthouse; fog and ghoul burrows
+  dropped).
+- Q3 side per wave: "Фикс. в waves.json (Recommended)".
+- Q4 roster: "Ростер + старый тип (Recommended)" (Deep Ones sea only, shoggoth land only,
+  cultists, hybrids and night-gaunts both; rifts spawn an existing type). Finding: waves 9-10
+  conflict, §2.3.
+- Q5 camera: "Активная сторона (Recommended)".
+- Q6 sinking look: "Только утонувшие (Recommended)".
+- Q7 order: "Сначала LT-18 (Recommended)": LT-18's game integration ships first (§6.1).
+- Q8 rifts and light: "Свет режет спавн вдвое" (not the recommended exclusion): a lit cell does
+  not exclude a rift, it halves that rift's spawns (§3.1).
 
-## 6. Proposed implementation tasks (one kind of work each)
+## 6. Implementation tasks (one kind of work each)
 
-Prerequisite (Q7): LT-18 integration tasks (MapDef v2, `FieldRouteProvider`, flood rules), not in
-the tracker yet.
+### 6.1 LT-18 game integration (first, Q7)
 
-| # | Kind | Task | Files (rough) |
-|---|---|---|---|
-| 1 | code | Two-front generator preset: spine, coast water, per-side 5c and steps 7-10, sinking | `sim/mapgen/map_generator.gd`, `map_gen_params.gd`, `gen_map.gd` (side helper, `two_front` in the dict) |
-| 2 | code | Metric per side (C3, C4, C8, centre overlap) | `sim/mapgen/chokepoint_metric.gd` |
-| 3 | tests | Generator and metric pins and controls (§4.6) | `tests/map_generator_test.gd`, new `tests/two_front_layout_test.gd` |
-| 4 | code | Mapgen report and viewer per side | `tools/mapgen/mapgen_report.gd`, `tools/proto/map_viewer.gd`, `scripts/mapgen-report.sh` |
-| 5 | measure | Reject rate, p95 time, per-side metric medians over 200 seeds; viewer screenshots for the owner | `docs/design/LT-168/` |
-| 6 | code | Map fronts and wave `side`: parse, round-robin routes, cross-checks, enemy `fronts`, flyers per side | `sim/defs/map_def.gd`, `waves_config.gd`, `enemy_def.gd`, `sim/config.gd`, `sim/core/systems/route_system.gd`, `spawn_system.gd` |
-| 7 | tests | Side parsing, load errors, round-robin, golden byte-identical | `tests/waves_config_test.gd`, `tests/route_*`, new `tests/two_front_waves_test.gd` |
-| 8 | code | Land mechanic (rifts if Q2 a): rules, RIFT stream, preview query, events, snapshot | new `sim/rules/rift_rules.gd`, `sim/core/wave_director.gd`, `spawn_system.gd`, `sim/kernel/sim_rng.gd`, `sim/core/simulation.gd`, `sim/view/*` |
-| 9 | tests | Rift band, light exclusion, floor clamp, counts, stream order | new `tests/rift_rules_test.gd`, `tests/rift_spawn_test.gd` |
-| 10 | code | View: side fit and dawn ease, overview zoom, side HUD marker, per-side looks, rift and side telegraph layers | `scenes/board/board_camera.gd`, `board_projection.gd`, `board.gd`, `cell_look.gd`, `fx_layer.gd`, `scenes/ui/*` |
-| 11 | tests | View pins (fit rect per side, ease target, looks by side) | `tests/board_b2_game_test.gd`, new `tests/board_two_front_test.gd` |
-| 12 | code | Lab: two-front map variant, centre-kill share and wave-reached metrics | `tools/balance/balance.py`, `tools/bot_runs.gd`, `tools/balance/variants/` |
-| 13 | measure | Lab sweeps of §4.4 (double/halve), the side table vs an all-sea control | `docs/design/LT-168/` |
-| 14 | data | Waves `side` column and land blocks with the owner's numbers | `data/waves.json`, `data/enemies.json`, `data/map.json` |
+The fixed map in `data/map.json` stays the game's map until per-run generation (LT-18 §9) is
+asked for; a generated map is exported into it.
 
-Order: 1-5 (the map, measurable alone in the viewer), then 6-7, 8-9, 10-11, 12-14. Tasks 1-5
-need no game integration; 6 onward need the prerequisite.
+| # | Kind | Task | Depends on | Files (rough) |
+|---|---|---|---|---|
+| I1 | code | MapDef v2: kinds `~#.^SL`, entries and a route id per entry, connectivity check; v1 maps parse to today's state | - | `sim/defs/map_def.gd`, `sim/config.gd` |
+| I2 | tests | MapDef v2 parsing, errors, v1 byte-identical | I1 | `tests/map_def_test.gd` |
+| I3 | code | Field routes in the game: `FieldRouteProvider` over `RouteField`, per-entry routes, plan at dawn / freeze at wave start, `planned_routes()`, `ROUTE_PLANNED` | I1 | `sim/grid/`, `sim/mapgen/route_field.gd`, `sim/core/systems/route_system.gd`, `spawn_system.gd`, `simulation.gd` |
+| I4 | tests | Field ties, a one-path map gives today's cells, golden unchanged | I3 | `tests/route_*` |
+| I5 | code | Board for map v2: ROCK at `ROCK_H`, channel/island looks, route highlight layer | I1, I3 | `scenes/board/terrace_builder.gd`, `board.gd`, `cell_look.gd` |
+| I6 | tests | View pins for I5 | I5 | `tests/board_*` |
+| I7 | code | Barricades in the sim: `data/barricades.json`, build/repair/remove + `can_*`, breach weight into `extra_cost`, stop and breach in `move()`, cap, floor ban | I3 | `sim/defs/`, `sim/core/sim_state.gd`, `spawn_system.gd`, `simulation.gd`, `data/barricades.json` |
+| I8 | code | Barricades in the view: sprite with HP, picker entry | I5, I7 | `scenes/board/`, `scenes/ui/` |
+| I9 | tests | Barricades: weights switch routes, breach, cap, floor ban, view | I7, I8 | `tests/barricade_*` |
+| I10 | code | Flood in the sim: priority flood with volume, floor, gradient, wave `"flood"` block, `FLOOD` stream, `flood_preview()`, `FLOOD_*` events | I3, I7 | new `sim/rules/flood_rules.gd`, `wave_director.gd`, `waves_config.gd`, `sim_rng.gd` |
+| I11 | code | Flood in the view: forecast outline, rise/peak/fall layer | I5, I10 | `scenes/board/fx_layer.gd`, new flood layer |
+| I12 | tests | Flood: volume, pockets, floor, gradient counts, stream order, view | I10, I11 | new `tests/flood_*` |
+| I13 | code | Bot and lab for map v2: exposure scoring, barricade policy, map variant | I3, I7 | `tools/bot/`, `tools/bot_runs.gd`, `tools/balance/` |
+| I14 | measure | Lab on an exported generated map, wave 2 flood check (LT-18 Q12) | I10, I13 | `docs/design/LT-18/` |
+| I15 | data | Export the shipped map, flood blocks with the owner's numbers | I14 | `data/map.json`, `data/waves.json` |
+
+### 6.2 Two-front map (after 6.1)
+
+| # | Kind | Task | Depends on | Files (rough) |
+|---|---|---|---|---|
+| T1 | code | Two-front generator preset: spine, coast water, per-side 5c and steps 7-10, sinking | - (generator is standalone) | `sim/mapgen/map_generator.gd`, `map_gen_params.gd`, `gen_map.gd` |
+| T2 | code | Metric per side (C3, C4, C8, C9, centre overlap) | T1 | `sim/mapgen/chokepoint_metric.gd` |
+| T3 | tests | Generator and metric pins and controls | T1, T2 | `tests/map_generator_test.gd`, new `tests/two_front_layout_test.gd` |
+| T4 | code | Mapgen report and viewer per side | T2 | `tools/mapgen/mapgen_report.gd`, `tools/proto/map_viewer.gd` |
+| T5 | measure | Reject rate, p95 time, per-side medians over 200 seeds; viewer screenshots | T4 | `docs/design/LT-168/` |
+| T6 | code | Fronts and wave `side`: map flag, parse, round-robin routes, cross-checks, enemy `fronts`, flyers per side | I3, I10, T1 | `sim/defs/map_def.gd`, `waves_config.gd`, `enemy_def.gd`, `sim/config.gd`, `route_system.gd`, `spawn_system.gd` |
+| T7 | tests | Side parsing, load errors, round-robin, golden byte-identical | T6 | new `tests/two_front_waves_test.gd` |
+| T8 | code | Rifts in the sim: band, dawn draw on `RIFT`, split, halving at freeze, open/close, `rift_preview()`, events, snapshot | T6, I7 | new `sim/rules/rift_rules.gd`, `wave_director.gd`, `spawn_system.gd`, `sim_rng.gd`, `simulation.gd`, `sim/view/*` |
+| T9 | tests | Rift rules and spawns (§4.6 list) | T8 | new `tests/rift_rules_test.gd`, `tests/rift_spawn_test.gd` |
+| T10 | code | View: side fit, dawn ease, overview zoom, side HUD marker, per-side looks, rift layer | T6, T8, I5, I11 | `scenes/board/board_camera.gd`, `board_projection.gd`, `board.gd`, `cell_look.gd`, `scenes/ui/*` |
+| T11 | tests | View pins (fit rect per side, ease target, looks by side, rift badges) | T10 | new `tests/board_two_front_test.gd` |
+| T12 | code | Lab: two-front variant, centre-kill share, lit-rift share, wave reached | T8, I13 | `tools/balance/balance.py`, `tools/bot_runs.gd`, `tools/balance/variants/` |
+| T13 | measure | Lab sweeps of §4.4, side table vs an all-sea control | T12, T5 | `docs/design/LT-168/` |
+| T14 | data | Waves `side` and rift blocks (incl. the wave 9-10 split, §2.3), enemy fronts, shipped two-front map | T13 | `data/waves.json`, `data/enemies.json`, `data/map.json` |
