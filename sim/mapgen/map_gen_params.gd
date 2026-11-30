@@ -14,13 +14,14 @@ const KEYS: PackedStringArray = [
 	"island_max", "attempt_cap", "terminal_tries", "tower_range", "choke_k", "choke_e",
 	"c1_m", "c1_s", "c2_g", "floor_cells", "c3_share_pct", "c4_lmin", "c4_lmax",
 	"c4_lmax_square", "c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
+	"fronts", "coast_min", "coast_max", "sink_from", "sink_pct",
 ]
 
 ## Knobs that are counts, distances or thresholds: a negative value has no meaning (and a
 ## negative route_jitter_pct would draw randi_range(0, -j)).
 const NON_NEGATIVE: PackedStringArray = [
 	"route_jitter_pct", "size_rounds", "pocket_sea_steps", "choke_k", "choke_e", "c1_m", "c1_s",
-	"c2_g", "floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
+	"c2_g", "floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover", "sink_pct",
 ]
 
 # --- board --------------------------------------------------------------------------------
@@ -52,6 +53,13 @@ var island_max := 12  ## islands larger than this are split
 var attempt_cap := 50
 var terminal_tries := 8  ## steps 7-9 (terminals, graph, Rq) tried this many times per mesh (R4)
 
+# --- two-front map (LT-168 §1; fronts 1 = the one-front LT-141 generator, the knobs below unused) ---
+var fronts := 1  ## 2: two-front, L on the centre column Lx = width / 2, ROCK spine, land west, sea east
+var coast_min := 1  ## west coast water depth per text column, north and south, in [coast_min, coast_max]
+var coast_max := 3
+var sink_from := 12  ## islands wholly at text x >= Lx + sink_from may drown (§1.3)
+var sink_pct := 60  ## the drowning chance at the east edge, percent (rises linearly from sink_from)
+
 # --- metric (LT-18 §8) --------------------------------------------------------------------
 var tower_range := 3.0  ## R: the rifleman L1 range in cells
 var choke_k := 3  ## K: buildable cells near a chokepoint ...
@@ -82,6 +90,15 @@ static func p1_large() -> MapGenParams:
 	p.width = 32
 	p.height = 18
 	p.entries_max = 4
+	return p
+
+
+## LT-168 §1.1 (owner Q1): 57 x 18 hex, two p1_large halves around the centre column Lx = 28;
+## 1-4 entries per side.
+static func two_front() -> MapGenParams:
+	var p := p1_large()
+	p.width = 57
+	p.fronts = 2
 	return p
 
 
@@ -181,7 +198,26 @@ func check() -> PackedStringArray:
 		out.append("c3_share_pct at least 0; c4_ratio_pct at least 100")
 	if tower_range <= 0.0:
 		out.append("tower_range: positive")
+	if fronts != 1 and fronts != 2:
+		out.append("fronts: 1 or 2")
+	_check_range(out, "coast", coast_min, coast_max, 0)
+	if sink_pct > 100:
+		out.append("sink_pct: in 0..100")
+	if fronts == 2:
+		var lx := spine_x()
+		if lx < funnel_steps + 2 or width - 1 - lx < funnel_steps + sea_max + 2:
+			out.append("fronts 2: each side needs funnel_steps + 2 columns (and the sea band east)")
+		if 4 * coast_max > height - 2:
+			out.append("coast_max: the mainland needs the middle half of the rows")
+		if sink_from < 1 or lx + sink_from > width - 1:
+			out.append("sink_from: in 1..width - 1 - width / 2")
 	return out
+
+
+## LT-168 §1.1: the spine column (text x) of a two-front map, -1 on a one-front one.
+@warning_ignore("integer_division")
+func spine_x() -> int:
+	return width / 2 if fronts == 2 else -1
 
 
 ## The C4 upper bound for this grid kind: c4_lmax_square on "square", else c4_lmax.

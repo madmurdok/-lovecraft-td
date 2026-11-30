@@ -30,6 +30,12 @@ var trunk: Array[Vector2i] = []
 var required := PackedByteArray()
 var entries_drawn := 0
 var layout_error := ""
+## LT-168 two-front maps: the flag (§2.1; the side of a cell is derived from it, never stored),
+## then per side (west, east) the F cell and the trunk cells L -> F. `funnel` is then the east F
+## and `trunk` the west trunk followed by the east one. Empty on one-front maps.
+var two_front := false
+var funnels: Array[Vector2i] = []
+var trunks: Array = []  ## of Array[Vector2i]
 
 
 ## A `width` x `height` map of `kind`, all ISLAND; null for an unregistered kind.
@@ -109,8 +115,26 @@ func rows() -> PackedStringArray:
 
 
 ## The map.json shape (`width`, `height`, `grid`, `rows`) LT-109's MapDef v2 parses.
+## A two-front map adds "two_front": true (LT-168 §2.1); a one-front map has no such key.
 func to_map_dict() -> Dictionary:
-	return {"width": width, "height": height, "grid": grid.kind(), "rows": Array(rows())}
+	var out := {"width": width, "height": height, "grid": grid.kind(), "rows": Array(rows())}
+	if two_front:
+		out["two_front"] = true
+	return out
+
+
+## LT-168 §1.1: the spine column (text x) of a two-front map, -1 on a one-front one.
+@warning_ignore("integer_division")
+func spine_x() -> int:
+	return width / 2 if two_front else -1
+
+
+## LT-168 §1.1: the side of `cell`, sign(text x - spine): -1 west (land), 1 east (sea), 0 on the
+## spine; always 0 on a one-front map.
+func side_of(cell: Vector2i) -> int:
+	if not two_front:
+		return 0
+	return signi(grid.text_of(cell).x - spine_x())
 
 
 ## Every pocket cell, in ascending grid.index.
