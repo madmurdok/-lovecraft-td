@@ -622,6 +622,54 @@ class HpTableTest(unittest.TestCase):
                          old.split("\nVariants:")[0].rstrip("\n"))
 
 
+class EventsTableTest(unittest.TestCase):
+    """LT-139: the events table built from the RUN lines' `events` dicts."""
+
+    VARIANTS = [{"name": "v", "description": "", "flags": []}]
+
+    def results(self, cells):
+        return {(v, s): {"runs": r, "times": {}} for v, row in cells.items() for s, r in row.items()}
+
+    def test_event_names_are_sorted_and_skip_runs_without_events(self):
+        runs_ = [{"events": {"SHOT": 1, "BLAST": 0}}, {"outcome": "lost"},
+                 {"events": {"AAA": 2}}, {"events": "bad"}]
+        self.assertEqual(balance.event_names(runs_), ["AAA", "BLAST", "SHOT"])
+        self.assertEqual(balance.event_names([]), [])
+
+    def test_event_cell_mean_one_decimal_missing_name_counts_zero_old_logs_skipped(self):
+        runs_ = [{"events": {"SHOT": 1}}, {"events": {"SHOT": 2}}, {"events": {}}]
+        self.assertEqual(balance.event_cell(runs_, "SHOT"), "1.0")  # 3 / 3 runs
+        self.assertEqual(balance.event_cell(runs_, "BLAST"), "0.0")  # carried, absent: 0
+        # a run without `events` is skipped, not counted as 0
+        self.assertEqual(balance.event_cell(runs_ + [{"outcome": "lost"}], "SHOT"), "1.0")
+        self.assertEqual(balance.event_cell([{"outcome": "lost"}], "SHOT"), "-")
+        self.assertEqual(balance.event_cell([], "SHOT"), "-")
+
+    def test_events_table_rows_sorted_by_name_zero_events_dropped(self):
+        res = self.results({"v": {
+            "a": [{"events": {"ZED": 2, "ALPHA": 4, "NEVER": 0}}],
+            "b": [{"events": {"ZED": 0, "ALPHA": 0, "NEVER": 0}}]}})
+        lines = balance.events_table(self.VARIANTS, ["a", "b"], res)
+        self.assertIn("| variant | event | a | b |", lines)
+        rows = [l for l in lines if l.startswith("| v ")]
+        self.assertEqual(rows, ["| v | ALPHA | 4.0 | 0.0 |", "| v | ZED | 2.0 | 0.0 |"])
+
+    def test_events_table_dash_for_a_strategy_without_events_and_empty_without_data(self):
+        res = self.results({"v": {"a": [{"events": {"SHOT": 3}}], "b": [{"outcome": "lost"}]}})
+        rows = [l for l in balance.events_table(self.VARIANTS, ["a", "b"], res)
+                if l.startswith("| v ")]
+        self.assertEqual(rows, ["| v | SHOT | 3.0 | - |"])
+        old = self.results({"v": {"a": [{"outcome": "lost"}]}})
+        self.assertEqual(balance.events_table(self.VARIANTS, ["a"], old), [])
+
+    def test_report_ends_with_events_table_before_variants(self):
+        res = self.results({"v": {"a": [{"outcome": "lost", "waves_survived": 1,
+                                         "events": {"SHOT": 5}}]}})
+        md = balance.report(self.VARIANTS, ["a"], res, 1, 0.5, META)
+        self.assertIn("| v | SHOT | 5.0 |", md)
+        self.assertLess(md.index("Sim events per run"), md.index("Variants:"))
+
+
 # --- 13: run_job ---------------------------------------------------------------------------
 
 def fake_proc(stdout_lines, rc=0, real=4.0, user=2.0, calls=None):
