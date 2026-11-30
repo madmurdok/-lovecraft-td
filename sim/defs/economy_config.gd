@@ -4,9 +4,10 @@ extends RefCounted
 ## lighthouse HP, its beam (LT-26 §1.3), lamp oil and the flare (LT-30 §1.3), and the
 ## Elder Sign shadow (LT-70 §3).
 
-const FIELDS := ["starting_gold", "wave_bonus", "sell_refund_ratio", "relics",
+const FIELDS := ["starting_gold", "wave_bonus", "sell_refund_ratio", "same_day_refund_ratio",
+	"relics",
 	"token_fly_seconds", "ghost_vanish_seconds", "early_night_luck_per_second", "lighthouse", "shadow"]
-const RELIC_FIELDS := ["name", "price"]
+const RELIC_FIELDS := ["name", "price", "color", "rare"]
 const LIGHTHOUSE_FIELDS := ["hp", "beam", "oil", "flare"]
 const BEAM_FIELDS := ["pattern", "turn_t", "reach_cells", "half_width_ratio", "sweep_edges",
 	"levels", "mundane", "occult", "enemy"]
@@ -21,6 +22,9 @@ var starting_gold: int  ## money at the start, >= 0
 var wave_bonus_base: int  ## dawn wage = base + per_wave * wave number
 var wave_bonus_per_wave: int
 var sell_refund_ratio: float  ## share of total spent refunded on sell, 0..1
+## LT-169: share of total spent refunded on selling a tower built this day (it has not
+## survived a night yet), 0..1; sell_refund_ratio applies once a night has passed.
+var same_day_refund_ratio: float
 ## LT-27 §1.1: relic kinds in config order (the order of sale events and HUD rows).
 var relics: Array[RelicKind] = []
 var token_fly_seconds: float  ## kill -> stash credit of a real token, > 0
@@ -42,6 +46,13 @@ class RelicKind:
 	var id: String
 	var name: String  ## non-empty
 	var price: int  ## money per relic, >= 0
+	## LT-140: the token's colour, `color` [r, g, b(, a)] in 0..1; this grey when absent.
+	## Presentation only, the sim never reads it. LT-199: always 4 channels [r, g, b, a] as
+	## plain floats, since sim/ names no Color (sim_boundary_test); scenes/ builds the Color.
+	var color: Array[float] = [0.9, 0.9, 0.9, 1.0]
+	## LT-140: a rare kind (`rare`, default false) gets the larger glint and the chime on its
+	## drop, and counts on the end screen. Presentation only, the sim never reads it.
+	var rare := false
 
 
 ## The lighthouse beam (LT-26 §1.1, §1.3; LT-30 §2: occult has power_mult only).
@@ -112,6 +123,7 @@ static func parse(r: ConfigReader, root: Dictionary) -> EconomyConfig:
 		c.wave_bonus_base = r.req_int(bonus, "base", "wave_bonus", 0)
 		c.wave_bonus_per_wave = r.req_int(bonus, "per_wave", "wave_bonus", 0)
 	c.sell_refund_ratio = r.req_number(root, "sell_refund_ratio", "", 0.0, 1.0)
+	c.same_day_refund_ratio = r.req_number(root, "same_day_refund_ratio", "", 0.0, 1.0)
 	var relics: Variant = r.req_object(root, "relics", "")
 	if relics != null:
 		if relics.is_empty():
@@ -128,6 +140,9 @@ static func parse(r: ConfigReader, root: Dictionary) -> EconomyConfig:
 			k.id = str(id)
 			k.name = r.req_string(ro, "name", rp)
 			k.price = r.req_int(ro, "price", rp, 0)
+			if ro.has("color"):
+				k.color = _color(r, ro["color"], ConfigReader.join(rp, "color"), k.color)
+			k.rare = r.opt_bool(ro, "rare", rp, false)
 			c.relics.append(k)
 	c.token_fly_seconds = r.req_number(root, "token_fly_seconds", "", 0.0, INF, true)
 	var n := r.errors.size()
@@ -312,6 +327,27 @@ static func _parse_oil(r: ConfigReader, o: Dictionary, path: String,
 	c.cap = r.req_int(o, "cap", path, min_cap)
 	c.start = r.req_int(o, "start", path, 0, maxi(c.cap, 0))
 	return c
+
+
+## LT-140: a colour [r, g, b] or [r, g, b, a], each in 0..1, as [r, g, b, a] (alpha 1 when
+## absent); `fallback` on error. LT-199: plain floats, sim/ names no Color.
+static func _color(r: ConfigReader, v: Variant, path: String,
+		fallback: Array[float]) -> Array[float]:
+	var arr: Variant = r.as_array(v, path)
+	if arr == null:
+		return fallback
+	if arr.size() != 3 and arr.size() != 4:
+		r.error(path, "expected 3 or 4 numbers, got %d" % arr.size())
+		return fallback
+	var n := r.errors.size()
+	var ch: Array[float] = []
+	for i in arr.size():
+		ch.append(r.as_number(arr[i], ConfigReader.index(path, i), 0.0, 1.0))
+	if r.errors.size() != n:
+		return fallback
+	if ch.size() == 3:
+		ch.append(1.0)
+	return ch
 
 
 ## The relic kind `id`, or null when unknown.

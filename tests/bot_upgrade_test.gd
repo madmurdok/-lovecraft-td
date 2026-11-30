@@ -32,6 +32,8 @@ const LT30_KEYS := ["lighthouse_level", "flares", "lifts", "oil_bought", "oil_go
 	"lit_tower_ticks", "shadow_tower_ticks", "shadowed_mundane_builds",  # LT-70 §6 appended
 	"crew_hired", "crew_gold", "posts", "post_shots",  # LT-32 §5 appended
 	"madness_entries", "madness_exits"]  # LT-121 §4 appended
+## RUN keys LT-139 appends to every line: the generic event tallies.
+const LT139_KEYS := ["events", "event_deltas", "event_flags"]
 
 var _bot_script: GDScript
 var _bots: Array[Object] = []
@@ -398,12 +400,13 @@ func test_upgrades_off_keeps_building_and_never_upgrades() -> void:
 func test_run_lines_carry_upgrade_keys_only_with_upgrades_on() -> void:
 	# LT-30: --upgrades=0 --lighthouse=0 --flare=0 still prints the LT-30 keys, all zero.
 	var off: Dictionary = _bot(false, false, false).call("_play", "mundane", 1000)
-	assert_array(off.keys()).is_equal(BASELINE_KEYS + LT23_KEYS + LT27_KEYS + LT30_KEYS)
+	assert_array(off.keys()).is_equal(BASELINE_KEYS + LT23_KEYS + LT27_KEYS + LT30_KEYS
+		+ LT139_KEYS)
 	assert_array([off["lighthouse_level"], off["flares"], off["oil_bought"], off["oil_gold"]]) \
 		.is_equal([0, 0, 0, 0])
 	var on: Dictionary = _bot(true).call("_play", "mundane", 1000)
 	assert_array(on.keys()).is_equal(BASELINE_KEYS + LT23_KEYS + LT27_KEYS + LT30_KEYS
-		+ ["upgrades", "upgrade_gold"])
+		+ LT139_KEYS + ["upgrades", "upgrade_gold"])
 	var oil := real_config().economy.oil
 	assert_int(on["oil_gold"]).is_equal(on["oil_bought"] * oil.price)
 	assert_int(on["flares"] * real_config().economy.flare.cost_oil) \

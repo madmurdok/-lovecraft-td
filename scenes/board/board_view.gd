@@ -33,10 +33,10 @@ extends RefCounted
 signal panned  ## the pan changed; Board moves its node to origin()
 
 const CELL := 40.0  ## pixels per cell unit
-const HUD_H := 48.0  ## the HUD bar's height on screen; LT-66: the side overlay starts below it
+const HUD_H := ScreenFrame.HUD_H  ## LT-136: alias of the screen frame's HUD bar height
 const ORIGIN := Vector2(0, HUD_H)  ## the board's top-left on screen: below the HUD bar
 const OFF_BOARD := Vector2i(-1, -1)
-const FOOTER_H := 67.0  ## the footer strip's height at the bottom of the base viewport
+const FOOTER_H := ScreenFrame.FOOTER_H  ## LT-136: alias of the screen frame's footer height
 const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map's edge (px) a pan may show sea
 
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
@@ -50,12 +50,9 @@ var pan := Vector2.ZERO  ## LT-66 §6.1: screen offset of the map (base units); 
 var proj: BoardProjection
 
 
-## LT-66 §6.1: the fixed screen frame the board may occupy (between the HUD bar and the
-## footer, the full base width). It does not move with the pan.
+## LT-66 §6.1: the fixed screen frame the board may occupy; LT-136: ScreenFrame.play_rect.
 static func play_rect() -> Rect2:
-	var w := float(ProjectSettings.get_setting("display/window/size/viewport_width"))
-	var h := float(ProjectSettings.get_setting("display/window/size/viewport_height"))
-	return Rect2(0, HUD_H, w, h - HUD_H - FOOTER_H)
+	return ScreenFrame.play_rect()
 
 
 ## The board's rect on screen for `g` (static so layout helpers can ask without a board).
@@ -313,8 +310,9 @@ func cell_to_world(p_cells: Vector2) -> Vector2:
 
 ## A ground point in cell units -> screen, where the viewer sees it (role P/S over U: picking,
 ## reveal, relic tokens). origin() is added here once; project's frame excludes it.
+## LT-165: on the surface under p (on_surface), so b2 marks sit on a raised top; project(p) in flat.
 func cell_to_screen(p_cells: Vector2) -> Vector2:
-	return origin() + project(p_cells)
+	return origin() + on_surface(p_cells)
 
 
 ## A length in cell units (radius, ring, mark size) -> pixels.

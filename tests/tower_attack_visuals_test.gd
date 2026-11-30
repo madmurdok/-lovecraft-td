@@ -480,9 +480,9 @@ func test_a_missed_shell_lands_off_its_aim() -> void:
 
 
 func test_the_shell_colour_is_its_own_and_marks_the_tower() -> void:
-	assert_bool(EntityLayer.attack_color("shell") == Board.SHELL_COLOR).is_true()
+	assert_bool(EntityLayer.attack_color("shell") == LookCatalog.color("shell")).is_true()
 	for k: String in ["tracer", "harpoon", "wave", "aura", "dynamite"]:
-		assert_bool(EntityLayer.attack_color(k) == Board.SHELL_COLOR).override_failure_message(k) \
+		assert_bool(EntityLayer.attack_color(k) == LookCatalog.color("shell")).override_failure_message(k) \
 			.is_false()
 
 
@@ -595,9 +595,9 @@ func test_shot_kind_of_every_resonator_level_is_beam() -> void:
 
 
 func test_the_beam_colour_is_its_own() -> void:
-	assert_bool(EntityLayer.attack_color("beam") == Board.BEAM_COLOR).is_true()
+	assert_bool(EntityLayer.attack_color("beam") == LookCatalog.color("beam")).is_true()
 	for k: String in ["tracer", "harpoon", "wave", "aura", "dynamite", "shell", "searchlight"]:
-		assert_bool(EntityLayer.attack_color(k) == Board.BEAM_COLOR).override_failure_message(k) \
+		assert_bool(EntityLayer.attack_color(k) == LookCatalog.color("beam")).override_failure_message(k) \
 			.is_false()
 
 

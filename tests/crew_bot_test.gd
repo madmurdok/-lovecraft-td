@@ -13,7 +13,7 @@ const R := SimCommand.CommandResult
 const RIFLE := "rifleman"
 const SEEDS := [1000, 1001, 1002]
 const STRAT := "mundane"
-## One bot wave's worth of ticks (bot_runs.gd TICKS_PER_WAVE = 6 * 60 * 30): a few days and
+## One bot wave's worth of ticks (strategies.json ticks_per_wave = 6 * 60 * 30): a few days and
 ## nights of a mundane run.
 const CAP := 6 * 60 * 30
 

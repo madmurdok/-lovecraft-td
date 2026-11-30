@@ -490,7 +490,7 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a * mad)), 3.0)
 	if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
 		draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
-			_lit(Color(Board.BANISH_COLOR, 0.85 * color.a)), 2.0)
+			_lit(Color(LookCatalog.color("banish"), 0.85 * color.a)), 2.0)
 	if marks.has("vuln"):  # body outline
 		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(MARK_VULN, color.a)), 2.0)
 	if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body
@@ -499,7 +499,7 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 		# U: the slash is a shape in screen px across the body
 		var d := Vector2(1, -1).normalized() * view.cells_to_px(REVEALED_SLASH_CELLS)
 		draw_line(px - d, px + d, mc, 3.0)
-	if game.sim.debug_is_fake_id(e.id):
+	if game.reader.debug_is_fake_id(e.id):
 		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
 	# LT-128 §3.1 (S11 F2): the bar is a local offset above the body, so the figure's scale
 	# places it (a 3D lift, project(p, h), would be scaled by k a second time)

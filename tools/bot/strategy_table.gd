@@ -1,7 +1,7 @@
 extends RefCounted
 ## LT-101: the bot's strategies as data. Loads and validates tools/bot/strategies.json: the
 ## shared tunables (`build_first`, `flare_min_live`; optional `crew_reserve`, `post_min_live`,
-## LT-32) and one row per strategy (build order as
+## LT-32; optional `ticks_per_wave`, `post_tower`, LT-139) and one row per strategy (build order as
 ## `prefix` + `cycle`, L3 `branches`, cap guard `cap_floor` with its `on_blocked` policy,
 ## `buy_sanity`). Read by tools/bot/bot_strategies.gd (the interpreter), tools/bot_runs.gd
 ## (the strategy list), tests/golden_runs.gd and tools/balance/balance.py (by json.load).
@@ -15,7 +15,12 @@ const ROW_KEYS := ["name", "about", "prefix", "cycle", "branches", "cap_floor", 
 const TUNABLE_KEYS := ["build_first", "flare_min_live"]
 ## LT-32 §5: optional tunables -> their default when the file omits them (so older strategy
 ## texts stay valid). crew_reserve 0 plays exactly as with crew off.
-const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4}
+## LT-139: `ticks_per_wave` (the harness's run cap per wave; 6 simulated minutes) moved here
+## from tools/bot_runs.gd.
+const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4, "ticks_per_wave": 10800}
+## LT-139: optional tower-id tunables -> their default. `post_tower`: the tower whose best free
+## cell a night post takes (a post fights as a rifleman); was a literal in bot_strategies.gd.
+const OPTIONAL_TOWER_TUNABLES := {"post_tower": "rifleman"}
 const ON_BLOCKED := ["skip", "fallback"]
 ## A strategy name: lower-case letters, digits and "_", starting with a letter (it is a
 ## --strategies= item, a balance.py log file name part and the golden key bot/<name>/<seed>).
@@ -34,6 +39,10 @@ var flare_min_live := 0
 var crew_reserve := 0
 ## LT-32: live enemies on the map that make the bot deploy its reserve as posts at night.
 var post_min_live := 4
+## LT-139: run cap per wave of the config in ticks (tools/bot_runs.gd _tick_cap); at least 1.
+var ticks_per_wave := 10800
+## LT-139: the tower def id whose placement score picks a night post's cell.
+var post_tower := "rifleman"
 
 
 ## Parses and validates `text` (validation 1-5 of the design); `errors` lists every problem.
@@ -66,6 +75,8 @@ static func default() -> Self:
 ## Validation 6: tower ids against a loaded config. Empty when every id resolves.
 func check_towers(cfg: GameConfig) -> Array[String]:
 	var errs: Array[String] = []
+	if not cfg.towers.has(post_tower):
+		errs.append("tunables.post_tower: unknown tower \"%s\"" % post_tower)
 	for n in names:
 		var r: Dictionary = rows[n]
 		var ids: Array = r.prefix + r.cycle + r.branches.keys()
@@ -123,7 +134,7 @@ func _read_tunables(v: Variant) -> void:
 		errors.append("tunables: must be an object")
 		return
 	for k in v:
-		if k not in TUNABLE_KEYS and k not in OPTIONAL_TUNABLES:
+		if k not in TUNABLE_KEYS and k not in OPTIONAL_TUNABLES and k not in OPTIONAL_TOWER_TUNABLES:
 			errors.append("tunables: unknown key \"%s\"" % k)
 	for k in TUNABLE_KEYS:
 		if not v.has(k):
@@ -139,6 +150,15 @@ func _read_tunables(v: Variant) -> void:
 			errors.append("tunables.%s: must be an integer >= 0" % k)
 		else:
 			set(k, int(v[k]))
+	if ticks_per_wave < 1:
+		errors.append("tunables.ticks_per_wave: must be an integer >= 1")
+	for k: String in OPTIONAL_TOWER_TUNABLES:
+		if not v.has(k):
+			set(k, OPTIONAL_TOWER_TUNABLES[k])
+		elif typeof(v[k]) != TYPE_STRING or v[k] == "":
+			errors.append("tunables.%s: must be a tower id" % k)
+		else:
+			set(k, v[k])
 
 
 func _read_row(i: int, v: Variant) -> void:

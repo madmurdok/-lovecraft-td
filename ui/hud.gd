@@ -9,7 +9,7 @@ extends Control
 ## marks the group (REFRESH_ON, flush), a timer shown in it ticks (on_stepped) or the speed
 ## changes; refresh() syncs every group. Buttons call Game commands.
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by the Game before the HUD enters the tree
 
 var gold_label: Label  ## "Money: $240" (LT-27 §2: money is "gold" internally)
 var relics_label: Label  ## LT-27 §4: "Relics: 12 (≈ $96)", per-kind tooltip; tokens land here
@@ -117,14 +117,14 @@ func _ready() -> void:
 	add_child(fps_label)
 	# LT-32 §4: the crew button in the footer strip right of the FPS readout (the bar has no
 	# room left with buyout and luck shown); never built when crew is off.
-	if game.sim.config.crew_on():
-		crew_button = _button(footer, "CrewButton", game.open_crew_panel)
+	if ctx.config.crew_on():
+		crew_button = _button(footer, "CrewButton", ctx.open_crew_view)
 		crew_button.position = Vector2(CREW_X, 2)
 	# LT-119: by day, "Buy oil" takes the flare's place at the footer's right end (placed by
 	# _refresh_flare), so the purchase is found without opening the lighthouse.
-	var eco := game.sim.config.economy
+	var eco := ctx.config.economy
 	if eco.flare != null and eco.oil != null:
-		buy_oil_button = _button(footer, "BuyOilButton", game.commands.buy_flare_oil)
+		buy_oil_button = _button(footer, "BuyOilButton", ctx.buy_flare_oil)
 	var bar := HBoxContainer.new()
 	bar.name = "Bar"
 	# LT-27: two-line columns (money over relics, phase over lighthouse HP) keep the bar
@@ -139,7 +139,7 @@ func _ready() -> void:
 	gold_label = _label(purse, "GoldLabel")
 	relics_label = _label(purse, "RelicsLabel")
 	relics_label.mouse_filter = Control.MOUSE_FILTER_PASS  # for the per-kind tooltip
-	sell_relics_button = _button(bar, "SellRelicsButton", game.commands.sell_relics)
+	sell_relics_button = _button(bar, "SellRelicsButton", ctx.sell_relics)
 	_gap(bar, "GapLeft")
 	var status := _column(bar, "Status")
 	phase_label = _label(status, "PhaseLabel")
@@ -149,23 +149,23 @@ func _ready() -> void:
 	luck_label.add_theme_color_override("font_color", COLOR_LUCK)
 	luck_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	luck_label.visible = false
-	call_wave_button = _button(bar, "CallWaveButton", game.commands.call_wave)
+	call_wave_button = _button(bar, "CallWaveButton", ctx.call_wave)
 	_gap(bar, "GapRight")
-	speed_button = _button(bar, "SpeedButton", game.toggle_speed)
-	pause_button = _button(bar, "PauseButton", game.toggle_pause)
+	speed_button = _button(bar, "SpeedButton", ctx.toggle_speed)
+	pause_button = _button(bar, "PauseButton", ctx.toggle_pause)
 	sanity_bar = SanityBar.new()
 	sanity_bar.name = "SanityBar"
-	sanity_bar.game = game
+	sanity_bar.ctx = ctx
 	sanity_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(sanity_bar)
 	sanity_bar.item_rect_changed.connect(_place_hostile)
 	# LT-13 exit rule "buyout": shown by refresh() only in madness.
-	buyout_button = _button(bar, "BuyoutButton", game.commands.buy_sanity)
+	buyout_button = _button(bar, "BuyoutButton", ctx.buy_sanity)
 	buyout_button.visible = false
 	# LT-30: the flare and the oil stock in the footer strip, right-aligned to the board's
 	# edge; the FPS readout owns the left end of that strip.
-	if game.sim.config.economy.flare != null:
-		flare_button = _button(footer, "FlareButton", game.commands.fire_flare)
+	if ctx.config.economy.flare != null:
+		flare_button = _button(footer, "FlareButton", ctx.fire_flare)
 		oil_label = _label(footer, "OilLabel")
 		oil_label.add_theme_color_override("font_color", COLOR_LUCK)
 	# LT-23 Q10: just below the HUD strip, under the sanity bar (placed by refresh()).
@@ -183,7 +183,7 @@ func _ready() -> void:
 	box.content_margin_bottom = 2
 	hostile_label.add_theme_stylebox_override("normal", box)
 	add_child(hostile_label)
-	if game.frame_stats != null:
+	if ctx.has_frame_stats():
 		frame_label = Label.new()
 		frame_label.name = "FrameLabel"
 		frame_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -191,7 +191,7 @@ func _ready() -> void:
 		frame_label.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
 		frame_label.position = Vector2(RELIC_SLOT, board_rect().position.y + 2)
 		add_child(frame_label)
-	if game.sandbox:
+	if ctx.is_sandbox():
 		sandbox_label = Label.new()
 		sandbox_label.name = "SandboxLabel"
 		sandbox_label.text = "SANDBOX"
@@ -209,13 +209,14 @@ func _ready() -> void:
 	readout_timer.autostart = true
 	readout_timer.timeout.connect(refresh_readouts)
 	add_child(readout_timer)
-	game.speed_changed.connect(_on_speed_changed)
+	ctx.speed_changed.connect(_on_speed_changed)
 	# LT-14 Whispers jitter: the shader moves only the drawing, so click areas stay put.
-	if game.sanity_fx != null:
+	var jitter := ctx.ui_jitter_material()
+	if jitter != null:
 		for c: CanvasItem in [gold_label, relics_label, hp_label, phase_label,
 				luck_label, call_wave_button, sell_relics_button, speed_button, pause_button,
 				sanity_bar, buyout_button]:
-			c.material = game.sanity_fx.ui_jitter_material
+			c.material = jitter
 
 
 ## LT-78 §1: full sync of every group from the sim (the HUD's initial sync in Game._ready;
@@ -246,7 +247,7 @@ func flush() -> void:
 ## or a flare burn/cooldown runs, re-reads it and rewrites its group only when the shown
 ## whole seconds (or the flare's burning/cooldown/ready state) changed.
 func on_stepped() -> void:
-	if _day_active and SimTime.whole_seconds(game.snapshot.build_ticks_left) != _day_secs:
+	if _day_active and SimTime.whole_seconds(ctx.snapshot.build_ticks_left) != _day_secs:
 		_rebuild(G_PHASE)
 	if _flare_active and _flare_key() != _flare_shown:
 		_rebuild(G_FLARE)
@@ -275,39 +276,39 @@ func _rebuild(mask: int) -> void:
 
 func _refresh_purse() -> void:
 	refresh_count += 1
-	gold_label.text = "Money: " + TowerText.money(game.snapshot.gold)
+	gold_label.text = "Money: " + TowerText.money(ctx.snapshot.gold)
 
 
 func _refresh_relics() -> void:
 	refresh_count += 1
-	relics_label.text = relics_text(game.sim, game.snapshot)
-	relics_label.tooltip_text = relics_tooltip(game.sim, game.snapshot)
-	sell_relics_button.text = "Sell relics (+%s)" % TowerText.money(game.sim.relics_value())
-	sell_relics_button.disabled = game.sim.can_sell_relics() != SimCommand.CommandResult.OK
+	relics_label.text = relics_text(ctx.reader, ctx.snapshot)
+	relics_label.tooltip_text = relics_tooltip(ctx.reader, ctx.snapshot)
+	sell_relics_button.text = "Sell relics (+%s)" % TowerText.money(ctx.reader.relics_value())
+	sell_relics_button.disabled = ctx.reader.can_sell_relics() != SimCommand.CommandResult.OK
 
 
 ## LT-32 §4: "Crew: 6" and one tooltip line per crew kind.
 func _refresh_crew() -> void:
 	refresh_count += 1
-	crew_button.text = crew_text(game.sim)
-	crew_button.tooltip_text = crew_tooltip(game.sim, game.snapshot)
+	crew_button.text = crew_text(ctx.reader)
+	crew_button.tooltip_text = crew_tooltip(ctx.reader, ctx.snapshot)
 
 
 func _refresh_hp() -> void:
 	refresh_count += 1
-	hp_label.text = "Lighthouse %d/%d" % [game.snapshot.lighthouse_hp,
-		game.sim.config.economy.lighthouse_hp]
+	hp_label.text = "Lighthouse %d/%d" % [ctx.snapshot.lighthouse_hp,
+		ctx.config.economy.lighthouse_hp]
 
 
 ## The phase line, "Light the lamp" (its luck comes from the same whole seconds as the day
 ## timer) and the night's luck. Arms the day timer for on_stepped while it is day.
 func _refresh_phase() -> void:
 	refresh_count += 1
-	var s := game.snapshot
+	var s := ctx.snapshot
 	phase_label.text = phase_text(s)
-	call_wave_button.disabled = game.sim.can_call_wave() != SimCommand.CommandResult.OK
+	call_wave_button.disabled = ctx.reader.can_call_wave() != SimCommand.CommandResult.OK
 	call_wave_button.text = "Light the lamp" if call_wave_button.disabled \
-		else "Light the lamp (luck %s)" % luck_text(game.sim.early_night_luck())
+		else "Light the lamp (luck %s)" % luck_text(ctx.reader.early_night_luck())
 	luck_label.visible = s.phase == SimEnums.Phase.WAVE and s.night_luck > 1.0
 	luck_label.text = "Luck " + luck_text(s.night_luck)
 	_day_secs = SimTime.whole_seconds(s.build_ticks_left)
@@ -316,23 +317,24 @@ func _refresh_phase() -> void:
 
 func _refresh_speed() -> void:
 	refresh_count += 1
-	speed_button.text = "x%d" % game.chosen_speed
-	pause_button.text = "Resume" if game.paused else "Pause"
+	speed_button.text = "x%d" % ctx.chosen_speed()
+	pause_button.text = "Resume" if ctx.is_paused() else "Pause"
 
 
 ## The sanity bar (redraw; the torn animation runs only while Fraying or mad, owner Q3) and
 ## the madness line under it.
 func _refresh_sanity() -> void:
 	refresh_count += 1
-	var s := game.snapshot
+	var s := ctx.snapshot
 	sanity_bar.set_distorted(s.sanity_state >= SimEnums.SanityState.FRAYING)
 	sanity_bar.redraw()
-	sanity_bar.tooltip_text = sanity_tooltip(game.sim, game.snapshot)  # LT-120: what drains and restores it
+	sanity_bar.tooltip_text = SanityText.sanity_tooltip(ctx.config, s.sanity_cap,
+		ctx.reader.recover_rule(), ctx.reader.exit_target())  # LT-120: what drains and restores it
 	hostile_label.visible = s.sanity_state == SimEnums.SanityState.MADNESS
 	if hostile_label.visible:
-		var text := hostile_text(game.sim.config.sanity.madness)
-		if game.sim.recover_applies():  # LT-121: the way out, as a second line
-			text += "\n" + recover_text(game.sim.config.sanity, game.sim.exit_target())
+		var text := SanityText.hostile_text(ctx.config.sanity.madness)
+		if ctx.reader.recover_applies():  # LT-121: the way out, as a second line
+			text += "\n" + SanityText.recover_text(ctx.config.sanity, ctx.reader.exit_target())
 		hostile_label.text = text
 		hostile_label.size = Vector2.ZERO  # shrink back to one line after a recovery
 		_place_hostile()
@@ -353,9 +355,9 @@ func _place_hostile() -> void:
 func _refresh_buyout() -> void:
 	refresh_count += 1
 	# Visible only while it could ever apply (sim query, LT-36): exit rule "buyout", in madness.
-	buyout_button.visible = game.sim.buyout_applies()
-	buyout_button.text = "Restore (%s)" % TowerText.money(game.sim.config.sanity.madness.buyout_cost)
-	buyout_button.disabled = game.sim.can_buy_sanity() != SimCommand.CommandResult.OK
+	buyout_button.visible = ctx.reader.buyout_applies()
+	buyout_button.text = "Restore (%s)" % TowerText.money(ctx.config.sanity.madness.buyout_cost)
+	buyout_button.disabled = ctx.reader.can_buy_sanity() != SimCommand.CommandResult.OK
 
 
 func _on_speed_changed() -> void:
@@ -369,22 +371,22 @@ func _on_speed_changed() -> void:
 ## while a flare burns or cools down. LT-119: by day "Buy oil" stands where the flare does.
 func _refresh_flare() -> void:
 	refresh_count += 1
-	var sim := game.sim
-	var s := game.snapshot
+	var reader := ctx.reader
+	var s := ctx.snapshot
 	var night := s.phase == SimEnums.Phase.WAVE
 	flare_button.visible = night
-	oil_label.text = "Oil %d / %d" % [s.oil, sim.oil_cap()]
-	var can := sim.can_fire_flare()
+	oil_label.text = "Oil %d / %d" % [s.oil, reader.oil_cap()]
+	var can := reader.can_fire_flare()
 	flare_button.disabled = can != SimCommand.CommandResult.OK
 	# LT-69: the flare lights the whole map, for the current level's seconds.
-	flare_button.tooltip_text = "Lights the whole map for %s s" % ConfigReader.fmt(
-		sim.flare_seconds())
+	flare_button.tooltip_text = "Lights the whole map for %s s" % TowerText.fmt(
+		reader.flare_seconds())
 	if s.flare_ticks_left > 0:
 		flare_button.text = "Flare burning"
 	elif s.flare_cooldown_ticks > 0:
 		flare_button.text = "Flare %d s" % _cooldown_secs(s)
 	else:
-		flare_button.text = "Flare (%d oil)" % sim.flare_cost_oil()
+		flare_button.text = "Flare (%d oil)" % reader.flare_cost_oil()
 	_flare_shown = _flare_key()
 	_flare_active = s.flare_ticks_left > 0 or s.flare_cooldown_ticks > 0
 	var right := overlay_left() - MARGIN
@@ -403,10 +405,10 @@ func _refresh_flare() -> void:
 ## LT-119: the day "Buy oil" button (shown by day only, where the flare stands at night),
 ## disabled with the sim's refusal as its tooltip. Returns the x the oil stock ends at.
 func _refresh_buy_oil(night: bool, right: float, y: float) -> float:
-	var sim := game.sim
+	var reader := ctx.reader
 	buy_oil_button.visible = not night
-	var buy := sim.can_buy_oil()
-	buy_oil_button.text = LighthousePanel.buy_oil_text(sim)
+	var buy := reader.can_buy_oil()
+	buy_oil_button.text = LighthousePanel.buy_oil_text(reader)
 	buy_oil_button.disabled = buy != SimCommand.CommandResult.OK
 	if buy == SimCommand.CommandResult.OK:
 		buy_oil_button.tooltip_text = "Oil for one flare; the flare is fired at night"
@@ -424,8 +426,8 @@ static func _cooldown_secs(s: SimSnapshot) -> int:
 
 ## What the flare button shows from its timers: burning, cooldown seconds, fireable.
 func _flare_key() -> Array:
-	var s := game.snapshot
-	return [s.flare_ticks_left > 0, _cooldown_secs(s), game.sim.can_fire_flare()]
+	var s := ctx.snapshot
+	return [s.flare_ticks_left > 0, _cooldown_secs(s), ctx.reader.can_fire_flare()]
 
 
 ## LT-44 / LT-38 P1 (LT-78 owner Q3): the wall-clock readouts, on the 0.25 s readout Timer,
@@ -436,79 +438,7 @@ func refresh_readouts() -> void:
 		_fps_shown = fps
 		fps_label.text = "FPS %d" % fps
 	if frame_label != null:
-		frame_label.text = game.frame_stats.text()
-
-
-## LT-23 Q10: "The world turns hostile: enemies +20 % speed, −20 % damage taken" from the
-## madness multipliers (a part is left out when its multiplier is 1).
-static func hostile_text(m: SanityConfig.Madness) -> String:
-	var parts := PackedStringArray()
-	var speed := roundi((m.enemy_speed_multiplier - 1.0) * 100.0)
-	if speed != 0:
-		parts.append("%s%d %% speed" % ["+" if speed > 0 else TowerText.MINUS, absi(speed)])
-	var taken := roundi((m.enemy_damage_taken_multiplier - 1.0) * 100.0)
-	if taken != 0:
-		parts.append("%s%d %% damage taken" % ["+" if taken > 0 else TowerText.MINUS, absi(taken)])
-	if parts.is_empty():
-		return "The world turns hostile"
-	return "The world turns hostile: enemies " + ", ".join(parts)
-
-
-## LT-121 §3: "Recover at 20 sanity: +12 each dawn, +0.5 per mundane kill" from the recover
-## target and the regen config (a source is left out when it is 0); at target 0 (cap 0) "No
-## room to recover: sell an occult tower".
-static func recover_text(cfg: SanityConfig, target: float) -> String:
-	if target <= 0.0:
-		return "No room to recover: sell an occult tower"
-	var head := "Recover at %d sanity" % roundi(target)
-	var parts := regen_parts(cfg)
-	if parts.is_empty():
-		return head
-	return head + ": " + ", ".join(parts)
-
-
-## The regen sources, "+12 each dawn", "+0.5 per mundane kill" (a source is left out when
-## it is 0); shared by the recover line and the sanity tooltip.
-static func regen_parts(cfg: SanityConfig) -> PackedStringArray:
-	var parts := PackedStringArray()
-	if cfg.regen_between_waves > 0.0:
-		parts.append("+%s each dawn" % ConfigReader.fmt(cfg.regen_between_waves))
-	if cfg.regen_mundane_kill > 0.0:
-		parts.append("+%s per mundane kill" % ConfigReader.fmt(cfg.regen_mundane_kill))
-	return parts
-
-
-## LT-120: the sanity bar's tooltip, what drains sanity and what restores it, from config:
-##   Drains sanity:
-##   · occult towers hold part of it (the hatched end): 30 now
-##   · Shoggoth within 3 cells of a tower: −2.5 per s
-##   Restores: +12 each dawn, +0.5 per mundane kill
-##   At 0: madness until sanity is back to 20
-## The "now" part only while a reserve stands; a horror line per enemy with horror_drain in
-## config order; the last line names the recover target under exit_rule "recover" only.
-static func sanity_tooltip(sim: Simulation, snap: SimSnapshot) -> String:
-	var cfg := sim.config.sanity
-	var lines := PackedStringArray(["Drains sanity:"])
-	var occult := "· occult towers hold part of it (the hatched end)"
-	var held := cfg.max_sanity - snap.sanity_cap
-	if held > 0.0:
-		occult += ": %s now" % ConfigReader.fmt(roundf(held))
-	lines.append(occult)
-	for e: EnemyDef in sim.config.enemies.values():
-		if e.horror_drain > 0.0:
-			lines.append("· %s within %s cells of a tower: %s%s per s" % [e.name,
-				ConfigReader.fmt(cfg.horror_radius_cells), TowerText.MINUS,
-				ConfigReader.fmt(e.horror_drain)])
-	var parts := regen_parts(cfg)
-	if not parts.is_empty():
-		lines.append("Restores: " + ", ".join(parts))
-	if not sim.recover_rule():
-		lines.append("At 0: madness")
-	elif sim.exit_target() > 0.0:
-		lines.append("At 0: madness until sanity is back to %d" % roundi(sim.exit_target()))
-	else:
-		lines.append("At 0: madness, with no way back while occult towers hold it all")
-	return "\n".join(lines)
+		frame_label.text = ctx.frame_stats_text()
 
 
 ## LT-27 §4: "Day 3 — night falls in 31 s" (day n comes before night n), "Night 3 of 5",
@@ -532,36 +462,36 @@ static func luck_text(luck: float) -> String:
 
 
 ## LT-27 §4: "Relics: 12 (≈ $96)", the stash count and its value at today's prices.
-static func relics_text(sim: Simulation, snap: SimSnapshot) -> String:
+static func relics_text(reader: SimReader, snap: SimSnapshot) -> String:
 	var n := 0
 	for kind: String in snap.relics:
 		n += snap.relics[kind]
-	return "Relics: %d (≈ %s)" % [n, TowerText.money(sim.relics_value())]
+	return "Relics: %d (≈ %s)" % [n, TowerText.money(reader.relics_value())]
 
 
 ## LT-32 §4: "Crew: 6", the reserve total over every crew kind.
-static func crew_text(sim: Simulation) -> String:
+static func crew_text(reader: SimReader) -> String:
 	var n := 0
-	var reserve := sim.crew_reserve()
+	var reserve := reader.crew_reserve()
 	for kind: String in reserve:
 		n += reserve[kind]
 	return "Crew: %d" % n
 
 
 ## LT-32 §4: one line per crew kind in crew.json order: "Harpooners 4 in reserve, 2 on duty".
-static func crew_tooltip(sim: Simulation, snap: SimSnapshot) -> String:
+static func crew_tooltip(reader: SimReader, snap: SimSnapshot) -> String:
 	var lines := PackedStringArray()
-	for kind: String in sim.config.crew.crews:
-		lines.append(CrewPanel.count_text(sim, snap, kind))
+	for kind: String in reader.config.crew.crews:
+		lines.append(CrewPanel.count_text(reader, snap, kind))
 	return "\n".join(lines)
 
 
 ## One line per relic kind in config order: "Amber: 3 × $15".
-static func relics_tooltip(sim: Simulation, snap: SimSnapshot) -> String:
+static func relics_tooltip(reader: SimReader, snap: SimSnapshot) -> String:
 	var lines := PackedStringArray()
-	for k in sim.config.economy.relics:
+	for k in reader.config.economy.relics:
 		lines.append("%s: %d × %s" % [k.name, snap.relics.get(k.id, 0),
-			TowerText.money(sim.relic_price(k.id))])
+			TowerText.money(reader.relic_price(k.id))])
 	return "\n".join(lines)
 
 
@@ -571,9 +501,9 @@ static func overlay_left() -> float:
 	return SidePanel.panel_rect().position.x
 
 
-## The play frame in this layer's base pixels (BoardView.play_rect; LT-66: not the map).
+## The play frame in this layer's base pixels (ScreenFrame.play_rect; LT-66: not the map).
 func board_rect() -> Rect2:
-	return BoardView.play_rect()  # LT-66 §6.1: the screen frame, fixed under any pan
+	return ScreenFrame.play_rect()  # LT-66 §6.1: the screen frame, fixed under any pan
 
 
 ## LT-28: where relic tokens land, in the slot left of the relic counter, so a landing

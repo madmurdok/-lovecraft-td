@@ -160,7 +160,8 @@ func test_crew_off_has_no_marks_and_no_price_split() -> void:
 	for id: String in pk.names:
 		assert_object(pk.names[id].find_child("CrewMark", true, false)) \
 			.override_failure_message(id).is_null()
-		assert_str(TowerPicker.crew_price_text(_game.sim, id)).override_failure_message(id) \
+		assert_str(TowerPicker.crew_price_text(_game.ui_context.reader, id)) \
+			.override_failure_message(id) \
 			.is_equal("")
 		assert_str(pk.buttons[id].tooltip_text).override_failure_message(id) \
 			.not_contains("Frame ")
@@ -245,7 +246,8 @@ func test_tooltip_last_line_splits_the_price() -> void:
 	_hire(HARP, 1)
 	assert_str(_last_line(b.tooltip_text)).is_equal(
 		"Frame %s + %s: 2 from the reserve" % [frame, k.name])
-	assert_str(_last_line(b.tooltip_text)).is_equal(TowerPicker.crew_price_text(_game.sim, HARP))
+	assert_str(_last_line(b.tooltip_text)).is_equal(
+		TowerPicker.crew_price_text(_game.ui_context.reader, HARP))
 	# Line 1 still names the tower and its build price.
 	assert_str(b.tooltip_text.split("\n")[0]).starts_with(_game.sim.config.towers[HARP].name)
 
@@ -254,7 +256,8 @@ func test_uncrewed_tooltip_has_no_price_split() -> void:
 	await _start()
 	var pk := _open_picker()
 	for id: String in UNCREWED:
-		assert_str(TowerPicker.crew_price_text(_game.sim, id)).override_failure_message(id) \
+		assert_str(TowerPicker.crew_price_text(_game.ui_context.reader, id)) \
+			.override_failure_message(id) \
 			.is_equal("")
 		assert_str(pk.buttons[id].tooltip_text).override_failure_message(id) \
 			.not_contains("Frame ")

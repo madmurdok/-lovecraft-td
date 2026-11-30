@@ -2,7 +2,7 @@ class_name MonsterCard
 extends VBoxContainer
 ## LT-66 §5: the side panel's monster view for an enemy clicked at night (Board.enemy_clicked):
 ## name, ground/flying and pack size, HP, speed and armour against their base, leak, drain,
-## traits, its markers now and the madness buff. Reads only `game.snapshot.enemy(id)`
+## traits, its markers now and the madness buff. Reads only `ctx.snapshot.enemy(id)`
 ## (EnemyRecord) and its def, so a fake and a real enemy of one kind read the same (LT-12);
 ## a revealed fake gets the board's own tell, " (hallucination)" after the name (LT-49).
 ## Refreshed by on_stepped (after the snapshot rebuild) only when the shown key changed; no
@@ -17,7 +17,7 @@ const MADNESS_TEXT := "faster, takes more damage"
 ## Row names, top to bottom: each is a key label and a value label in `grid`.
 const ROWS := ["HP", "Speed", "Armour", "Leak", "Drain", "Traits", "Now", "Madness"]
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by SidePanel before the card enters the tree
 var enemy_id := 0  ## the shown enemy; 0 while hidden
 var title_label: Label
 var kind_label: Label  ## "Ground · comes in packs of 4–6"
@@ -53,12 +53,12 @@ func _ready() -> void:
 
 
 func open_for(id: int) -> void:
-	if game.snapshot.enemy(id) == null:
+	if ctx.snapshot.enemy(id) == null:
 		return
 	enemy_id = id
 	_shown_key = []
 	visible = true
-	game.selection.show_enemy(id)
+	ctx.show_enemy(id)
 	_rebuild()
 
 
@@ -68,7 +68,7 @@ func close() -> void:
 	visible = false
 	enemy_id = 0
 	_shown_key = []
-	game.selection.show_enemy(0)
+	ctx.show_enemy(0)
 
 
 ## Closes on its enemy's DIED, LEAKED or FAKE_DISSOLVED.
@@ -88,7 +88,7 @@ func on_stepped() -> void:
 
 
 func _rebuild() -> void:
-	var r := game.snapshot.enemy(enemy_id)
+	var r := ctx.snapshot.enemy(enemy_id)
 	if r == null:
 		close()
 		return

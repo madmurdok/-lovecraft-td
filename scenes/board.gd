@@ -43,37 +43,13 @@ signal cell_clicked(cell: Vector2i)
 signal outside_clicked  ## LT-28: a left click no control took that misses the grid
 signal enemy_clicked(id: int)  ## LT-66 §4: a left click within PICK_RADIUS of a drawn enemy
 
-## LT-84: the palette shared by several layers: the map colours (MapLayer), the leak red
-## (FxLayer's flash, OverlayLayer's dead zone) and each attack look's colour (EntityLayer's
-## tower letter, FxLayer's effect). Constants used by one layer live in that layer.
+## LT-84: the map colours (MapLayer). The leak red lives in BoardPalette and each attack
+## look's colour in its LookCatalog row (LT-137). Constants used by one layer live in that layer.
 const COLOR_BUILDABLE := Color(0.30, 0.36, 0.28)
 const COLOR_PATH := Color(0.55, 0.48, 0.36)
 const COLOR_GRID := Color(0, 0, 0, 0.25)
 const COLOR_START := Color(0.45, 0.20, 0.20)
 const COLOR_LIGHTHOUSE := Color(0.95, 0.90, 0.55)
-const COLOR_LEAK := Color(1, 0.1, 0.1)
-const TRACER_COLOR := Color(2.2, 2.0, 1.2)
-const HARPOON_COLOR := Color(0.4, 1.3, 2.6)
-const WAVE_RIM := Color(1.8, 0.6, 2.4)
-## LT-47 Dynamite crew: the charge flies DYN_FLIGHT_TICKS (or the whole fuse if shorter) on
-## an arc DYN_ARC_BASE + DYN_ARC_PER_CELL x distance cells high, then lies with a burning
-## fuse until its detonate_tick; a dud fizzles out in grey smoke for DYN_DUD_TICKS more.
-const DYNAMITE_COLOR := Color(2.6, 1.4, 0.45)
-## LT-48 Coast battery: a muzzle flash and smoke puff at the gun, a heavy shell racing to
-## `to` in SHELL_TRAVEL with a smoke trail, then an impact: a dust burst (AP) or a ring out
-## to aoe_radius (HE). A miss lands off target and only throws up dust.
-const SHELL_COLOR := Color(2.5, 0.8, 0.55)
-## LT-50 Tillinghast Resonator (LT-46 P14): one held beam per tower, a violet glow with a
-## bright quivering core from the tower to its (moving) target, a pulsing node at the tower
-## and a crackling ring on the target. SHOT every 6 ticks refreshes it instead of adding a
-## new effect; it fades BEAM_FADE seconds after the last SHOT's interval ran out. Thicker and
-## brighter as sanity falls (the SHOT's sanity_factor).
-const BEAM_COLOR := Color(1.5, 0.55, 2.7)
-## LT-51 Silver Key Gate: per banished enemy, a silver thread from the gate to the enemy's
-## old spot, a keyhole there while the enemy "folds" (arcs collapsing on a fading ghost),
-## a dotted trail back to where it reappears and a ring opening around it there. Banish
-## immunity shows as a silver lid arc over the body.
-const BANISH_COLOR := Color(2.0, 2.1, 2.6)
 
 ## LT-14 visual tunables.
 @export var flicker_rate := 13.0  ## flicker steps per second
@@ -295,17 +271,6 @@ static func shot_kind(t: TowerRecord) -> String:
 	return LookCatalog.tower_look(t)
 
 
-## LT-70 §5: what a level casts at night: "light", "shadow" or "" (SelectionModel.cast).
-static func cast_of(s: TowerDef.Level) -> String:
-	if s == null:
-		return ""
-	if s.casts_light():
-		return "light"
-	if s.casts_shadow():
-		return "shadow"
-	return ""
-
-
 ## Advances effects time by `delta` seconds: the effects' ttl (FxLayer) and the phantom
 ## path (PhantomLayer); LT-66: the camera's key/edge pan and ease. The Game calls it once per
 ## frame.
@@ -345,7 +310,7 @@ func _flicker_step_dip(step: int, key: int) -> float:
 ## EntityLayer refreshes it; the fx and overlay halves, ground and upright, read this
 ## frame's (F5). The drawn order is the tree's (GroundRoot first), not this one.
 func _draw() -> void:
-	if game == null or game.sim == null:
+	if game == null or game.reader == null:
 		return
 	sync_map()  # O(1) unless the map changed; the map itself is drawn by map_layer
 	phantom_layer.queue_redraw()

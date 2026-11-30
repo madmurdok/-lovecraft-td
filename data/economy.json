@@ -2,11 +2,13 @@
   "starting_gold": 300,
   "wave_bonus": { "base": 50, "per_wave": 10 },
   "sell_refund_ratio": 0.7,
+  "same_day_refund_ratio": 1.0,
   "relics": {
-    "bone":       { "name": "Bone fragment",      "price": 5 },
-    "amber":      { "name": "Amber",              "price": 15 },
-    "idol":       { "name": "Idol fragment",      "price": 50 },
-    "star_stone": { "name": "Star-stone of Mnar", "price": 200 }
+    "bone":       { "name": "Bone fragment",      "price": 5,   "color": [0.95, 0.93, 0.86] },
+    "amber":      { "name": "Amber",              "price": 15,  "color": [1.0, 0.62, 0.18] },
+    "idol":       { "name": "Idol fragment",      "price": 50,  "color": [0.38, 0.85, 0.45] },
+    "star_stone": { "name": "Star-stone of Mnar", "price": 200, "color": [0.72, 0.86, 1.0],
+                    "rare": true }
   },
   "token_fly_seconds": 2.0,
   "ghost_vanish_seconds": 1.0,

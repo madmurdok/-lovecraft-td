@@ -414,6 +414,49 @@ def madness_table(variants, strategies, results):
     return lines
 
 
+def event_names(runs):
+    """LT-139: the sim event type names the runs' `events` dicts carry, sorted by name (the bot
+    lists every SimEvent.Type, zeros included; sorting keeps the row order fixed)."""
+    return sorted({k for r in runs if isinstance(r.get("events"), dict) for k in r["events"]})
+
+
+def event_cell(runs, name):
+    """LT-139: mean count of event `name` per run over the runs that carry `events` (old logs
+    lack it: skipped, not counted as 0), one decimal. '-' when none carry it."""
+    rs = [r for r in runs if isinstance(r.get("events"), dict)]
+    if not rs:
+        return "-"
+    return f"{sum(r['events'].get(name, 0) for r in rs) / len(rs):.1f}"
+
+
+def events_table(variants, strategies, results):
+    """LT-139: mean sim events per run, one row per variant x event type that occurs in any of
+    the variant's runs (sorted by name), a column per strategy. Generic: a new SimEvent type shows
+    up here with no lab edit. Empty when no run carries `events`."""
+    every = [r for v in variants for s in strategies for r in results[(v["name"], s)]["runs"]]
+    names = event_names(every)
+    if not names:
+        return []
+    lines = [
+        "",
+        "Sim events per run (LT-139): mean count per run of each event type that occurs in the "
+        "variant; '-' = no data (old logs). Sums and flags per event: `event_deltas` / "
+        "`event_flags` in the RUN lines.",
+        "",
+        "| variant | event | " + " | ".join(strategies) + " |",
+        "|---|---|" + "---|" * len(strategies),
+    ]
+    for v in variants:
+        vruns = [r for s in strategies for r in results[(v["name"], s)]["runs"]]
+        for name in names:
+            if not any(isinstance(r.get("events"), dict) and r["events"].get(name, 0)
+                       for r in vruns):
+                continue
+            row = [event_cell(results[(v["name"], s)]["runs"], name) for s in strategies]
+            lines.append(f"| {v['name']} | {name} | " + " | ".join(row) + " |")
+    return lines
+
+
 def report(variants, strategies, results, seeds, target, meta):
     need = math.ceil(target * seeds - 1e-9)
     early = early_waves(results)
@@ -457,6 +500,7 @@ def report(variants, strategies, results, seeds, target, meta):
     lines += waves_table(variants, strategies, results)
     lines += hp_table(variants, strategies, results)
     lines += madness_table(variants, strategies, results)
+    lines += events_table(variants, strategies, results)
     lines += ["", "Variants:", ""]
     for v in variants:
         extra = f" flags: `{' '.join(v['flags'])}`" if v["flags"] else ""

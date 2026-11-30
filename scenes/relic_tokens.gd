@@ -5,18 +5,12 @@ extends Node2D
 ## the HUD relic counter so that it lands at the event's arrive_tick: its progress comes
 ## from `state.tick` and the clock's alpha, so x2 speed and pause stay in sync with the sim.
 ## RELICS_CHANGED for that token (it was credited) removes it; RELIC_VANISHED fades and
-## shrinks it where it is. A star-stone drop gets a larger glint and a brief chime. Every
+## shrinks it where it is. A rare kind's drop gets a larger glint and a brief chime. Every
 ## token is drawn the same way until its own events arrive: visual only, reads sim state
 ## and events, never changes them.
 
-const STAR_STONE := "star_stone"  ## the rare kind: larger glint, chime, end-screen count
-const KIND_COLORS := {
-	"bone": Color(0.95, 0.93, 0.86),
-	"amber": Color(1.0, 0.62, 0.18),
-	"idol": Color(0.38, 0.85, 0.45),
-	STAR_STONE: Color(0.72, 0.86, 1.0),
-}
-const COLOR_DEFAULT := Color(0.9, 0.9, 0.9)  ## a kind without a colour here
+## LT-140: each kind's colour and rarity come from economy.json `relics` (RelicKind).
+const COLOR_DEFAULT := Color(0.9, 0.9, 0.9)  ## a kind not in the config
 const COLOR_OUTLINE := Color(0.05, 0.04, 0.03, 0.9)
 const HANG_SECONDS := 0.3  ## the pop at the kill before the flight
 const RADIUS := 6.0  ## px
@@ -48,6 +42,27 @@ func _ready() -> void:
 		add_child(_player)
 
 
+## LT-140: relic kind `kind` from the config, or null (unknown kind, or no game yet).
+func _relic(kind: String) -> EconomyConfig.RelicKind:
+	if game == null or game.reader == null:
+		return null
+	return game.reader.config.economy.relic(kind)
+
+
+## LT-140: whether `kind` is rare in the config (larger glint, chime).
+func is_rare(kind: String) -> bool:
+	var k := _relic(kind)
+	return k != null and k.rare
+
+
+## LT-140: the token colour of `kind` from the config, COLOR_DEFAULT when unknown.
+func kind_color(kind: String) -> Color:
+	var k := _relic(kind)
+	if k == null:
+		return COLOR_DEFAULT
+	return Color(k.color[0], k.color[1], k.color[2], k.color[3])
+
+
 func on_event(ev: SimEvent) -> void:
 	match ev.type:
 		SimEvent.Type.RELIC_DROPPED:
@@ -55,7 +70,7 @@ func on_event(ev: SimEvent) -> void:
 			tokens[ev.id] = {"kind": kind, "from": ev.data.get("at", Vector2.ZERO) as Vector2,
 				"drop_tick": ev.tick, "arrive_tick": int(ev.data.get("arrive_tick", ev.tick)),
 				"fade": -1.0, "at": Vector2.ZERO}
-			if kind == STAR_STONE and _player != null:
+			if is_rare(kind) and _player != null:
 				_player.play()
 		SimEvent.Type.RELIC_VANISHED:
 			_dissolve(ev.id)
@@ -126,8 +141,9 @@ func _draw() -> void:
 	for id: int in tokens:
 		var tok := tokens[id]
 		var kind: String = tok["kind"]
-		var color: Color = KIND_COLORS.get(kind, COLOR_DEFAULT)
-		var r := STAR_RADIUS if kind == STAR_STONE else RADIUS
+		var rare := is_rare(kind)
+		var color := kind_color(kind)
+		var r := STAR_RADIUS if rare else RADIUS
 		var pos: Vector2
 		var sz := 1.0
 		var a := 1.0
@@ -141,7 +157,7 @@ func _draw() -> void:
 			var pz := pose(tok)
 			pos = pz[0]
 			sz = pz[1]
-		_draw_token(pos, r * sz, Color(color, a), kind == STAR_STONE)
+		_draw_token(pos, r * sz, Color(color, a), rare)
 
 
 func _draw_token(pos: Vector2, r: float, color: Color, star: bool) -> void:

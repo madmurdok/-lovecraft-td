@@ -21,7 +21,7 @@ var alpha: float:  ## render interpolation between the last two ticks
 ## True when there is a sim to draw (the board's own _draw has the same guard). LT-85: the
 ## layers read its snapshot, built in Game.setup.
 func has_sim() -> bool:
-	return game != null and game.sim != null and game.snapshot != null
+	return game != null and game.reader != null and game.snapshot != null
 
 
 ## LT-128 §1: the ground half of this layer, drawn on `ci` (its GroundLayer in GroundRoot)

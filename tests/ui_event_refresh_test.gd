@@ -349,6 +349,28 @@ func test_b7_debug_args_parse_table() -> void:
 		assert_float(d.sanity).override_failure_message(label + " sanity").is_equal(row[6])
 
 
+## B7: DebugArgs.parse for the b2 camera. Rows: [args, debug_build, tilt, fov]; -1 = absent.
+func test_b7_debug_args_parse_tilt_fov_table() -> void:
+	var rows := [
+		[PackedStringArray(), true, -1.0, -1.0],
+		[PackedStringArray(["--tilt=50", "--fov=40"]), true, 50.0, 40.0],
+		[PackedStringArray(["--tilt", "50", "--fov", "40"]), true, 50.0, 40.0],
+		[PackedStringArray(["--tilt=50"]), true, 50.0, -1.0],
+		[PackedStringArray(["--fov=40"]), true, -1.0, 40.0],
+		[PackedStringArray(["--tilt=12.5", "--fov=33.5"]), true, 12.5, 33.5],
+		# Release build: both dropped.
+		[PackedStringArray(["--tilt=50", "--fov=40"]), false, -1.0, -1.0],
+		[PackedStringArray(["--tilt=abc", "--fov=abc"]), true, -1.0, -1.0],
+		[PackedStringArray(["--tilt", "--fov"]), true, -1.0, -1.0],
+		[PackedStringArray(["--tilt=-5", "--fov=-5"]), true, 0.0, 0.0],
+	]
+	for row: Array in rows:
+		var d := DebugArgs.parse(row[0], row[1])
+		var label := "%s debug_build=%s" % [row[0], row[1]]
+		assert_float(d.tilt).override_failure_message(label + " tilt").is_equal(row[2])
+		assert_float(d.fov).override_failure_message(label + " fov").is_equal(row[3])
+
+
 ## B7: the setup seam. Game.setup parses the launch args it is given into game.debug and
 ## builds its commands from them (a sandboxed purse); without flags nothing is set.
 func test_b7_setup_reads_its_args_through_debug_args() -> void:

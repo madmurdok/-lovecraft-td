@@ -76,6 +76,17 @@ func test_a_b2_game_runs_the_default_camera_and_board3d_copies_it() -> void:
 	assert_bool(_game.board.ground_root.get_parent() == _game.board_3d.viewport).is_true()
 
 
+func test_tilt_and_fov_args_override_the_default_camera() -> void:
+	# LT-167: --tilt/--fov (debug build) reach the projection and, through Board3D, the Camera3D.
+	await _start_game(["--view=b2", "--tilt=50", "--fov=40"])
+	var proj := _game.board.view.proj
+	assert_float(proj.tilt_deg).is_equal(50.0)
+	assert_float(proj.fov_deg).is_equal(40.0)
+	assert_float(_game.board_3d.camera.fov).is_equal_approx(40.0, 1e-4)
+	var xf := proj.camera_transform()
+	assert_float(_game.board_3d.camera.transform.origin.distance_to(xf.origin)).is_less(1e-4)
+
+
 func test_a_desktop_game_without_a_view_flag_is_flat() -> void:
 	await _start_game([])
 	assert_object(_game.board.view.proj).is_null()
@@ -372,3 +383,94 @@ func test_in_the_flat_view_only_the_upright_pass_warms_up() -> void:
 	assert_array(spy.warmed).is_empty()
 	spy._draw()
 	assert_array(spy.warmed).is_equal([null])
+
+
+# --- LT-165: cell_to_screen lands on the surface (the raised top), not at y = 0 ---------------
+
+## The first cell of the map whose surface is raised (TerraceBuilder.H), by the map's own data.
+func _raised_cell(view: BoardView) -> Vector2i:
+	var m := _game.sim.state.map
+	for y in m.height:
+		for x in m.width:
+			var c := Vector2i(x, y)
+			if is_equal_approx(view.cell_h(c), TerraceBuilder.H):
+				return c
+	return Vector2i(-1, -1)
+
+
+func _ground_cell(view: BoardView) -> Vector2i:
+	var m := _game.sim.state.map
+	for y in m.height:
+		for x in m.width:
+			var c := Vector2i(x, y)
+			if view.cell_h(c) == 0.0:
+				return c
+	return Vector2i(-1, -1)
+
+
+func test_b2_cell_to_screen_of_a_raised_cell_is_its_top_surface_point() -> void:
+	await _start_game()
+	var view := _game.board.view
+	var c := _raised_cell(view)
+	assert_bool(view.grid.contains(c)).is_true()
+	var p := view.grid.centre(c)
+	assert_vector(view.cell_to_screen(p)) \
+		.is_equal_approx(view.origin() + view.project(p, TerraceBuilder.H), Vector2(0.01, 0.01))
+	# the lift is real: off the y = 0 point
+	assert_float(view.cell_to_screen(p).distance_to(view.origin() + view.project(p))).is_greater(1.0)
+
+
+func test_b2_cell_to_screen_of_a_ground_cell_is_the_y0_projection() -> void:
+	await _start_game()
+	var view := _game.board.view
+	var c := _ground_cell(view)
+	assert_bool(view.grid.contains(c)).is_true()
+	var p := view.grid.centre(c)
+	assert_vector(view.cell_to_screen(p)) \
+		.is_equal_approx(view.origin() + view.project(p), Vector2(0.01, 0.01))
+
+
+func test_flat_cell_to_screen_is_origin_plus_project() -> void:
+	await _start_game([])
+	var view := _game.board.view
+	for p: Vector2 in [Vector2(3.5, 2.5), Vector2.ZERO, _land_point()]:
+		assert_vector(view.cell_to_screen(p)).is_equal(view.origin() + view.project(p))
+
+
+func test_b2_cell_at_screen_of_a_raised_cells_surface_point_is_that_cell() -> void:
+	await _start_game()
+	var view := _game.board.view
+	var c := _raised_cell(view)
+	assert_bool(view.grid.contains(c)).is_true()
+	assert_vector(Vector2(view.cell_at_screen(view.cell_to_screen(view.grid.centre(c))))) \
+		.is_equal(Vector2(c))
+
+
+func test_b2_relic_token_starts_on_the_raised_cells_top() -> void:
+	await _start_game()
+	var view := _game.board.view
+	var c := _raised_cell(view)
+	assert_bool(view.grid.contains(c)).is_true()
+	var p := view.grid.centre(c)
+	assert_vector(_game.relic_tokens.board_to_layer(p)) \
+		.is_equal_approx(view.origin() + view.project(p, TerraceBuilder.H), Vector2(0.01, 0.01))
+
+
+func test_b2_reveal_of_a_raised_cell_brings_its_surface_point_inside_the_view() -> void:
+	await _start_game()
+	var view := _game.board.view
+	var cam := _game.board.camera
+	var c := _raised_cell(view)
+	assert_bool(view.grid.contains(c)).is_true()
+	var p := view.grid.centre(c)
+	# park the camera on the far opposite corner, zoomed in, so p starts outside V
+	var far := view.grid.centre(Vector2i(_game.sim.state.map.width - 1 - c.x, _game.sim.state.map.height - 1 - c.y))
+	view.set_target(far, view.proj.distance * 0.5)
+	var v := cam.visible_rect
+	var r := view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(p)
+	var before := view.origin() + view.project(p, TerraceBuilder.H)
+	assert_bool(v.grow(-r).has_point(before)).override_failure_message("setup: p not outside V").is_false()
+	cam.reveal(p)
+	var at := view.origin() + view.project(p, TerraceBuilder.H)
+	assert_bool(v.grow(-r + 1.0).has_point(at)) \
+		.override_failure_message("surface point %s not inside V %s grown by -%s" % [at, v, r]).is_true()

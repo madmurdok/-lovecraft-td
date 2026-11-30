@@ -125,7 +125,16 @@ const G2_ROLE_DENY := "\\bcell_to_world\\(|\\bdraw_arc\\s*\\(\\s*[\\w.]*\\bview\
 	+ "|\\bcells_to_px\\(\\s*1(\\.0*)?\\s*\\)"
 const G2_ROLE_NO_ARC_FILES := ["res://scenes/board/fx_layer.gd",
 	"res://scenes/board/overlay_layer.gd"]
+## LT-137: the fx renderer scripts hold FxLayer's draw bodies, so every file there is no-arc too.
+const G2_ROLE_NO_ARC_DIRS := ["res://scenes/board/fx/"]
 const G2_ROLE_NO_ARC := "\\bdraw_arc\\s*\\("
+
+
+func _g2_in_no_arc_dir(f: String) -> bool:
+	for d: String in G2_ROLE_NO_ARC_DIRS:
+		if f.begins_with(d):
+			return true
+	return false
 
 
 func test_g2_board_plane_roles_named_in_the_view() -> void:
@@ -143,7 +152,7 @@ func test_g2_board_plane_roles_named_in_the_view() -> void:
 				continue
 			scanned += 1
 			hits.append_array(found)
-			if f in G2_ROLE_NO_ARC_FILES:
+			if f in G2_ROLE_NO_ARC_FILES or _g2_in_no_arc_dir(f):
 				no_arc_scanned += 1
 				hits.append_array(_find_joined(scan, f, text, G2_ROLE_NO_ARC))
 	var probes := ["var d := view.cell_to_world(Vector2(1, -1).normalized()) * 0.3",
@@ -172,7 +181,8 @@ func test_g2_board_plane_roles_named_in_the_view() -> void:
 	scan.free()
 	assert_int(scanned).is_greater(20)  # scenes/ and ui/ were walked
 	assert_int(home_hits).is_greater(0)  # the view itself holds cell_to_world and draw_arc
-	assert_int(no_arc_scanned).is_equal(G2_ROLE_NO_ARC_FILES.size())  # both files exist
+	# both files exist, and the fx renderer dir (base, registry, 13 kinds) was scanned
+	assert_int(no_arc_scanned).is_greater_equal(G2_ROLE_NO_ARC_FILES.size() + 15)
 	assert_int(probe_hits).is_equal(probes.size())  # each raw form is caught
 	assert_int(arc_hits).is_equal(arc_probes.size())
 	assert_array(clean).is_empty()  # the role calls are not
@@ -518,7 +528,8 @@ func test_g18_removed_balance_constants_stay_gone() -> void:
 ## (LT-134 layout); tests/sim_layout_test.gd pins a stricter subset (bottom blocks, defs) and
 ## agrees with this table. Not covered: the per-guard *_DIRS scopes (each is a guard's own scan
 ## scope, some include tests/; folding them into this table would couple unrelated guards).
-const G17_SOURCE_DIRS := ["res://sim", "res://scenes", "res://ui", "res://tools", "res://io"]
+const G17_SOURCE_DIRS := ["res://sim", "res://scenes", "res://ui", "res://tools", "res://io",
+	"res://screen"]
 const G17_BLOCK_OF_DIR := {
 	"res://sim": "sim", "res://sim/kernel": "sim/kernel", "res://sim/api": "sim/api",
 	"res://sim/grid": "sim/grid", "res://sim/defs": "sim/defs", "res://sim/rules": "sim/rules",
@@ -526,10 +537,12 @@ const G17_BLOCK_OF_DIR := {
 	"res://sim/core/systems": "sim/core/systems", "res://sim/core/traits": "sim/core/traits",
 	"res://sim/view": "sim/view",
 	"res://scenes": "scenes", "res://scenes/board": "scenes/board",
+	"res://scenes/board/fx": "scenes/board",
 	"res://ui": "ui", "res://ui/text": "ui/text", "res://ui/model": "ui/model",
 	"res://tools": "tools", "res://tools/bot": "tools", "res://tools/golden": "tools",
 	"res://tools/mapgen": "tools", "res://tools/proto": "tools",
 	"res://io": "io",
+	"res://screen": "screen",  # LT-136: the fixed screen frame (ScreenFrame)
 }
 ## Blocks that are only edge targets (not scanned): a class below one of these roots.
 const G17_TARGET_ROOTS := {"res://tests/": "tests", "res://addons/": "addons"}
@@ -549,12 +562,14 @@ const G17_ALLOW := {
 	# sim root: SimDriver (LT-147) takes the GameConfig a run starts from.
 	"sim/view": ["sim", "sim/kernel", "sim/api", "sim/defs", "sim/core"],
 	"io": ["sim", "sim/kernel"],
+	"screen": [],  # LT-136: ScreenFrame names no class
 	"ui/model": ["sim", "sim/defs", "sim/rules"],
 	"ui/text": ["io", "sim", "sim/api", "sim/defs", "ui/model"],
-	"ui": ["sim", "sim/api", "sim/defs", "sim/view", "ui/model", "ui/text"],
-	"scenes/board": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules", "sim/view"],
-	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
-		"ui/text"],
+	"ui": ["screen", "sim", "sim/api", "sim/defs", "sim/view", "ui/model", "ui/text"],
+	"scenes/board": ["io", "screen", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules",
+		"sim/view"],
+	"scenes": ["io", "scenes/board", "screen", "sim", "sim/api", "sim/core", "sim/defs",
+		"sim/view", "ui", "ui/text"],
 	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here; and
 	# (LT-147 owner decision B) no sim/rules: rule answers come from SimDriver. Config data
 	# (sim, defs, grid) and the pure generator (mapgen) stay.
@@ -572,29 +587,8 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://scenes/board/board_layer.gd", "Game", "Fable L6 / Opus L15: layer derives Game"],
 	["res://scenes/board/entity_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/fx_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
-	["res://scenes/board/look_catalog.gd", "Board", "Opus L12: look catalog reads Board colours"],
 	["res://scenes/board/overlay_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/phantom_layer.gd", "Board", "Fable L6: board layer knows its parent"],
-	["res://ui/crew_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/hud.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/lighthouse_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/monster_card.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/sanity_bar.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/side_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_picker.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_panel.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
-	["res://ui/tower_picker.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
-	["res://ui/hud.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
-	["res://ui/side_panel.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
-	["res://ui/lighthouse_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],
-	["res://ui/tower_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],
-	["res://ui/crew_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/hud.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/lighthouse_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
-	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 ]
 
 
@@ -1701,4 +1695,83 @@ func test_g16_scans_tools_and_denies_simulation_for_tests() -> void:
 	assert_array(G16_DIRS).contains(["res://tools"])
 	assert_int(planted.size()).is_equal(1)
 	assert_int(spaced.size()).is_equal(1)
+	assert_array(near).is_empty()
+
+
+# --- G19 (LT-140): shipped content ids are data, not presentation code ---
+
+## No relic, tower or enemy id of the shipped data files appears as a string literal in
+## scenes/ or ui/ (comments stripped, strings kept): a look, colour, rarity or chime hangs on
+## the data row, not on a name in code. The one pinned exception is "searchlight", which names
+## a look and an area that happen to match a tower id.
+const G19_DIRS := ["res://scenes", "res://ui"]
+const G19_ALLOW := {
+	"res://scenes/board/look_catalog.gd": ["searchlight"],
+	"res://scenes/board/entity_layer.gd": ["searchlight"],
+}
+
+
+## Ids of the relics (economy.json), towers and enemies in the shipped data.
+func _g19_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for entry: Array in [["economy.json", "relics"], ["towers.json", "towers"],
+			["enemies.json", "enemies"]]:
+		var root: Variant = JSON.parse_string(FileAccess.get_file_as_string(
+			"res://data/" + entry[0]))
+		assert_bool(root is Dictionary and root.has(entry[1])).is_true()
+		for id: String in root[entry[1]]:
+			if not ids.has(id):
+				ids.append(id)
+	return ids
+
+
+## `file:line: "id"` for every string literal in `text` that is exactly one of `ids`.
+func _g19_hits(scan: SimBoundaryTest, file: String, text: String, ids: Array[String]
+		) -> Array[String]:
+	var re := RegEx.create_from_string("([\"'])(" + "|".join(ids) + ")\\1")
+	var out: Array[String] = []
+	for entry: Array in scan._code_lines(text, true):
+		for m in re.search_all(entry[1]):
+			out.append("%s:%d: %s" % [file, entry[0], m.get_string()])
+	return out
+
+
+func test_g19_no_shipped_content_id_literal_in_scenes_or_ui() -> void:
+	var scan := SimBoundaryTest.new()
+	var ids := _g19_ids()
+	var hits: Array[String] = []
+	var allowed_seen := {}
+	var scanned := 0
+	for dir: String in G19_DIRS:
+		for f in scan._gd_files(dir):
+			scanned += 1
+			for h in _g19_hits(scan, f, FileAccess.get_file_as_string(f), ids):
+				var lit := h.substr(h.find(": ", h.find(":") + 1) + 2).trim_prefix("\"") \
+					.trim_prefix("'").trim_suffix("\"").trim_suffix("'")
+				if G19_ALLOW.get(f, []).has(lit):
+					allowed_seen[f] = true
+				else:
+					hits.append(h)
+	scan.free()
+	assert_int(scanned).is_greater(20)
+	assert_array(ids).contains(["star_stone", "searchlight", "cultist"])
+	# the allow-list is exact: each pinned file still holds its literal
+	for f: String in G19_ALLOW:
+		assert_bool(allowed_seen.has(f)).override_failure_message(
+			"stale G19 allow row (no literal left): " + f).is_true()
+	assert_array(hits).override_failure_message(
+		"content id literal in presentation (read it from the data): " + ", ".join(hits)
+	).is_empty()
+
+
+func test_g19_catches_planted_id_literals_and_passes_near_misses() -> void:
+	var scan := SimBoundaryTest.new()
+	var ids := _g19_ids()
+	var planted := _g19_hits(scan, "scenes/p.gd",
+		"var a = \"star_stone\"\nif k == 'cultist':\nmatch t:\n\t\"rifleman\":", ids)
+	var near := _g19_hits(scan, "scenes/p.gd",
+		"# \"star_stone\"\nvar a := \"star_stone_glow\"\nvar b := \"my_cultist\"\n"
+		+ "var c := star_stone\nvar d := \"\"\n", ids)
+	scan.free()
+	assert_int(planted.size()).is_equal(3)
 	assert_array(near).is_empty()

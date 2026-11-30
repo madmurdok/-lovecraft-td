@@ -496,7 +496,7 @@ func test_a_relic_token_follows_the_pan_during_its_hang() -> void:
 	var at := Vector2(6.5, 3.5)
 	var tick := _game.snapshot.tick
 	tokens.on_event(SimEvent.new(SimEvent.Type.RELIC_DROPPED, tick, 77,
-		{"kind": RelicTokens.STAR_STONE, "at": at, "arrive_tick": tick + 3 * SimTime.TICK_RATE}))
+		{"kind": "star_stone", "at": at, "arrive_tick": tick + 3 * SimTime.TICK_RATE}))
 	var tok := tokens.tokens[77]
 	var cam := _game.board.camera
 	cam.set_visible_rect(_game.side_panel.board_visible_rect())

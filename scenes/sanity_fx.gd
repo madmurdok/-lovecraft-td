@@ -118,7 +118,7 @@ func target_level() -> float:
 		return state_levels[0]
 	if i >= SimEnums.SanityState.MADNESS:
 		return state_levels[3]
-	var th := game.sim.config.sanity.thresholds
+	var th := game.reader.config.sanity.thresholds
 	var top := th[SanityConfig.STATES[i - 1]].min_sanity
 	var bottom := th[SanityConfig.STATES[i]].min_sanity
 	var p := clampf((top - s.sanity) / maxf(top - bottom, 0.001), 0.0, 1.0)

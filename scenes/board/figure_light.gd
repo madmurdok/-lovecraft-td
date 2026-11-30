@@ -50,7 +50,7 @@ func prepare(l) -> bool:
 			_beam_angles.append(b.rotation)
 			_beam_colors.append(b.color * b.energy)
 			_beam_reach = view.px_to_cells(b.texture_scale * LightLook.BEAM_TEX_SIZE * 0.5)
-	_beam_half = atan(l.game.sim.config.economy.beam.half_width_ratio)
+	_beam_half = atan(l.game.reader.config.economy.beam.half_width_ratio)
 	var f: PointLight2D = l.flare_light
 	_flare_color = f.color * f.energy if f.visible else Color.BLACK
 	_flare_r = view.px_to_cells(f.texture_scale * LightLook.FLARE_TEX_SIZE * 0.5)

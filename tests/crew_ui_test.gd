@@ -75,7 +75,7 @@ func test_hud_crew_button_shows_the_reserve_total_and_per_kind_lines() -> void:
 	assert_str(b.text).is_equal("Crew: 3")
 	var lines := b.tooltip_text.split("\n")
 	assert_int(lines.size()).is_equal(_game.sim.config.crew.crews.size())
-	assert_str(lines[0]).is_equal(CrewPanel.count_text(_game.sim, _game.snapshot, RIFLE))
+	assert_str(lines[0]).is_equal(CrewPanel.count_text(_game.ui_context.reader, _game.snapshot, RIFLE))
 	assert_str(lines[0]).contains("2 in reserve")
 	assert_str(lines[1]).contains("1 in reserve")
 	b.pressed.emit()
@@ -105,7 +105,7 @@ func test_crew_view_hires_by_day_only_and_counts_men_on_duty() -> void:
 	assert_bool(p.hire_buttons[RIFLE].disabled).is_false()
 	p.hire_buttons[RIFLE].pressed.emit()
 	assert_int(_game.sim.crew_reserve()[RIFLE]).is_equal(1)
-	assert_str(p.counts[RIFLE].text).is_equal(CrewPanel.count_text(_game.sim, _game.snapshot, RIFLE))
+	assert_str(p.counts[RIFLE].text).is_equal(CrewPanel.count_text(_game.ui_context.reader, _game.snapshot, RIFLE))
 	assert_str(p.counts[RIFLE].text).contains("1 in reserve, 0 on duty")
 	var cells := _free_cells(2)
 	assert_int(_game.commands.build(RIFLE, cells[0])).is_equal(R.OK)
@@ -170,7 +170,8 @@ func test_night_picker_lists_post_rows_and_a_click_deploys() -> void:
 	pk._set_hovered(TowerPicker.POST_PREFIX + HARP)
 	var sp := _game.side_panel
 	assert_bool(sp.card.visible).is_true()
-	assert_str(sp.card_role.text).is_equal(TowerPicker.post_crew_text(_game.sim, HARP))
+	assert_str(sp.card_role.text).is_equal(
+		TowerPicker.post_crew_text(_game.sim.config.crew, HARP))
 	assert_bool(sp.card_upgrades.visible).is_false()
 	assert_str(sp.card_path.text).contains("Not a tower")
 	# Click.
@@ -229,7 +230,8 @@ func test_post_view_has_no_upgrade_or_sell_and_closes_at_dawn() -> void:
 	var tp := _game.tower_panel
 	assert_bool(tp.visible).is_true()
 	assert_str(tp.title_label.text).is_equal(_game.sim.config.crew.post.def.name)
-	assert_str(tp.role_label.text).is_equal(TowerPicker.post_crew_text(_game.sim, RIFLE))
+	assert_str(tp.role_label.text).is_equal(
+		TowerPicker.post_crew_text(_game.sim.config.crew, RIFLE))
 	assert_bool(tp.sell_button.visible).is_false()
 	assert_bool(tp.max_label.visible).is_false()
 	assert_bool(tp.upgrade_title.visible).is_false()
