@@ -295,17 +295,6 @@ static func shot_kind(t: TowerRecord) -> String:
 	return LookCatalog.tower_look(t)
 
 
-## LT-70 §5: what a level casts at night: "light", "shadow" or "" (SelectionModel.cast).
-static func cast_of(s: TowerDef.Level) -> String:
-	if s == null:
-		return ""
-	if s.casts_light():
-		return "light"
-	if s.casts_shadow():
-		return "shadow"
-	return ""
-
-
 ## Advances effects time by `delta` seconds: the effects' ttl (FxLayer) and the phantom
 ## path (PhantomLayer); LT-66: the camera's key/edge pan and ease. The Game calls it once per
 ## frame.

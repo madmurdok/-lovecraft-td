@@ -563,7 +563,7 @@ func _set_hovered(def_id: String) -> void:
 		var def: TowerDef = game.sim.config.towers[def_id]
 		r = def.levels[0].range_cells
 		glyph = def.glyph
-		cast = Board.cast_of(def.levels[0])
+		cast = def.levels[0].cast_kind()
 	if visible:
 		game.selection.set_preview(r, glyph, cast)  # redraws only when it changed
 	hovered_changed.emit(def_id)

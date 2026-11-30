@@ -228,7 +228,7 @@ func _rebuild(mask: int) -> void:
 			sell_button.text += " (%s)" % CommandText.reason(sell)
 	if mask & G_RANGE:
 		refresh_count += 1
-		var cast := Board.cast_of(s)  # LT-70 §5: the BUILD preview of a caster's radius
+		var cast := s.cast_kind()  # LT-70 §5: the BUILD preview of a caster's radius
 		game.selection.set_ring(s.range_cells, cast)  # redraws only when it changed
 
 

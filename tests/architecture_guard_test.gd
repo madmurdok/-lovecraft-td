@@ -583,8 +583,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://ui/side_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/tower_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/tower_picker.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_panel.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
-	["res://ui/tower_picker.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
 	["res://ui/hud.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
 	["res://ui/side_panel.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
 	["res://ui/lighthouse_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],

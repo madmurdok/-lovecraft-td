@@ -3,7 +3,7 @@ extends RefCounted
 ## LT-84 (LT-65 §3.4, guard G7): what the board's overlay shows for the open panel: the
 ## selected cell, its range ring (cells; 0 = none), the hovered build-list tower's ghost
 ## letter (LT-61 §7; "" = none) and what that tower casts over the ring (LT-70 §5: "light",
-## "shadow" or ""; Board.cast_of). Owned by the Game; the panels (tower picker, tower panel,
+## "shadow" or ""; TowerDef.Level.cast_kind). Owned by the Game; the panels (tower picker, tower panel,
 ## lighthouse panel) write it only through these methods, never the fields. Each method
 ## emits `changed` once when it changed a value, and the Board redraws on it.
 
