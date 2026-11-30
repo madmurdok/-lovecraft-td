@@ -583,7 +583,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://ui/hud.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/lighthouse_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/monster_card.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/sanity_bar.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/side_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/tower_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/tower_picker.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],

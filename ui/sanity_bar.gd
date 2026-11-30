@@ -31,7 +31,7 @@ const SLICES := 12
 @export var edge_wobble_px := 4.5  ## fill edge wobble
 @export var glitch_rate := 9.0  ## new glitch pattern per second
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by the Hud before the bar enters the tree
 var redraw_count := 0  ## LT-78 §8 B1: redraws asked for (Hud groups and the torn animation)
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()  ## presentation-only
@@ -62,23 +62,23 @@ func redraw() -> void:
 
 ## Sanity as a 0..1 fill.
 func fill_ratio() -> float:
-	var s := game.snapshot
-	return clampf(s.sanity / game.sim.config.sanity.max_sanity, 0.0, 1.0)
+	var s := ctx.snapshot
+	return clampf(s.sanity / ctx.config.sanity.max_sanity, 0.0, 1.0)
 
 
 ## The sanity cap (LT-23) as a 0..1 position: the reserved block starts here.
 func cap_ratio() -> float:
-	return clampf(game.snapshot.sanity_cap / game.sim.config.sanity.max_sanity, 0.0, 1.0)
+	return clampf(ctx.snapshot.sanity_cap / ctx.config.sanity.max_sanity, 0.0, 1.0)
 
 
 ## "Sanity n  State", or "Sanity n / cap  State" while reserves hold part of the bar;
 ## "Sanity n / target to recover" while recovering from madness (LT-121; not at cap 0).
 func label_text() -> String:
-	var s := game.snapshot
+	var s := ctx.snapshot
 	if exit_ratio() > 0.0:
-		return "Sanity %d / %d to recover" % [roundi(s.sanity), roundi(game.sim.exit_target())]
+		return "Sanity %d / %d to recover" % [roundi(s.sanity), roundi(ctx.reader.exit_target())]
 	var st := STATE_NAMES[int(s.sanity_state)]
-	if s.sanity_cap < game.sim.config.sanity.max_sanity:
+	if s.sanity_cap < ctx.config.sanity.max_sanity:
 		return "Sanity %d / %d  %s" % [roundi(s.sanity), roundi(s.sanity_cap), st]
 	return "Sanity %d  %s" % [roundi(s.sanity), st]
 
@@ -86,7 +86,7 @@ func label_text() -> String:
 ## Threshold boundaries to mark, as 0..1 positions (each state's `min`, except 0).
 func mark_ratios() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
-	var cfg := game.sim.config.sanity
+	var cfg := ctx.config.sanity
 	for st in SanityConfig.STATES:
 		var m := cfg.thresholds[st].min_sanity / cfg.max_sanity
 		if m > 0.02:
@@ -97,15 +97,15 @@ func mark_ratios() -> PackedFloat32Array:
 ## LT-121: the recover target as a 0..1 position while recovering from madness; 0 (no
 ## mark) otherwise, and at cap 0 where there is no target to climb to.
 func exit_ratio() -> float:
-	if not game.sim.recover_applies():
+	if not ctx.reader.recover_applies():
 		return 0.0
-	return clampf(game.sim.exit_target() / game.sim.config.sanity.max_sanity, 0.0, 1.0)
+	return clampf(ctx.reader.exit_target() / ctx.config.sanity.max_sanity, 0.0, 1.0)
 
 
 func _draw() -> void:
-	if game == null or game.sim == null:
+	if ctx == null:
 		return
-	var s := game.snapshot
+	var s := ctx.snapshot
 	var st := int(s.sanity_state)
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, COLOR_BACK)

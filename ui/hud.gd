@@ -155,7 +155,7 @@ func _ready() -> void:
 	pause_button = _button(bar, "PauseButton", game.toggle_pause)
 	sanity_bar = SanityBar.new()
 	sanity_bar.name = "SanityBar"
-	sanity_bar.game = game
+	sanity_bar.ctx = game.ui_context
 	sanity_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(sanity_bar)
 	sanity_bar.item_rect_changed.connect(_place_hostile)
