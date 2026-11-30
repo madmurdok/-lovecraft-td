@@ -43,7 +43,8 @@ var lighting: Lighting  ## LT-8: darkness, beam, tower lights, sea fog (visual o
 var sanity_fx: SanityFx  ## LT-14: screen distortion, UI jitter, whispers (visual only)
 var hud: Hud
 var relic_tokens: RelicTokens  ## LT-27 §4: tokens flying from kills to the HUD counter
-var star_stones_found := 0  ## LT-27 §4: star-stones credited this run (end screen)
+## LT-27 §4: rare relics (economy.json `rare`, LT-140) credited this run (end screen).
+var star_stones_found := 0
 var side_panel: SidePanel  ## LT-24: fixed right panel holding the two views below
 var picker: TowerPicker  ## LT-61: the build list at the top of side_panel, its card below
 var tower_panel: TowerPanel  ## tower view of side_panel
@@ -275,6 +276,12 @@ func _after_command() -> void:
 	_flush_ui()
 
 
+## LT-140: whether relic kind `kind` is rare in the config (counted on the end screen).
+func _is_rare_relic(kind: String) -> bool:
+	var k := sim.config.economy.relic(kind)
+	return k != null and k.rare
+
+
 ## Hands the drained events to their consumers (the panels only mark field groups; see
 ## _flush_ui). Returns how many events there were.
 func _consume_events() -> int:
@@ -290,7 +297,7 @@ func _consume_events() -> int:
 		if ev.type == SimEvent.Type.BUILD_STARTED or ev.type == SimEvent.Type.WAVE_STARTED:
 			side_panel.sync_visible()
 		if ev.type == SimEvent.Type.RELICS_CHANGED and ev.data.get("reason", "") == "kill" \
-				and ev.data.get("kind", "") == RelicTokens.STAR_STONE:
+				and _is_rare_relic(ev.data.get("kind", "")):
 			star_stones_found += 1
 		if ev.type == SimEvent.Type.OUTCOME:
 			close_panels()
