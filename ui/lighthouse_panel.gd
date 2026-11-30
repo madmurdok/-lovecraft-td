@@ -131,7 +131,7 @@ func _refresh_upgrade() -> void:
 		var next_beams: int = eco.beam.levels[level + 1].beams
 		var next_flare := ""
 		if eco.flare != null and level + 1 < eco.flare.seconds.size():
-			next_flare = ", flare %s s" % ConfigReader.fmt(eco.flare.seconds[level + 1])
+			next_flare = ", flare %s s" % TowerText.fmt(eco.flare.seconds[level + 1])
 		upgrade_button.text = "Upgrade: %d beams%s (%s)" % [next_beams, next_flare,
 			TowerText.money(cost)]
 		if CommandText.panel_reason(up) != "":
@@ -150,7 +150,7 @@ func _refresh_oil() -> void:
 	oil_label.text = "Lamp oil: %d / %d" % [game.snapshot.oil, sim.oil_cap()]
 	if eco.flare != null:
 		oil_label.text += "\nFlare: %d oil, whole map, %s s; fired at night." % [
-			sim.flare_cost_oil(), ConfigReader.fmt(sim.flare_seconds())]
+			sim.flare_cost_oil(), TowerText.fmt(sim.flare_seconds())]
 	var buy := sim.can_buy_oil()
 	oil_button.text = buy_oil_text(sim)
 	if buy != SimCommand.CommandResult.OK and CommandText.panel_reason(buy) != "":

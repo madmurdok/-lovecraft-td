@@ -377,7 +377,7 @@ func _refresh_flare() -> void:
 	var can := sim.can_fire_flare()
 	flare_button.disabled = can != SimCommand.CommandResult.OK
 	# LT-69: the flare lights the whole map, for the current level's seconds.
-	flare_button.tooltip_text = "Lights the whole map for %s s" % ConfigReader.fmt(
+	flare_button.tooltip_text = "Lights the whole map for %s s" % TowerText.fmt(
 		sim.flare_seconds())
 	if s.flare_ticks_left > 0:
 		flare_button.text = "Flare burning"
@@ -472,9 +472,9 @@ static func recover_text(cfg: SanityConfig, target: float) -> String:
 static func regen_parts(cfg: SanityConfig) -> PackedStringArray:
 	var parts := PackedStringArray()
 	if cfg.regen_between_waves > 0.0:
-		parts.append("+%s each dawn" % ConfigReader.fmt(cfg.regen_between_waves))
+		parts.append("+%s each dawn" % TowerText.fmt(cfg.regen_between_waves))
 	if cfg.regen_mundane_kill > 0.0:
-		parts.append("+%s per mundane kill" % ConfigReader.fmt(cfg.regen_mundane_kill))
+		parts.append("+%s per mundane kill" % TowerText.fmt(cfg.regen_mundane_kill))
 	return parts
 
 
@@ -492,13 +492,13 @@ static func sanity_tooltip(sim: Simulation, snap: SimSnapshot) -> String:
 	var occult := "· occult towers hold part of it (the hatched end)"
 	var held := cfg.max_sanity - snap.sanity_cap
 	if held > 0.0:
-		occult += ": %s now" % ConfigReader.fmt(roundf(held))
+		occult += ": %s now" % TowerText.fmt(roundf(held))
 	lines.append(occult)
 	for e: EnemyDef in sim.config.enemies.values():
 		if e.horror_drain > 0.0:
 			lines.append("· %s within %s cells of a tower: %s%s per s" % [e.name,
-				ConfigReader.fmt(cfg.horror_radius_cells), TowerText.MINUS,
-				ConfigReader.fmt(e.horror_drain)])
+				TowerText.fmt(cfg.horror_radius_cells), TowerText.MINUS,
+				TowerText.fmt(e.horror_drain)])
 	var parts := regen_parts(cfg)
 	if not parts.is_empty():
 		lines.append("Restores: " + ", ".join(parts))

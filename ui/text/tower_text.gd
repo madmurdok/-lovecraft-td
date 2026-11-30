@@ -19,6 +19,8 @@ const NOW_SHADOW := "* In shadow now: "  ## LT-70 §5: the status line of a shad
 ## LT-105 (Q3): the status line of a tower whose modifier channel is changed by something
 ## other than light / shadow (neither lit nor shadowed).
 const NOW_MODIFIED := "* Modified now: "
+## Largest integer a double holds exactly (ConfigReader.MAX_SAFE_INT); fmt keeps int() below it.
+const MAX_SAFE_INT := 9007199254740992.0
 
 ## Player-facing names of SimTower.TARGET_PRIORITIES (LT-31).
 const PRIORITY_NAMES := {
@@ -33,6 +35,13 @@ static func num(v: float) -> String:
 	var s := "%.2f" % v
 	s = s.rstrip("0").rstrip(".")
 	return "0" if s == "-0" else s
+
+
+## LT-136: whole numbers without ".0", any other value as str() gives it ("2.5", "0.125");
+## byte-identical to ConfigReader.fmt (the parser's, for its messages), which ui/text may
+## not name (G17).
+static func fmt(v: float) -> String:
+	return str(int(v)) if is_finite(v) and v == floorf(v) and absf(v) <= MAX_SAFE_INT else str(v)
 
 
 ## "1 cell" / "2.5 cells": `n` is an already formatted number (LT-59).
