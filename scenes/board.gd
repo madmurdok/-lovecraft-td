@@ -310,7 +310,7 @@ func _flicker_step_dip(step: int, key: int) -> float:
 ## EntityLayer refreshes it; the fx and overlay halves, ground and upright, read this
 ## frame's (F5). The drawn order is the tree's (GroundRoot first), not this one.
 func _draw() -> void:
-	if game == null or game.sim == null:
+	if game == null or game.reader == null:
 		return
 	sync_map()  # O(1) unless the map changed; the map itself is drawn by map_layer
 	phantom_layer.queue_redraw()
