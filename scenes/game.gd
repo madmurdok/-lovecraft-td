@@ -117,7 +117,7 @@ func _ready() -> void:
 	add_child(ui)
 	hud = Hud.new()
 	hud.name = "Hud"
-	hud.game = self
+	hud.ctx = ui_context
 	ui.add_child(hud)
 	relic_tokens = RelicTokens.new()
 	relic_tokens.name = "RelicTokens"
