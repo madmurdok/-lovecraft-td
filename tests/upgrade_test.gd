@@ -480,6 +480,7 @@ func _refund_after(def_id: String, path: Array) -> Array:
 	var t := build(sim, def_id)
 	for b: String in path:
 		_up(sim, t, b)
+	t.built_today = false  # LT-169: through a night, so the sell ratio applies
 	return [sim, t]
 
 
@@ -527,6 +528,7 @@ func test_refund_is_rounded_once_on_the_total() -> void:
 	def.levels[1].upgrade_cost = 5
 	var t := build(sim, RIFLE)
 	_up(sim, t)
+	t.built_today = false  # LT-169: through a night, so the sell ratio applies
 	# Per part: round(3.5) + round(3.5) = 8; once on the total: round(7.0) = 7.
 	assert_int(sim.sell_refund(t)).is_equal(7)
 

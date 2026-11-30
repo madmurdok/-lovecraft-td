@@ -4,7 +4,8 @@ extends RefCounted
 ## lighthouse HP, its beam (LT-26 §1.3), lamp oil and the flare (LT-30 §1.3), and the
 ## Elder Sign shadow (LT-70 §3).
 
-const FIELDS := ["starting_gold", "wave_bonus", "sell_refund_ratio", "relics",
+const FIELDS := ["starting_gold", "wave_bonus", "sell_refund_ratio", "same_day_refund_ratio",
+	"relics",
 	"token_fly_seconds", "ghost_vanish_seconds", "early_night_luck_per_second", "lighthouse", "shadow"]
 const RELIC_FIELDS := ["name", "price"]
 const LIGHTHOUSE_FIELDS := ["hp", "beam", "oil", "flare"]
@@ -21,6 +22,9 @@ var starting_gold: int  ## money at the start, >= 0
 var wave_bonus_base: int  ## dawn wage = base + per_wave * wave number
 var wave_bonus_per_wave: int
 var sell_refund_ratio: float  ## share of total spent refunded on sell, 0..1
+## LT-169: share of total spent refunded on selling a tower built this day (it has not
+## survived a night yet), 0..1; sell_refund_ratio applies once a night has passed.
+var same_day_refund_ratio: float
 ## LT-27 §1.1: relic kinds in config order (the order of sale events and HUD rows).
 var relics: Array[RelicKind] = []
 var token_fly_seconds: float  ## kill -> stash credit of a real token, > 0
@@ -112,6 +116,7 @@ static func parse(r: ConfigReader, root: Dictionary) -> EconomyConfig:
 		c.wave_bonus_base = r.req_int(bonus, "base", "wave_bonus", 0)
 		c.wave_bonus_per_wave = r.req_int(bonus, "per_wave", "wave_bonus", 0)
 	c.sell_refund_ratio = r.req_number(root, "sell_refund_ratio", "", 0.0, 1.0)
+	c.same_day_refund_ratio = r.req_number(root, "same_day_refund_ratio", "", 0.0, 1.0)
 	var relics: Variant = r.req_object(root, "relics", "")
 	if relics != null:
 		if relics.is_empty():

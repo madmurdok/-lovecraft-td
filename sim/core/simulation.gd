@@ -193,6 +193,7 @@ func build_tower(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
 	t.pos = state.map.grid.centre(cell)
 	t.spent = _crew.frame_price(def_id)
 	t.build_tick = state.tick
+	t.built_today = true  # LT-169: full refund until dawn
 	state.towers.append(t)
 	state.tower_at[cell] = t.id
 	_ctx.log_command([state.tick, "build", def_id, cell])
@@ -218,7 +219,8 @@ func can_sell_tower(tower_id: int) -> SimCommand.CommandResult:
 
 
 ## Player command: sells tower `tower_id` for economy.sell_refund_ratio of everything spent
-## on it, build and upgrades (rounded once, on the total) and frees its cell. Emits
+## on it, build and upgrades (rounded once, on the total; LT-169: same_day_refund_ratio for a
+## tower built this day, see sell_refund) and frees its cell. Emits
 ## TOWER_SOLD + GOLD_CHANGED, then the cap rises by the tower's reserve (_change_reserve
 ## "sell", LT-23 Q4); current sanity does not change, in MADNESS too. Day only (LT-27 §3):
 ## OUTCOME_REACHED, NO_SUCH_TOWER, NOT_A_TOWER, then NOT_BUILD_PHASE at night. LT-32: the
@@ -634,6 +636,7 @@ func on_dawn(n: int) -> int:
 	award_wave_sanity()  # LT-10: regen.between_waves, also for the last wave
 	auto_restore_sanity()  # LT-13: exit rule auto_restore; regen above is 0 in madness
 	_crew.on_dawn()  # LT-32 Q4: posts leave, their men return to the reserve
+	_economy.end_same_day_refunds()  # LT-169: towers through the night sell at the sell ratio
 	return bonus
 
 

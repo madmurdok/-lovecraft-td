@@ -101,10 +101,20 @@ func early_night_luck(has_director: bool) -> float:
 	return 1.0 + _config.economy.early_night_luck_per_second * seconds_left
 
 
-## Gold a sell of `t` would return now: sell_refund_ratio x t.spent (build + upgrades),
-## rounded once.
+## Gold a sell of `t` would return now: the refund ratio x t.spent (build + upgrades),
+## rounded once. LT-169: same_day_refund_ratio while t.built_today (built this day, upgrades
+## bought today included), sell_refund_ratio once it has survived a night.
 func sell_refund(t: SimTower) -> int:
-	return roundi(t.spent * _config.economy.sell_refund_ratio)
+	var e := _config.economy
+	var ratio := e.same_day_refund_ratio if t.built_today else e.sell_refund_ratio
+	return roundi(t.spent * ratio)
+
+
+## LT-169 dawn action: every tower on the board has now survived a night, so none sells at
+## the same-day ratio any more. Emits nothing.
+func end_same_day_refunds() -> void:
+	for t in _state.towers:
+		t.built_today = false
 
 
 ## The dawn wage (LT-27 §2; the wave completion bonus) for 1-based `wave_number`: base +

@@ -56,7 +56,7 @@ and data). Money buys towers, upgrades, lighthouse levels and the madness buyout
 | Dawn wage (wave completion) | 50 + 10 × wave number |
 | Kill | one relic drop per enemy, see the tables below and §7; no money |
 | Sell relics | by day, one button, the whole stash at fixed prices |
-| Sell tower refund | 70% of total spent, by day only |
+| Sell tower refund | by day only: 100% of total spent (build + upgrades) for a tower built this day (`same_day_refund_ratio`), so a layout can be re-placed freely; 70% of total spent (`sell_refund_ratio`) once it has survived a night, today's upgrades included |
 | Early night ("Light the lamp") | luck, no money (§8) |
 
 Relic kinds (`economy.json` `relics`):
