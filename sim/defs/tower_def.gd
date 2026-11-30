@@ -161,6 +161,15 @@ class Level:
 	func casts_shadow() -> bool:
 		return effects.get("casts_shadow", 0.0) > 0.0
 
+	## LT-70 §5 (LT-136: was Board.cast_of): what this level casts at night: "light",
+	## "shadow" or "" (SelectionModel.cast).
+	func cast_kind() -> String:
+		if casts_light():
+			return "light"
+		if casts_shadow():
+			return "shadow"
+		return ""
+
 	## LT-52: how many of its units a circle keeps live at once (summon_max, whole).
 	func summon_max() -> int:
 		return int(effects.get("summon_max", 0.0))

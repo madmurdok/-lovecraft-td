@@ -26,6 +26,8 @@ var _last_frame_usec := 0
 var _frame_events := {}
 var debug := DebugArgs.new()  ## LT-78: the parsed launch args
 var commands: GameCommands  ## LT-78: player commands (build, sell, ...), built in setup
+var reader: SimReader  ## LT-136: read-only sim queries for presentation, built in setup
+var ui_context: UiContext  ## LT-136: the handle ui/ widgets hold, built at the end of setup
 ## LT-67: `--sandbox` in a debug build (lives in `debug`; tests may set it after setup)
 var sandbox: bool:
 	get:
@@ -68,6 +70,7 @@ func setup(
 		config = config.sandboxed(DebugArgs.SANDBOX_GOLD)
 	sim = Simulation.new(config, p_seed)
 	sim.set_spawner(WaveDirector.new(config.waves))
+	reader = SimReader.new(sim)
 	# LT-12 §1: debug builds only; the board then marks fakes via sim.debug_is_fake_id.
 	sim.debug_reveal_fakes = OS.is_debug_build() and debug.reveal_fakes
 	DebugArgs.apply_mute(args)
@@ -77,6 +80,7 @@ func setup(
 		frame_stats = FrameStats.new()
 	commands = GameCommands.new(sim, debug, _after_command)
 	refresh_snapshot()  # LT-85 §4: built before any child's _ready reads it
+	ui_context = GameUiContext.new(self)
 
 
 ## LT-85 §4: rebuilds `snapshot` from the sim. Game calls it after steps and commands;
@@ -113,7 +117,7 @@ func _ready() -> void:
 	add_child(ui)
 	hud = Hud.new()
 	hud.name = "Hud"
-	hud.game = self
+	hud.ctx = ui_context
 	ui.add_child(hud)
 	relic_tokens = RelicTokens.new()
 	relic_tokens.name = "RelicTokens"
@@ -121,7 +125,7 @@ func _ready() -> void:
 	ui.add_child(relic_tokens)
 	side_panel = SidePanel.new()
 	side_panel.name = "SidePanel"
-	side_panel.game = self
+	side_panel.ctx = ui_context
 	ui.add_child(side_panel)
 	picker = side_panel.picker  # LT-61 §1: the build list is in the side panel
 	tower_panel = side_panel.tower_panel

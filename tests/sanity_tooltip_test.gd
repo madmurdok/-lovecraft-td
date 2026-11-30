@@ -68,8 +68,13 @@ func _horror_defs() -> Array[EnemyDef]:
 	return out
 
 
+func _tooltip() -> String:
+	return SanityText.sanity_tooltip(_game.sim.config, _game.snapshot.sanity_cap,
+		_game.sim.recover_rule(), _game.sim.exit_target())
+
+
 func _lines() -> PackedStringArray:
-	return Hud.sanity_tooltip(_game.sim, _game.snapshot).split("\n")
+	return _tooltip().split("\n")
 
 
 # --- the bar is hoverable and carries the text ---------------------------------------------
@@ -84,11 +89,11 @@ func test_refresh_sets_the_bar_tooltip_from_the_current_state() -> void:
 	var bar := _game.hud.sanity_bar
 	_game.hud.refresh()
 	assert_str(bar.tooltip_text).is_not_empty()
-	assert_str(bar.tooltip_text).is_equal(Hud.sanity_tooltip(_game.sim, _game.snapshot))
+	assert_str(bar.tooltip_text).is_equal(_tooltip())
 	assert_bool(bar.tooltip_text.contains(" now")).is_false()
 	_build_reserve(20.0)
 	_game.hud.refresh()
-	assert_str(bar.tooltip_text).is_equal(Hud.sanity_tooltip(_game.sim, _game.snapshot))
+	assert_str(bar.tooltip_text).is_equal(_tooltip())
 	assert_bool(bar.tooltip_text.contains("20 now")).is_true()
 
 
@@ -123,20 +128,20 @@ func test_regen_parts_lists_the_sources_from_config() -> void:
 	var cfg := _config.sanity
 	cfg.regen_between_waves = 7.0
 	cfg.regen_mundane_kill = 0.25
-	assert_array(Array(Hud.regen_parts(cfg))).is_equal(["+7 each dawn", "+0.25 per mundane kill"])
+	assert_array(Array(SanityText.regen_parts(cfg))).is_equal(["+7 each dawn", "+0.25 per mundane kill"])
 	cfg.regen_between_waves = 0.0
-	assert_array(Array(Hud.regen_parts(cfg))).is_equal(["+0.25 per mundane kill"])
+	assert_array(Array(SanityText.regen_parts(cfg))).is_equal(["+0.25 per mundane kill"])
 	cfg.regen_mundane_kill = 0.0
-	assert_bool(Hud.regen_parts(cfg).is_empty()).is_true()
+	assert_bool(SanityText.regen_parts(cfg).is_empty()).is_true()
 
 
 func test_recover_text_still_shows_the_regen_sources_of_regen_parts() -> void:
 	var cfg := _config.sanity
 	cfg.regen_between_waves = 7.0
 	cfg.regen_mundane_kill = 0.25
-	assert_str(Hud.recover_text(cfg, 35.0)).is_equal(
-		"Recover at 35 sanity: " + ", ".join(Hud.regen_parts(cfg)))
-	assert_str(Hud.recover_text(cfg, 35.0)).is_equal(
+	assert_str(SanityText.recover_text(cfg, 35.0)).is_equal(
+		"Recover at 35 sanity: " + ", ".join(SanityText.regen_parts(cfg)))
+	assert_str(SanityText.recover_text(cfg, 35.0)).is_equal(
 		"Recover at 35 sanity: +7 each dawn, +0.25 per mundane kill")
 
 

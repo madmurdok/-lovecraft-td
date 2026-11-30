@@ -121,7 +121,7 @@ func test_buyout_button_visibility_is_the_sim_buyout_query() -> void:
 			assert_bool(b.visible).override_failure_message("%s mad=%s" % [rule, mad]) \
 				.is_equal(mad and rule == "buyout")
 	var hud := FileAccess.get_file_as_string("res://ui/hud.gd")
-	assert_str(hud).contains("buyout_button.visible = game.sim.buyout_applies()")
+	assert_str(hud).contains("buyout_button.visible = ctx.reader.buyout_applies()")
 	assert_str(hud).not_contains(".exit_rule")  # no own copy of the rule
 
 

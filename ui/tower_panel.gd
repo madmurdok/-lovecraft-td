@@ -46,7 +46,9 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 	SimEvent.Type.OUTCOME: _PH | G_PRIORITY,
 }
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by SidePanel before the panel enters the tree
+## LT-136: the side panel's scroll area the stats table fits (set by SidePanel, ui -> ui).
+var scroll: ScrollContainer
 var tower_id := 0
 var title_label: Label
 var role_label: Label
@@ -116,23 +118,23 @@ func _ready() -> void:
 		priority_buttons[mode] = pb
 	sell_button = SidePanel.make_button("SellButton", _on_sell_pressed)
 	add_child(sell_button)
-	if game != null and game.sim.config.crew_on():  # LT-32: posts exist only with crew on
+	if ctx != null and ctx.config.crew_on():  # LT-32: posts exist only with crew on
 		post_label = SidePanel.make_label("PostNote", SidePanel.COLOR_INFO)
 		post_label.text = "Not a tower: no upgrades, no sale. Returns to the reserve at dawn."
 		post_label.visible = false
 		add_child(post_label)
 	add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
-	if game != null and game.side_panel != null and game.side_panel.scroll != null:
-		game.side_panel.scroll.resized.connect(_on_scroll_resized)
+	if scroll != null:
+		scroll.resized.connect(_on_scroll_resized)
 
 
 func open_for(p_tower_id: int) -> void:
-	var t := game.snapshot.tower(p_tower_id)
+	var t := ctx.snapshot.tower(p_tower_id)
 	if t == null:
 		return
 	tower_id = p_tower_id
 	visible = true
-	game.selection.set_cell(t.cell)
+	ctx.select_cell(t.cell)
 	refresh()
 
 
@@ -140,8 +142,8 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
-	game.selection.set_cell(SelectionModel.NONE)
-	game.selection.set_ring(0.0, "")
+	ctx.select_cell(UiContext.NO_CELL)
+	ctx.set_ring(0.0, "")
 
 
 ## LT-78 §1: full sync of every group (open_for, tests). Closes the view once the tower is
@@ -157,7 +159,7 @@ func on_event(ev: SimEvent) -> void:
 	_dirty |= REFRESH_ON.get(ev.type, 0)
 	# LT-117: the open tower was lifted: the selection (and its range ring) follows it.
 	if ev.type == SimEvent.Type.TOWER_LIFTED and visible and ev.id == tower_id:
-		game.selection.set_cell(ev.data["to"])
+		ctx.select_cell(ev.data["to"])
 
 
 ## LT-78 §1: rebuilds the marked groups; a hidden view drops the marks (open_for syncs it).
@@ -166,7 +168,7 @@ func on_event(ev: SimEvent) -> void:
 ## table shows (a non-light writer: LT-106 traits, LT-32 crew). One dictionary compare; the
 ## table is rebuilt only on a change.
 func flush() -> void:
-	if visible and not (_dirty & G_TABLE) and game.sim.tower_mults(tower_id) != _shown_mods:
+	if visible and not (_dirty & G_TABLE) and ctx.reader.tower_mults(tower_id) != _shown_mods:
 		_dirty |= G_TABLE
 	if _dirty == 0:
 		return
@@ -178,12 +180,12 @@ func flush() -> void:
 func _rebuild(mask: int) -> void:
 	if not visible:
 		return
-	var t := game.snapshot.tower(tower_id)
+	var t := ctx.snapshot.tower(tower_id)
 	if t == null:  # LT-78 §3 row 47: sold (TOWER_SOLD) or never there
 		close()
 		return
 	var s := t.stats
-	var branches := game.sim.upgrade_branches_of(t.id)
+	var branches := ctx.reader.upgrade_branches_of(t.id)
 	if mask & G_HEAD:
 		refresh_count += 1
 		var at_max := t.level >= TowerDef.LEVEL_COUNT
@@ -193,7 +195,7 @@ func _rebuild(mask: int) -> void:
 		role_label.text = s.role if at_max else t.def.role
 		if t.post:  # LT-32: one level, no "L1"; the role line names the men
 			title_label.text = t.def.name
-			role_label.text = TowerPicker.post_crew_text(game.sim, t.crew_kind)
+			role_label.text = TowerPicker.post_crew_text(ctx.config.crew, t.crew_kind)
 		role_label.visible = not role_label.text.is_empty()
 	if mask & G_TABLE:
 		refresh_count += 1
@@ -208,7 +210,7 @@ func _rebuild(mask: int) -> void:
 		for branch: String in upgrade_buttons:
 			var b := upgrade_buttons[branch]
 			var info := upgrade_infos[branch]
-			var target: TowerDef.Level = game.sim.upgrade_target_of(t.id, branch) \
+			var target: TowerDef.Level = ctx.reader.upgrade_target_of(t.id, branch) \
 				if branches.has(branch) else null
 			b.visible = target != null
 			info.visible = target != null
@@ -221,15 +223,15 @@ func _rebuild(mask: int) -> void:
 		if post_label != null:
 			post_label.visible = t.post
 		# LT-27 §3: towers are sold by day only.
-		var sell := game.sim.can_sell_tower(t.id)
+		var sell := ctx.reader.can_sell_tower(t.id)
 		sell_button.disabled = sell != SimCommand.CommandResult.OK
-		sell_button.text = "Sell (+%s)" % TowerText.money(game.sim.sell_refund_of(t.id))
+		sell_button.text = "Sell (+%s)" % TowerText.money(ctx.reader.sell_refund_of(t.id))
 		if sell_button.disabled:
 			sell_button.text += " (%s)" % CommandText.reason(sell)
 	if mask & G_RANGE:
 		refresh_count += 1
-		var cast := Board.cast_of(s)  # LT-70 §5: the BUILD preview of a caster's radius
-		game.selection.set_ring(s.range_cells, cast)  # redraws only when it changed
+		var cast := s.cast_kind()  # LT-70 §5: the BUILD preview of a caster's radius
+		ctx.set_ring(s.range_cells, cast)  # redraws only when it changed
 
 
 ## LT-78 §3 row 38: the table's width follows the side panel's scroll area (layout, not sim).
@@ -239,13 +241,13 @@ func _on_scroll_resized() -> void:
 
 func _refresh_upgrade(b: Button, info: Label, t: TowerRecord, s: TowerDef.Level, branch: String,
 		target: TowerDef.Level) -> void:
-	var r := game.sim.can_upgrade(t.id, branch)
+	var r := ctx.reader.can_upgrade(t.id, branch)
 	b.disabled = r != SimCommand.CommandResult.OK
 	var label := "Upgrade to L%d" % (t.level + 2) if branch.is_empty() else target.name
 	var text := label + TowerText.DASH + TowerText.cost_text(target.upgrade_cost)
 	if b.disabled:
 		text += " (%s)" % CommandText.reason(r)
-	elif game.sim.would_drive_mad_upgrade(t.id, branch):
+	elif ctx.reader.would_drive_mad_upgrade(t.id, branch):
 		text += MADNESS_WARNING
 	b.text = text
 	info.text = target.role
@@ -256,15 +258,15 @@ func _refresh_upgrade(b: Button, info: Label, t: TowerRecord, s: TowerDef.Level,
 ## lit Now cells (LT-70 §5: the shadow numbers, line and colour while shadowed), the special lines (Now's, then each column's special_delta_lines prefixed
 ## by its head; a sanity-scaled tower first reads the sanity its DPS is at), the kind line.
 func _refresh_table(t: TowerRecord, s: TowerDef.Level, branches: PackedStringArray) -> void:
-	var cfg := game.sim.config
-	var sanity_now := game.snapshot.sanity
+	var cfg := ctx.config
+	var sanity_now := ctx.snapshot.sanity
 	var heads := PackedStringArray(["Now"])
 	var cols: Array[Dictionary] = [TowerText.row_values(t.def, s, cfg, sanity_now)]
 	var targets: Array[TowerDef.Level] = []
 	for branch: String in upgrade_buttons:
 		if not branches.has(branch):
 			continue
-		var target: TowerDef.Level = game.sim.upgrade_target_of(t.id, branch)
+		var target: TowerDef.Level = ctx.reader.upgrade_target_of(t.id, branch)
 		if target == null:
 			continue
 		heads.append("L%d" % (t.level + 2) if branch.is_empty() else branch.to_upper())
@@ -274,11 +276,11 @@ func _refresh_table(t: TowerRecord, s: TowerDef.Level, branches: PackedStringArr
 	# LT-105 D7: every number below comes from the modifier channel the sim fires with; Q3:
 	# marked whenever it is not neutral; the head names light / shadow when they are the
 	# cause, else NOW_MODIFIED.
-	var mods := game.sim.tower_mults(t.id)
+	var mods := ctx.reader.tower_mults(t.id)
 	var marked := TowerStatsModel.is_modified(mods)
 	var lit := TowerText.lit_values(t.def, s, cfg, sanity_now, shadow, mods) if marked else {}
-	var bar := game.side_panel.scroll.get_v_scroll_bar()
-	stats_table.max_width = int(game.side_panel.scroll.size.x - bar.get_combined_minimum_size().x)
+	var bar := scroll.get_v_scroll_bar()
+	stats_table.max_width = int(scroll.size.x - bar.get_combined_minimum_size().x)
 	stats_table.set_columns(heads, cols, lit, StatsTable.kind_color(t.def.kind), shadow)
 	# Q3: light-only channel -> today's lit / shadowed head; any other writer's contribution
 	# (alone or together with light) -> NOW_MODIFIED over the composed numbers.
@@ -323,7 +325,7 @@ func _refresh_table(t: TowerRecord, s: TowerDef.Level, branches: PackedStringArr
 ## mode is marked and disabled; the others are disabled with the reason when
 ## can_set_target_priority refuses (run over).
 func _refresh_priority(t: TowerRecord) -> void:
-	var shown := game.sim.has_targeting_of(t.id)
+	var shown := ctx.reader.has_targeting_of(t.id)
 	priority_title.visible = shown
 	for mode: String in priority_buttons:
 		var b := priority_buttons[mode]
@@ -331,7 +333,7 @@ func _refresh_priority(t: TowerRecord) -> void:
 		if not shown:
 			continue
 		var current := mode == t.target_priority
-		var r := game.sim.can_set_target_priority(t.id, mode)
+		var r := ctx.reader.can_set_target_priority(t.id, mode)
 		var text: String = TowerText.PRIORITY_NAMES.get(mode, mode)
 		if current:
 			text = PRIORITY_MARK + text
@@ -347,13 +349,13 @@ func _refresh_priority(t: TowerRecord) -> void:
 
 
 func _on_upgrade_pressed(branch: String) -> void:
-	game.commands.upgrade(tower_id, branch)
+	ctx.upgrade(tower_id, branch)
 
 
 func _on_priority_pressed(mode: String) -> void:
-	game.commands.set_target_priority(tower_id, mode)
+	ctx.set_target_priority(tower_id, mode)
 
 
 func _on_sell_pressed() -> void:
-	game.commands.sell(tower_id)
+	ctx.sell(tower_id)
 	close()

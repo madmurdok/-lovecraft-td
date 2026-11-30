@@ -518,7 +518,8 @@ func test_g18_removed_balance_constants_stay_gone() -> void:
 ## (LT-134 layout); tests/sim_layout_test.gd pins a stricter subset (bottom blocks, defs) and
 ## agrees with this table. Not covered: the per-guard *_DIRS scopes (each is a guard's own scan
 ## scope, some include tests/; folding them into this table would couple unrelated guards).
-const G17_SOURCE_DIRS := ["res://sim", "res://scenes", "res://ui", "res://tools", "res://io"]
+const G17_SOURCE_DIRS := ["res://sim", "res://scenes", "res://ui", "res://tools", "res://io",
+	"res://screen"]
 const G17_BLOCK_OF_DIR := {
 	"res://sim": "sim", "res://sim/kernel": "sim/kernel", "res://sim/api": "sim/api",
 	"res://sim/grid": "sim/grid", "res://sim/defs": "sim/defs", "res://sim/rules": "sim/rules",
@@ -530,6 +531,7 @@ const G17_BLOCK_OF_DIR := {
 	"res://tools": "tools", "res://tools/bot": "tools", "res://tools/golden": "tools",
 	"res://tools/mapgen": "tools", "res://tools/proto": "tools",
 	"res://io": "io",
+	"res://screen": "screen",  # LT-136: the fixed screen frame (ScreenFrame)
 }
 ## Blocks that are only edge targets (not scanned): a class below one of these roots.
 const G17_TARGET_ROOTS := {"res://tests/": "tests", "res://addons/": "addons"}
@@ -549,12 +551,14 @@ const G17_ALLOW := {
 	# sim root: SimDriver (LT-147) takes the GameConfig a run starts from.
 	"sim/view": ["sim", "sim/kernel", "sim/api", "sim/defs", "sim/core"],
 	"io": ["sim", "sim/kernel"],
+	"screen": [],  # LT-136: ScreenFrame names no class
 	"ui/model": ["sim", "sim/defs", "sim/rules"],
 	"ui/text": ["io", "sim", "sim/api", "sim/defs", "ui/model"],
-	"ui": ["sim", "sim/api", "sim/defs", "sim/view", "ui/model", "ui/text"],
-	"scenes/board": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules", "sim/view"],
-	"scenes": ["io", "scenes/board", "sim", "sim/api", "sim/core", "sim/defs", "sim/view", "ui",
-		"ui/text"],
+	"ui": ["screen", "sim", "sim/api", "sim/defs", "sim/view", "ui/model", "ui/text"],
+	"scenes/board": ["io", "screen", "sim", "sim/api", "sim/defs", "sim/grid", "sim/rules",
+		"sim/view"],
+	"scenes": ["io", "scenes/board", "screen", "sim", "sim/api", "sim/core", "sim/defs",
+		"sim/view", "ui", "ui/text"],
 	# tools reach the runtime only through view/api (owner, LT-132): no sim/core* here; and
 	# (LT-147 owner decision B) no sim/rules: rule answers come from SimDriver. Config data
 	# (sim, defs, grid) and the pure generator (mapgen) stay.
@@ -575,26 +579,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://scenes/board/look_catalog.gd", "Board", "Opus L12: look catalog reads Board colours"],
 	["res://scenes/board/overlay_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/phantom_layer.gd", "Board", "Fable L6: board layer knows its parent"],
-	["res://ui/crew_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/hud.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/lighthouse_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/monster_card.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/sanity_bar.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/side_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_picker.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/tower_panel.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
-	["res://ui/tower_picker.gd", "Board", "Fable L5/M6: Board.cast_of belongs on the def"],
-	["res://ui/hud.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
-	["res://ui/side_panel.gd", "BoardView", "Fable L5/M6: ui names no scenes/ class"],
-	["res://ui/lighthouse_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],
-	["res://ui/tower_panel.gd", "SelectionModel", "Fable M6: ui names no scenes/ class"],
-	["res://ui/crew_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/hud.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/lighthouse_panel.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/tower_picker.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
-	["res://ui/hud.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
-	["res://ui/lighthouse_panel.gd", "ConfigReader", "Fable L9 / Opus L10: fmt from the parser"],
 ]
 
 

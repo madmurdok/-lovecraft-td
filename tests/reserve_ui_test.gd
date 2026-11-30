@@ -82,7 +82,7 @@ func test_label_shows_the_cap_only_while_it_is_below_max() -> void:
 # --- 24: HUD hostility line ---------------------------------------------------------------
 
 func test_hostile_text_from_the_shipped_multipliers() -> void:
-	assert_str(Hud.hostile_text(_config.sanity.madness)).is_equal(
+	assert_str(SanityText.hostile_text(_config.sanity.madness)).is_equal(
 		"The world turns hostile: enemies +70 % speed, −63 % damage taken")
 
 
@@ -90,18 +90,18 @@ func test_hostile_text_follows_the_config_and_leaves_out_a_part_at_one() -> void
 	var m := _config.sanity.madness
 	m.enemy_speed_multiplier = 1.0
 	m.enemy_damage_taken_multiplier = 0.7
-	assert_str(Hud.hostile_text(m)).is_equal(
+	assert_str(SanityText.hostile_text(m)).is_equal(
 		"The world turns hostile: enemies −30 % damage taken")
 	m.enemy_speed_multiplier = 1.5
 	m.enemy_damage_taken_multiplier = 1.0
-	assert_str(Hud.hostile_text(m)).is_equal("The world turns hostile: enemies +50 % speed")
+	assert_str(SanityText.hostile_text(m)).is_equal("The world turns hostile: enemies +50 % speed")
 	m.enemy_speed_multiplier = 0.9
 	m.enemy_damage_taken_multiplier = 1.1
-	assert_str(Hud.hostile_text(m)).is_equal(
+	assert_str(SanityText.hostile_text(m)).is_equal(
 		"The world turns hostile: enemies −10 % speed, +10 % damage taken")
 	m.enemy_speed_multiplier = 1.0
 	m.enemy_damage_taken_multiplier = 1.0
-	assert_str(Hud.hostile_text(m)).is_equal("The world turns hostile")
+	assert_str(SanityText.hostile_text(m)).is_equal("The world turns hostile")
 
 
 func test_hostile_label_is_visible_only_in_madness() -> void:
@@ -115,7 +115,7 @@ func test_hostile_label_is_visible_only_in_madness() -> void:
 		assert_bool(label.visible).override_failure_message(str(v)).is_false()
 	_set_sanity(0.0)
 	assert_bool(label.visible).is_true()
-	assert_str(label.text).is_equal(Hud.hostile_text(_config.sanity.madness))
+	assert_str(label.text).is_equal(SanityText.hostile_text(_config.sanity.madness))
 	_set_sanity(30.0)  # out again (an exit rule)
 	assert_bool(label.visible).is_false()
 
@@ -140,13 +140,13 @@ func test_recover_text_names_the_target_and_the_regen_from_config() -> void:
 	var cfg := _config.sanity
 	cfg.regen_between_waves = 12.0
 	cfg.regen_mundane_kill = 0.5
-	assert_str(Hud.recover_text(cfg, 20.0)).is_equal(
+	assert_str(SanityText.recover_text(cfg, 20.0)).is_equal(
 		"Recover at 20 sanity: +12 each dawn, +0.5 per mundane kill")
-	assert_str(Hud.recover_text(cfg, 8.0)).is_equal(
+	assert_str(SanityText.recover_text(cfg, 8.0)).is_equal(
 		"Recover at 8 sanity: +12 each dawn, +0.5 per mundane kill")
 	cfg.regen_mundane_kill = 0.0
-	assert_str(Hud.recover_text(cfg, 20.0)).is_equal("Recover at 20 sanity: +12 each dawn")
-	assert_str(Hud.recover_text(cfg, 0.0)).is_equal("No room to recover: sell an occult tower")
+	assert_str(SanityText.recover_text(cfg, 20.0)).is_equal("Recover at 20 sanity: +12 each dawn")
+	assert_str(SanityText.recover_text(cfg, 0.0)).is_equal("No room to recover: sell an occult tower")
 
 
 func test_sanity_bar_shows_the_exit_mark_and_label_only_while_recovering() -> void:
@@ -172,13 +172,13 @@ func test_the_madness_line_adds_the_recover_line_and_at_cap_zero_the_sell_hint()
 	var label := _game.hud.hostile_label
 	_recovering(7.0)
 	assert_bool(label.visible).is_true()
-	assert_str(label.text).is_equal(Hud.hostile_text(_config.sanity.madness) + "\n"
+	assert_str(label.text).is_equal(SanityText.hostile_text(_config.sanity.madness) + "\n"
 		+ "Recover at 20 sanity: +12 each dawn, +0.5 per mundane kill")
 	# Cap 0: reserves fill the bar, so there is nothing to climb to.
 	_build_reserve(_config.sanity.max_sanity)
 	assert_float(_game.sim.state.sanity_cap).is_equal(0.0)
 	_recovering(0.0)
-	assert_str(label.text).is_equal(Hud.hostile_text(_config.sanity.madness) + "\n"
+	assert_str(label.text).is_equal(SanityText.hostile_text(_config.sanity.madness) + "\n"
 		+ "No room to recover: sell an occult tower")
 	assert_float(_game.hud.sanity_bar.exit_ratio()).is_equal(0.0)
 	assert_bool(_game.hud.sanity_bar.label_text().contains("to recover")).is_false()

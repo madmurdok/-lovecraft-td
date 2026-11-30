@@ -83,11 +83,10 @@ func test_state_border_marks_lit_and_shadowed_and_nothing_else() -> void:
 	assert_that(EntityLayer.state_border(_tower(true, false), "shadow")).is_equal(EntityLayer.LIT_BORDER)
 
 
-func test_cast_of_names_the_level_flag() -> void:
-	assert_str(Board.cast_of(_config.towers["searchlight"].levels[0])).is_equal("light")
-	assert_str(Board.cast_of(_config.towers["elder_sign"].levels[0])).is_equal("shadow")
-	assert_str(Board.cast_of(_config.towers["rifleman"].levels[0])).is_equal("")
-	assert_str(Board.cast_of(null)).is_equal("")
+func test_cast_kind_names_the_level_flag() -> void:
+	assert_str(_config.towers["searchlight"].levels[0].cast_kind()).is_equal("light")
+	assert_str(_config.towers["elder_sign"].levels[0].cast_kind()).is_equal("shadow")
+	assert_str(_config.towers["rifleman"].levels[0].cast_kind()).is_equal("")
 
 
 func test_build_preview_tints_towers_inside_the_radius_inclusive_only() -> void:

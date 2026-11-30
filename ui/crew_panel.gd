@@ -26,7 +26,7 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 }
 const TITLE_TEXT := "Crew reserve"
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by SidePanel before the panel enters the tree
 var title_label: Label
 var note_label: Label
 var counts: Dictionary[String, Label] = {}  ## crew kind -> its "in reserve, on duty" line
@@ -40,8 +40,8 @@ func _ready() -> void:
 	title_label = SidePanel.make_label("Title")
 	title_label.text = TITLE_TEXT
 	add_child(title_label)
-	if game.sim.config.crew_on():
-		for kind: String in game.sim.config.crew.crews:
+	if ctx.config.crew_on():
+		for kind: String in ctx.config.crew.crews:
 			var line := SidePanel.make_label("Count_" + kind, SidePanel.COLOR_ROLE)
 			add_child(line)
 			counts[kind] = line
@@ -93,25 +93,25 @@ static func on_duty(snap: SimSnapshot, kind: String) -> int:
 
 
 ## "Harpooners: 4 in reserve, 2 on duty".
-static func count_text(sim: Simulation, snap: SimSnapshot, kind: String) -> String:
-	return "%s: %d in reserve, %d on duty" % [sim.config.crew.crews[kind].name,
-		sim.crew_reserve().get(kind, 0), on_duty(snap, kind)]
+static func count_text(reader: SimReader, snap: SimSnapshot, kind: String) -> String:
+	return "%s: %d in reserve, %d on duty" % [reader.config.crew.crews[kind].name,
+		reader.crew_reserve().get(kind, 0), on_duty(snap, kind)]
 
 
 func _rebuild(mask: int) -> void:
 	if not visible or not (mask & G_ROWS):
 		return
 	refresh_count += 1
-	var sim := game.sim
+	var reader := ctx.reader
 	for kind: String in hire_buttons:
-		counts[kind].text = count_text(sim, game.snapshot, kind)
+		counts[kind].text = count_text(reader, ctx.snapshot, kind)
 		var b := hire_buttons[kind]
-		var r := sim.can_hire(kind)
+		var r := reader.can_hire(kind)
 		b.disabled = r != SimCommand.CommandResult.OK
-		b.text = "Hire 1 (%s)" % TowerText.money(sim.config.crew.crews[kind].hire)
+		b.text = "Hire 1 (%s)" % TowerText.money(ctx.config.crew.crews[kind].hire)
 		if b.disabled:
 			b.text += " (%s)" % CommandText.reason(r, "hire")
-	var post := sim.config.crew.post if sim.config.crew_on() else null
+	var post := ctx.config.crew.post if ctx.config.crew_on() else null
 	note_label.text = "" if post == null else (
 		"A crewed tower takes men from the reserve first; any it lacks are hired at build.\n"
 		+ "At night, click a free cell to deploy a reserve post: %d men of one kind,"
@@ -119,4 +119,4 @@ func _rebuild(mask: int) -> void:
 
 
 func _on_hire_pressed(kind: String) -> void:
-	game.commands.hire(kind)
+	ctx.hire(kind)
