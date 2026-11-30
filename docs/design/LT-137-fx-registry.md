@@ -2,10 +2,13 @@
 
 Source: LT-94 C3 / X5, LT-95 #4 / X4, LT-96 G7 (all three: "make looks a registry, one file
 per look"). Base: `release-0.18.0` (`4a5d5a0`). Design slice S1; no code changes here.
+Owner answers (§6): Q1 "Да, как C4 (Recommended)"; Q2 "Перекраска через looks.json".
 
 Goal: `FxLayer`'s two draw ladders become one lookup in a registry of per-kind renderer
-scripts under `scenes/board/fx/`; the seven attack-look colours leave `Board` and live as
-literals in `LookCatalog`'s built-in rows. Pixels, timings, warm-up and FPS unchanged.
+scripts under `scenes/board/fx/` (builders included, C4); the seven attack-look colours leave
+`Board` and live as literals in `LookCatalog`'s built-in rows, and `data/looks.json` may
+recolour a built-in look and set its accent colour (C5). With the shipped looks.json: pixels,
+timings, warm-up and FPS unchanged.
 
 ## 1. Current state
 
@@ -18,7 +21,7 @@ literals in `LookCatalog`'s built-in rows. Pixels, timings, warm-up and FPS unch
 | (L3 builder) | `_shot_fx` `:187-259` (match `:227-257`) and the SHOT arm of `on_event` `:122-139` | per-kind ttl / end / radius / pass_t / factor / detonate fields; banish cap, dynamite `throw_tick`, beam `end_tick` + `_drop_beam` |
 
 L1 and L2 are the task. L3 is the third ladder the reviews counted (LT-94 C3 "three match
-ladders"); §6 Q1 asks whether it moves too (recommended: yes, as the last commit).
+ladders"); it moves too, as C4 (owner Q1).
 
 The non-SHOT event arms of `on_event` (BLAST, DIED, FAKE_DISSOLVED, TOWER_LIFTED, LEAKED,
 `:140-165`) dispatch on the *sim event type*, not on an fx kind; they stay as they are.
@@ -84,12 +87,13 @@ extends RefCounted
 var upright := false  ## drawn in FxLayer._draw_effects (gci null)
 var ground := false   ## drawn in FxLayer.draw_ground (on gci)
 var fallback_color := Color.BLACK  ## for an fx dict without "color" (hand-built in tests)
+var fallback_accent := Color.BLACK  ## C5: same for "accent" (kinds with an accent, §3.1)
 
 ## Draws `fx` on `layer` (upright pass, gci null) or on `gci` (ground pass).
 func draw(layer: FxLayer, fx: Dictionary, gci: CanvasItem) -> void:
 	pass
 
-# SHOT kinds only (commit 4, §6 Q1): the old _shot_fx / on_event arms.
+# SHOT kinds only (C4, owner Q1): the old _shot_fx / on_event arms.
 func shot_fx(layer: FxLayer, t: TowerRecord, data: Dictionary, look: String, row: Dictionary) -> Dictionary:
 	return layer.base_shot_fx(t, data, look, row, self)  # generic dict, then shape()
 func shape(layer: FxLayer, fx: Dictionary, t: TowerRecord, data: Dictionary) -> void:
@@ -189,21 +193,83 @@ The literal values are copied from `board.gd` as they stand at `4a5d5a0` (comput
 retyped: the implementer moves the right-hand sides). `COLOR_LEAK` moves because a renderer
 under `scenes/board/fx/` may not name `Board` (G17); it is no attack look, so it gets no row.
 
-`data/looks.json` schema is unchanged: `looks.<id>.color` already overrides a variant's colour
-(0..4 per channel), and an id still never shadows a built-in (LT-104). The colour reaches a
+C1 leaves the `data/looks.json` schema as it is; C5 extends it (§3.1). The colour reaches a
 renderer as today: `_shot_fx` copies `row.color` into `fx.color`, `blast_color` into a blast.
 
 Defaults / fallback:
 - Unknown look id: `LookCatalog.row` -> `_none_row` (BLACK, no fx), unchanged.
 - An fx dict without `color` (tests build these, `lt62_fps_test.gd:165-169`): the renderer's
   `fallback_color`, set once from the built-in row of the same id (= today's `Board` constant).
-- Fixed per-renderer colours (smoke, cores, ghost, death, dissolve, astray, lift; table 1.2
-  last column) stay `FxLayer` constants or literals: they are draw detail, not look identity.
-  §6 Q2 asks whether looks.json should reach any of them.
+- Fixed per-renderer colours: the five accents of §3.1 become row data in C5 (their
+  `FxLayer` constants stay as the code defaults); the rest (death, dissolve, astray, lift,
+  `DYN_STICK_COLOR`, the flash literals) stay `FxLayer` constants or literals.
 - `FxLayer.COLOR_DISSOLVE` stays where it is (read by `relic_tokens.gd:139`).
 
 Comment updates: `board.gd:46-48` (palette paragraph), `look_catalog.gd:34`
 ("a const could not name Board's colours").
+
+### 3.1 looks.json recolour and accent (owner Q2, commit C5)
+
+Schema change: a `looks` entry keyed by a **built-in id** (no `base`) overrides that built-in
+row, and tower looks gain an optional `accent` colour:
+
+```
+looks {<built-in id>: {color?, accent?, cap?}            tower built-in, recoloured in place
+       <built-in id>: {color?, radius?, ring?}           the `enemy` built-in
+       <variant id>:  {base, color?, accent?, cap?}      tower variant (as today + accent)
+       <variant id>:  {base, color?, radius?, ring?}}    enemy variant (as today)
+```
+
+`accent` is the look's second colour, today a fixed constant in one renderer. Built-in
+defaults (the row stores the `FxLayer` constant itself, by reference, never a retyped literal):
+
+| look | accent default | read by |
+|---|---|---|
+| wave | `FxLayer.WAVE_FILL` (`fx_layer.gd:54`, alpha 0.55: the renderer keeps `accent.a * (1 - k)`) | fx_wave |
+| shell | `FxLayer.SHELL_SMOKE` (`:74`) | fx_shell (flight and impact smoke) |
+| dynamite | `FxLayer.DYN_SMOKE` (`:65`) | fx_dynamite (dud smoke), fx_blast (via `blast_accent`) |
+| beam | `FxLayer.BEAM_CORE` (`:79`) | fx_beam |
+| banish | `FxLayer.BANISH_GHOST` (`:86`) | fx_banish |
+| tracer, harpoon, aura, searchlight, summon, enemy | none (no `accent` key in the row) | - |
+
+Defaults, byte-identical: with no entry for an id (the shipped `data/looks.json` has empty
+sections) its row is the code row, whose `color` is C1's literal and whose `accent` is the
+same `FxLayer` constant the renderer reads today; the value only travels through `fx` instead
+of a constant. The sim never loads LookCatalog, so golden output cannot change; visuals do not
+change with the shipped file.
+
+Resolution order in `_rebuild` (`look_catalog.gd:320-336`): copy the built-in rows; apply the
+built-in-id entries to the copies (the static `_builtin_rows` stays the code defaults, so
+`builtin()` keeps answering "what the code ships"); then build variants from the *resulting*
+base rows, so a variant inherits a recoloured base unless it sets its own field. Everything
+that reads a row follows a recolour: the tower frame and glyph (`attack_color`), the effect,
+`ally_color` / `blast_color`, the sealed lid (`entity_layer.gd:493` after C1).
+
+Validation (`validate`, `look_catalog.gd:237-299`), same policy as today: every problem is a
+`push_error`, an invalid table is used as `{}` (all code defaults), and `Main` refuses to start
+(`main.gd:48-51`).
+- Built-in id with `base` -> `looks.<id>.base: a built-in look takes no base`. This replaces
+  `looks.<id>: shadows a built-in look` (`:255-257`; test `look_catalog_test.gd:217`).
+- Fields: built-in tower id `{color, accent, cap}`, variant tower `{base, color, accent, cap}`,
+  enemy as today; others -> the existing "unknown field" error.
+- `accent` on a look whose (base) row has no accent -> `looks.<id>.accent: look <base> has no
+  accent colour` (no silently ignored field).
+- `accent` values: `_check_color` as for `color` (`:305-312`): `[r, g, b]` or `[r, g, b, a]`,
+  each 0..4; three channels give alpha 1.0 (a wave fill from data is then opaque unless it
+  gives the alpha: noted in the file header comment).
+
+Code changes (all in C5):
+- `look_catalog.gd:3-17` header (schema above); `:22` `TOWER_FIELDS` += `accent`;
+  `:84-104` `builtin()` and `:107-109` `_tower_row` (an `accent` arg, key omitted when null);
+  `:176-202` new `accent(id)` and `blast_accent(def_id)` (`def_color` `:184-194` generalised to
+  a field name); `:237-299` `validate`; `:320-336` `_rebuild`.
+- `fx_layer.gd`: the generic shot dict (`_shot_fx`, after C4) copies `row.accent` when present;
+  `on_event` BLAST (`:140-145`) adds `"accent": LookCatalog.blast_accent(def)`.
+- `fx_renderer.gd` `fallback_accent`; `fx_registry.gd` sets it from `builtin()` (blast from
+  `dynamite`), like `fallback_color`.
+- Renderers wave, shell, dynamite, beam, banish, blast: `fx.get("accent", fallback_accent)`
+  replaces the constant.
+- `data/looks.json`: unchanged (empty sections).
 
 ## 4. Performance
 
@@ -216,6 +282,7 @@ The draw path is per frame x per live effect x 2 passes; today's dispatch is a S
 | Lookup cost | One `Dictionary.get` on a short String per effect per pass, against up to 11 string compares today: equal or cheaper. The pass dicts hold only kinds with that half, so a ground-only kind costs no call in the upright pass (as today's missing arm). |
 | Member access through another object | Inside a renderer, `layer.view` is a named get (slower than a `self` member). Each `draw` reads `view`, `board`, `game` from `layer` once into locals; constants (`FxLayer.X`) are compile-time. |
 | Default argument evaluated every draw | `fx.get("color", fallback_color)` reads a member; never `fx.get("color", LookCatalog.color(...))`, which would call into the catalog on every draw (allowed only transiently in commit 1, gone in commit 3). |
+| Data colours (C5) read in the draw | Row colours and accents are copied into the fx dict once per SHOT / BLAST; a renderer reads `fx.get("accent", fallback_accent)` (a member). No LookCatalog call per frame; `_rebuild` runs only on load or `use()`. |
 | Warm-up regress (first-use stall back) | `_draw_warmup` and its flags stay on `FxLayer`; renderers set the flags on the same draws as today (lt62 tests P2-P4 unchanged). |
 
 Measure (later slice): FPS / frame time with `-- --mute` and `--frame-stats` (FrameStats,
@@ -228,7 +295,7 @@ equal load. Expected: no difference beyond noise.
 Read for context first: `fx_layer.gd` `on_event` `:120-166`, `_shot_fx` `:187-259`,
 `_draw_warmup` `:365-373`, `_draw_effects` `:380-394`, `draw_ground` `:404-434`, one U+G
 renderer (`_draw_shell` `:659-694`); `look_catalog.gd` `builtin` `:84-104`, `_rebuild`
-`:320-336`; `board_palette.gd`; guard `:126-176`, `:522-535`, `:567-577`.
+`:320-336`, `validate` `:237-299`; `board_palette.gd`; guard `:126-176`, `:522-535`, `:567-577`.
 
 **C1 `refactor: LT-137 attack-look colours into LookCatalog rows`**
 - `scenes/board.gd:46-48,54-76`: delete the 8 constants (move the LT-47..51 comments to
@@ -260,12 +327,16 @@ renderer (`_draw_shell` `:659-694`); `look_catalog.gd` `builtin` `:84-104`, `_re
   warm-up, flags, constants. `fx_layer.gd` drops from ~838 to ~400 lines.
 - One kind per hunk; mechanical. Board-move comments go to the script headers.
 
-**C4 `refactor: LT-137 per-kind shot builders` (if §6 Q1 = yes)**
+**C4 `refactor: LT-137 per-kind shot builders` (owner Q1)**
 - `fx_layer.gd:187-259`: `_shot_fx` keeps the generic part and astray substitution, calls
   `r.shot_fx` / `r.shape` / `r.fizzle_radius`; the `match kind` `:227-257` and the
   `kind == "banish"` branch `:193-200` move to their scripts.
 - `on_event` `:122-139`: `r.on_shot(...)`, `_add_attack_fx(fx, r.cap(t, cap))`; the three
   `kind ==` checks go.
+
+**C5 `feat: LT-137 looks.json recolours built-in looks and sets accents` (owner Q2)**
+- The code changes listed at the end of §3.1; `look_catalog_test.gd:217` takes the new
+  message. Last, because it needs the renderer scripts (C3) and the per-kind builder (C4).
 
 ### Behaviours the tests slice must pin
 
@@ -273,24 +344,33 @@ renderer (`_draw_shell` `:659-694`); `look_catalog.gd` `builtin` `:84-104`, `_re
 |---|---|---|
 | P1 | Registry completeness: every built-in row's non-empty `fx` and every event kind (astray, blast, death, dissolve, leak, lift) has a renderer; `FxRegistry.upright().keys()` == the 6 L1 kinds and `ground().keys()` == the 11 L2 kinds of §1.1 | drop `lift` from `all()`; flip `fx_beam.upright` |
 | P2 | Built-in colours unchanged: the 7 row colours equal today's values (literal table) and `BoardPalette.COLOR_LEAK` equals today's leak red | change one literal |
-| P3 | `fallback_color` of each look kind equals its built-in row colour; blast's equals dynamite's | drop the fallback loop |
+| P3 | `fallback_color` / `fallback_accent` of each kind equal its code row (`builtin()`), blast's equal dynamite's, also after `LookCatalog.use()` of a recolouring table | drop the fallback loop |
 | P4 | Renderers are shared: `FxRegistry.all()` returns the same instances on every call and two FxLayers dispatch to the same objects (no per-frame / per-layer allocation) | build `all()` fresh per call |
 | P5 | A variant colour from looks.json still reaches `fx.color` of a SHOT and a blast (existing `look_render_test` covers; keep green) | - (existing) |
 | P6 | An unknown kind in `effects` draws a frame without a SCRIPT ERROR and without a renderer call | make dispatch assert on a missing kind |
 | P7 | `fx_layer.gd` has no `match fx["kind"]` and no `_draw_<kind>` funcs left (source read, like `lt62_fps_test:133`) | restore one arm |
 | P8 | (C4) shot builder fields: existing `tower_attack_visuals_test` ttl/end/radius/cap/end_tick tests stay green; add one for banish cap via `FxBanish.cap` | revert banish `cap` override |
+| P9 | (C5) Defaults byte-identical: with the shipped `data/looks.json`, every row's `color` and `accent` equal `builtin()`; the 5 accents are exactly the `FxLayer` constants (`WAVE_FILL` with alpha 0.55); the other looks have no `accent` key | give wave's row `Color(WAVE_FILL, 1.0)` |
+| P10 | (C5) Recolour a built-in: `{"looks": {"tracer": {"color": [1, 0, 0]}}}` -> `row("tracer").color`, `attack_color("tracer")` and a SHOT's `fx.color` are red; `builtin()["tracer"].color` is unchanged | skip the built-in pass in `_rebuild` |
+| P11 | (C5) A variant inherits a recoloured base and keeps its own `color` when it sets one | apply variants before built-in overrides |
+| P12 | (C5) Accent flows: a beam accent reaches the SHOT's `fx.accent`; a dynamite accent reaches a BLAST's `fx.accent` (`blast_accent`), also through a tower override | drop the accent copy in the shot dict |
+| P13 | (C5) Validation: built-in id with `base`; `accent` on `tracer` and on a tracer variant; accent `[5, 0, 0]` and `[1, 1]`; each named in `errors()`, the table used as `{}` | remove the no-accent check |
+
+Controls: run the 8 marked by the verify slice, P1, P2, P4, P9, P10, P11, P12, P13 (one per
+behaviour; P3, P5-P8 are pinned by existing tests or are a source read).
 
 Existing coverage that must stay green untouched: warm-up flags per kind
 (`lt62_fps_test.gd:205-227`), warm-up rect (`:133`), b2 ground/upright split
 (`board_b2_game_test`, `board_height_game_test`), spies on `_draw_effects`, guards G2/G17.
 
-## 6. Owner questions
+## 6. Owner decisions (2026-11-30)
 
-- **Q1 Builder scope.** Move the per-kind shot-builder arms (`_shot_fx` match, `on_event`
+- **Q1 Builder scope: "Да, как C4 (Recommended)".** Asked: move the per-kind shot-builder arms (`_shot_fx` match, `on_event`
   kind checks) into the renderer scripts as C4 (recommended: a new look becomes one file;
   risk: C4 touches gameplay-facing effect fields, covered by existing visual tests), or stop
   after C3 (renderers only; a new SHOT look still edits `_shot_fx`).
-- **Q2 Colours in data.** Keep built-in colours as code rows with looks.json unchanged
+- **Q2 Colours in data: "Перекраска через looks.json"** (not the recommended option; designed
+  in §3.1, commit C5). Asked: keep built-in colours as code rows with looks.json unchanged
   (recommended: a missing/invalid looks.json still draws correctly; LT-104's "never shadows a
   built-in" holds), or let looks.json recolour built-in ids / add a second `accent` colour
   (beam core, smoke) per row (more tunable without code; risk: a bad file recolours shipped
