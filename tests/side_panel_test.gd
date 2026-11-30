@@ -476,8 +476,36 @@ func test_clicking_upgrade_and_branch_keeps_the_view_and_updates_ring_and_refund
 	assert_float(_game.selection.range_cells).is_equal(t.stats().range_cells)
 	var refund := _game.sim.sell_refund(t)
 	assert_str(_game.tower_panel.sell_button.text).is_equal("Sell (+$%d)" % refund)
-	if is_equal_approx(_config.economy.sell_refund_ratio, 0.7):
-		assert_int(refund).is_equal(91)  # LT-24 §2: 0.7 x 130; no crew money back (LT-32 Q6)
+	# LT-169: built this day, so all 130 comes back (same_day_refund_ratio 1.0); LT-24 §2: no
+	# crew money back (LT-32 Q6).
+	if is_equal_approx(_config.economy.same_day_refund_ratio, 1.0):
+		assert_int(refund).is_equal(130)
+
+
+## LT-169: the sell button shows the same-day amount by day and the sell-ratio amount once a
+## night has passed (rebuilt on WAVE_CLEARED, after the dawn clears the mark).
+func test_sell_button_shows_full_refund_by_day_and_seventy_percent_after_a_night() -> void:
+	await _start_game()
+	var t := await _open_tower(RIFLE)
+	var total := t.spent
+	var full := roundi(total * _config.economy.same_day_refund_ratio)
+	var after := roundi(total * _config.economy.sell_refund_ratio)
+	assert_int(after).is_not_equal(full)
+	assert_str(_game.tower_panel.sell_button.text).is_equal("Sell (+$%d)" % full)
+	_run_into_wave()
+	# Dusk closes the panel (LT-66); the night passes through the real frame path (advance), so the snapshot and the WAVE_CLEARED rebuild run.
+	for i in 20000:
+		for e in _game.sim.state.enemies:
+			if not e.is_fake:
+				_game.sim.apply_damage(e.id, 1.0e9, "test")
+		_game.advance(0.1)
+		if _game.sim.state.phase == SimEnums.Phase.BUILD:
+			break
+	assert_int(_game.sim.state.phase).is_equal(SimEnums.Phase.BUILD)
+	assert_bool(t.built_today).is_false()
+	await _click_cell(t.cell)
+	assert_bool(_game.tower_panel.visible).is_true()
+	assert_str(_game.tower_panel.sell_button.text).is_equal("Sell (+$%d)" % after)
 
 
 # --- LT-31: target priority switch -------------------------------------------------------------

@@ -426,6 +426,7 @@ func test_sell_refunds_a_share_of_the_frame_and_returns_the_crew() -> void:
 	var t := build(sim, RIFLE)
 	assert_int(sim.upgrade_tower(t.id)).is_equal(R.OK)
 	var up: int = sim.config.towers[RIFLE].levels[1].upgrade_cost
+	t.built_today = false  # LT-169: through a night, so the sell ratio applies
 	var want := roundi((_frame(sim, RIFLE) + up) * sim.config.economy.sell_refund_ratio)
 	assert_int(sim.sell_refund(t)).is_equal(want)
 	sim.drain_events()

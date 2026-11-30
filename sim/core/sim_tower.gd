@@ -17,6 +17,10 @@ var level := 0  ## 0 = L1, 1 = L2 (indices into def.levels), 2 = L3 (def.branche
 var branch := ""  ## "" below L3; "a" or "b" at L3
 var spent := 0  ## total gold paid for this tower (build + upgrades); the sell refund base
 var build_tick := 0
+## LT-169: built during the current day and not yet through a night; sells for
+## economy.same_day_refund_ratio of `spent`. Set by build_tower, cleared at dawn
+## (Simulation.on_dawn). Posts never carry it (they are never sold).
+var built_today := false
 ## LT-32 §2.2: men on board (a crewed tower's per_tower, a post's post.crew); 0 when crew
 ## is off or the tower needs no crew. Returned to the reserve on sell and (posts) at dawn.
 var crew := 0

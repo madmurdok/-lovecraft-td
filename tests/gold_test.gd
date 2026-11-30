@@ -119,6 +119,7 @@ func test_sell_refunds_the_rounded_ratio_of_the_cost_and_frees_the_cell() -> voi
 		var cost: int = sim.config.towers[def_id].cost
 		var refund := roundi(cost * sim.config.economy.sell_refund_ratio)
 		var t := build(sim, def_id)
+		t.built_today = false  # LT-169: through a night, so the sell ratio applies
 		var gold := sim.state.gold
 		sim.drain_events()
 		assert_int(sim.sell_tower(t.id)).is_equal(R.OK)
@@ -145,6 +146,7 @@ func test_sell_refund_rounds_to_nearest_not_down() -> void:
 	var sim := tsim()
 	var t := build(sim, "rifleman")
 	t.spent = 57
+	t.built_today = false  # LT-169: through a night, so the sell ratio applies
 	var gold := sim.state.gold
 	assert_int(sim.sell_refund(t)).is_equal(40)
 	assert_int(sim.sell_tower(t.id)).is_equal(R.OK)
