@@ -13,6 +13,20 @@ func _init() -> void:
 	ground = true
 
 
+func shape(_layer: FxLayer, fx: Dictionary, _t: TowerRecord, data: Dictionary) -> void:
+	# Sim time: on_shot sets end_tick; tick_effects keeps ttl to it.
+	fx["factor"] = data.get("sanity_factor", 1.0)
+	fx["target"] = data.get("target", -1)
+	fx["ttl"] = FxLayer.BEAM_FADE
+
+
+## LT-50: held in sim time until the next SHOT is due (+ grace), so pause and x2 follow the
+## clock; one beam per tower, the new one replaces it.
+func on_shot(layer: FxLayer, fx: Dictionary, tick: int, t: TowerRecord) -> void:
+	fx["end_tick"] = tick + SimTime.ticks(t.stats.fire_interval) + FxLayer.BEAM_GRACE_TICKS
+	layer._drop_beam(t.id)
+
+
 ## LT-50 Resonator: the held beam. Its end follows the target's drawn position while that
 ## enemy is live (else the shot's `to`); width and glow grow with `factor` (sanity_factor).
 ## Ground, on `ci`.

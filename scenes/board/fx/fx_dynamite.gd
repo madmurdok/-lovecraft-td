@@ -12,6 +12,19 @@ func _init() -> void:
 	ground = true
 
 
+func shape(_layer: FxLayer, fx: Dictionary, _t: TowerRecord, data: Dictionary) -> void:
+	# Sim time: tick_effects keeps ttl at what is left until detonate_tick
+	# (+ DYN_DUD_TICKS for a dud); the BLAST event draws the explosion.
+	fx["radius"] = data.get("radius", 0.0)
+	fx["detonate_tick"] = data.get("detonate_tick", 0)
+	fx["end_tick"] = fx["detonate_tick"] + (FxLayer.DYN_DUD_TICKS if fx["miss"] else 0)
+	fx["ttl"] = FxLayer.BLAST_SECONDS
+
+
+func on_shot(_layer: FxLayer, fx: Dictionary, tick: int, _t: TowerRecord) -> void:
+	fx["throw_tick"] = tick
+
+
 ## LT-47 Dynamite crew: the stick flies on an arc to `to` (a dotted trail behind it, its
 ## fuse spitting sparks), then lies there under a pulsing ring of the blast radius until
 ## detonate_tick; the BLAST event takes over. A dud's fuse dies and it smokes instead.

@@ -106,6 +106,7 @@ var _fx_rng := RandomNumberGenerator.new()  ## presentation-only; never the sim'
 ## LT-137 §2.3: the shared fx renderers of each pass, by kind (FxRegistry, scenes/board/fx).
 var _up := FxRegistry.upright()
 var _ground := FxRegistry.ground()
+var _all := FxRegistry.all()  ## every kind: the SHOT builders (C4)
 
 
 func _ready() -> void:
@@ -129,19 +130,10 @@ func on_event(ev: SimEvent) -> void:
 				if fx.is_empty():
 					return
 				var cap: int = LookCatalog.row(fx["look"])["cap"]  # LT-104 §2.4
-				if fx["kind"] == "banish":
-					# LT-51: one SHOT per banished enemy; a Pure cast moves 3 at once.
-					_add_attack_fx(fx, maxi(cap, t.stats.banish_targets()))
-					return
-				if fx.get("kind", "") == "dynamite":
-					fx["throw_tick"] = ev.tick
-				if fx.get("kind", "") == "beam":
-					# LT-50: held in sim time until the next SHOT is due (+ grace), so pause
-					# and x2 follow the clock; one beam per tower, the new one replaces it.
-					fx["end_tick"] = ev.tick + SimTime.ticks(t.stats.fire_interval) \
-						+ BEAM_GRACE_TICKS
-					_drop_beam(t.id)
-				_add_attack_fx(fx, cap)
+				# LT-137: the effect's own kind (an empty astray shot is "astray").
+				var r: FxRenderer = _all[fx["kind"]]
+				r.on_shot(self, fx, ev.tick, t)
+				_add_attack_fx(fx, r.cap(t, cap))
 		SimEvent.Type.BLAST:  # LT-47: the charge explodes (hits real and fake alike)
 			var hits: Array = ev.data.get("hits", [])
 			# LT-104 §2.5: in the throwing tower def's FUSE look (a sold tower's too).
@@ -190,19 +182,19 @@ func tick(delta: float) -> void:
 func _shot_fx(t: TowerRecord, data: Dictionary) -> Dictionary:
 	var look := Board.shot_kind(t)
 	var row := LookCatalog.row(look)
-	var kind: String = row["fx"]
-	if kind.is_empty():
+	var r: FxRenderer = _all.get(row["fx"])
+	if r == null:
 		return {}
-	if kind == "banish":
-		# LT-51: `from` / `to` are the banished enemy's spots before and after the move.
-		return {"kind": "banish", "look": look, "color": row["color"], "tower": t.id,
-			"origin": t.centre, "from": data["from"],
-			"to": data["to"], "hits": data.get("hits", []).duplicate(),
-			"astray": data.get("astray", false), "seed": _fx_rng.randi(),
-			"ttl": BANISH_SECONDS, "dur": BANISH_SECONDS}
+	return r.shot_fx(self, t, data, look, row)
+
+
+## LT-137: the generic effect of one SHOT of renderer `r` (kind `row.fx`): the shared fields,
+## the LT-29 chain, then the astray substitution or the kind's own shape.
+func base_shot_fx(t: TowerRecord, data: Dictionary, look: String, row: Dictionary,
+		r: FxRenderer) -> Dictionary:
 	var hits: Array = data.get("hits", [])
 	var to: Vector2 = data["to"]
-	var fx := {"kind": kind, "look": look, "color": row["color"], "tower": t.id,
+	var fx := {"kind": row["fx"], "look": look, "color": row["color"], "tower": t.id,
 		"from": t.centre, "to": to, "end": to,
 		"hits": hits.duplicate(), "hit_pos": _hit_positions(hits), "hit_air": _hit_air(hits),
 		"target_air": _flies(data.get("target", 0)),  # LT-163: a miss ends at a flyer's altitude
@@ -218,46 +210,17 @@ func _shot_fx(t: TowerRecord, data: Dictionary) -> Dictionary:
 		fx["chain"] = chain
 	if fx["astray"] and hits.is_empty():
 		# An empty astray shot lands off its aim point (LT-14); a wave tower fizzles there
-		# with a small ring, not a full blast (LT-25 §3).
+		# with a small ring, not a full blast (LT-25 §3: fizzle_radius).
 		fx["kind"] = "astray"
 		fx["aim"] = to
 		fx["to"] = astray_end(to)
 		fx["end"] = fx["to"]
 		fx["ttl"] = ASTRAY_SECONDS
-		if kind == "wave":
-			fx["radius"] = WAVE_FIZZLE_CELLS
+		var fizzle := r.fizzle_radius()
+		if fizzle >= 0.0:
+			fx["radius"] = fizzle
 	else:
-		match kind:
-			"tracer":
-				fx["ttl"] = TRACER_SECONDS
-				if fx["miss"]:
-					fx["end"] = _miss_end(fx["from"], to)
-			"harpoon":
-				fx["pass_t"] = _pass_times(fx["from"], to, fx["hit_pos"])
-				var last := 0.0
-				for p: float in fx["pass_t"]:
-					last = maxf(last, p)
-				fx["ttl"] = maxf(HARPOON_SECONDS, last + HARPOON_TICK_SECONDS)
-			"wave":
-				fx["radius"] = t.stats.effects.get("aoe_radius", 0.0)
-				fx["ttl"] = WAVE_SECONDS
-			"shell":
-				fx["radius"] = t.stats.effects.get("aoe_radius", 0.0)
-				fx["ttl"] = SHELL_SECONDS
-				if fx["miss"]:
-					fx["end"] = _miss_end(fx["from"], to)
-			"beam":
-				# Sim time: on_event sets end_tick; tick_effects keeps ttl to it.
-				fx["factor"] = data.get("sanity_factor", 1.0)
-				fx["target"] = data.get("target", -1)
-				fx["ttl"] = BEAM_FADE
-			"dynamite":
-				# Sim time: tick_effects keeps ttl at what is left until detonate_tick
-				# (+ DYN_DUD_TICKS for a dud); the BLAST event draws the explosion.
-				fx["radius"] = data.get("radius", 0.0)
-				fx["detonate_tick"] = data.get("detonate_tick", 0)
-				fx["end_tick"] = fx["detonate_tick"] + (DYN_DUD_TICKS if fx["miss"] else 0)
-				fx["ttl"] = BLAST_SECONDS
+		r.shape(self, fx, t, data)
 	fx["dur"] = fx["ttl"]
 	return fx
 

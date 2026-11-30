@@ -12,6 +12,21 @@ func _init() -> void:
 	ground = true
 
 
+## LT-51: `from` / `to` are the banished enemy's spots before and after the move.
+func shot_fx(layer: FxLayer, t: TowerRecord, data: Dictionary, look: String,
+		row: Dictionary) -> Dictionary:
+	return {"kind": "banish", "look": look, "color": row["color"], "tower": t.id,
+		"origin": t.centre, "from": data["from"],
+		"to": data["to"], "hits": data.get("hits", []).duplicate(),
+		"astray": data.get("astray", false), "seed": layer._fx_rng.randi(),
+		"ttl": FxLayer.BANISH_SECONDS, "dur": FxLayer.BANISH_SECONDS}
+
+
+## LT-51: one SHOT per banished enemy; a Pure cast moves 3 at once.
+func cap(t: TowerRecord, row_cap: int) -> int:
+	return maxi(row_cap, t.stats.banish_targets())
+
+
 ## LT-51 Silver Key Gate, one banished enemy: a silver thread from the gate to its old
 ## spot; there a keyhole and four arcs collapsing on a fading ghost body (the fold); a
 ## dotted trail to the new spot, where a ring opens around the enemy (it is already drawn

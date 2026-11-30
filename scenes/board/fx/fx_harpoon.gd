@@ -8,6 +8,14 @@ func _init() -> void:
 	ground = false
 
 
+func shape(layer: FxLayer, fx: Dictionary, _t: TowerRecord, _data: Dictionary) -> void:
+	fx["pass_t"] = layer._pass_times(fx["from"], fx["to"], fx["hit_pos"])
+	var last := 0.0
+	for p: float in fx["pass_t"]:
+		last = maxf(last, p)
+	fx["ttl"] = maxf(FxLayer.HARPOON_SECONDS, last + FxLayer.HARPOON_TICK_SECONDS)
+
+
 ## Harpooner (LT-25 §1.2): a head flying the whole line on a rope, a cross tick on each
 ## pierced enemy as it passes. A miss leaves no ticks and the head drops at the end.
 func draw(layer: FxLayer, fx: Dictionary, _gci: CanvasItem) -> void:

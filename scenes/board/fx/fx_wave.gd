@@ -8,6 +8,16 @@ func _init() -> void:
 	ground = true
 
 
+func shape(_layer: FxLayer, fx: Dictionary, t: TowerRecord, _data: Dictionary) -> void:
+	fx["radius"] = t.stats.effects.get("aoe_radius", 0.0)
+	fx["ttl"] = FxLayer.WAVE_SECONDS
+
+
+## An empty astray wave fizzles with a small ring, not a full blast (LT-25 §3).
+func fizzle_radius() -> float:
+	return FxLayer.WAVE_FIZZLE_CELLS
+
+
 ## Necronomicon (LT-25 §1.4): an S-bent tendril to `to`, then a dark disc with a bright rim
 ## growing to `radius` and a flash on each hit enemy. Astray: wavering tendril, astray rim.
 ## Ground, on `ci`.

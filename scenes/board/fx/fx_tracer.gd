@@ -8,6 +8,12 @@ func _init() -> void:
 	ground = false
 
 
+func shape(layer: FxLayer, fx: Dictionary, _t: TowerRecord, _data: Dictionary) -> void:
+	fx["ttl"] = FxLayer.TRACER_SECONDS
+	if fx["miss"]:
+		fx["end"] = layer._miss_end(fx["from"], fx["to"])
+
+
 ## Rifleman (LT-25 §1.1): muzzle dot, a short dash racing to `end`, then a spark of 4 rays
 ## on each hit enemy. A miss ends off target with no spark.
 func draw(layer: FxLayer, fx: Dictionary, _gci: CanvasItem) -> void:

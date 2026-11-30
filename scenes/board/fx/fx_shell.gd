@@ -11,6 +11,13 @@ func _init() -> void:
 	ground = true
 
 
+func shape(layer: FxLayer, fx: Dictionary, t: TowerRecord, _data: Dictionary) -> void:
+	fx["radius"] = t.stats.effects.get("aoe_radius", 0.0)
+	fx["ttl"] = FxLayer.SHELL_SECONDS
+	if fx["miss"]:
+		fx["end"] = layer._miss_end(fx["from"], fx["to"])
+
+
 ## LT-48 Coast battery: a muzzle flash and a smoke puff drifting off the gun, the shell (a
 ## bright slug with a smoke trail) racing to `end`, then the impact: a ring to the HE
 ## `radius` (or a small burst) with debris and a flash on each hit enemy. A miss lands
