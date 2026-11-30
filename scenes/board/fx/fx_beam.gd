@@ -36,6 +36,7 @@ func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var game := layer.game
 	var alpha := layer.alpha
 	var col: Color = fx.get("color", fallback_color)
+	var core: Color = fx.get("accent", fallback_accent)
 	var a: Vector2 = view.ground(fx["from"])  # G: the beam lies on the ground
 	var end: Vector2 = fx["to"]
 	var e := game.snapshot.enemy(fx["target"]) if game != null and game.snapshot != null \
@@ -52,13 +53,13 @@ func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var glow := Color(col, 0.35 * fade)
 	ci.draw_line(a, b, glow, w * 3.5)
 	ci.draw_polyline(layer._wave_points(a, b, ph, 5.0, 1.5 + 0.5 * f, 16), Color(col, fade), w)
-	ci.draw_line(a, b, Color(FxLayer.BEAM_CORE, fade), maxf(1.0, w * 0.4))
+	ci.draw_line(a, b, Color(core, fade), maxf(1.0, w * 0.4))
 	layer._line_drawn = true
 	layer._polyline_drawn = true
 	var pulse := 0.5 + 0.5 * sin(ph * 0.5)
-	ci.draw_circle(a, view.cells_to_px(0.06 + 0.03 * pulse), Color(FxLayer.BEAM_CORE, fade))
+	ci.draw_circle(a, view.cells_to_px(0.06 + 0.03 * pulse), Color(core, fade))
 	view.ring(ci, end, 0.18 + 0.08 * pulse, Color(col, fade), 2.0, 16)
 	for i in 3:
 		var v := Vector2.from_angle(ph * 0.3 + i * TAU / 3.0)
 		ci.draw_line(view.ground(end + v * 0.1), view.ground(end + v * (0.22 + 0.06 * pulse)),
-			Color(FxLayer.BEAM_CORE, fade), 1.5)
+			Color(core, fade), 1.5)

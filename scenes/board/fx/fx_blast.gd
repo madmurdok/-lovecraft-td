@@ -19,7 +19,7 @@ func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var r := view.cells_to_px(rc)
 	var k := clampf(el / FxLayer.BLAST_SECONDS, 0.0, 1.0)
 	var grow := 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k)  # fast out, slow end
-	ci.draw_circle(c, r * (0.6 + 0.4 * grow), Color(FxLayer.DYN_SMOKE, 0.45 * (1.0 - k)))
+	ci.draw_circle(c, r * (0.6 + 0.4 * grow), Color(fx.get("accent", fallback_accent), 0.45 * (1.0 - k)))
 	if el < FxLayer.BLAST_FLASH:
 		ci.draw_circle(c, r * 0.7, Color(3.0, 2.6, 1.6, 1.0 - el / FxLayer.BLAST_FLASH))
 	view.ring(ci, fx["from"], rc * (0.2 + 0.8 * grow), Color(col, 1.0 - k * k), 4.0, 48)

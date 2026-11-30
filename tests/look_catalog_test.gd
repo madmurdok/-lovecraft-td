@@ -214,7 +214,8 @@ func test_validate_rejects_bad_roots_sections_and_bases() -> void:
 	_assert_rejects({"looks": []}, "looks: must be an object")
 	_assert_rejects({"towers": "x"}, "towers: must be an object")
 	_assert_rejects({"enemies": []}, "enemies: must be an object")
-	_assert_rejects({"looks": {"tracer": {"base": "tracer"}}}, "looks.tracer: shadows a built-in")
+	_assert_rejects({"looks": {"tracer": {"base": "tracer"}}},
+		"looks.tracer.base: a built-in look takes no base")
 	_assert_rejects({"looks": {"x": 3}}, "looks.x: must be an object")
 	_assert_rejects({"looks": {"x": {}}}, "looks.x.base: must be a built-in look id")
 	_assert_rejects({"looks": {"x": {"base": "laser"}}}, "looks.x.base: must be a built-in")

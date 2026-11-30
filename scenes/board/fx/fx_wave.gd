@@ -24,6 +24,7 @@ func fizzle_radius() -> float:
 func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var view := layer.view
 	var col: Color = fx.get("color", fallback_color)
+	var fill: Color = fx.get("accent", fallback_accent)
 	var el := layer._elapsed(fx)
 	var a: Vector2 = view.ground(fx["from"])  # G: the tendril and disc lie on the ground
 	var b: Vector2 = view.ground(fx["to"])
@@ -40,7 +41,7 @@ func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var k := clampf(be / FxLayer.WAVE_BLAST, 0.0, 1.0)
 	var rc := lerpf(FxLayer.WAVE_START_CELLS, fx["radius"], k)
 	ci.draw_circle(b, view.cells_to_px(rc),
-		Color(FxLayer.WAVE_FILL, FxLayer.WAVE_FILL.a * (1.0 - k)))
+		Color(fill, fill.a * (1.0 - k)))
 	view.ring(ci, fx["to"], rc, Color(rim, 1.0 - k * k), 3.0, 48)
 	if be < FxLayer.WAVE_FLASH:
 		for p: Vector2 in fx["hit_pos"]:

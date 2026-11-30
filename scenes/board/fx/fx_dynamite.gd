@@ -77,7 +77,7 @@ func draw(layer: FxLayer, fx: Dictionary, gci: CanvasItem) -> void:
 		var dk := clampf(-left / FxLayer.DYN_DUD_TICKS, 0.0, 1.0)
 		_draw_stick(layer, b, Vector2.RIGHT.rotated(0.35), false, lying, col)
 		layer.draw_circle(view.on_surface(to, 0.3 * dk), view.cells_to_px(0.15 + 0.2 * dk),
-			Color(FxLayer.DYN_SMOKE, 0.6 * (1.0 - dk)))
+			Color(fx.get("accent", fallback_accent), 0.6 * (1.0 - dk)))
 
 
 ## One stick of dynamite at `p` along `dir`, its fuse end spitting a flickering spark.

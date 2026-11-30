@@ -1,15 +1,23 @@
 class_name LookCatalog
 extends RefCounted
-## LT-104 §2: the look catalog. A tower look is a row {color, fx, area, modes, cap, marker}:
+## LT-104 §2: the look catalog. A tower look is a row {color, accent?, fx, area, modes, cap,
+## marker}:
 ## `fx` names a builder + renderer pair in FxLayer ("" = no SHOT effect), `area` an
 ## entity-layer area renderer ("" = none), `modes` the EffectCatalog.Modes they can draw,
-## `cap` the live attack effects per tower. An enemy look is {color, radius (cells), ring}.
-## The built-in rows live here (they name draw code); a look is derived from the attack
-## mode by default (derived_tower_look, the LT-25/LT-103 ladder). The optional,
-## presentation-only data/looks.json adds variants of built-in rows and assigns looks to
-## tower and enemy def ids:
-##   looks    {id: {base: <built-in id>, color?: [r,g,b(,a)] 0..4, cap?: 1..8 (tower looks),
-##            radius?: 0.15..0.5, ring?: bool (enemy looks)}}; an id never shadows a built-in
+## `cap` the live attack effects per tower, `accent` the look's second colour (LT-137 §3.1:
+## wave, shell, dynamite, beam, banish only; no key on the other rows). An enemy look is
+## {color, radius (cells), ring}. The built-in rows live here (they name draw code); a look
+## is derived from the attack mode by default (derived_tower_look, the LT-25/LT-103 ladder).
+## The optional, presentation-only data/looks.json recolours built-in rows, adds variants of
+## them and assigns looks to tower and enemy def ids:
+##   looks    {<built-in id>: {color?, accent?, cap?} (tower) / {color?, radius?, ring?}
+##            (enemy): overrides that built-in row in place (no base);
+##            <variant id>: {base: <built-in id>, color?, accent?, cap? (tower looks),
+##            radius?, ring? (enemy looks)}: a copy of the (recoloured) base row}.
+##            color / accent: [r,g,b(,a)] 0..4, three channels give alpha 1.0 (the built-in
+##            wave accent has alpha 0.55: a wave accent from data is opaque unless it gives
+##            the alpha); accent only on a look whose built-in row has one; cap 1..8;
+##            radius 0.15..0.5; ring bool
 ##   towers   {tower def id: tower look id}, used on the levels whose mode the look draws
 ##   enemies  {enemy def id: enemy look id}
 ## Keyed by def id only: a fake and a real of one def look alike (render isolation). The
@@ -19,7 +27,7 @@ extends RefCounted
 
 const PATH := "res://data/looks.json"
 const ROOT_FIELDS := ["looks", "towers", "enemies"]
-const TOWER_FIELDS := ["base", "color", "cap"]
+const TOWER_FIELDS := ["base", "color", "accent", "cap"]
 const ENEMY_FIELDS := ["base", "color", "radius", "ring"]
 const COLOR_MAX := 4.0
 const CAP_MIN := 1
@@ -33,7 +41,7 @@ static var _loaded := false
 static var _errors: Array[String] = []
 static var _builtin_rows := {}  ## built once (a const could not name EntityLayer / FxLayer)
 static var _none_row := {}  ## row() of an unknown id: no fx, no area, BLACK
-static var _rows := {}  ## look id -> row: the built-ins plus the table's variants
+static var _rows := {}  ## look id -> row: the (recoloured) built-ins plus the table's variants
 static var _tower_over := {}  ## tower def id -> look id (the table's `towers`)
 static var _enemy_over := {}  ## enemy def id -> look id (the table's `enemies`)
 
@@ -88,12 +96,16 @@ static func builtin() -> Dictionary:
 		_builtin_rows = {
 			"tracer": _tower_row(Color(2.2, 2.0, 1.2), "tracer", "", [m.SINGLE, m.BURST], cap),
 			"harpoon": _tower_row(Color(0.4, 1.3, 2.6), "harpoon", "", [m.LINE], cap),
-			"wave": _tower_row(Color(1.8, 0.6, 2.4), "wave", "", [m.BLAST], cap),
+			"wave": _tower_row(Color(1.8, 0.6, 2.4), "wave", "", [m.BLAST], cap,
+				FxLayer.WAVE_FILL),
 			"shell": _tower_row(Color(2.5, 0.8, 0.55), "shell", "", [m.SINGLE, m.BURST, m.BLAST],
-				cap),
-			"beam": _tower_row(Color(1.5, 0.55, 2.7), "beam", "", [m.BEAM], cap),
-			"dynamite": _tower_row(Color(2.6, 1.4, 0.45), "dynamite", "", [m.FUSE], cap),
-			"banish": _tower_row(Color(2.0, 2.1, 2.6), "banish", "", [m.BANISH], cap),
+				cap, FxLayer.SHELL_SMOKE),
+			"beam": _tower_row(Color(1.5, 0.55, 2.7), "beam", "", [m.BEAM], cap,
+				FxLayer.BEAM_CORE),
+			"dynamite": _tower_row(Color(2.6, 1.4, 0.45), "dynamite", "", [m.FUSE], cap,
+				FxLayer.DYN_SMOKE),
+			"banish": _tower_row(Color(2.0, 2.1, 2.6), "banish", "", [m.BANISH], cap,
+				FxLayer.BANISH_GHOST),
 			"aura": _tower_row(EntityLayer.WARD_COLOR, "", "ward", [m.AURA], cap),
 			"searchlight": _tower_row(EntityLayer.SEARCHLIGHT_COLOR, "", "searchlight", [m.AURA],
 				cap),
@@ -105,9 +117,14 @@ static func builtin() -> Dictionary:
 	return _builtin_rows
 
 
-static func _tower_row(color: Color, fx: String, area: String, modes: Array, cap: int) -> Dictionary:
-	return {"kind": "tower", "color": color, "fx": fx, "area": area, "modes": modes, "cap": cap,
-		"marker": "frame"}
+## A tower row; `accent` null: the look has no second colour (no "accent" key).
+static func _tower_row(color: Color, fx: String, area: String, modes: Array, cap: int,
+		accent: Variant = null) -> Dictionary:
+	var r := {"kind": "tower", "color": color, "fx": fx, "area": area, "modes": modes,
+		"cap": cap, "marker": "frame"}
+	if accent != null:
+		r["accent"] = accent
+	return r
 
 
 ## LT-104 §2.2: the look derived from a level's attack mode (LT-25 §1, LT-103 §2.2): one
@@ -180,17 +197,28 @@ static func color(id: String) -> Color:
 	return row(id)["color"]
 
 
+## The accent (second colour) of look `id`; Color.BLACK for a look without one.
+static func accent(id: String) -> Color:
+	return row(id).get("accent", Color.BLACK)
+
+
 ## The colour of tower def `def_id`'s look for `mode`, from the def id alone (a sold tower
 ## still has one): its override when the override draws `mode`, else `fallback`'s colour.
 static func def_color(def_id: String, mode: int, fallback: String) -> Color:
+	return _def_field(def_id, mode, fallback, "color")
+
+
+## Field `field` (a colour) of tower def `def_id`'s look for `mode`, as def_color picks the
+## row; Color.BLACK when that row has no such field.
+static func _def_field(def_id: String, mode: int, fallback: String, field: String) -> Color:
 	if not _loaded:
 		table()
 	var o: String = _tower_over.get(def_id, "")
 	if not o.is_empty():
 		var r: Dictionary = _rows[o]
 		if mode in r["modes"]:
-			return r["color"]
-	return _rows[fallback]["color"]
+			return r.get(field, Color.BLACK)
+	return (_rows[fallback] as Dictionary).get(field, Color.BLACK)
 
 
 ## A summoned unit's colour (leash ring, claw, wings, rim): its tower def's SUMMON look.
@@ -201,6 +229,11 @@ static func ally_color(def_id: String) -> Color:
 ## A BLAST's colour: the throwing tower def's FUSE look.
 static func blast_color(def_id: String) -> Color:
 	return def_color(def_id, EffectCatalog.Mode.FUSE, "dynamite")
+
+
+## A BLAST's accent (its smoke): the throwing tower def's FUSE look's accent.
+static func blast_accent(def_id: String) -> Color:
+	return _def_field(def_id, EffectCatalog.Mode.FUSE, "dynamite", "accent")
 
 
 ## The problems of the table in use against `config` (empty: none): a `towers` / `enemies`
@@ -233,8 +266,9 @@ static func check_config(config: GameConfig) -> Array[String]:
 
 
 ## Every problem with `t` as a looks table (empty: valid): the shape in the header; a
-## variant's base is a built-in id, its id is not; its fields fit the base's kind; every
-## assignment names a look of the right kind.
+## built-in id takes no base (it recolours that row); a variant's base is a built-in id; the
+## fields fit the (base) row's kind, an accent only where that row has one; every assignment
+## names a look of the right kind.
 static func validate(t: Variant) -> Array[String]:
 	var errs: Array[String] = []
 	if not t is Dictionary:
@@ -253,25 +287,32 @@ static func validate(t: Variant) -> Array[String]:
 	else:
 		for id: String in looks:
 			var at := "looks." + id
-			if rows.has(id):
-				errs.append(at + ": shadows a built-in look")
-				continue
 			var v: Variant = looks[id]
 			if not v is Dictionary:
 				errs.append(at + ": must be an object")
 				continue
-			var base: Variant = v.get("base")
-			if not base is String or not rows.has(base):
-				errs.append("%s.base: must be a built-in look id (got %s)" % [at, base])
-				continue
+			var base: Variant = id  # LT-137 §3.1: a built-in id recolours that row in place
+			if rows.has(id):
+				if v.has("base"):
+					errs.append(at + ".base: a built-in look takes no base")
+			else:
+				base = v.get("base")
+				if not base is String or not rows.has(base):
+					errs.append("%s.base: must be a built-in look id (got %s)" % [at, base])
+					continue
 			var kind: String = rows[base]["kind"]
 			kinds[id] = kind
 			var fields := TOWER_FIELDS if kind == "tower" else ENEMY_FIELDS
 			for f: Variant in v:
-				if f not in fields:
+				if f not in fields and not (f == "base" and rows.has(id)):
 					errs.append("%s.%s: unknown field for %s look" % [at, f, _a(kind)])
 			if v.has("color"):
 				_check_color(v["color"], at + ".color", errs)
+			if v.has("accent") and "accent" in fields:
+				if not (rows[base] as Dictionary).has("accent"):
+					errs.append("%s.accent: look %s has no accent colour" % [at, base])
+				else:
+					_check_color(v["accent"], at + ".accent", errs)
 			if v.has("cap") and "cap" in fields:
 				var c: Variant = v["cap"]
 				if not (c is int or c is float) or float(c) != floorf(float(c)) \
@@ -317,21 +358,37 @@ static func _to_color(c: Array) -> Color:
 	return Color(c[0], c[1], c[2], c[3] if c.size() == 4 else 1.0)
 
 
-## Rebuilds the resolved rows and assignments from the (valid or {}) table in use.
+## Row `r` (a copy) with the looks.json entry `v`'s fields applied.
+static func _apply(r: Dictionary, v: Dictionary) -> Dictionary:
+	if v.has("color"):
+		r["color"] = _to_color(v["color"])
+	if v.has("accent"):
+		r["accent"] = _to_color(v["accent"])
+	if v.has("cap"):
+		r["cap"] = int(v["cap"])
+	if v.has("radius"):
+		r["radius"] = float(v["radius"])
+	if v.has("ring"):
+		r["ring"] = v["ring"]
+	return r
+
+
+## Rebuilds the resolved rows and assignments from the (valid or {}) table in use. LT-137
+## §3.1 order: copy the built-in rows (builtin() keeps the code defaults), apply the
+## built-in-id entries to the copies, then build each variant from its resulting base row,
+## so a variant inherits a recoloured base unless it sets the field itself.
 static func _rebuild() -> void:
-	_rows = builtin().duplicate()
+	var rows := builtin()
+	_rows = {}
+	for id: String in rows:
+		_rows[id] = rows[id]
 	var looks: Dictionary = _table.get("looks", {})
 	for id: String in looks:
-		var v: Dictionary = looks[id]
-		var r: Dictionary = (_rows[v["base"]] as Dictionary).duplicate()
-		if v.has("color"):
-			r["color"] = _to_color(v["color"])
-		if v.has("cap"):
-			r["cap"] = int(v["cap"])
-		if v.has("radius"):
-			r["radius"] = float(v["radius"])
-		if v.has("ring"):
-			r["ring"] = v["ring"]
-		_rows[id] = r
+		if rows.has(id):
+			_rows[id] = _apply((rows[id] as Dictionary).duplicate(), looks[id])
+	for id: String in looks:
+		if not rows.has(id):
+			var v: Dictionary = looks[id]
+			_rows[id] = _apply((_rows[v["base"]] as Dictionary).duplicate(), v)
 	_tower_over = _table.get("towers", {})
 	_enemy_over = _table.get("enemies", {})

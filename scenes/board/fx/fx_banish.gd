@@ -15,7 +15,8 @@ func _init() -> void:
 ## LT-51: `from` / `to` are the banished enemy's spots before and after the move.
 func shot_fx(layer: FxLayer, t: TowerRecord, data: Dictionary, look: String,
 		row: Dictionary) -> Dictionary:
-	return {"kind": "banish", "look": look, "color": row["color"], "tower": t.id,
+	return {"kind": "banish", "look": look, "color": row["color"],
+		"accent": row.get("accent", fallback_accent), "tower": t.id,
 		"origin": t.centre, "from": data["from"],
 		"to": data["to"], "hits": data.get("hits", []).duplicate(),
 		"astray": data.get("astray", false), "seed": layer._fx_rng.randi(),
@@ -34,6 +35,7 @@ func cap(t: TowerRecord, row_cap: int) -> int:
 func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var view := layer.view
 	var col: Color = fx.get("color", fallback_color)
+	var ghost: Color = fx.get("accent", fallback_accent)
 	var el := layer._elapsed(fx)
 	var dur: float = fx["dur"]
 	var k := clampf(el / dur, 0.0, 1.0)
@@ -50,7 +52,7 @@ func draw(layer: FxLayer, fx: Dictionary, ci: CanvasItem) -> void:
 	var fold := clampf(el / FxLayer.BANISH_FOLD, 0.0, 1.0)
 	if fold < 1.0:
 		var left := 1.0 - fold
-		ci.draw_circle(a, view.cells_to_px(0.3) * left, Color(FxLayer.BANISH_GHOST, 0.6 * left))
+		ci.draw_circle(a, view.cells_to_px(0.3) * left, Color(ghost, 0.6 * left))
 		for i in 4:
 			var st := i * TAU / 4.0 + fold * PI
 			view.ring(ci, fx["from"], 0.22 + 0.4 * left, Color(col, 0.4 + 0.6 * left), 3.0, 6,

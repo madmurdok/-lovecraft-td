@@ -7,6 +7,7 @@ extends RefCounted
 var upright := false  ## drawn in FxLayer._draw_effects (gci null)
 var ground := false  ## drawn in FxLayer.draw_ground (on gci)
 var fallback_color := Color.BLACK  ## for an fx dict without "color" (hand-built in tests)
+var fallback_accent := Color.BLACK  ## LT-137 §3.1: the same for "accent" (kinds with one)
 
 
 ## Draws `fx` on `layer` (upright pass, gci null) or on `gci` (ground pass).

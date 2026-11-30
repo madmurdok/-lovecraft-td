@@ -23,10 +23,13 @@ static func all() -> Dictionary[String, FxRenderer]:
 		var rows := LookCatalog.builtin()
 		for k: String in _all:
 			var r: FxRenderer = _all[k]
-			# The fallback colour is the built-in look row of the same id (blast: dynamite's).
+			# The fallback colour and accent are the built-in look row of the same id (blast:
+			# dynamite's).
 			var row: Dictionary = rows.get("dynamite" if k == "blast" else k, {})
 			if row.has("color"):
 				r.fallback_color = row["color"]
+			if row.has("accent"):
+				r.fallback_accent = row["accent"]
 			if r.upright:
 				_up[k] = r
 			if r.ground:

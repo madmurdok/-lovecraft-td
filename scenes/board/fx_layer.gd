@@ -139,6 +139,7 @@ func on_event(ev: SimEvent) -> void:
 			# LT-104 §2.5: in the throwing tower def's FUSE look (a sold tower's too).
 			effects.append({"kind": "blast", "from": ev.data["at"],
 				"color": LookCatalog.blast_color(ev.data.get("def", "")),
+				"accent": LookCatalog.blast_accent(ev.data.get("def", "")),  # LT-137 §3.1
 				"radius": ev.data.get("radius", 0.0), "hit_pos": _hit_positions(hits),
 				"seed": _fx_rng.randi(), "ttl": BLAST_SECONDS, "dur": BLAST_SECONDS})
 		SimEvent.Type.DIED:
@@ -178,7 +179,8 @@ func tick(delta: float) -> void:
 ## The effect for one SHOT, or {} for a tower that draws no shot. Uses only the SHOT
 ## fields (to, hits, miss, astray) and the tower's stats, never what was hit (LT-12 §1).
 ## LT-104 §2.5: `kind` is the look row's `fx` (the builder and renderer pair, "" = none),
-## `look` the look id (its cap), `color` the row's colour (the renderers read it).
+## `look` the look id (its cap), `color` the row's colour and `accent` its second colour
+## when it has one (the renderers read them).
 func _shot_fx(t: TowerRecord, data: Dictionary) -> Dictionary:
 	var look := Board.shot_kind(t)
 	var row := LookCatalog.row(look)
@@ -200,6 +202,8 @@ func base_shot_fx(t: TowerRecord, data: Dictionary, look: String, row: Dictionar
 		"target_air": _flies(data.get("target", 0)),  # LT-163: a miss ends at a flyer's altitude
 		"miss": data.get("miss", false), "astray": data.get("astray", false),
 		"seed": _fx_rng.randi(), "crit": data.get("crit", false)}
+	if row.has("accent"):  # LT-137 §3.1: the look's second colour, copied once per SHOT
+		fx["accent"] = row["accent"]
 	var pulled: Array = data.get("pulled", [])
 	if not pulled.is_empty():  # LT-29: chain from each pulled enemy back to the tower
 		var chain := {}
