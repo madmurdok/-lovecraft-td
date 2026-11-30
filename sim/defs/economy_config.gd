@@ -7,7 +7,7 @@ extends RefCounted
 const FIELDS := ["starting_gold", "wave_bonus", "sell_refund_ratio", "same_day_refund_ratio",
 	"relics",
 	"token_fly_seconds", "ghost_vanish_seconds", "early_night_luck_per_second", "lighthouse", "shadow"]
-const RELIC_FIELDS := ["name", "price"]
+const RELIC_FIELDS := ["name", "price", "color", "rare"]
 const LIGHTHOUSE_FIELDS := ["hp", "beam", "oil", "flare"]
 const BEAM_FIELDS := ["pattern", "turn_t", "reach_cells", "half_width_ratio", "sweep_edges",
 	"levels", "mundane", "occult", "enemy"]
@@ -46,6 +46,12 @@ class RelicKind:
 	var id: String
 	var name: String  ## non-empty
 	var price: int  ## money per relic, >= 0
+	## LT-140: the token's colour, `color` [r, g, b(, a)] in 0..1; this grey when absent.
+	## Presentation only, the sim never reads it.
+	var color := Color(0.9, 0.9, 0.9)
+	## LT-140: a rare kind (`rare`, default false) gets the larger glint and the chime on its
+	## drop, and counts on the end screen. Presentation only, the sim never reads it.
+	var rare := false
 
 
 ## The lighthouse beam (LT-26 §1.1, §1.3; LT-30 §2: occult has power_mult only).
@@ -133,6 +139,9 @@ static func parse(r: ConfigReader, root: Dictionary) -> EconomyConfig:
 			k.id = str(id)
 			k.name = r.req_string(ro, "name", rp)
 			k.price = r.req_int(ro, "price", rp, 0)
+			if ro.has("color"):
+				k.color = _color(r, ro["color"], ConfigReader.join(rp, "color"), k.color)
+			k.rare = r.opt_bool(ro, "rare", rp, false)
 			c.relics.append(k)
 	c.token_fly_seconds = r.req_number(root, "token_fly_seconds", "", 0.0, INF, true)
 	var n := r.errors.size()
@@ -317,6 +326,23 @@ static func _parse_oil(r: ConfigReader, o: Dictionary, path: String,
 	c.cap = r.req_int(o, "cap", path, min_cap)
 	c.start = r.req_int(o, "start", path, 0, maxi(c.cap, 0))
 	return c
+
+
+## LT-140: a colour [r, g, b] or [r, g, b, a], each in 0..1; `fallback` on error.
+static func _color(r: ConfigReader, v: Variant, path: String, fallback: Color) -> Color:
+	var arr: Variant = r.as_array(v, path)
+	if arr == null:
+		return fallback
+	if arr.size() != 3 and arr.size() != 4:
+		r.error(path, "expected 3 or 4 numbers, got %d" % arr.size())
+		return fallback
+	var n := r.errors.size()
+	var ch: Array[float] = []
+	for i in arr.size():
+		ch.append(r.as_number(arr[i], ConfigReader.index(path, i), 0.0, 1.0))
+	if r.errors.size() != n:
+		return fallback
+	return Color(ch[0], ch[1], ch[2], ch[3] if ch.size() == 4 else 1.0)
 
 
 ## The relic kind `id`, or null when unknown.
