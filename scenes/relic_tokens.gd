@@ -58,7 +58,9 @@ func is_rare(kind: String) -> bool:
 ## LT-140: the token colour of `kind` from the config, COLOR_DEFAULT when unknown.
 func kind_color(kind: String) -> Color:
 	var k := _relic(kind)
-	return k.color if k != null else COLOR_DEFAULT
+	if k == null:
+		return COLOR_DEFAULT
+	return Color(k.color[0], k.color[1], k.color[2], k.color[3])
 
 
 func on_event(ev: SimEvent) -> void:

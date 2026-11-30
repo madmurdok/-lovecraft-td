@@ -6,7 +6,6 @@ extends ConfigTestBase
 const EC := "economy.json"
 const EN := "enemies.json"
 const CUSTOM := "moon_dust"
-const GREY := Color(0.9, 0.9, 0.9)
 
 var _vp: SubViewport
 
@@ -101,10 +100,10 @@ func test_parse_defaults_absent_fields_and_reads_present_ones() -> void:
 		r["relics"]["idol"]["rare"] = true
 		r["relics"]["idol"]["color"] = [0.0, 1.0, 0.5])
 	var bone := c.economy.relic("bone")
-	assert_bool(bone.color == GREY).is_true()
+	assert_array(bone.color).is_equal([0.9, 0.9, 0.9, 1.0])
 	assert_bool(bone.rare).is_false()
-	assert_bool(c.economy.relic("amber").color == Color(0.25, 0.5, 0.75, 0.5)).is_true()
-	assert_bool(c.economy.relic("idol").color == Color(0.0, 1.0, 0.5, 1.0)).is_true()
+	assert_array(c.economy.relic("amber").color).is_equal([0.25, 0.5, 0.75, 0.5])
+	assert_array(c.economy.relic("idol").color).is_equal([0.0, 1.0, 0.5, 1.0])
 	assert_bool(c.economy.relic("idol").rare).is_true()
 
 
@@ -161,5 +160,6 @@ func test_shipped_relic_colours_and_rarity_equal_the_former_constants() -> void:
 	}
 	assert_array(Array(e.relic_ids())).is_equal(former.keys())
 	for id: String in former:
-		assert_bool(e.relic(id).color == former[id]).override_failure_message(id).is_true()
+		var ch: Array[float] = e.relic(id).color
+		assert_bool(Color(ch[0], ch[1], ch[2], ch[3]) == former[id]).override_failure_message(id).is_true()
 		assert_bool(e.relic(id).rare).override_failure_message(id).is_equal(id == "star_stone")

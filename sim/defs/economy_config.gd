@@ -47,8 +47,9 @@ class RelicKind:
 	var name: String  ## non-empty
 	var price: int  ## money per relic, >= 0
 	## LT-140: the token's colour, `color` [r, g, b(, a)] in 0..1; this grey when absent.
-	## Presentation only, the sim never reads it.
-	var color := Color(0.9, 0.9, 0.9)
+	## Presentation only, the sim never reads it. LT-199: always 4 channels [r, g, b, a] as
+	## plain floats, since sim/ names no Color (sim_boundary_test); scenes/ builds the Color.
+	var color: Array[float] = [0.9, 0.9, 0.9, 1.0]
 	## LT-140: a rare kind (`rare`, default false) gets the larger glint and the chime on its
 	## drop, and counts on the end screen. Presentation only, the sim never reads it.
 	var rare := false
@@ -328,8 +329,10 @@ static func _parse_oil(r: ConfigReader, o: Dictionary, path: String,
 	return c
 
 
-## LT-140: a colour [r, g, b] or [r, g, b, a], each in 0..1; `fallback` on error.
-static func _color(r: ConfigReader, v: Variant, path: String, fallback: Color) -> Color:
+## LT-140: a colour [r, g, b] or [r, g, b, a], each in 0..1, as [r, g, b, a] (alpha 1 when
+## absent); `fallback` on error. LT-199: plain floats, sim/ names no Color.
+static func _color(r: ConfigReader, v: Variant, path: String,
+		fallback: Array[float]) -> Array[float]:
 	var arr: Variant = r.as_array(v, path)
 	if arr == null:
 		return fallback
@@ -342,7 +345,9 @@ static func _color(r: ConfigReader, v: Variant, path: String, fallback: Color) -
 		ch.append(r.as_number(arr[i], ConfigReader.index(path, i), 0.0, 1.0))
 	if r.errors.size() != n:
 		return fallback
-	return Color(ch[0], ch[1], ch[2], ch[3] if ch.size() == 4 else 1.0)
+	if ch.size() == 3:
+		ch.append(1.0)
+	return ch
 
 
 ## The relic kind `id`, or null when unknown.
