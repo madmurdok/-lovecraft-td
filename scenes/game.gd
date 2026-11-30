@@ -125,7 +125,7 @@ func _ready() -> void:
 	ui.add_child(relic_tokens)
 	side_panel = SidePanel.new()
 	side_panel.name = "SidePanel"
-	side_panel.game = self
+	side_panel.ctx = ui_context
 	ui.add_child(side_panel)
 	picker = side_panel.picker  # LT-61 §1: the build list is in the side panel
 	tower_panel = side_panel.tower_panel

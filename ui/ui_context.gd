@@ -54,3 +54,10 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func hire(kind: String) -> SimCommand.CommandResult
 @abstract func upgrade_lighthouse() -> SimCommand.CommandResult
 @abstract func buy_flare_oil() -> SimCommand.CommandResult
+
+
+# Views (LT-135's registry stays on the Game; widgets never register themselves).
+## Closes every side panel view (Esc).
+@abstract func close_views() -> void
+## The board's visible rect (the camera eases its pan to the clamp); no-op without a board.
+@abstract func set_board_visible_rect(r: Rect2) -> void

@@ -580,7 +580,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://scenes/board/overlay_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/phantom_layer.gd", "Board", "Fable L6: board layer knows its parent"],
 	["res://ui/hud.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
-	["res://ui/side_panel.gd", "Game", "Fable L5 / Opus L15: ui holds game: Game"],
 	["res://ui/hud.gd", "Simulation", "Fable L8/M7, Opus M8: ui does not hold the sim"],
 ]
 

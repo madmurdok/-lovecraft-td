@@ -69,3 +69,12 @@ func show_cell(cell: Vector2i) -> void:
 
 func clear_selection() -> void:
 	game.selection.clear()
+
+
+func close_views() -> void:
+	game.close_panels()
+
+
+func set_board_visible_rect(r: Rect2) -> void:
+	if game.board != null:
+		game.board.camera.set_visible_rect(r)

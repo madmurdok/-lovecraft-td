@@ -20,7 +20,7 @@ const COLOR_INFO := Color(0.75, 0.75, 0.78)
 const IDLE_TEXT := "Click a cell to build, a tower to upgrade."
 const PICK_TEXT := "Pick a tower to build"  ## LT-43 §3: the picker is open, nothing hovered
 
-var game: Game
+var ctx: UiContext  ## LT-136: set by the Game before the panel enters the tree; its views share it
 var scroll: ScrollContainer
 var idle_label: Label
 var picker: TowerPicker  ## LT-61 §1: the build list, above `scroll` while open
@@ -92,7 +92,7 @@ func _ready() -> void:
 	add_child(layout)
 	picker = TowerPicker.new()
 	picker.name = "TowerPicker"
-	picker.ctx = game.ui_context
+	picker.ctx = ctx
 	layout.add_child(picker)
 	scroll = ScrollContainer.new()
 	scroll.name = "Scroll"
@@ -110,19 +110,19 @@ func _ready() -> void:
 	tower_panel = TowerPanel.new()
 	tower_panel.name = "TowerPanel"
 	tower_panel.scroll = scroll
-	tower_panel.ctx = game.ui_context
+	tower_panel.ctx = ctx
 	views.add_child(tower_panel)
 	lighthouse_panel = LighthousePanel.new()
 	lighthouse_panel.name = "LighthousePanel"
-	lighthouse_panel.ctx = game.ui_context
+	lighthouse_panel.ctx = ctx
 	views.add_child(lighthouse_panel)
 	crew_panel = CrewPanel.new()
 	crew_panel.name = "CrewPanel"
-	crew_panel.ctx = game.ui_context
+	crew_panel.ctx = ctx
 	views.add_child(crew_panel)
 	monster_card = MonsterCard.new()
 	monster_card.name = "MonsterCard"
-	monster_card.ctx = game.ui_context
+	monster_card.ctx = ctx
 	views.add_child(monster_card)
 	lighthouse_panel.visibility_changed.connect(_update_idle)
 	crew_panel.visibility_changed.connect(_update_idle)
@@ -138,8 +138,8 @@ func _ready() -> void:
 func show_card(def_id: String) -> void:
 	var post_kind := def_id.trim_prefix(TowerPicker.POST_PREFIX) \
 		if def_id.begins_with(TowerPicker.POST_PREFIX) else ""
-	var def: TowerDef = game.sim.post_def(post_kind) if not post_kind.is_empty() \
-		else game.sim.config.towers.get(def_id)
+	var def: TowerDef = ctx.reader.post_def(post_kind) if not post_kind.is_empty() \
+		else ctx.config.towers.get(def_id)
 	card_id = def_id if def != null else ""
 	if def != null:
 		var s: TowerDef.Level = def.levels[0]
@@ -147,18 +147,18 @@ func show_card(def_id: String) -> void:
 		card_title.add_theme_color_override("font_color", StatsTable.kind_color(def.kind))
 		card_role.text = def.role
 		card_role.visible = not def.role.is_empty()
-		var cols: Array[Dictionary] = [TowerText.row_values(def, s, game.sim.config)]
+		var cols: Array[Dictionary] = [TowerText.row_values(def, s, ctx.config)]
 		card_table.set_columns(PackedStringArray([""]), cols, {},  # no head row (LT-61 §1)
 			StatsTable.kind_color(def.kind))
 		card_special.text = "\n".join(TowerText.special_lines(s))
 		card_special.visible = not card_special.text.is_empty()
-		card_special.tooltip_text = TowerText.special_tip(s.effects, game.sim.config)  # LT-122
-		card_kind.text = "\n".join(TowerText.kind_lines(def, s, game.sim.config.sanity))
+		card_special.tooltip_text = TowerText.special_tip(s.effects, ctx.config)  # LT-122
+		card_kind.text = "\n".join(TowerText.kind_lines(def, s, ctx.config.sanity))
 		card_kind.visible = not card_kind.text.is_empty()
 		card_path.text = TowerText.upgrade_path_text(def)
 		card_upgrades.visible = post_kind.is_empty()
 		if not post_kind.is_empty():
-			card_role.text = TowerPicker.post_crew_text(game.sim.config.crew, post_kind)
+			card_role.text = TowerPicker.post_crew_text(ctx.config.crew, post_kind)
 			card_role.visible = true
 			card_path.text = "Not a tower: no upgrades, no sale. Returns to the reserve at dawn."
 	_update_idle()
@@ -211,15 +211,15 @@ func any_view_open() -> bool:
 
 
 ## LT-66 §2: the one place the overlay's visibility is decided: shown by day, by night only
-## while a view is open, never after the outcome. Phase and outcome from game.snapshot.
+## while a view is open, never after the outcome. Phase and outcome from ctx.snapshot.
 ## Night is `phase == WAVE` (spec §2 table; the same predicate as Game._on_cell_clicked and
 ## the picker), so NONE and DONE count as day.
 func sync_visible() -> void:
-	var s := game.snapshot
+	var s := ctx.snapshot
 	visible = s != null and s.outcome == SimEnums.Outcome.NONE \
 		and (s.phase != SimEnums.Phase.WAVE or any_view_open())  # night = WAVE, as game.gd
-	if game.board != null:  # LT-66 §6.3: a changed visible rect eases the pan to its clamp
-		game.board.camera.set_visible_rect(board_visible_rect())
+	# LT-66 §6.3: a changed visible rect eases the pan to its clamp (no-op without a board)
+	ctx.set_board_visible_rect(board_visible_rect())
 
 
 ## LT-66 §6.1: where the map is seen: ScreenFrame.play_rect, minus the overlay while it shows.
@@ -235,4 +235,4 @@ func board_visible_rect() -> Rect2:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and any_view_open():
 		get_viewport().set_input_as_handled()
-		game.close_panels()
+		ctx.close_views()
