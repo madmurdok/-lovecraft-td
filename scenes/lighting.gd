@@ -201,14 +201,14 @@ func _apply_night() -> void:
 ## day, then the last rotation stays), cone width from the config (a flare no longer
 ## widens it: LT-69 lights the whole board instead, _sync_flare).
 func _sync_beams() -> void:
-	var sim := game.sim
+	var reader := game.reader
 	var view := game.board.view
 	var lh_center := view.ground(game.snapshot.map.grid.centre(
 		game.snapshot.map.lighthouse))
-	var cfg := sim.config.economy
+	var cfg := reader.config.economy
 	var tex := _beam_texture(atan(cfg.beam.half_width_ratio))
 	var tex_scale := view.cells_to_px(cfg.beam.reach_cells * 2.0) / LightLook.BEAM_TEX_SIZE
-	var want := sim.beam_count()
+	var want := reader.beam_count()
 	while beams.size() < want:
 		var b := _light("Beam%d" % beams.size(), tex, LightLook.BEAM_COLOR, BEAM_ENERGY * night,
 			tex_scale)
@@ -218,7 +218,7 @@ func _sync_beams() -> void:
 		beams.append(b)
 	while beams.size() > want:
 		beams.pop_back().queue_free()
-	var dirs := sim.beam_directions(game.clock.alpha())
+	var dirs := reader.beam_directions(game.clock.alpha())
 	for i in beams.size():
 		beams[i].texture = tex
 		beams[i].texture_scale = tex_scale
@@ -230,10 +230,10 @@ func _sync_beams() -> void:
 ## its bright core) and burns while snapshot.flare_ticks_left > 0 (a read): energy eases in
 ## over FLARE_EASE_IN after the shot and out over the last FLARE_EASE_OUT seconds, x night.
 func _sync_flare() -> void:
-	var sim := game.sim
+	var reader := game.reader
 	flare_light.texture_scale = game.board.view.cells_to_px(
 		flare_cover_cells(game.snapshot.map) * 2.0) / LightLook.FLARE_TEX_SIZE
-	flare_light.energy = FLARE_ENERGY * night * flare_strength(sim)
+	flare_light.energy = FLARE_ENERGY * night * flare_strength(reader)
 	flare_light.visible = flare_light.energy > 0.0
 
 
@@ -253,8 +253,8 @@ static func flare_cover_cells(m: MapDef) -> float:
 ## after the shot and down over the last FLARE_EASE_OUT seconds of flare_seconds() (the
 ## burn time at the current lighthouse level; an upgrade mid-burn can only happen by day,
 ## when no flare burns).
-static func flare_strength(sim: Simulation) -> float:
-	var burn := sim.flare_burn()  # LT-76: the sim's own burn length
+static func flare_strength(reader: SimReader) -> float:
+	var burn := reader.flare_burn()  # LT-76: the sim's own burn length
 	var left: int = burn["left_ticks"]
 	if left <= 0:
 		return 0.0

@@ -4,13 +4,16 @@ extends RefCounted
 ## sim only through sim/view and sim/api). Reads go through snapshot() (a SimSnapshot, rebuilt
 ## after step() or an OK command) and the id/value queries below; writes only through issue()
 ## (the names and arg types of CommandTable.COMMANDS). Its API names no sim entity.
+## LT-138: its rule queries read through a SimReader (the one read surface of ui, scenes and
+## tools); stepping, commands, the drain and the two state walks below stay on the Simulation.
 
 ## The shared immutable config the sim was built with (read-only).
 var config: GameConfig:
 	get:
-		return _sim.config
+		return _reader.config
 
 var _sim: Simulation
+var _reader: SimReader  ## read-only queries on _sim (LT-138)
 var _snap: SimSnapshot = null  ## null: stale
 var _snap_full := false  ## _snap has enemies and allies (snapshot(), not board_snapshot())
 var _prev: SimSnapshot = null  ## the last one built, passed as `prev` (TowerRecord reuse)
@@ -33,6 +36,7 @@ static func for_sim(sim: Simulation) -> SimDriver:
 
 func _init(sim: Simulation) -> void:
 	_sim = sim
+	_reader = SimReader.new(sim)
 
 
 ## Tests only (denied in tools/ by G16): the live sim, e.g. for a golden sink. The caller may
@@ -85,24 +89,24 @@ func _build(movers: bool) -> void:
 # --- rule queries: ids and values in, defs and values out ---------------------------------
 
 func planned_route_cells() -> Array[Vector2i]:
-	return _sim.planned_route_cells()
+	return _reader.planned_route_cells()
 
 
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
-	return _sim.light_at(p, skip_id)
+	return _reader.light_at(p, skip_id)
 
 
 ## Whether a caster of `range_cells` on `cell` covers point `p` (Simulation.light_covers).
 func light_covers(cell: Vector2i, range_cells: float, p: Vector2) -> bool:
-	return _sim.light_covers(cell, range_cells, p)
+	return _reader.light_covers(cell, range_cells, p)
 
 
 func upgrade_branches_of(tower_id: int) -> PackedStringArray:
-	return _sim.upgrade_branches_of(tower_id)
+	return _reader.upgrade_branches_of(tower_id)
 
 
 func upgrade_target_of(tower_id: int, branch := "") -> TowerDef.Level:
-	return _sim.upgrade_target_of(tower_id, branch)
+	return _reader.upgrade_target_of(tower_id, branch)
 
 
 ## The sanity cap all towers reserve: Simulation.reserve_of summed over the towers in state
@@ -115,19 +119,19 @@ func reserve_total() -> float:
 
 
 func reserve_delta(def_id: String, from: TowerDef.Level, to: TowerDef.Level) -> float:
-	return _sim.reserve_delta(def_id, from, to)
+	return _reader.reserve_delta(def_id, from, to)
 
 
 func lighthouse_upgrade_cost() -> int:
-	return _sim.lighthouse_upgrade_cost()
+	return _reader.lighthouse_upgrade_cost()
 
 
 func flare_cost_oil() -> int:
-	return _sim.flare_cost_oil()
+	return _reader.flare_cost_oil()
 
 
 func crew_reserve() -> Dictionary:
-	return _sim.crew_reserve()
+	return _reader.crew_reserve()
 
 
 func reveals_fakes() -> bool:

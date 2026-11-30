@@ -17,6 +17,11 @@ const READER_QUERIES: Array[String] = [
 	"upgrade_target_of", "can_upgrade", "would_drive_mad_upgrade", "can_sell_tower",
 	"sell_refund_of", "tower_mults", "has_targeting_of", "can_set_target_priority",
 ]
+## LT-138: the forwards scenes/ (beams, flare, fake ring) and SimDriver (rule queries) added.
+const READER_QUERIES_LT138: Array[String] = [
+	"beam_directions", "flare_burn", "debug_is_fake_id", "planned_route_cells", "light_at",
+	"light_covers", "reserve_delta",
+]
 
 var _vp: SubViewport
 var _game: Game
@@ -132,6 +137,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	for m: Dictionary in SimReader.new(null).get_script().get_script_method_list():
 		names.append(m["name"])
 	var want: Array[String] = READER_QUERIES.duplicate()
+	want.append_array(READER_QUERIES_LT138)
 	want.append("_init")
 	want.append("@config_getter")  # the `config` property getter
 	names.sort()
@@ -141,9 +147,11 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	assert_array(extra).override_failure_message("unpinned SimReader members: " + ", ".join(extra)).is_empty()
 	assert_array(missing).override_failure_message("missing SimReader members: " + ", ".join(missing)).is_empty()
 	assert_int(READER_QUERIES.size()).is_equal(37)
+	assert_int(READER_QUERIES_LT138.size()).is_equal(7)
 
 
-## Each body is the one-line forward `return _sim.<same name>(<its own parameters>)`.
+## Each body is the one-line forward `return _ask.call(&"<same name>", [<its own parameters>])`
+## (LT-138: the sim is held by the `_ask` closure, not a member).
 func test_sim_reader_bodies_are_one_line_forwards() -> void:
 	var lines := FileAccess.get_file_as_string("res://sim/view/sim_reader.gd").split("\n")
 	var re := RegEx.create_from_string("^func (\\w+)\\(([^)]*)\\)")
@@ -155,12 +163,12 @@ func test_sim_reader_bodies_are_one_line_forwards() -> void:
 		var args: Array[String] = []
 		for p in m.get_string(2).split(",", false):
 			args.append(p.strip_edges().get_slice(":", 0).get_slice(" ", 0))
-		var want := "\treturn _sim.%s(%s)" % [m.get_string(1), ", ".join(args)]
+		var want := "\treturn _ask.call(&\"%s\", [%s])" % [m.get_string(1), ", ".join(args)]
 		assert_str(lines[i + 1]).override_failure_message(m.get_string(1)).is_equal(want)
 		var next := lines[i + 2] if i + 2 < lines.size() else ""
 		assert_str(next.strip_edges()).override_failure_message(m.get_string(1) + " body").is_empty()
 		checked += 1
-	assert_int(checked).is_equal(37)
+	assert_int(checked).is_equal(44)
 
 
 func test_sim_reader_answers_equal_the_simulations_on_a_running_game() -> void:
@@ -195,6 +203,85 @@ func test_sim_reader_answers_equal_the_simulations_on_a_running_game() -> void:
 			assert_object(got).override_failure_message(q).is_same(want)
 		else:
 			assert_that(got).override_failure_message(q).is_equal(want)
+
+
+# --- LT-138: the reader hides the sim ----------------------------------------------------
+
+func test_sim_reader_exposes_no_simulation() -> void:
+	await _start_game()
+	var reader := _game.reader
+	assert_that(reader.get("_sim")).is_null()
+	# reader["_sim"] is a script error in the engine (no such key), not a null: not pinned here.
+	assert_bool(reader._ask is Callable).is_true()
+	assert_bool(reader._ask.get_object() is Simulation).is_false()
+	for p: Dictionary in reader.get_property_list():
+		var v: Variant = reader.get(p["name"])
+		assert_bool(v is Simulation).override_failure_message(str(p["name"])).is_false()
+		if v is Callable:
+			assert_bool(v.get_object() is Simulation).override_failure_message(str(p["name"])).is_false()
+
+
+## The refusal is an assert: a debug run logs a SCRIPT ERROR, which scripts/test.sh turns into
+## exit 3 even when assert_error catches it, so the refusal is not called here. Pinned instead:
+## the guard is in the closure (source), the sim is not a member, and `config` still answers.
+func test_sim_reader_ask_guards_on_the_public_method_names() -> void:
+	await _start_game()
+	var src := FileAccess.get_file_as_string("res://sim/view/sim_reader.gd")
+	assert_bool(src.contains("if not allowed.has(q):")).is_true()
+	assert_bool(src.contains("return null")).is_true()
+	assert_bool(src.contains("if not n.begins_with(\"_\") and not n.begins_with(\"@\"):")).is_true()
+	var reader := _game.reader
+	assert_object(reader._ask.call(&"config", [])).is_same(_game.sim.config)
+	assert_object(reader.config).is_same(_game.sim.config)
+
+
+func test_sim_reader_new_forwards_equal_the_simulations_on_a_running_game() -> void:
+	await _start_game()
+	var sim := _game.sim
+	var reader := _game.reader
+	# Night, a burning flare and a debug-revealed fake, so no answer is the empty default.
+	assert_int(sim.call_wave()).is_equal(SimCommand.CommandResult.OK)
+	sim.state.oil = 2 * sim.config.economy.flare.cost_oil
+	assert_int(sim.fire_flare()).is_equal(SimCommand.CommandResult.OK)
+	sim.debug_reveal_fakes = true
+	var fake_id := sim.spawn_enemy("cultist", true)
+	var real_id := sim.spawn_enemy("cultist")
+	var dirs := reader.beam_directions(0.5)
+	assert_array(dirs).is_not_empty()
+	assert_array(dirs).is_equal(sim.beam_directions(0.5))
+	var burn := reader.flare_burn()
+	assert_int(burn["left_ticks"]).is_greater(0)
+	assert_dict(burn).is_equal(sim.flare_burn())
+	assert_bool(reader.debug_is_fake_id(fake_id)).is_true()
+	assert_bool(reader.debug_is_fake_id(real_id)).is_false()
+	assert_bool(reader.debug_is_fake_id(-5)).is_false()
+	var cells := reader.planned_route_cells()
+	assert_array(cells).is_not_empty()
+	assert_array(cells).is_equal(sim.planned_route_cells())
+	var m := sim.state.map
+	var pts: Array[Vector2] = [
+		Vector2(m.width * 0.5, m.height * 0.5), Vector2(0.5, 0.5), Vector2(3.5, 2.5),
+	]
+	var any_lit := false
+	for p in pts:
+		var got := reader.light_at(p)
+		assert_dict(got).is_equal(sim.light_at(p))
+		assert_dict(reader.light_at(p, 3)).is_equal(sim.light_at(p, 3))
+		any_lit = any_lit or got["beam"] or got["lit"]
+	assert_bool(any_lit).override_failure_message("no point lit at night").is_true()
+	var c := cells[0]
+	var centre := Vector2(c.x + 0.5, c.y + 0.5)
+	assert_bool(reader.light_covers(c, 5.0, centre)).is_true()
+	assert_bool(reader.light_covers(c, 5.0, centre)).is_equal(sim.light_covers(c, 5.0, centre))
+	var far := centre + Vector2(50, 50)
+	assert_bool(reader.light_covers(c, 1.0, far)).is_false()
+	assert_bool(reader.light_covers(c, 1.0, far)).is_equal(sim.light_covers(c, 1.0, far))
+	var lo := TowerDef.Level.new()
+	var hi := TowerDef.Level.new()
+	lo.sanity_reserve = 1.0
+	hi.sanity_reserve = 3.5
+	assert_float(reader.reserve_delta(RIFLE, lo, hi)).is_equal(2.5)
+	assert_float(reader.reserve_delta(RIFLE, hi, lo)).is_equal(sim.reserve_delta(RIFLE, hi, lo))
 
 
 # --- §9 #7: one screen frame -------------------------------------------------------------

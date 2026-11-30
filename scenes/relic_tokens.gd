@@ -44,9 +44,9 @@ func _ready() -> void:
 
 ## LT-140: relic kind `kind` from the config, or null (unknown kind, or no game yet).
 func _relic(kind: String) -> EconomyConfig.RelicKind:
-	if game == null or game.sim == null:
+	if game == null or game.reader == null:
 		return null
-	return game.sim.config.economy.relic(kind)
+	return game.reader.config.economy.relic(kind)
 
 
 ## LT-140: whether `kind` is rare in the config (larger glint, chime).

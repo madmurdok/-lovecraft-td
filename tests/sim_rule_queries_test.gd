@@ -373,14 +373,14 @@ func test_hud_and_game_flare_oil_equal_the_sims_oil_rules() -> void:
 
 func test_flare_strength_reads_the_sims_burn() -> void:
 	var sim := _sim()
-	assert_float(Lighting.flare_strength(sim)).is_equal(0.0)
+	assert_float(Lighting.flare_strength(SimReader.new(sim))).is_equal(0.0)
 	_fire_flare(sim)
 	var burn := sim.flare_burn()
 	assert_int(burn["left_ticks"]).is_greater(0)
-	assert_float(Lighting.flare_strength(sim)).is_greater(0.0)
+	assert_float(Lighting.flare_strength(SimReader.new(sim))).is_greater(0.0)
 	# Burn edited out from under it: strength follows flare_burn, nothing of its own.
 	sim.state.flare_ticks_left = 0
-	assert_float(Lighting.flare_strength(sim)).is_equal(0.0)
+	assert_float(Lighting.flare_strength(SimReader.new(sim))).is_equal(0.0)
 
 
 # --- one source: the bot asks the sim's light_at --------------------------------------------

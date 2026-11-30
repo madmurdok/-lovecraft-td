@@ -499,7 +499,7 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 		# U: the slash is a shape in screen px across the body
 		var d := Vector2(1, -1).normalized() * view.cells_to_px(REVEALED_SLASH_CELLS)
 		draw_line(px - d, px + d, mc, 3.0)
-	if game.sim.debug_is_fake_id(e.id):
+	if game.reader.debug_is_fake_id(e.id):
 		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
 	# LT-128 §3.1 (S11 F2): the bar is a local offset above the body, so the figure's scale
 	# places it (a 3D lift, project(p, h), would be scaled by k a second time)
