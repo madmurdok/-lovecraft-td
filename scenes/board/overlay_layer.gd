@@ -50,8 +50,8 @@ func draw_ground(ci: CanvasItem) -> void:
 			view.ring(ci, sc, sel.range_cells, COLOR_SELECT, 1.0, 48)
 			var dz := selected_dead_zone()
 			if dz > 0.0:  # LT-48: the dead zone, a dashed ring over a faint fill
-				ci.draw_circle(view.ground(sc), view.cells_to_px(dz), Color(Board.COLOR_LEAK, 0.08))
-				_draw_dashed_circle(ci, sc, dz, Color(Board.COLOR_LEAK, 0.7))
+				ci.draw_circle(view.ground(sc), view.cells_to_px(dz), Color(BoardPalette.COLOR_LEAK, 0.08))
+				_draw_dashed_circle(ci, sc, dz, Color(BoardPalette.COLOR_LEAK, 0.7))
 
 
 ## LT-48: the min_range (cells) of the tower on the selected cell while its range ring

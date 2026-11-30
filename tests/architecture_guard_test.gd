@@ -125,7 +125,16 @@ const G2_ROLE_DENY := "\\bcell_to_world\\(|\\bdraw_arc\\s*\\(\\s*[\\w.]*\\bview\
 	+ "|\\bcells_to_px\\(\\s*1(\\.0*)?\\s*\\)"
 const G2_ROLE_NO_ARC_FILES := ["res://scenes/board/fx_layer.gd",
 	"res://scenes/board/overlay_layer.gd"]
+## LT-137: the fx renderer scripts hold FxLayer's draw bodies, so every file there is no-arc too.
+const G2_ROLE_NO_ARC_DIRS := ["res://scenes/board/fx/"]
 const G2_ROLE_NO_ARC := "\\bdraw_arc\\s*\\("
+
+
+func _g2_in_no_arc_dir(f: String) -> bool:
+	for d: String in G2_ROLE_NO_ARC_DIRS:
+		if f.begins_with(d):
+			return true
+	return false
 
 
 func test_g2_board_plane_roles_named_in_the_view() -> void:
@@ -143,7 +152,7 @@ func test_g2_board_plane_roles_named_in_the_view() -> void:
 				continue
 			scanned += 1
 			hits.append_array(found)
-			if f in G2_ROLE_NO_ARC_FILES:
+			if f in G2_ROLE_NO_ARC_FILES or _g2_in_no_arc_dir(f):
 				no_arc_scanned += 1
 				hits.append_array(_find_joined(scan, f, text, G2_ROLE_NO_ARC))
 	var probes := ["var d := view.cell_to_world(Vector2(1, -1).normalized()) * 0.3",
@@ -172,7 +181,8 @@ func test_g2_board_plane_roles_named_in_the_view() -> void:
 	scan.free()
 	assert_int(scanned).is_greater(20)  # scenes/ and ui/ were walked
 	assert_int(home_hits).is_greater(0)  # the view itself holds cell_to_world and draw_arc
-	assert_int(no_arc_scanned).is_equal(G2_ROLE_NO_ARC_FILES.size())  # both files exist
+	# both files exist, and the fx renderer dir (base, registry, 13 kinds) was scanned
+	assert_int(no_arc_scanned).is_greater_equal(G2_ROLE_NO_ARC_FILES.size() + 15)
 	assert_int(probe_hits).is_equal(probes.size())  # each raw form is caught
 	assert_int(arc_hits).is_equal(arc_probes.size())
 	assert_array(clean).is_empty()  # the role calls are not
@@ -527,6 +537,7 @@ const G17_BLOCK_OF_DIR := {
 	"res://sim/core/systems": "sim/core/systems", "res://sim/core/traits": "sim/core/traits",
 	"res://sim/view": "sim/view",
 	"res://scenes": "scenes", "res://scenes/board": "scenes/board",
+	"res://scenes/board/fx": "scenes/board",
 	"res://ui": "ui", "res://ui/text": "ui/text", "res://ui/model": "ui/model",
 	"res://tools": "tools", "res://tools/bot": "tools", "res://tools/golden": "tools",
 	"res://tools/mapgen": "tools", "res://tools/proto": "tools",
@@ -576,7 +587,6 @@ const G17_KNOWN_VIOLATIONS := [
 	["res://scenes/board/board_layer.gd", "Game", "Fable L6 / Opus L15: layer derives Game"],
 	["res://scenes/board/entity_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/fx_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
-	["res://scenes/board/look_catalog.gd", "Board", "Opus L12: look catalog reads Board colours"],
 	["res://scenes/board/overlay_layer.gd", "Board", "Fable L6 / Opus L12: colours on Board"],
 	["res://scenes/board/phantom_layer.gd", "Board", "Fable L6: board layer knows its parent"],
 ]
