@@ -25,3 +25,8 @@ func _init(p_reader: SimReader) -> void:
 
 
 @abstract func _get_snapshot() -> SimSnapshot
+
+
+# Selection (owner Q1: forwarders onto the board's SelectionModel, which stays in scenes/).
+## The monster view's enemy (0: none).
+@abstract func show_enemy(id: int) -> void

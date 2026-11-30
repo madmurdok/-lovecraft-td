@@ -13,3 +13,7 @@ func _init(p_game: Game) -> void:
 
 func _get_snapshot() -> SimSnapshot:
 	return game.snapshot
+
+
+func show_enemy(id: int) -> void:
+	game.selection.show_enemy(id)

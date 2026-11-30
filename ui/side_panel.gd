@@ -121,7 +121,7 @@ func _ready() -> void:
 	views.add_child(crew_panel)
 	monster_card = MonsterCard.new()
 	monster_card.name = "MonsterCard"
-	monster_card.game = game
+	monster_card.ctx = game.ui_context
 	views.add_child(monster_card)
 	lighthouse_panel.visibility_changed.connect(_update_idle)
 	crew_panel.visibility_changed.connect(_update_idle)
