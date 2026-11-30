@@ -147,6 +147,11 @@ Shipped examples reproduce LT-30 S13 arms: `baseline` (A), `beam_off` (B), `flar
   every run show `0.0/0.0` here and are told apart by "Where runs end" (wave reached).
   Runs whose RUN line lacks `lighthouse_hp` (old logs) are left out of the statistic, not counted
   as 0; `-` when none carry it, and the table is omitted when no run does.
+- A last table, "Sim events per run" (LT-139), shows per variant and event type the mean count
+  per run of every sim event (`SimEvent.Type` names, sorted) that occurs in the variant's runs.
+  The bot counts every event type generically (RUN `events`, plus `event_deltas`:
+  `"<TYPE>:<reason>"` -> summed `delta`, and `event_flags`: `"<TYPE>.<field>"` -> events with
+  that bool field true), so a new event type appears here with no lab edit.
 - Per-run detail (all RUN fields: flares, lighthouse level, gold, sanity, ...) is in
   `<work>/logs/<variant>.<strategy>.log`, one `RUN {json}` line per run.
 
