@@ -1686,3 +1686,82 @@ func test_g16_scans_tools_and_denies_simulation_for_tests() -> void:
 	assert_int(planted.size()).is_equal(1)
 	assert_int(spaced.size()).is_equal(1)
 	assert_array(near).is_empty()
+
+
+# --- G19 (LT-140): shipped content ids are data, not presentation code ---
+
+## No relic, tower or enemy id of the shipped data files appears as a string literal in
+## scenes/ or ui/ (comments stripped, strings kept): a look, colour, rarity or chime hangs on
+## the data row, not on a name in code. The one pinned exception is "searchlight", which names
+## a look and an area that happen to match a tower id.
+const G19_DIRS := ["res://scenes", "res://ui"]
+const G19_ALLOW := {
+	"res://scenes/board/look_catalog.gd": ["searchlight"],
+	"res://scenes/board/entity_layer.gd": ["searchlight"],
+}
+
+
+## Ids of the relics (economy.json), towers and enemies in the shipped data.
+func _g19_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for entry: Array in [["economy.json", "relics"], ["towers.json", "towers"],
+			["enemies.json", "enemies"]]:
+		var root: Variant = JSON.parse_string(FileAccess.get_file_as_string(
+			"res://data/" + entry[0]))
+		assert_bool(root is Dictionary and root.has(entry[1])).is_true()
+		for id: String in root[entry[1]]:
+			if not ids.has(id):
+				ids.append(id)
+	return ids
+
+
+## `file:line: "id"` for every string literal in `text` that is exactly one of `ids`.
+func _g19_hits(scan: SimBoundaryTest, file: String, text: String, ids: Array[String]
+		) -> Array[String]:
+	var re := RegEx.create_from_string("([\"'])(" + "|".join(ids) + ")\\1")
+	var out: Array[String] = []
+	for entry: Array in scan._code_lines(text, true):
+		for m in re.search_all(entry[1]):
+			out.append("%s:%d: %s" % [file, entry[0], m.get_string()])
+	return out
+
+
+func test_g19_no_shipped_content_id_literal_in_scenes_or_ui() -> void:
+	var scan := SimBoundaryTest.new()
+	var ids := _g19_ids()
+	var hits: Array[String] = []
+	var allowed_seen := {}
+	var scanned := 0
+	for dir: String in G19_DIRS:
+		for f in scan._gd_files(dir):
+			scanned += 1
+			for h in _g19_hits(scan, f, FileAccess.get_file_as_string(f), ids):
+				var lit := h.substr(h.find(": ", h.find(":") + 1) + 2).trim_prefix("\"") \
+					.trim_prefix("'").trim_suffix("\"").trim_suffix("'")
+				if G19_ALLOW.get(f, []).has(lit):
+					allowed_seen[f] = true
+				else:
+					hits.append(h)
+	scan.free()
+	assert_int(scanned).is_greater(20)
+	assert_array(ids).contains(["star_stone", "searchlight", "cultist"])
+	# the allow-list is exact: each pinned file still holds its literal
+	for f: String in G19_ALLOW:
+		assert_bool(allowed_seen.has(f)).override_failure_message(
+			"stale G19 allow row (no literal left): " + f).is_true()
+	assert_array(hits).override_failure_message(
+		"content id literal in presentation (read it from the data): " + ", ".join(hits)
+	).is_empty()
+
+
+func test_g19_catches_planted_id_literals_and_passes_near_misses() -> void:
+	var scan := SimBoundaryTest.new()
+	var ids := _g19_ids()
+	var planted := _g19_hits(scan, "scenes/p.gd",
+		"var a = \"star_stone\"\nif k == 'cultist':\nmatch t:\n\t\"rifleman\":", ids)
+	var near := _g19_hits(scan, "scenes/p.gd",
+		"# \"star_stone\"\nvar a := \"star_stone_glow\"\nvar b := \"my_cultist\"\n"
+		+ "var c := star_stone\nvar d := \"\"\n", ids)
+	scan.free()
+	assert_int(planted.size()).is_equal(3)
+	assert_array(near).is_empty()
