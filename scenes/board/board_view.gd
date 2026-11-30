@@ -313,8 +313,9 @@ func cell_to_world(p_cells: Vector2) -> Vector2:
 
 ## A ground point in cell units -> screen, where the viewer sees it (role P/S over U: picking,
 ## reveal, relic tokens). origin() is added here once; project's frame excludes it.
+## LT-165: on the surface under p (on_surface), so b2 marks sit on a raised top; project(p) in flat.
 func cell_to_screen(p_cells: Vector2) -> Vector2:
-	return origin() + project(p_cells)
+	return origin() + on_surface(p_cells)
 
 
 ## A length in cell units (radius, ring, mark size) -> pixels.
