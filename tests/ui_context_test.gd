@@ -17,6 +17,11 @@ const READER_QUERIES: Array[String] = [
 	"upgrade_target_of", "can_upgrade", "would_drive_mad_upgrade", "can_sell_tower",
 	"sell_refund_of", "tower_mults", "has_targeting_of", "can_set_target_priority",
 ]
+## LT-138: the forwards scenes/ (beams, flare, fake ring) and SimDriver (rule queries) added.
+const READER_QUERIES_LT138: Array[String] = [
+	"beam_directions", "flare_burn", "debug_is_fake_id", "planned_route_cells", "light_at",
+	"light_covers", "reserve_delta",
+]
 
 var _vp: SubViewport
 var _game: Game
@@ -132,6 +137,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	for m: Dictionary in SimReader.new(null).get_script().get_script_method_list():
 		names.append(m["name"])
 	var want: Array[String] = READER_QUERIES.duplicate()
+	want.append_array(READER_QUERIES_LT138)
 	want.append("_init")
 	want.append("@config_getter")  # the `config` property getter
 	names.sort()
@@ -141,9 +147,11 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	assert_array(extra).override_failure_message("unpinned SimReader members: " + ", ".join(extra)).is_empty()
 	assert_array(missing).override_failure_message("missing SimReader members: " + ", ".join(missing)).is_empty()
 	assert_int(READER_QUERIES.size()).is_equal(37)
+	assert_int(READER_QUERIES_LT138.size()).is_equal(7)
 
 
-## Each body is the one-line forward `return _sim.<same name>(<its own parameters>)`.
+## Each body is the one-line forward `return _ask.call(&"<same name>", [<its own parameters>])`
+## (LT-138: the sim is held by the `_ask` closure, not a member).
 func test_sim_reader_bodies_are_one_line_forwards() -> void:
 	var lines := FileAccess.get_file_as_string("res://sim/view/sim_reader.gd").split("\n")
 	var re := RegEx.create_from_string("^func (\\w+)\\(([^)]*)\\)")
@@ -155,12 +163,12 @@ func test_sim_reader_bodies_are_one_line_forwards() -> void:
 		var args: Array[String] = []
 		for p in m.get_string(2).split(",", false):
 			args.append(p.strip_edges().get_slice(":", 0).get_slice(" ", 0))
-		var want := "\treturn _sim.%s(%s)" % [m.get_string(1), ", ".join(args)]
+		var want := "\treturn _ask.call(&\"%s\", [%s])" % [m.get_string(1), ", ".join(args)]
 		assert_str(lines[i + 1]).override_failure_message(m.get_string(1)).is_equal(want)
 		var next := lines[i + 2] if i + 2 < lines.size() else ""
 		assert_str(next.strip_edges()).override_failure_message(m.get_string(1) + " body").is_empty()
 		checked += 1
-	assert_int(checked).is_equal(37)
+	assert_int(checked).is_equal(44)
 
 
 func test_sim_reader_answers_equal_the_simulations_on_a_running_game() -> void:
