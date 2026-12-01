@@ -1,6 +1,10 @@
 # LT-185: land-entry count skew on the two-front preset (design note, S4)
 
-Status: proposal for the owner. Probes: `two_front()`, `attempt()` (not `generate()`, which
+Status: decided. Option C shipped (091a36c). B' was prototyped in LT-185/S7 and missed the gate
+(west k=4 on 5 attempt-0 maps, gate 10; 14 below east), so it was dropped. Owner accepted the
+remaining west k skew: "Оставить C, перекос принять (Recommended)".
+
+Probes: `two_front()`, `attempt()` (not `generate()`, which
 hits the attempt cap until LT-186), seeds 1..120, attempts 0..2 (360 attempts) unless stated.
 Baseline = branch head abbe115.
 
