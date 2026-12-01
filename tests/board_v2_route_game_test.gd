@@ -12,6 +12,15 @@ extends ConfigTestBase
 ##
 ## FRAMES: every test awaits one process_frame after building the Game (verify runs this suite
 ## 5x). No timers; the Game is stepped by advance(dt).
+##
+## Controls (revert production code, never the test; each named test must fail):
+## - terrace_builder.gd height_of: drop the ROCK -> ROCK_H arm:
+##   test_b2_v2_game_lifts_rock_to_rock_h_and_a_rock_top_picks_its_cell.
+## - board.gd Board.on_event: drop route_layer.on_event(ev): the two v2 dawn tests.
+## - route_layer.gd shows: drop the BUILD-phase condition: the v2 night test.
+## - route_layer.gd on_event: re-query on every event: the v2 night test and the v1 test.
+## - route_layer.gd on_event: re-query only while routes is empty (never re-read at dawn):
+##   test_v2_next_dawn_re_reads_the_next_waves_plan.
 
 const V2_ROWS: Array = [
 	"S####^^...",

@@ -7,6 +7,20 @@ extends GdUnitTestSuite
 ## the land colour, a v1 PATH unchanged); the start inset on every v2 entry and on the spawn
 ## only on v1 (data/map.json and a hex v1 fixture keep the v1 colour rule).
 ## No frames, no timers: plain calls only.
+##
+## Controls (revert production code, never the test; each named test must fail):
+## - terrace_builder.gd height_of: drop the ROCK -> ROCK_H arm (rock at 0): every ROCK height
+##   test but test_flat_view_keeps_rock_at_zero (test_b2_a_click_on_a_rock_top_picks_that_rock
+##   included).
+## - cell_look.gd _raised: BUILDABLE only (rock not raised): the rock seams test.
+## - board.gd MapLayer.fill_color: PATH always Board.COLOR_PATH (no v2 channel colour):
+##   test_fill_colour_per_kind_and_version and
+##   test_v2_tiles_draw_shoal_channels_grey_rock_and_land_islands.
+## - board.gd MapLayer.fill_color: drop the ROCK -> COLOR_ROCK arm: the same two tests.
+## - board.gd MapLayer.build_tris: starts stay [m.spawn] on v2:
+##   test_v2_draws_a_start_inset_on_every_entry.
+## - board.gd MapLayer.fill_color: PATH always COLOR_CHANNEL (a v1 path gets the channel
+##   colour): test_fill_colour_per_kind_and_version and both v1 ..._one_spawn_inset tests.
 
 const EPS := 1e-5
 const B := MapDef.Kind.BUILDABLE
@@ -192,12 +206,22 @@ func test_flat_view_keeps_rock_at_zero() -> void:
 	assert_float(v.top_h()).is_equal(0.0)
 
 
+## The point aimed at is the rock top's far corner (the one the view ray runs toward, from the
+## projection): at ROCK_H it lies inside the rock, but the same ray meets the ground (y = 0)
+## in another cell. A flat rock (height 0) is never picked at a raised level, so the pick
+## would be that ground cell or a land top there, never the rock: the test needs the lift.
 func test_b2_a_click_on_a_rock_top_picks_that_rock() -> void:
 	var m := _map("square", V2_ROWS, 2)
 	var v := _b2(m)
 	for c in _cells_of(m, R):
 		var p := m.grid.centre(c)
-		var s := v.proj.to_screen(Vector3(p.x, TerraceBuilder.ROCK_H, p.y))
+		var d: Vector3 = v.proj.ray(v.proj.to_screen(Vector3(p.x, TerraceBuilder.ROCK_H, p.y)))[1]
+		var far := p + Vector2(signf(d.x), signf(d.z)) * 0.45
+		var s := v.proj.to_screen(Vector3(far.x, TerraceBuilder.ROCK_H, far.y))
+		# the precondition: if the rock were flat, this ray picks some other cell
+		assert_vector(Vector2(v.cell_at_ground(v.proj.plane_hit(s, 0.0)))) \
+			.override_failure_message("rock %s: ground hit still in the rock" % c) \
+			.is_not_equal(Vector2(c))
 		assert_vector(Vector2(v.cell_at_screen(s))).override_failure_message("rock %s" % c) \
 			.is_equal(Vector2(c))
 
