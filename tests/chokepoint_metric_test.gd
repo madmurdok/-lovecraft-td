@@ -480,3 +480,187 @@ func test_c4_square_uses_c4_lmax_square() -> void:
 	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_false()
 	p.grid_kind = "square"
 	assert_bool(ChokepointMetric.c4_lengths(_ints([53]), p)).is_true()
+
+
+# --- LT-168 §4.2: the metric on a two-front map (LT-187) ---------------------------------------
+#
+# Two-lane square fixture (`_two_lanes`): 3 text rows, rock rows 0 and 2, the spine column
+# LX2 = width / 2 with L at (LX2, 1). Row 1 holds a straight west lane from a land entry at
+# x = LX2 - west_len to L and a straight east lane from a sea entry at x = LX2 + east_len, sea
+# east of it. No island anywhere, so no chokepoints (C1 / C2 / C5 fail by design; the tests
+# look at C3 / C4 / C8 / C9 only). A lane of n steps has route length n; its cell at x has
+# route-field cost |x - LX2| cells. The two routes share only L.
+
+const LX2 := 51  ## the spine of the 103-wide fixture
+
+
+func _two_lanes(west_len: int, east_len: int, two_front := true) -> GenMap:
+	var w := 2 * LX2 + 1
+	var row := ""
+	for x in w:
+		if x == LX2:
+			row += "L"
+		elif (west_len > 0 and x == LX2 - west_len) or (east_len > 0 and x == LX2 + east_len):
+			row += "S"
+		elif (west_len > 0 and x > LX2 - west_len and x < LX2) \
+				or (east_len > 0 and x > LX2 and x < LX2 + east_len):
+			row += "#"
+		elif east_len > 0 and x > LX2 + east_len:
+			row += "~"
+		else:
+			row += "^"
+	var rock := "^".repeat(w)
+	var m := GenMap.from_rows("square", [rock, row, rock])
+	m.two_front = two_front
+	return m
+
+
+func _square_params() -> MapGenParams:
+	var p := MapGenParams.p1_small()
+	p.grid_kind = "square"  # C4 lengths in 20..60, ratio 200
+	return p
+
+
+func _details_with(rep: ChokepointMetric.MetricReport, prefix: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for d in rep.details:
+		if d.begins_with(prefix):
+			out.append(d)
+	return out
+
+
+func _sorted(a: PackedStringArray) -> PackedStringArray:
+	var out := a.duplicate()
+	out.sort()
+	return out
+
+
+## §4.2: C3 and C4 per side. West 25, east 51: each side alone is fine (one route: C3 n/a,
+## C4 in bounds), so no C3 and no C4, although over both sides C3 has no common last segment
+## and C4's ratio 51 / 25 is over 200 %. The scalar C3 fields stay n/a on a two-front map.
+## C8: max(ceil(25 * 100 / 51), ceil(51 * 100 / 25)) = 204 > 200, so C8 fails.
+func test_two_front_c3_c4_per_side_and_c8_fails_over_200() -> void:
+	var m := _two_lanes(25, 51)
+	var rep := ChokepointMetric.evaluate(m, _square_params())
+	assert_array(rep.sides).is_equal([-1, 1])
+	assert_array(rep.lengths).is_equal([25, 51])
+	assert_bool(rep.reasons.has("C3")).override_failure_message(str(rep.details)).is_false()
+	assert_bool(rep.reasons.has("C4")).override_failure_message(str(rep.details)).is_false()
+	assert_array(rep.side_shared_share_pct).is_equal([-1, -1])
+	assert_array(rep.side_last_shared).is_equal([GenMap.NO_CELL, GenMap.NO_CELL])
+	assert_int(rep.shared_share_pct).is_equal(-1)
+	assert_that(rep.last_shared).is_equal(GenMap.NO_CELL)
+	assert_int(rep.c8_ratio_pct).is_equal(204)
+	assert_bool(rep.reasons.has("C8")).is_true()
+	assert_array(rep.reasons).is_equal(_sorted(rep.reasons))
+
+
+## C8 at the bound: 25 and 50 -> exactly 200 %, passes.
+func test_two_front_c8_at_the_ratio_bound_passes() -> void:
+	var rep := ChokepointMetric.evaluate(_two_lanes(25, 50), _square_params())
+	assert_int(rep.c8_ratio_pct).is_equal(200)
+	assert_bool(rep.reasons.has("C8")).is_false()
+
+
+## C4 per side: an east route of 15 (< c4_lmin 20) fails C4 for the east side only, named in
+## the detail; the west (25) passes. C8 = max(ceil(2500 / 15), ceil(1500 / 25)) = 167: passes.
+func test_two_front_c4_fails_for_the_short_side_only() -> void:
+	var rep := ChokepointMetric.evaluate(_two_lanes(25, 15), _square_params())
+	var c4 := _details_with(rep, "C4:")
+	assert_int(c4.size()).override_failure_message(str(rep.details)).is_equal(1)
+	assert_str(c4[0]).starts_with("C4: east lengths [15]")
+	assert_int(rep.c8_ratio_pct).is_equal(167)
+	assert_bool(rep.reasons.has("C8")).is_false()
+
+
+## A side with no route fails C4 (named); C8 is n/a (-1) and does not fail.
+func test_two_front_side_without_a_route_fails_c4_not_c8() -> void:
+	var rep := ChokepointMetric.evaluate(_two_lanes(25, 0), _square_params())
+	assert_array(rep.sides).is_equal([-1])
+	var c4 := _details_with(rep, "C4:")
+	assert_int(c4.size()).override_failure_message(str(rep.details)).is_equal(1)
+	assert_str(c4[0]).starts_with("C4: east lengths []")
+	assert_int(rep.c8_ratio_pct).is_equal(-1)
+	assert_bool(rep.reasons.has("C8")).is_false()
+
+
+## C9 on the west lane (floor 6, spread 4): band cells x = LX2 - 10 .. LX2 - 6 (cost 10 .. 6
+## cells); greedy in ascending index picks LX2 - 10 (drops - 9, - 8: within 2 steps), then
+## LX2 - 7 (drops - 6): 2 sites < 3, C9 fails. The east lane's band cells do not count (land
+## side only). Spread 6: x = LX2 - 12 .. LX2 - 6, picks - 12, - 9, - 6: 3 sites, C9 passes.
+func test_two_front_c9_counts_spaced_west_band_cells() -> void:
+	var p := _square_params()
+	var rep := ChokepointMetric.evaluate(_two_lanes(25, 25), p)
+	assert_int(rep.rift_sites).is_equal(2)
+	assert_bool(rep.reasons.has("C9")).is_true()
+	assert_str(_details_with(rep, "C9:")[0]).contains("2 rift sites at [6, 10]")
+	p.rift_spread = 6
+	rep = ChokepointMetric.evaluate(_two_lanes(25, 25), p)
+	assert_int(rep.rift_sites).is_equal(3)
+	assert_bool(rep.reasons.has("C9")).is_false()
+
+
+## C9 band membership by kind: L (cost 0) and an ENTRY (cost 8) are never sites, whatever the
+## band; a CHANNEL cell at the same cost is.
+func test_c9_excludes_l_and_entries() -> void:
+	var m := _two_lanes(8, 25)
+	var f := RouteField.build(m)
+	var p := _square_params()
+	p.floor_cells = 0
+	p.rift_spread = 0
+	assert_int(ChokepointMetric.c9_rift_sites(m, f, p)).is_equal(0)  # only L at cost 0
+	p.floor_cells = 8
+	assert_int(ChokepointMetric.c9_rift_sites(m, f, p)).is_equal(0)  # only the entry at 8
+	p.floor_cells = 7
+	assert_int(ChokepointMetric.c9_rift_sites(m, f, p)).is_equal(1)  # the CHANNEL cell at 7
+
+
+## The same lanes on a one-front map get exactly the LT-141 rules: C3 and C4 over all routes
+## (both fail: no common last segment, 51 / 25 over 200 %), no C8 / C9, the per-side fields empty
+## or -1, every route on side 0.
+func test_one_front_metric_has_no_side_rules() -> void:
+	var rep := ChokepointMetric.evaluate(_two_lanes(25, 51, false), _square_params())
+	assert_array(rep.sides).is_equal([0, 0])
+	assert_bool(rep.reasons.has("C3")).is_true()
+	assert_bool(rep.reasons.has("C4")).is_true()
+	assert_bool(rep.reasons.has("C8")).is_false()
+	assert_bool(rep.reasons.has("C9")).is_false()
+	assert_array(rep.side_shared_share_pct).is_empty()
+	assert_array(rep.side_last_shared).is_empty()
+	assert_int(rep.c8_ratio_pct).is_equal(-1)
+	assert_int(rep.rift_sites).is_equal(-1)
+	assert_int(rep.centre_overlap).is_equal(-1)
+
+
+func test_side_lengths_and_c8_ratio() -> void:
+	var by := ChokepointMetric.side_lengths(_ints([30, 20, 40, 25]), _ints([1, -1, 1, 0]))
+	assert_str(str(by)).is_equal("[[20], [30, 40]]")  # SIDES order, route order, side 0 in neither
+	# max(ceil(30 * 100 / 25), ceil(40 * 100 / 20)) = max(120, 200)
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([20, 30]), _ints([25, 40]))).is_equal(200)
+	# west over east: 2100 / 20 = 105; east over west: ceil(2000 / 21) = 96
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([21]), _ints([20]))).is_equal(105)
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([20]), _ints([41]))).is_equal(205)  # 4100 / 20
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([3]), _ints([2]))).is_equal(150)
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([7]), _ints([3]))).is_equal(234)  # ceil(233.3): rounds up
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([]), _ints([20]))).is_equal(-1)
+	assert_int(ChokepointMetric.c8_ratio_pct(_ints([20]), _ints([]))).is_equal(-1)
+
+
+## Centre overlap (reported only): islands at (3, 0) and (5, 0) of a 9-wide square map, trunks
+## along row 1 west (x 0..3) and east (x 5..8). At r = 1 each island sees only its own side's
+## trunk; at r = 2.5 each sees both ((3,0)-(5,1): sqrt 5 < 2.5). Fewer than two trunks: -1.
+func test_centre_overlap_counts_cells_near_both_trunks() -> void:
+	var m := GenMap.from_rows("square", ["^^^.^.^^^", "S###L###S", "^^^^^^^^^"])
+	m.two_front = true
+	var west: Array[Vector2i] = []
+	var east: Array[Vector2i] = []
+	for x in range(0, 4):
+		west.append(_at(m, x, 1))
+	for x in range(5, 9):
+		east.append(_at(m, x, 1))
+	assert_int(ChokepointMetric.centre_overlap(m, 2.5)).is_equal(-1)
+	m.trunks = [west]
+	assert_int(ChokepointMetric.centre_overlap(m, 2.5)).is_equal(-1)
+	m.trunks = [west, east]
+	assert_int(ChokepointMetric.centre_overlap(m, 1.0)).is_equal(0)
+	assert_int(ChokepointMetric.centre_overlap(m, 2.5)).is_equal(2)

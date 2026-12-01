@@ -1077,3 +1077,77 @@ func test_check_terminal_tries_and_lmax_square_bounds() -> void:
 		assert_str("; ".join(errors)).override_failure_message(knob + ": " + str(errors)).contains(knob)
 	for d: Dictionary in [{"terminal_tries": 1}, {"c4_lmax_square": 20}]:
 		assert_array(MapGenParams.from_dict(d)["errors"]).override_failure_message(str(d)).is_empty()
+
+
+# --- LT-185: the one-front presets are unchanged by the two-front code (LT-187) ----------------
+
+## Attempt-0 digests of seeds 1 and 2 for p1_small / p1_large x hex / square x share 0 / 50 / 100,
+## "<preset> <kind> <share> <seed>". Computed by running the code at 8bef883 (before the
+## two-front preset existed) and at release-0.19.0 (8212f8c): all 36 lines of the probe (seeds
+## 1..3) were byte-identical (LT-187/S1). The one-front path must draw and change exactly what it
+## did before LT-185 (_flood / _mesh / 5c / _channel_parts / _required now also serve two fronts).
+const ONE_FRONT_DIGESTS := {
+	"small hex 0 1": "30df697c2afa6fe36072de185724aec78d1b72bd39ea1cfa33913f78e3c47882",
+	"small hex 0 2": "b70e2005b24a4b080272898d7478a70a623ab1cf6367bee6d44ec8d55f98dbe2",
+	"small hex 50 1": "fa4f7398f383f84a4e91ae1cf03c8d5c93090bcae3f8003f92503d6ea164141d",
+	"small hex 50 2": "d0a8eeb7c26972796f7d95bb36421f6da8b896adf55262da432a7980d2cbf57e",
+	"small hex 100 1": "fa4f7398f383f84a4e91ae1cf03c8d5c93090bcae3f8003f92503d6ea164141d",
+	"small hex 100 2": "d0a8eeb7c26972796f7d95bb36421f6da8b896adf55262da432a7980d2cbf57e",
+	"small square 0 1": "dc32eae40e414fdbb61bcc0101085f2f47907f2be8e67275e079aae44b337b41",
+	"small square 0 2": "b746485bdd4d020177ae7fc4bcb7a8d47909e2202328d790e3342f63d33736da",
+	"small square 50 1": "6b4a0f49b6ebf74aae998ccb6f8899dba38b3ada48bd651cd2d6f2616cbcb727",
+	"small square 50 2": "2978e070ca425cca0e6fcea256aedd6744db31ddaee56e6a196e03582428d7a1",
+	"small square 100 1": "6b4a0f49b6ebf74aae998ccb6f8899dba38b3ada48bd651cd2d6f2616cbcb727",
+	"small square 100 2": "2978e070ca425cca0e6fcea256aedd6744db31ddaee56e6a196e03582428d7a1",
+	"large hex 0 1": "ee3194f10b5ea379a33f01ce1c383a60509d9d2b5c3110a0cd11deefb4d3df04",
+	"large hex 0 2": "6c9c790fbc69b5a40438588050b38afa4b2b8d5054b312132e2bcd33b84e4447",
+	"large hex 50 1": "1d627edd1998900f21c091187c6bd81e5a35f96fa430a17c7bde7cf12c5b3d0d",
+	"large hex 50 2": "32e40a28b4bbdecbee0e6a4a07fdd5400ee8590ae8d2636f1adc4a723879c32c",
+	"large hex 100 1": "1d627edd1998900f21c091187c6bd81e5a35f96fa430a17c7bde7cf12c5b3d0d",
+	"large hex 100 2": "32e40a28b4bbdecbee0e6a4a07fdd5400ee8590ae8d2636f1adc4a723879c32c",
+	"large square 0 1": "164ff688578baf90846778ddde3968a49d026b57ddb15cdf7a3ff66a445b407d",
+	"large square 0 2": "3dcf2d72707f1c12a34dadff3764e0b78364498392f1b175bc50701cb6a7c073",
+	"large square 50 1": "214c7d89ecf10575a6a88bba6050e76303d6e1f74a9b7b95f9a206c236e36a3a",
+	"large square 50 2": "52bbf957323d073ba6ab7fd10abc22c09ed1000b5cd8c31cb7c36cf504e0d582",
+	"large square 100 1": "62b43157c102d5defc29634a6ea7b53ded0c1f2f2c24d4d30a007ad0a11b10f0",
+	"large square 100 2": "47f3a7bb9c9206c9362ba3143d9f3caad100b9d80bd2d39dbaf6b6d5337399ac",
+}
+
+
+func test_one_front_digests_are_unchanged_by_two_front() -> void:
+	for key: String in ONE_FRONT_DIGESTS:
+		var parts := key.split(" ")
+		var p := MapGenParams.p1_small() if parts[0] == "small" else MapGenParams.p1_large()
+		p.grid_kind = parts[1]
+		p.rock_share_pct = int(parts[2])
+		var m := MapGenerator.attempt(MapRng.attempt_seed(int(parts[3]), 0), p)
+		assert_bool(m.two_front).is_false()
+		assert_str(m.digest()).override_failure_message(key).is_equal(ONE_FRONT_DIGESTS[key])
+
+
+## LT-168 §1.4 / LT-185: check() refuses two-front params that would break the layout, one rule
+## each; the two_front() preset itself passes and puts the spine at Lx = 28.
+func test_two_front_params_check() -> void:
+	var tf := MapGenParams.two_front()
+	assert_array(tf.check()).is_empty()
+	assert_int(tf.width).is_equal(57)
+	assert_int(tf.height).is_equal(18)
+	assert_int(tf.fronts).is_equal(2)
+	assert_int(tf.spine_x()).is_equal(28)
+	assert_int(MapGenParams.p1_large().spine_x()).is_equal(-1)
+	var cases := {
+		"fronts": {"fronts": 3},
+		"coast": {"coast_min": 3, "coast_max": 2},
+		"sink_pct": {"sink_pct": 101},
+		"sink_from": {"sink_from": 0},
+		"coast_max": {"coast_max": 5},  # 4 * 5 > 18 - 2: the mainland would lose the middle half
+	}
+	for knob: String in cases:
+		var parsed := MapGenParams.from_dict(cases[knob], MapGenParams.two_front())
+		var errors: PackedStringArray = parsed["errors"]
+		assert_object(parsed["params"]).override_failure_message(knob).is_null()
+		assert_str("; ".join(errors)).override_failure_message(knob + ": " + str(errors)) \
+			.contains(knob)
+	for d: Dictionary in [{"sink_pct": 100}, {"sink_from": 28}, {"coast_max": 4}]:
+		var parsed := MapGenParams.from_dict(d, MapGenParams.two_front())
+		assert_array(parsed["errors"]).override_failure_message(str(d)).is_empty()
