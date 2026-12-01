@@ -793,9 +793,8 @@ func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
 ## `hud.refresh()` in `_ready`.
 ## LT-147: SimDriver forwards its tool's drain (the tool stays the one consumer).
 const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
-## LT-172: ROUTE_PLANNED until the I5 route layer consumes it.
-const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE",
-	"ROUTE_PLANNED"]
+## LT-174: ROUTE_PLANNED is consumed by the board's RouteLayer (LT-172 pinned it here until then).
+const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
 const G6_REFRESH := "\\b(hud|picker|tower_panel|lighthouse_panel)\\.refresh\\(\\)"
