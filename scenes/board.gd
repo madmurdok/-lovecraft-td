@@ -38,6 +38,8 @@ extends Node2D
 ## Game's Lighting (lights and sea fog). The upright layers (EntityLayer, FxLayer,
 ## OverlayLayer: figures, shot lines, the ghost glyph and the lighthouse "L") draw after it,
 ## so ground marks, ground fx and fog lie under the figures (§11 Q4, accepted).
+## LT-174: RouteLayer, right above MapLayer in GroundRoot, highlights the next wave's planned
+## routes by day (map v2: refreshed on ROUTE_PLANNED, which a v1 map never emits).
 
 signal cell_clicked(cell: Vector2i)
 signal outside_clicked  ## LT-28: a left click no control took that misses the grid
@@ -71,6 +73,7 @@ var map_layer: MapLayer  ## LT-41: the cached static map, drawn below everything
 ## behind it: MapLayer, PhantomLayer, the three GroundLayers and (the Game adds it) Lighting.
 var ground_root: Node2D
 ## LT-84: the drawing layers, in draw order. One set before _ready is kept (a test seam).
+var route_layer: RouteLayer  ## LT-174: the next wave's planned routes, on the ground
 var phantom_layer: PhantomLayer
 var ground_entity_layer: GroundLayer  ## LT-128: entity_layer.draw_ground
 var ground_fx_layer: GroundLayer  ## LT-128: fx_layer.draw_ground
@@ -97,6 +100,8 @@ func _ready() -> void:
 	map_layer.show_behind_parent = true  # below the phantom and every ground layer
 	ground_root.add_child(map_layer)
 	sync_map()
+	route_layer = _add_layer(route_layer if route_layer != null else RouteLayer.new(),
+		"RouteLayer", ground_root)
 	phantom_layer = _add_layer(phantom_layer if phantom_layer != null else PhantomLayer.new(),
 		"PhantomLayer", ground_root)
 	entity_layer = entity_layer if entity_layer != null else EntityLayer.new()
@@ -259,9 +264,11 @@ func edge_pan_allowed() -> bool:
 		and Input.get_mouse_button_mask() == 0
 
 
-## Sim events for the effects (SHOT, BLAST, DIED, FAKE_DISSOLVED, LEAKED): FxLayer.
+## Sim events for the effects (SHOT, BLAST, DIED, FAKE_DISSOLVED, LEAKED): FxLayer;
+## LT-174: ROUTE_PLANNED for the route highlight: RouteLayer.
 func on_event(ev: SimEvent) -> void:
 	fx_layer.on_event(ev)
+	route_layer.on_event(ev)
 
 
 ## LT-25 §1: the attack look from the tower's current stats (so upgrades and branches
@@ -313,6 +320,7 @@ func _draw() -> void:
 	if game == null or game.reader == null:
 		return
 	sync_map()  # O(1) unless the map changed; the map itself is drawn by map_layer
+	route_layer.queue_redraw()
 	phantom_layer.queue_redraw()
 	ground_entity_layer.queue_redraw()
 	entity_layer.queue_redraw()
@@ -346,16 +354,13 @@ class MapLayer extends Node2D:
 	## Per cell its fill, then its 1 px grid line (LT-108 §3 site 1), then the start and
 	## lighthouse insets: the order the per-polygon draw used, so blending is unchanged.
 	## LT-160: on hex (view.look) each fill is tinted and the grid lines become seams.
+	## LT-174: a v2 map draws ROCK grey, its channels as shoal (fill_color) and a start inset
+	## on every entry; a v1 map has neither ROCK nor more than its one spawn, so it is unchanged.
 	func build_tris() -> BoardView.CellTris:
 		var m := map
 		var out := BoardView.CellTris.new()
 		for c in m.grid.cells():
-			var color := BoardPalette.COLOR_WATER
-			match m.kind_at(c):
-				MapDef.Kind.BUILDABLE:
-					color = Board.COLOR_BUILDABLE
-				MapDef.Kind.PATH:
-					color = Board.COLOR_PATH
+			var color := fill_color(m, m.kind_at(c))
 			if view.look == null:
 				view.mesh_fill_cell(out, c, color)
 				view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
@@ -363,9 +368,24 @@ class MapLayer extends Node2D:
 				view.mesh_fill_cell(out, c, view.look.tint(c, color))
 		if view.look != null:
 			_add_seams(out)
-		view.mesh_fill_cell(out, m.spawn, Board.COLOR_START, 4.0)
+		var starts: Array[Vector2i] = [m.spawn]
+		if m.version >= 2:
+			starts = m.entries
+		for s in starts:
+			view.mesh_fill_cell(out, s, Board.COLOR_START, 4.0)
 		view.mesh_fill_cell(out, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
 		return out
+
+	## The tile colour of kind `k` on map `m`: water, land, path (v1) or channel (v2), rock.
+	static func fill_color(m: MapDef, k: int) -> Color:
+		match k:
+			MapDef.Kind.BUILDABLE:
+				return Board.COLOR_BUILDABLE
+			MapDef.Kind.PATH:
+				return BoardPalette.COLOR_CHANNEL if m.version >= 2 else Board.COLOR_PATH
+			MapDef.Kind.ROCK:
+				return BoardPalette.COLOR_ROCK
+		return BoardPalette.COLOR_WATER
 
 	## LT-160 (LT-149 D3): every shared hex edge once (and each map-edge one), over all fills:
 	## faint between land cells, none inside water, a firm coast (CellLook.seam_of).

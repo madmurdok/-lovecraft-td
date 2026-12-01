@@ -14,7 +14,7 @@ extends RefCounted
 ## Points are in cells (x, z = board x, y), the same space as BoardPlane.
 
 const H := 0.2  ## owner Q2 (LT-149): "Terrace, h 0.2, скалы 0.3 (Recommended)"; land tops
-const ROCK_H := 0.3  ## 1.5 H, for ROCK once MapDef v2 carries it (LT-109); v1 has no rock kind
+const ROCK_H := 0.3  ## 1.5 H: MapDef v2's ROCK (LT-174); a v1 map has no rock kind
 ## LT-163 (LT-149 §4.1): the surface levels, top down: BoardView.cell_at_screen tries a plane
 ## per level, and a flyer keeps the first one as its altitude.
 const LEVELS: Array[float] = [ROCK_H, H, 0.0]
@@ -23,10 +23,16 @@ const SHADE_TOP := 0.62  ## wall vertex shade at the lip
 const SHADE_FOOT := 0.38  ## wall vertex shade at the foot
 
 
-## The surface height (cells) of a MapDef kind: land (BUILDABLE) at H; PATH (channels,
-## entries, the lighthouse) and WATER at 0. -1 (off the map) is 0 too.
+## The surface height (cells) of a MapDef kind: land (BUILDABLE) at H, ROCK (map v2 only,
+## LT-174) at ROCK_H; PATH (channels, entries, the lighthouse) and WATER at 0. -1 (off the map)
+## is 0 too. A v1 map has no ROCK, so its heights are unchanged.
 static func height_of(kind: int) -> float:
-	return H if kind == MapDef.Kind.BUILDABLE else 0.0
+	match kind:
+		MapDef.Kind.BUILDABLE:
+			return H
+		MapDef.Kind.ROCK:
+			return ROCK_H
+	return 0.0
 
 
 ## The flat plane's UV at board point `p` (cells) for a plane covering `rect`: (0, 0) at its
