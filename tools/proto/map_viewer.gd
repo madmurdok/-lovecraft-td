@@ -9,7 +9,8 @@ extends Node2D
 ## representatives = rings, pockets = hatched, required loop links = dashed, F = diamond,
 ## L = white dot.
 ## LT-188 (LT-168 §4.2): two_front shows 6 seeds (2 x 3) per page; each side's channel network is
-## tinted (west warm, east cool) and its routes drawn in that side's palette.
+## tinted (west warm, east cool) and its routes drawn in that side's palette; drowned islands
+## (LT-168 §1.3, sunk to SEA) are a lighter teal sea.
 
 const SCREEN := Vector2i(1900, 1050)
 ## One-front pages: 5 x 4 seeds; two-front pages (57 columns wide): 2 x 3.
@@ -38,12 +39,14 @@ const SIDE_ROUTE_COLOURS := {
 	-1: [Color.ORANGE_RED, Color.GOLD, Color.DEEP_PINK, Color.CORAL],
 	1: [Color.DEEP_SKY_BLUE, Color.SPRING_GREEN, Color.MEDIUM_PURPLE, Color.AQUAMARINE],
 }
+const DROWNED_COLOUR := Color(0.16, 0.38, 0.44)  ## LT-188: islands step 11 sank, lighter than SEA
 
 var _params: MapGenParams
 var _preset := "large"
 var _first := 1
 var _jitter := true
 var _results: Array[MapGenerator.GenResult] = []
+var _drowned: Array[PackedByteArray] = []  ## per result, by grid.index (empty: none / one-front)
 var _grid := GRID_ONE_FRONT  ## seeds per page, columns x rows
 var _tile_size := Vector2(380.0, 255.0)
 
@@ -117,9 +120,30 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _load_page() -> void:
 	_results.clear()
+	_drowned.clear()
 	for i in _per_page():
-		_results.append(MapGenerator.generate(_first + i, _params))
+		var res := MapGenerator.generate(_first + i, _params)
+		_results.append(res)
+		_drowned.append(_drowned_cells(_first + i, res))
 	queue_redraw()
+
+
+## LT-188: the cells the accepted two-front map sank (GenMap keeps no record: they are SEA).
+## Replays the accepted attempt with sink_pct 0: _sink draws once per eligible island whatever
+## sink_pct and is the last RNG user, everything before it ignores sink_pct, and _c7 after it
+## only writes ROCK; so the replay matches up to _sink and differs in SEA cells exactly by the
+## sunk islands. 1 = drowned; empty for a one-front or failed result.
+func _drowned_cells(s: int, res: MapGenerator.GenResult) -> PackedByteArray:
+	if _params.fronts != 2 or res.map == null:
+		return PackedByteArray()
+	var dry: MapGenParams = MapGenParams.from_dict({"sink_pct": 0}, _params)["params"]
+	var replay := MapGenerator.attempt(MapRng.attempt_seed(s, res.attempts - 1), dry)
+	var out := PackedByteArray()
+	out.resize(res.map.terrain.size())
+	for i in out.size():
+		if res.map.terrain[i] == GenMap.Terrain.SEA and replay.terrain[i] != GenMap.Terrain.SEA:
+			out[i] = 1
+	return out
 
 
 func _draw() -> void:
@@ -127,16 +151,17 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(SCREEN)), Color(0.08, 0.08, 0.09))
 	for i in _results.size():
 		var origin := Vector2(i % _grid.x, i / _grid.x) * _tile_size
-		_draw_tile(origin, _first + i, _results[i], font)
+		_draw_tile(origin, _first + i, _results[i], _drowned[i], font)
 	draw_string(font, Vector2(6.0, SCREEN.y - 8.0),
 		"%s %dx%d share %d | H: %s hexes | N/P: seeds %d-%d | light = Rq, rings = chokepoint segments, hatched = pockets, dashed = loops" % [
 			_preset, _params.width, _params.height, _params.rock_share_pct,
 			"jittered" if _jitter else "plain", _first, _first + _per_page() - 1]
-			+ (" | west warm, east cool" if _params.fronts == 2 else ""),
+			+ (" | west warm, east cool, teal = drowned" if _params.fronts == 2 else ""),
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
 
 
-func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font) -> void:
+func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, drowned: PackedByteArray,
+		font: Font) -> void:
 	var ok := res.map != null
 	draw_string(font, origin + Vector2(8.0, 15.0), "seed %d  %s  attempts %d%s" % [
 		s, "PASS" if ok else "FAIL", res.attempts,
@@ -162,6 +187,8 @@ func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font
 		if not pocket_set.has(c) and m.kind_at(c) == GenMap.Terrain.CHANNEL \
 				and SIDE_TINT.has(m.side_of(c)):
 			col = col.lerp(SIDE_TINT[m.side_of(c)], SIDE_TINT_WEIGHT)
+		if not drowned.is_empty() and drowned[m.grid.index(c)] == 1:
+			col = DROWNED_COLOUR
 		draw_colored_polygon(poly, col)
 		if pocket_set.has(c):
 			var mid := m.grid.centre(c) * sc + off
