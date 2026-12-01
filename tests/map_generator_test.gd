@@ -11,6 +11,9 @@ extends GdUnitTestSuite
 ##      -> test_seed_matters fails (one digest for all 20 seeds).
 ##  T8: generate returns the last attempt's map when the cap is hit
 ##      -> test_impossible_params_hit_the_cap fails (map not null).
+##  LT-201 C5: "rift_gap" dropped from MapGenParams.KEYS -> test_rift_gap_round_trips_and_is_at_
+##      least_1 fails (unknown key).
+##  LT-201 C6: the `rift_gap < 1` check removed -> the same test fails (gap 0 accepted).
 
 ## sha256 of canonical(), p1_small, computed by running the code (LT-141/S22, rules R1-R5 of
 ## §8.2 and the Q-C3 / Q-C4 thresholds), never typed. GENERATE seed 2 passes on attempt 0 (its
@@ -559,6 +562,33 @@ func test_check_edges_are_accepted() -> void:
 			{"c4_lmin": 52}, {"c7_hud_rows": 15}, {"choke_k": 0}]:
 		var parsed := MapGenParams.from_dict(d)
 		assert_array(parsed["errors"]).override_failure_message(str(d)).is_empty()
+
+
+## LT-201: rift_gap (default 2 on every preset) is a KEYS knob: from_dict sets it, to_dict
+## lists it, and the dict of one params object rebuilds it. check() refuses a gap below 1 (0 would
+## let two sites share a cell); a negative one also hits the NON_NEGATIVE rule.
+func test_rift_gap_round_trips_and_is_at_least_1() -> void:
+	for p: MapGenParams in [MapGenParams.new(), MapGenParams.p1_small(), MapGenParams.p1_large(),
+			MapGenParams.two_front()]:
+		assert_int(p.rift_gap).is_equal(2)
+	var parsed := MapGenParams.from_dict({"rift_gap": 5}, MapGenParams.two_front())
+	assert_array(parsed["errors"]).is_empty()
+	var p: MapGenParams = parsed["params"]
+	assert_int(p.rift_gap).is_equal(5)
+	assert_int(p.to_dict()["rift_gap"]).is_equal(5)
+	var again: MapGenParams = MapGenParams.from_dict(p.to_dict())["params"]
+	assert_int(again.rift_gap).is_equal(5)
+	assert_array(MapGenParams.from_dict({"rift_gap": 1})["errors"]).is_empty()
+	for bad: int in [0, -1, -7]:
+		var r := MapGenParams.from_dict({"rift_gap": bad})
+		var errors: PackedStringArray = r["errors"]
+		assert_object(r["params"]).override_failure_message(str(bad)).is_null()
+		assert_bool(errors.has("rift_gap: at least 1")).override_failure_message(str(errors)).is_true()
+		assert_bool(errors.has("rift_gap: at least 0")).override_failure_message(str(errors)) \
+			.is_equal(bad < 0)
+	var direct := MapGenParams.new()
+	direct.rift_gap = 0
+	assert_array(direct.check()).is_equal(PackedStringArray(["rift_gap: at least 1"]))
 
 
 # --- GenMap ------------------------------------------------------------------------------------
