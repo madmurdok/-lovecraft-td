@@ -9,7 +9,7 @@ extends RefCounted
 const T := GenMap.Terrain
 ## Reject codes in report order: structural, then the §8 rules.
 const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "C1", "C2",
-	"C3", "C4", "C5", "C6", "C7"]
+	"C3", "C4", "C5", "C6", "C7", "C8", "C9"]
 const NONE := SegmentGraph.NONE
 ## R3: at most this many segments join the D-zone per corridor (a guard; S21 never needed it).
 const D_ZONE_ROUNDS := 40
