@@ -19,6 +19,9 @@ var _ground_cache: Dictionary[String, SimRoute] = {}
 var _ground_cells: Dictionary[String, Array] = {}
 var _air_cache: Dictionary[String, SimRoute] = {}
 var _air_cells: Dictionary[String, Array] = {}
+## LT-172: the map's route source for the no-RouteSystem fallback (_route_cells), built on its
+## first use and kept (a v2 map has no `routes`; its cells come from the field provider).
+var _fallback: RouteProvider
 ## AllySystem.compact, set by the facade after both systems exist.
 var _compact_allies: Callable
 ## LT-63: pack members not entered yet, queue order: [due_tick, EnemyDef, is_fake, pack_of,
@@ -153,12 +156,15 @@ func _resolve_route_id(route_id: String) -> String:
 	return ids[0]
 
 
-## LT-109: the cells of route `id` in the plan in force: state.route_now, or the map's routes
-## when route_now is null (no RouteSystem). Empty for an unknown id.
+## LT-109: the cells of route `id` in the plan in force: state.route_now, or the map's route
+## provider when route_now is null (no RouteSystem; LT-172: the provider, so a v2 map gets its
+## field cells too). Empty for an unknown id.
 func _route_cells(id: String) -> Array:
 	if _state.route_now != null:
 		return _state.route_now.cells.get(id, [])
-	return _config.map.routes.get(id, [])
+	if _fallback == null:
+		_fallback = _config.map.route_provider()
+	return _fallback.cells(id, PackedInt64Array())
 
 
 ## LT-109 §2.3: the SimRoute of route `id` (a known id): its cells for a walker, the straight
