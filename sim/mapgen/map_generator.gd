@@ -9,7 +9,7 @@ extends RefCounted
 const T := GenMap.Terrain
 ## Reject codes in report order: structural, then the §8 rules.
 const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "C1", "C2",
-	"C3", "C4", "C5", "C6", "C7"]
+	"C3", "C4", "C5", "C6", "C7", "C8", "C9"]
 const NONE := SegmentGraph.NONE
 ## R3: at most this many segments join the D-zone per corridor (a guard; S21 never needed it).
 const D_ZONE_ROUNDS := 40
@@ -82,12 +82,18 @@ static func check(m: GenMap, p: MapGenParams) -> ChokepointMetric.MetricReport:
 
 ## One attempt, no metric (§1.2 steps 1-11, LT-141 §8.2 R1-R5). A layout that cannot go on
 ## stops early with GenMap.layout_error set (or with too few entries placed: S2); steps 7-9
-## are retried on the same mesh up to terminal_tries times first (R4).
+## are retried on the same mesh up to terminal_tries times first (R4). With fronts 2 the LT-168
+## §1.4 steps join in draw order: the spine and L row (1), the coast water (2, after the sea
+## band), the jetties (after 5a), per-side 5c, _terminals_two (7), per-side Rq (9) and the
+## sinking (11, before C7). The one-front path draws and changes exactly what it did before.
 static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	var rng := MapRng.new(attempt_seed_value)
 	var m := GenMap.blank(p.grid_kind, p.width, p.height)  # 1. all ISLAND
 	var g := m.grid
 	var adj := SegmentGraph.neighbour_table(g)
+	var l_cell := GenMap.NO_CELL
+	if p.fronts == 2:
+		l_cell = _spine(m, rng, p)  # 1. LT-168: ROCK spine, L row drawn
 	# 2. sea band: per text row (cells() is row-major), depth cells from the east edge
 	var depth := PackedInt64Array()
 	depth.resize(p.height)
@@ -97,12 +103,16 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 			depth[t.y] = rng.randi_range(p.sea_min, p.sea_max)
 		if t.x >= p.width - depth[t.y]:
 			m.set_kind(c, T.SEA)
+	if m.two_front:
+		_coast(m, rng, p)  # 2. LT-168: west coast water
 	var seeds := _island_seeds(m, rng, p, adj)  # 3.
 	var region := _regions(m, adj, seeds)  # 4.
 	var touch := _touch_table(adj)
 	_mesh(m, touch, region)  # 5a.
+	if m.two_front:
+		_jetties(m, adj)  # 5a. LT-168: L joins the mesh on each side
 	_fit_island_sizes(m, p, adj, touch)  # 5b.
-	_keep_main_channel(m, adj)  # 5c.
+	_keep_main_channel(m, adj)  # 5c. (per side on a two-front map)
 	var all_channel := PackedInt64Array()
 	for i in g.cell_count():
 		if m.terrain[i] == T.CHANNEL:
@@ -118,7 +128,9 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	for tri in p.terminal_tries:
 		if tri > 0:
 			_restore(m, saved)
-		if not _terminals(m, rng, p, adj, touch):  # 7.
+		var placed := _terminals_two(m, rng, p, adj, touch, l_cell) if m.two_front \
+			else _terminals(m, rng, p, adj, touch)
+		if not placed:  # 7.
 			if m.layout_error.begins_with("S4"):
 				return m
 			continue
@@ -132,7 +144,9 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	if m.layout_error != "" or m.entries.size() < m.entries_drawn:
 		return m
 	_close(m, rng, p, sg, req)  # 10.
-	_c7(m, p, touch)  # 11.
+	if m.two_front:
+		_sink(m, rng, p, touch)  # 11. LT-168 §1.3, east only
+	_c7(m, p, touch)  # 11. (12. on a two-front map)
 	return m
 
 
@@ -169,6 +183,269 @@ static func _c7(m: GenMap, p: MapGenParams, touch: Array[PackedInt64Array]) -> v
 				m.terrain[i] = T.ROCK
 
 
+# --- LT-168 two-front steps (MapGenParams.fronts == 2; docs/design/LT-168-two-front-map.md §1) ---
+
+## Step 1: sets GenMap.two_front; every cell of the spine column Lx = width / 2 becomes ROCK but
+## L, at row randi_range(height / 4, height - 1 - height / 4) (the first draw of the attempt),
+## which becomes LIGHTHOUSE. Returns L.
+@warning_ignore("integer_division")
+static func _spine(m: GenMap, rng: MapRng, p: MapGenParams) -> Vector2i:
+	var g := m.grid
+	var h := p.height
+	m.two_front = true
+	var lx := m.spine_x()
+	var ly := rng.randi_range(h / 4, h - 1 - h / 4)
+	for c in g.cells():
+		if g.text_of(c).x == lx:
+			m.set_kind(c, T.ROCK)
+	var l_cell := g.cell_of_text(lx, ly)
+	m.set_kind(l_cell, T.LIGHTHOUSE)
+	m.lighthouse = l_cell
+	return l_cell
+
+
+## Step 2, after the east sea band: per text column x in 1..Lx - 1 (ascending), a north depth
+## then a south depth in [coast_min, coast_max]; the rows y < north and y >= height - south of
+## that column become SEA. Column 0 is the land edge and stays dry.
+static func _coast(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
+	var g := m.grid
+	var lx := m.spine_x()
+	var north := PackedInt64Array()
+	var south := PackedInt64Array()
+	north.resize(lx)
+	south.resize(lx)
+	for x in range(1, lx):  # draws first, column by column (north, then south)
+		north[x] = rng.randi_range(p.coast_min, p.coast_max)
+		south[x] = rng.randi_range(p.coast_min, p.coast_max)
+	for c in g.cells():
+		var t := g.text_of(c)
+		if t.x >= 1 and t.x < lx and (t.y < north[t.x] or t.y >= p.height - south[t.x]):
+			m.set_kind(c, T.SEA)
+
+
+## After step 5a (no draws): L joins the mesh on each side, west first. A BFS from L over that
+## side's ISLAND and CHANNEL cells (neighbours() order) stops at the first CHANNEL cell; the
+## ISLAND cells on the path become CHANNEL (none when a neighbour of L is CHANNEL already). A
+## side with no CHANNEL cell gets nothing (the attempt is rejected later: S1). Steps 5b-6 then
+## fit the islands the jetty cut and thin it; 5b never cuts L off (_channel_parts counts L).
+static func _jetties(m: GenMap, adj: Array[PackedInt64Array]) -> void:
+	var g := m.grid
+	var cells := g.cells()
+	var li := g.index(m.lighthouse)
+	for side in [-1, 1]:
+		var parent := PackedInt64Array()
+		parent.resize(g.cell_count())
+		parent.fill(-1)
+		parent[li] = li
+		var queue := PackedInt64Array([li])
+		var head := 0
+		var hit := -1
+		while head < queue.size():
+			var u := queue[head]
+			head += 1
+			if u != li and m.terrain[u] == T.CHANNEL:
+				hit = u
+				break
+			for j in adj[u]:
+				var k := m.terrain[j]
+				if parent[j] < 0 and (k == T.ISLAND or k == T.CHANNEL) \
+						and m.side_of(cells[j]) == side:
+					parent[j] = u
+					queue.append(j)
+		if hit < 0:
+			continue
+		var c := parent[hit]
+		while c != li:
+			m.terrain[c] = T.CHANNEL
+			c = parent[c]
+
+
+## Step 7 on a two-front map: L is placed already (step 1). Land entries first: k_land =
+## randi_range(entries_min, entries_max) bands over the candidate rows (§1.2, LT-185 C: the
+## n text-column-0 rows whose cell may hold an entry, see _land_rows; band b covers candidate
+## rows [b*n/k, (b+1)*n/k); with n < k, row bands over the mainland rows as before: the rows
+## from the first to the last whose column-0 cell is not next to SEA; no draws), per band one
+## drawn mesh cell on text column 0 not next to SEA (the coast water) nor to a placed entry;
+## when the band has none, one drawn inlet (an ISLAND cell there next to the mesh passing
+## _inlet_ok). Then the sea entries: k_sea bands over the
+## whole height, per band as _terminals but only east of the spine. Any
+## band with neither: S2 (false). GenMap.entries end in ascending grid.index; entries_drawn =
+## k_land + k_sea. Then thinning around the terminals, as _terminals.
+@warning_ignore("integer_division")
+static func _terminals_two(m: GenMap, rng: MapRng, p: MapGenParams,
+		adj: Array[PackedInt64Array], touch: Array[PackedInt64Array], l_cell: Vector2i) -> bool:
+	var g := m.grid
+	var cells := g.cells()
+	var h := p.height
+	var lx := m.spine_x()
+	m.lighthouse = l_cell
+	var li := g.index(l_cell)
+	# Mainland rows on the land edge: column-0 cells not next to the coast water.
+	var top := h
+	var bottom := -1
+	for y in h:
+		var at_sea := false
+		for j in adj[g.index(g.cell_of_text(0, y))]:
+			at_sea = at_sea or m.terrain[j] == T.SEA
+		if not at_sea:
+			top = mini(top, y)
+			bottom = y
+	var land_rows := _land_rows(m, p, adj, touch)
+	for side in [-1, 1]:
+		var k := rng.randi_range(p.entries_min, p.entries_max)
+		m.entries_drawn += k
+		var y0 := top if side < 0 else 0
+		var rows := maxi(0, bottom - top + 1) if side < 0 else h
+		var n := land_rows.size()
+		for band in k:
+			var lo := y0 + band * rows / k
+			var hi := y0 + (band + 1) * rows / k - 1
+			if side < 0 and n >= k:
+				lo = land_rows[band * n / k]
+				hi = land_rows[(band + 1) * n / k - 1]
+			var ec := PackedInt64Array()
+			var inlets := PackedInt64Array()
+			for i in g.cell_count():
+				var t := g.text_of(cells[i])
+				if t.y < lo or t.y > hi or (m.terrain[i] != T.CHANNEL and m.terrain[i] != T.ISLAND):
+					continue
+				if (side < 0 and t.x != 0) or (side > 0 and t.x <= lx):
+					continue
+				var at_sea := false
+				var at_mesh := false
+				var at_entry := false
+				for j in adj[i]:
+					at_sea = at_sea or m.terrain[j] == T.SEA
+					at_mesh = at_mesh or m.terrain[j] == T.CHANNEL
+					at_entry = at_entry or m.terrain[j] == T.ENTRY
+				if at_entry or (at_sea if side < 0 else not at_sea):
+					continue
+				if m.terrain[i] == T.CHANNEL:
+					ec.append(i)
+				elif at_mesh:
+					inlets.append(i)
+			if ec.is_empty():
+				for i in inlets:
+					if _inlet_ok(m, p, adj, touch, i):
+						ec.append(i)
+			if ec.is_empty():
+				continue
+			var e := ec[rng.pick(ec.size())]
+			m.terrain[e] = T.ENTRY
+			m.entries.append(cells[e])
+	m.entries.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return g.index(a) < g.index(b))
+	if m.entries.size() < m.entries_drawn:
+		return false  # S2
+	var around := PackedInt64Array()
+	for j in adj[li]:
+		if m.terrain[j] == T.CHANNEL:
+			around.append(j)
+	for e in m.entries:
+		for j in adj[g.index(e)]:
+			if m.terrain[j] == T.CHANNEL:
+				around.append(j)
+	_thin(m, adj, around)
+	return true
+
+
+## LT-185 C: the text-column-0 rows (ascending y) whose cell may hold a land entry before any
+## is placed, by the band filter of _terminals_two: a CHANNEL cell, or an ISLAND cell next to
+## the mesh passing _inlet_ok; either not next to SEA (the coast water). No draws.
+static func _land_rows(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
+		touch: Array[PackedInt64Array]) -> PackedInt64Array:
+	var g := m.grid
+	var out := PackedInt64Array()
+	for c in g.cells():  # row-major: column 0 comes in ascending y
+		var t := g.text_of(c)
+		if t.x != 0:
+			continue
+		var i := g.index(c)
+		if m.terrain[i] != T.CHANNEL and m.terrain[i] != T.ISLAND:
+			continue
+		var at_sea := false
+		var at_mesh := false
+		var at_entry := false
+		for j in adj[i]:
+			at_sea = at_sea or m.terrain[j] == T.SEA
+			at_mesh = at_mesh or m.terrain[j] == T.CHANNEL
+			at_entry = at_entry or m.terrain[j] == T.ENTRY
+		if at_sea or at_entry:
+			continue
+		if m.terrain[i] == T.CHANNEL or (at_mesh and _inlet_ok(m, p, adj, touch, i)):
+			out.append(t.y)
+	return out
+
+
+## Step 11 on a two-front map (§1.3), after the share draw and before C7: every island (ISLAND
+## component under `touch`, ascending first cell) lying wholly at text x >= b = Lx + sink_from
+## gets one draw v = randi_range(1, 100), whatever sink_pct, and drowns (ISLAND -> SEA) when
+## v <= sink_pct * (mean text x - b + 1) / (width - b), in integers:
+## v * (width - b) * n <= sink_pct * (sum x - n * (b - 1)). ISLAND and SEA are both not
+## walkable, so the walk graph and the route field do not change.
+static func _sink(m: GenMap, rng: MapRng, p: MapGenParams, touch: Array[PackedInt64Array]) -> void:
+	var g := m.grid
+	var cells := g.cells()
+	var b := m.spine_x() + p.sink_from
+	var span := p.width - b
+	for comp in _land_components(m, touch):
+		var sum_x := 0
+		var inside := true
+		for i in comp:
+			var x := g.text_of(cells[i]).x
+			if x < b:
+				inside = false
+				break
+			sum_x += x
+		if not inside:
+			continue
+		var v := rng.randi_range(1, 100)
+		if v * span * comp.size() <= p.sink_pct * (sum_x - comp.size() * (b - 1)):
+			for i in comp:
+				m.terrain[i] = T.SEA
+
+
+## Per grid.index, 1 on a spawn-edge source: every SEA cell on a one-front map; on a two-front
+## map the SEA east of the spine (the coast water is no spawn edge) and every cell of text
+## column 0 (the land edge).
+static func _spawn_edge(m: GenMap) -> PackedByteArray:
+	var g := m.grid
+	var cells := g.cells()
+	var out := _bytes(g.cell_count())
+	for i in g.cell_count():
+		if m.two_front:
+			var t := g.text_of(cells[i])
+			if t.x == 0 or (m.terrain[i] == T.SEA and t.x > m.spine_x()):
+				out[i] = 1
+		elif m.terrain[i] == T.SEA:
+			out[i] = 1
+	return out
+
+
+## Steps from every cell to the nearest spawn-edge cell (_spawn_edge; BFS over all cells, sources
+## in ascending index): _sea_distance on a one-front map.
+static func _spawn_distance(m: GenMap, adj: Array[PackedInt64Array]) -> PackedInt64Array:
+	if not m.two_front:
+		return _sea_distance(m, adj)
+	var edge := _spawn_edge(m)
+	var dist := PackedInt64Array()
+	dist.resize(edge.size())
+	dist.fill(-1)
+	var queue := PackedInt64Array()
+	for i in edge.size():
+		if edge[i] == 1:
+			dist[i] = 0
+			queue.append(i)
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		for j in adj[i]:
+			if dist[j] < 0:
+				dist[j] = dist[i] + 1
+				queue.append(j)
+	return dist
+
+
 ## R4: the terrain back to `saved` (the mesh after step 6b) and the GenMap extras of steps 7-9
 ## cleared, before the next terminal try.
 static func _restore(m: GenMap, saved: PackedByteArray) -> void:
@@ -182,6 +459,8 @@ static func _restore(m: GenMap, saved: PackedByteArray) -> void:
 	m.required = PackedByteArray()
 	m.entries_drawn = 0
 	m.layout_error = ""
+	m.funnels.clear()
+	m.trunks.clear()
 
 
 ## Step 3, dart throwing: the pool is the land cells in ascending index; draw one, append it,
@@ -223,7 +502,7 @@ static func _ball(adj: Array[PackedInt64Array], start: int, radius: int) -> Pack
 
 
 ## Step 4: multi-source BFS over land from the seeds in draw order (FIFO, neighbours() order);
-## region id = the seed's draw index, -1 on SEA.
+## region id = the seed's draw index, -1 off ISLAND (SEA; on a two-front map also the spine and L).
 static func _regions(m: GenMap, adj: Array[PackedInt64Array], seeds: PackedInt64Array) \
 		-> PackedInt64Array:
 	var region := PackedInt64Array()
@@ -237,7 +516,7 @@ static func _regions(m: GenMap, adj: Array[PackedInt64Array], seeds: PackedInt64
 	return region
 
 
-## BFS from `queue` (cells already labelled) into unlabelled (-1) land cells, FIFO.
+## BFS from `queue` (cells already labelled) into unlabelled (-1) ISLAND cells, FIFO.
 static func _flood(m: GenMap, adj: Array[PackedInt64Array], region: PackedInt64Array,
 		queue: PackedInt64Array) -> void:
 	var head := 0
@@ -245,7 +524,7 @@ static func _flood(m: GenMap, adj: Array[PackedInt64Array], region: PackedInt64A
 		var cur := queue[head]
 		head += 1
 		for j in adj[cur]:
-			if region[j] < 0 and m.terrain[j] != T.SEA:
+			if region[j] < 0 and m.terrain[j] == T.ISLAND:
 				region[j] = region[cur]
 				queue.append(j)
 
@@ -271,10 +550,11 @@ static func _touch_table(adj: Array[PackedInt64Array]) -> Array[PackedInt64Array
 
 
 ## Step 5a, the mesh rule (the LT-130 boundary rule, now walkable): a land cell touching (see
-## _touch_table) a lower-numbered region is CHANNEL, every other land cell ISLAND.
+## _touch_table) a lower-numbered region is CHANNEL, every other land cell ISLAND. Only ISLAND
+## cells are relabelled: the two-front spine (ROCK) and L stay.
 static func _mesh(m: GenMap, touch: Array[PackedInt64Array], region: PackedInt64Array) -> void:
 	for i in m.grid.cell_count():
-		if m.terrain[i] == T.SEA:
+		if m.terrain[i] != T.ISLAND:
 			continue
 		var k := T.ISLAND
 		for j in touch[i]:
@@ -486,19 +766,24 @@ static func _farthest(m: GenMap, adj: Array[PackedInt64Array], start: int) -> in
 
 ## Step 5c: every CHANNEL component but the largest (ties: the one with the lowest first cell)
 ## becomes ROCK, so the mesh is one connected network. The initial mesh leaves such bits (1-5
-## cells) in map corners on about 1 map in 10; step 5b never adds one.
+## cells) in map corners on about 1 map in 10; step 5b never adds one. On a two-front map the
+## largest component is kept per side (GenMap.side_of its first cell; L is not CHANNEL and the
+## spine separates the sides, so no component spans both), else one side would be erased.
 static func _keep_main_channel(m: GenMap, adj: Array[PackedInt64Array]) -> void:
 	var n := m.grid.cell_count()
 	var comp := PackedInt64Array()
 	comp.resize(n)
 	comp.fill(-1)
 	var sizes := PackedInt64Array()
+	var comp_side := PackedInt64Array()  # GenMap.side_of the component's first cell (0 one-front)
+	var cells := m.grid.cells()
 	var stack := PackedInt64Array()
 	for i in n:
 		if comp[i] >= 0 or m.terrain[i] != T.CHANNEL:
 			continue
 		var k := sizes.size()
 		sizes.append(0)
+		comp_side.append(m.side_of(cells[i]))
 		comp[i] = k
 		stack.append(i)
 		while not stack.is_empty():
@@ -511,23 +796,26 @@ static func _keep_main_channel(m: GenMap, adj: Array[PackedInt64Array]) -> void:
 					stack.append(j)
 	if sizes.size() < 2:
 		return
-	var main := 0
+	var main := PackedInt64Array([-1, -1, -1])  # by side + 1
 	for k in sizes.size():
-		if sizes[k] > sizes[main]:
-			main = k
+		var sd := comp_side[k] + 1
+		if main[sd] < 0 or sizes[k] > sizes[main[sd]]:
+			main[sd] = k
 	for i in n:
-		if comp[i] >= 0 and comp[i] != main:
+		if comp[i] >= 0 and comp[i] != main[comp_side[comp[i]] + 1]:
 			m.terrain[i] = T.ROCK
 
 
-## The number of CHANNEL components (BFS over neighbours).
+## The number of CHANNEL components (BFS over neighbours). L counts as CHANNEL: on a two-front
+## map it is placed before step 5b and joins the two sides, so a 5b change that cuts L off from
+## a side is undone like any other split (one-front maps have no L before step 7).
 static func _channel_parts(m: GenMap, adj: Array[PackedInt64Array]) -> int:
 	var n := m.grid.cell_count()
 	var seen := _bytes(n)
 	var parts := 0
 	var stack := PackedInt64Array()
 	for i in n:
-		if seen[i] == 1 or m.terrain[i] != T.CHANNEL:
+		if seen[i] == 1 or (m.terrain[i] != T.CHANNEL and m.terrain[i] != T.LIGHTHOUSE):
 			continue
 		parts += 1
 		seen[i] = 1
@@ -536,7 +824,7 @@ static func _channel_parts(m: GenMap, adj: Array[PackedInt64Array]) -> int:
 			var cur := stack[stack.size() - 1]
 			stack.resize(stack.size() - 1)
 			for j in adj[cur]:
-				if seen[j] == 0 and m.terrain[j] == T.CHANNEL:
+				if seen[j] == 0 and (m.terrain[j] == T.CHANNEL or m.terrain[j] == T.LIGHTHOUSE):
 					seen[j] = 1
 					stack.append(j)
 	return parts
@@ -579,10 +867,13 @@ static func _thin(m: GenMap, adj: Array[PackedInt64Array], start: PackedInt64Arr
 ## (LT-141 S17). Then thinning around the freed nodes; repeated until nothing changes. Runs
 ## with a cell in the L zone stay (L is drawn there, step 7); when the L zone still ends with
 ## no mesh cell, the mesh goes back to how it was before the pruning (no S4 from pruning).
+## Two-front (LT-168 §1.2): "the sea" is the side's spawn edge (_spawn_edge: the east SEA, and
+## text column 0 on the land side); no L zone (L is fixed), so no restore.
 static func _prune_spurs(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array]) -> void:
 	var before := m.terrain.duplicate()
 	var cells := m.grid.cells()
-	var sea := _sea_distance(m, adj)
+	var sea := _spawn_distance(m, adj)
+	var edge := _spawn_edge(m)
 	var changed := true
 	while changed:
 		changed = false
@@ -598,7 +889,7 @@ static func _prune_spurs(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array
 			var coast := false
 			while true:
 				for j in adj[cur]:
-					coast = coast or m.terrain[j] == T.SEA
+					coast = coast or edge[j] == 1
 				var nxt := -1
 				for j in adj[cur]:
 					if walk[j] == 1 and j != prev:
@@ -627,6 +918,8 @@ static func _prune_spurs(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array
 			freed.append(node)
 			changed = true
 		_thin(m, adj, freed)
+	if m.two_front:
+		return  # L is placed already (step 1): no L zone to keep
 	for i in m.grid.cell_count():
 		if m.terrain[i] == T.CHANNEL and _in_l_zone(m, p, cells, i):
 			return
@@ -634,8 +927,11 @@ static func _prune_spurs(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array
 
 
 ## Whether grid index `i` lies in the L zone: text x in [1, l_zone_x], y in the middle half.
+## Never on a two-front map.
 @warning_ignore("integer_division")
 static func _in_l_zone(m: GenMap, p: MapGenParams, cells: Array[Vector2i], i: int) -> bool:
+	if m.two_front:
+		return false  # L is fixed on the spine (LT-168 §1.1)
 	var t := m.grid.text_of(cells[i])
 	var h := p.height
 	return t.x >= 1 and t.x <= p.l_zone_x and t.y >= h / 4 and t.y <= h - 1 - h / 4
@@ -809,13 +1105,74 @@ static func _inlet_ok(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
 ## trunk, links, pockets, required; S1 / S5 / S6 go to layout_error. Returns what step 10
 ## needs: "rq", "funnel", "pocket" (PackedByteArray by segment number), "close_node",
 ## "terminal" (PackedByteArray by node number), "protect" (PackedInt64Array: per corridor in
-## entry order, the corridor segment its required loop protects, R2).
-@warning_ignore("integer_division")
+## entry order, the corridor segment its required loop protects, R2), "rq_node". A two-front map
+## (LT-168 §1.4 steps 8-10) runs it per side, west first, each with its own F, trunk, corridors,
+## loops and pockets, and merges the outputs (OR; "protect" by global entry index).
 static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		weights: PackedInt64Array) -> Dictionary:
+	if not m.two_front:
+		return _required_side(m, rng, p, sg, weights, 0)
 	var g := m.grid
 	var ns := sg.segments.size()
 	var nn := sg.node_ids.size()
+	var out := {"rq": _bytes(ns), "funnel": _bytes(ns), "pocket": _bytes(ns),
+		"close_node": _bytes(nn), "terminal": _bytes(nn), "protect": PackedInt64Array(),
+		"rq_node": _bytes(nn)}
+	var protect := PackedInt64Array()
+	protect.resize(m.entries.size())
+	protect.fill(NONE)
+	for side in [-1, 1]:
+		var at := m.trunk.size()
+		var r := _required_side(m, rng, p, sg, weights, side)
+		if m.layout_error != "":
+			return out
+		m.funnels.append(m.funnel)
+		m.trunks.append(m.trunk.slice(at))
+		for key in ["rq", "funnel", "pocket", "close_node", "terminal", "rq_node"]:
+			var dst: PackedByteArray = out[key]
+			var src: PackedByteArray = r[key]
+			for i in dst.size():
+				dst[i] = dst[i] | src[i]
+			out[key] = dst
+		var side_protect: PackedInt64Array = r["protect"]
+		var j := 0
+		for ei in m.entries.size():
+			if m.side_of(m.entries[ei]) == side:
+				protect[ei] = side_protect[j]
+				j += 1
+	out["protect"] = protect
+	var rq: PackedByteArray = out["rq"]
+	var rq_node: PackedByteArray = out["rq_node"]
+	m.required = _bytes(g.cell_count())
+	for k in ns:
+		if rq[k] == 1:
+			for c in sg.segments[k].cells:
+				m.required[g.index(c)] = 1
+	for v in nn:
+		if rq_node[v] == 1:
+			for c: Vector2i in sg.node_cells[v]:
+				m.required[g.index(c)] = 1
+	return out
+
+
+## _required on one side: 0 = the whole map (one-front), -1 west, 1 east (only that side's
+## entries, segments and nodes; the funnel target lies funnel_steps from L toward the side's
+## spawn edge; pocket mouths are measured from the side's spawn edge, _spawn_distance).
+@warning_ignore("integer_division")
+static func _required_side(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
+		weights: PackedInt64Array, side: int) -> Dictionary:
+	var g := m.grid
+	var ns := sg.segments.size()
+	var nn := sg.node_ids.size()
+	var on_side := _bytes(ns, 1)  # segment k lies on this side
+	var entries: Array[Vector2i] = []
+	for e in m.entries:
+		if side == 0 or m.side_of(e) == side:
+			entries.append(e)
+	if side != 0:
+		for k in ns:
+			if m.side_of(sg.segments[k].cells[0]) != side:
+				on_side[k] = 0
 	var rq := _bytes(ns)
 	var funnel := _bytes(ns)
 	var pocket := _bytes(ns)
@@ -823,7 +1180,7 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	var close_node := _bytes(nn)
 	var terminal := _bytes(nn)
 	var out := {"rq": rq, "funnel": funnel, "pocket": pocket, "close_node": close_node,
-		"terminal": terminal, "protect": PackedInt64Array()}
+		"terminal": terminal, "protect": PackedInt64Array(), "rq_node": rq_node}
 	var cellw := PackedInt64Array()  # a segment walked = its cells + the step into the next node
 	for s in sg.segments:
 		cellw.append(s.cells.size() + 1)
@@ -831,20 +1188,21 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	terminal[ln] = 1
 	var entry_nodes := PackedInt64Array()
 	var sum_y := 0
-	for e in m.entries:
+	for e in entries:
 		entry_nodes.append(sg.node_of(e))
 		terminal[sg.node_of(e)] = 1
 		sum_y += g.text_of(e).y
 	# trunk: F = the node nearest the target at >= floor_cells + 1 cells from L, then L -> F
-	var allowed := _bytes(ns, 1)
+	var allowed := on_side.duplicate()
 	for k in ns:
 		var s := sg.segments[k]
 		if (s.a != NONE and s.a != ln and terminal[s.a] == 1) \
 				or (s.b != NONE and s.b != ln and terminal[s.b] == 1):
 			allowed[k] = 0
 	var lt := g.text_of(m.lighthouse)
-	var target := g.cell_of_text(mini(lt.x + p.funnel_steps, p.width - 1),
-		sum_y / m.entries.size())
+	var tx := maxi(lt.x - p.funnel_steps, 0) if side < 0 \
+		else mini(lt.x + p.funnel_steps, p.width - 1)
+	var target := g.cell_of_text(tx, sum_y / entries.size())
 	var dl: PackedInt64Array = sg.dijkstra(ln, cellw, allowed)["dist"]
 	var f := NONE
 	var f_d := -1
@@ -881,7 +1239,7 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	# funnel zone: non-trunk segments with a cell within funnel_steps - 1 steps of L, or with an
 	# end at a trunk node other than F (else a route could join the trunk below F, LT-141 S12)
 	for k in ns:
-		if rq[k] == 1:
+		if rq[k] == 1 or on_side[k] == 0:
 			continue
 		var s := sg.segments[k]
 		if (s.a != NONE and s.a != f and trunk_node[s.a] == 1) \
@@ -893,7 +1251,7 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 				funnel[k] = 1
 				break
 	# corridors: entry -> F avoiding the funnel zone and trunk nodes other than F
-	var c_allowed := _bytes(ns, 1)
+	var c_allowed := on_side.duplicate()
 	for k in ns:
 		var s := sg.segments[k]
 		if funnel[k] == 1 or rq[k] == 1 or (s.a != NONE and s.a != f and trunk_node[s.a] == 1) \
@@ -925,7 +1283,7 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 	for li in total:
 		var ci := li % corridors.size()
 		var loops := _ear_candidates(m, sg, corridors[ci], corridor_nodes[ci],
-			g.index(m.entries[ci]), rq, rq_node, funnel, in_zone, f, p)
+			g.index(entries[ci]), rq, rq_node, funnel, in_zone, f, p)
 		if loops.is_empty():
 			if li < corridors.size():
 				m.layout_error = "S5: corridor %d has no loop candidate" % ci
@@ -941,11 +1299,11 @@ static func _required(m: GenMap, rng: MapRng, p: MapGenParams, sg: SegmentGraph,
 		m.links.append_array([sg.node_cells[chosen[0]][0], sg.node_cells[chosen[1]][0]])
 	# pockets: stubs and one-end-on-Rq segments, length in range, mouth near the sea
 	var count := rng.randi_range(p.pockets_min, p.pockets_max)
-	var sea := _sea_distance(m, sg.adj)
+	var sea := _spawn_distance(m, sg.adj)
 	var cands: Array = []  # of [segment number, far node or NONE, cells mouth first]
 	for k in ns:
 		var s := sg.segments[k]
-		if rq[k] == 1 or funnel[k] == 1 or s.cells.size() < p.pocket_len_min \
+		if on_side[k] == 0 or rq[k] == 1 or funnel[k] == 1 or s.cells.size() < p.pocket_len_min \
 				or s.cells.size() > p.pocket_len_max or s.a == s.b:
 			continue
 		var seg_cells: Array[Vector2i] = s.cells.duplicate()

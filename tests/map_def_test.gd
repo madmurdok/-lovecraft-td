@@ -193,3 +193,290 @@ func test_a_hex_orphan_path_cell_is_named_by_its_text_column() -> void:
 	_hex_map([".S..", "#...", "L..#"], r)  # text (3, 2) = axial (2, 2) is off the walk
 	assert_array(r.errors).is_equal(
 		["map.json: rows[2]: path cell at column 3 is not on the walk from S to L"])
+
+
+# --- MapDef v2 (LT-171: LT-168 §6.1 I2, LT-18 §2 / §10) ----------------------------------------
+
+## LT-171: data/map.json as parsed before map v2 (8bef883, release-0.18.0), dumped from that
+## commit's MapDef: the S ... L walk and kind_at per text row (0 BUILDABLE, 1 PATH, 2 WATER).
+const V1_PATH: Array[Vector2i] = [
+	Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1),
+	Vector2i(5, 1), Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5),
+	Vector2i(6, 5), Vector2i(7, 5), Vector2i(8, 5), Vector2i(9, 5), Vector2i(10, 5),
+	Vector2i(11, 5), Vector2i(12, 5), Vector2i(12, 6), Vector2i(12, 7), Vector2i(12, 8),
+	Vector2i(12, 9), Vector2i(13, 9), Vector2i(14, 9), Vector2i(15, 9), Vector2i(16, 9),
+	Vector2i(17, 9), Vector2i(18, 9), Vector2i(18, 8), Vector2i(18, 7), Vector2i(18, 6),
+	Vector2i(18, 5), Vector2i(18, 4), Vector2i(19, 4), Vector2i(20, 4), Vector2i(21, 4),
+	Vector2i(21, 5), Vector2i(21, 6), Vector2i(21, 7), Vector2i(21, 8), Vector2i(21, 9),
+	Vector2i(21, 10)]
+const V1_KIND_ROWS: Array[String] = [
+	"222222222222222222222222",
+	"111111222222222222222222",
+	"000001000000022222222222",
+	"000001000000000000000022",
+	"000001000000000000111122",
+	"000001111111100000100122",
+	"000000000000100000100122",
+	"222200000000100000100122",
+	"222200000000100000100122",
+	"222200000000111111100122",
+	"222222222222222222222122",
+	"222222222222222222222222",
+	"222222222222222222222222",
+	"222222222222222222222222"]
+## sha256 of var_to_str of _v1_state(map) at 8bef883 (same dump).
+const V1_STATE_SHA := "59a4a78b38a4986d8e6f2e3c495c023116a8d9684184fa7cf6bb10457e73bb1d"
+
+
+## LT-171: a square grid whose index runs column by column, so ascending index differs from
+## the text reading order (square and hex index both follow reading order).
+class ColumnMajorGrid extends SquareGrid:
+	func index(cell: Vector2i) -> int:
+		return cell.x * _h + cell.y
+
+
+## The state a v1 map had before map v2, in the order of the 8bef883 dump.
+func _v1_state(m: MapDef) -> Array:
+	var p := m.route_provider()
+	return [m.width, m.height, m.spawn, m.lighthouse, m.path, m.routes, m.route_ids,
+		m.grid.kind(), m._kinds, p.ids(), p.cells(MapDef.DEFAULT_ROUTE, PackedInt64Array())]
+
+
+func _real_map_root() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/map.json"))
+
+
+## MapDef.parse on map.json fields; errors land in `r`.
+func _parse(root: Dictionary, r: ConfigReader) -> MapDef:
+	return MapDef.parse(r, root)
+
+
+func _v2_root(rows: Array, grid := "") -> Dictionary:
+	var root := {"version": 2, "width": String(rows[0]).length(), "height": rows.size(),
+		"rows": rows}
+	if not grid.is_empty():
+		root["grid"] = grid
+	return root
+
+
+func _kind_rows(m: MapDef) -> Array[String]:
+	var out: Array[String] = []
+	for y in m.height:
+		var s := ""
+		for x in m.width:
+			s += str(m.kind_at(Vector2i(x, y)))
+		out.append(s)
+	return out
+
+
+func _assert_v2_errors(rows: Array, expected: Array) -> void:
+	var r := ConfigReader.new("map.json")
+	_parse(_v2_root(rows), r)
+	assert_array(r.errors).contains_exactly_in_any_order(expected)
+
+
+# behaviour 1: a map without `version` parses exactly as before map v2
+
+func test_v1_real_map_state_is_unchanged_from_before_map_v2() -> void:
+	var m := real_config().map
+	assert_array(m.path).is_equal(V1_PATH)
+	assert_array(_kind_rows(m)).is_equal(V1_KIND_ROWS)
+	assert_dict(m.routes).is_equal({MapDef.DEFAULT_ROUTE: V1_PATH})
+	assert_array(Array(m.route_ids)).is_equal([MapDef.DEFAULT_ROUTE])
+	assert_str(var_to_str(_v1_state(m)).sha256_text()).is_equal(V1_STATE_SHA)
+
+
+# behaviour 2: "version": 1 is the same as no version
+
+func test_v1_explicit_version_1_parses_like_absent() -> void:
+	var root := _real_map_root()
+	assert_bool(root.has("version")).is_false()
+	var r := ConfigReader.new("map.json")
+	var absent := _parse(root, r)
+	root["version"] = 1
+	var explicit := _parse(root, r)
+	assert_array(r.errors).is_empty()
+	assert_str(var_to_str(_v1_state(explicit))).is_equal(var_to_str(_v1_state(absent)))
+	assert_str(var_to_str(_v1_state(explicit)).sha256_text()).is_equal(V1_STATE_SHA)
+	assert_int(explicit.version).is_equal(1)
+	assert_array(explicit.entries).is_equal(absent.entries)
+
+
+func test_v1_explicit_version_1_loads_through_the_config_loader() -> void:
+	var r := load_json_edit(MAP, func(root: Dictionary) -> void: root["version"] = 1)
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+	assert_array(r.config.map.path).is_equal(V1_PATH)
+
+
+# behaviour 3: a v1 map's entries are [spawn], version 1
+
+func test_v1_entries_are_the_spawn_and_version_is_1() -> void:
+	var m := real_config().map
+	assert_int(m.version).is_equal(1)
+	assert_array(m.entries).is_equal([m.spawn])
+	var custom := _load_map(["S#..", ".#..", ".##L"])
+	assert_bool(custom.ok).override_failure_message("\n".join(custom.errors)).is_true()
+	assert_array(custom.config.map.entries).is_equal([Vector2i(0, 0)])
+
+
+# behaviour 4: "^" is not a v1 character
+
+func test_v1_rejects_rock() -> void:
+	_assert_map_rejected(["S#^L"], "rows[0]", "unknown character \"^\" at column 2")
+	var r := load_json_edit(MAP, func(root: Dictionary) -> void:
+		root["version"] = 1
+		root["width"] = 4
+		root["height"] = 1
+		root["rows"] = ["S#^L"])
+	assert_rejected(r, MAP, "rows[0]", "unknown character \"^\" at column 2")
+
+
+# behaviour 5: v1 still rejects what v2 allows (several S, a fork, a loop)
+
+func test_v1_still_rejects_two_entries_and_a_loop() -> void:
+	_assert_map_rejected(["S#L", "S#."], "rows", "exactly one S (path start), got 2")
+	_assert_map_rejected(["S###", "#..#", "###L"], "rows[0]", "S must be a path end")
+
+
+# behaviours 6, 7, 8, 9, 10: v2 legend, several entries and a fork, entries, route ids
+
+func test_v2_reads_the_legend_entries_and_route_ids() -> void:
+	var r := ConfigReader.new("map.json")
+	var m := _parse(_v2_root([
+		"S#.^",
+		"~#~.",
+		"S##L",
+	]), r)
+	assert_array(r.errors).is_empty()
+	assert_int(m.version).is_equal(2)
+	assert_array(_kind_rows(m)).is_equal(["1103", "2120", "1111"])
+	assert_bool(m.is_buildable(Vector2i(3, 0))).is_false()  # "^"
+	assert_bool(m.is_buildable(Vector2i(2, 0))).is_true()  # "."
+	assert_bool(m.is_buildable(Vector2i(0, 1))).is_false()  # "~"
+	assert_array(m.entries).is_equal([Vector2i(0, 0), Vector2i(0, 2)])
+	assert_that(m.spawn).is_equal(Vector2i(0, 0))
+	assert_that(m.lighthouse).is_equal(Vector2i(3, 2))
+	assert_array(Array(m.route_ids)).is_equal(["entry_1", "entry_2"])
+	assert_array(m.path).is_empty()
+	assert_dict(m.routes).is_empty()
+
+
+func test_v2_allows_a_loop() -> void:
+	var r := ConfigReader.new("map.json")
+	var m := _parse(_v2_root(["S###", "#..#", "###L"]), r)
+	assert_array(r.errors).is_empty()
+	assert_array(Array(m.route_ids)).is_equal(["entry_1"])
+	assert_array(m.path).is_empty()
+
+
+func test_v2_entries_follow_ascending_grid_index() -> void:
+	# column-major index: text (0, 1) is index 1, text (2, 0) is index 4
+	var r := ConfigReader.new("map.json")
+	var m := MapDef.new()
+	m.version = 2
+	m.width = 3
+	m.height = 2
+	m.grid = ColumnMajorGrid.new(3, 2)
+	m._read_rows(r, ["##S", "S#L"])
+	assert_array(r.errors).is_empty()
+	assert_array(m.entries).is_equal([Vector2i(0, 1), Vector2i(2, 0)])
+	assert_that(m.spawn).is_equal(Vector2i(0, 1))
+	assert_array(Array(m.route_ids)).is_equal(["entry_1", "entry_2"])
+
+
+func test_v2_map_loads_through_the_config_loader() -> void:
+	var r := load_json_edit(MAP, func(root: Dictionary) -> void:
+		root.merge(_v2_root(["S#.^", "~#~.", "S##L"]), true))
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+	assert_int(r.config.map.version).is_equal(2)
+
+
+# load errors (v2)
+
+func test_v2_rejects_a_map_without_s() -> void:
+	_assert_v2_errors(["..#L"], ["map.json: rows: expected at least one S (entry), got 0"])
+
+
+func test_v2_rejects_zero_or_several_l() -> void:
+	_assert_v2_errors(["S##."], ["map.json: rows: expected exactly one L (lighthouse), got 0"])
+	_assert_v2_errors(["S#LL"], ["map.json: rows: expected exactly one L (lighthouse), got 2"])
+
+
+func test_v2_still_rejects_unknown_characters() -> void:
+	_assert_v2_errors(["S#xL"], ["map.json: rows[0]: unknown character \"x\" at column 2"])
+
+
+# behaviour 11: every entry must reach L; one error per entry that does not
+
+func test_v2_rejects_each_entry_that_does_not_reach_l() -> void:
+	var r := ConfigReader.new("map.json")
+	var m := _parse(_v2_root([
+		"S.S#L",
+		".....",
+		"S#...",
+	]), r)
+	assert_array(r.errors).contains_exactly_in_any_order([
+		"map.json: rows[0]: S at column 0 does not reach L (no channel connects them)",
+		"map.json: rows[2]: S at column 0 does not reach L (no channel connects them)"])
+	assert_array(Array(m.route_ids)).is_empty()
+
+
+func test_v2_rock_and_water_do_not_connect() -> void:
+	_assert_v2_errors(["S^L"],
+		["map.json: rows[0]: S at column 0 does not reach L (no channel connects them)"])
+	_assert_v2_errors(["S~L"],
+		["map.json: rows[0]: S at column 0 does not reach L (no channel connects them)"])
+
+
+# behaviour 12: connectivity follows the grid's neighbours
+
+func test_v2_connectivity_follows_hex_neighbours() -> void:
+	# text (1,0) -> (0,1) -> (0,2) is a square diagonal but hex-adjacent (odd-r rows)
+	var rows := [".S..", "#..~", "L..."]
+	var hex := ConfigReader.new("map.json")
+	var m := _parse(_v2_root(rows, "hex"), hex)
+	assert_array(hex.errors).is_empty()
+	assert_array(Array(m.route_ids)).is_equal(["entry_1"])
+	_assert_v2_errors(rows,
+		["map.json: rows[0]: S at column 1 does not reach L (no channel connects them)"])
+
+
+# behaviour 13: invalid versions; rows are not read then
+
+func test_rejects_invalid_versions() -> void:
+	for c: Array in [
+		[0, "map.json: version: must be >= 1, got 0"],
+		[3, "map.json: version: must be <= 2, got 3"],
+		[1.5, "map.json: version: expected integer, got 1.5"],
+		["2", "map.json: version: expected number, got string"],
+	]:
+		var r := ConfigReader.new("map.json")
+		var root := _v2_root(["S^xL"])  # bad in both legends: rows must not be read
+		root["version"] = c[0]
+		_parse(root, r)
+		assert_array(r.errors).is_equal([c[1]])
+
+
+func test_rejects_invalid_version_through_the_config_loader() -> void:
+	assert_rejected(load_json_edit(MAP, func(root: Dictionary) -> void: root["version"] = 3),
+		MAP, "version", "must be <= 2, got 3")
+
+
+# behaviour 14: waves.json group routes are checked against the v2 route ids
+
+func _load_v2_with_group_route(route: String) -> ConfigLoadResult:
+	return load_edited(func(dir: String) -> void:
+		edit(dir, MAP, func(root: Dictionary) -> void:
+			root.merge(_v2_root(["S#.^", "~#~.", "S##L"]), true))
+		edit(dir, "waves.json", func(d: Dictionary) -> void:
+			d["waves"][0]["groups"][0]["route"] = route))
+
+
+func test_v2_route_ids_are_accepted_as_wave_group_routes() -> void:
+	var r := _load_v2_with_group_route("entry_2")
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+
+
+func test_v2_map_has_no_main_route_for_wave_groups() -> void:
+	assert_rejected(_load_v2_with_group_route("main"), "waves.json",
+		"waves[0].groups[0].route", "unknown route \"main\" (map routes: entry_1, entry_2)")

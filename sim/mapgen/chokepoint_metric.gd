@@ -12,13 +12,16 @@ extends RefCounted
 const CUT := -1
 ## detour_deltas value of a chokepoint segment C5 did not measure (it stopped at a qualifying one).
 const SKIPPED := -2
+## LT-168 two-front maps: the sides in per-side arrays' order (GenMap.side_of values) and names.
+const SIDES: Array[int] = [-1, 1]
+const SIDE_NAMES: PackedStringArray = ["west", "east"]
 
 
 ## Per map: what the report tool prints (LT-18 §8 "report per map"). Per-route arrays are in
 ## entry order (GenMap.entries).
 class MetricReport extends RefCounted:
 	var passed := false
-	var reasons := PackedStringArray()  ## failed rule codes, "C1" .. "C7" (S1/S2 from the generator)
+	var reasons := PackedStringArray()  ## failed rule codes, "C1" .. "C9" (S1/S2 from the generator)
 	var details := PackedStringArray()  ## one "<code>: ..." line per finding
 	var routes: Array = []  ## Array[Vector2i] per entry
 	var lengths: Array[int] = []  ## steps per route
@@ -29,9 +32,16 @@ class MetricReport extends RefCounted:
 	var max_blind: Array[int] = []  ## C2
 	var detour_deltas: Array = []  ## C5: Array[int] per route, aligned with chokepoints; CUT, SKIPPED
 	var cut_share_pct: Array[int] = []  ## per route: cut (bridge) segments among those outside the trunk and entry stub, -1 = none
-	var shared_share_pct := -1  ## C3: -1 = n/a (one entry)
+	var shared_share_pct := -1  ## C3: -1 = n/a (one entry; always on a two-front map, see side_*)
 	var last_shared := GenMap.NO_CELL  ## C3: route 0's chokepoint cell in the common last segment
 	var c5_builds := 0  ## C5 route fields built for this map (one per measured segment)
+	var sides: Array[int] = []  ## per route: GenMap.side_of its entry (all 0 on a one-front map)
+	## LT-168 §4.2, two-front maps only (empty or -1 on a one-front map); per side in SIDES order.
+	var side_shared_share_pct: Array[int] = []  ## C3 of the side's routes, -1 = n/a (one route)
+	var side_last_shared: Array[Vector2i] = []  ## C3: the side's first route's cell in its common last segment
+	var c8_ratio_pct := -1  ## C8: c8_ratio_pct(), -1 = a side has no route
+	var rift_sites := -1  ## C9: c9_rift_sites()
+	var centre_overlap := -1  ## reported, not a rule: centre_overlap()
 
 	func fail(code: String, detail: String) -> void:
 		if not reasons.has(code):
@@ -40,7 +50,9 @@ class MetricReport extends RefCounted:
 
 
 ## The whole §8 check of `m`. `field` is the barricade-free route field (built when null).
-## An entry the field does not reach is reported "S1" and the rules are skipped.
+## An entry the field does not reach is reported "S1" and the rules are skipped. On a two-front map
+## (LT-168 §4.2) C3 and C4 run per side, C8 and C9 join and the centre overlap is reported; a
+## one-front map gets exactly the LT-141 rules.
 static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> MetricReport:
 	var rep := MetricReport.new()
 	if field == null:
@@ -65,6 +77,7 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 	for ri in rep.routes.size():
 		var r: Array[Vector2i] = rep.routes[ri]
 		rep.lengths.append(r.size() - 1)
+		rep.sides.append(m.side_of(m.entries[ri]))
 		var pos := chokepoints(m, r, discs, exposures(m, r, discs), p)
 		chokes_pos.append(pos)
 		rep.choke_cells.append(pos.size())
@@ -91,14 +104,17 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 	for ri in rep.routes.size():
 		if rep.max_blind[ri] > p.c2_g:
 			rep.fail("C2", "route %d blind for %d cells (max %d)" % [ri, rep.max_blind[ri], p.c2_g])
-	var c3 := c3_convergence(m, rep.routes, chokes_pos, field, p, graph)
-	rep.shared_share_pct = c3["share_pct"]
-	rep.last_shared = c3["last_shared"]
-	if not c3["ok"]:
-		rep.fail("C3", c3["detail"])
-	if not c4_lengths(rep.lengths, p):
-		rep.fail("C4", "lengths %s outside [%d, %d] or ratio over %d %%"
-			% [rep.lengths, p.c4_lmin, p.lmax(), p.c4_ratio_pct])
+	if m.two_front:
+		_side_c3_c4(m, p, field, graph, chokes_pos, rep)
+	else:
+		var c3 := c3_convergence(m, rep.routes, chokes_pos, field, p, graph)
+		rep.shared_share_pct = c3["share_pct"]
+		rep.last_shared = c3["last_shared"]
+		if not c3["ok"]:
+			rep.fail("C3", c3["detail"])
+		if not c4_lengths(rep.lengths, p):
+			rep.fail("C4", "lengths %s outside [%d, %d] or ratio over %d %%"
+				% [rep.lengths, p.c4_lmin, p.lmax(), p.c4_ratio_pct])
 	for ri in rep.routes.size():
 		if not c5_passes(rep.detour_deltas[ri], p.c5_d):
 			rep.fail("C5", "route %d detours %s (need one finite >= %d)"
@@ -111,8 +127,114 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 	if not hidden.is_empty():
 		rep.fail("C7", "%d buildable cells under the HUD or L, first %s"
 			% [hidden.size(), _txt(m, hidden[0])])
+	if m.two_front:
+		var by_side := side_lengths(rep.lengths, rep.sides)
+		rep.c8_ratio_pct = c8_ratio_pct(by_side[0], by_side[1])
+		if rep.c8_ratio_pct > p.c4_ratio_pct:
+			rep.fail("C8", "west lengths %s, east %s: longest over the other side's shortest %d %% (max %d %%)"
+				% [by_side[0], by_side[1], rep.c8_ratio_pct, p.c4_ratio_pct])
+		rep.rift_sites = c9_rift_sites(m, field, p)
+		if rep.rift_sites < p.rift_count_max:
+			rep.fail("C9", "land side holds %d rift sites at [%d, %d] cells (need %d)"
+				% [rep.rift_sites, p.floor_cells, p.floor_cells + p.rift_spread, p.rift_count_max])
+		rep.centre_overlap = centre_overlap(m, p.tower_range)
 	rep.passed = rep.reasons.is_empty()
 	return rep
+
+
+## LT-168 §4.2: C3 and C4 of a two-front map, each over one side's routes (each side has its own
+## trunk and length bounds); all C3 findings before the C4 ones, so reasons stay sorted. Fills
+## rep.side_shared_share_pct and rep.side_last_shared. A side with no route fails C4.
+static func _side_c3_c4(m: GenMap, p: MapGenParams, field: RouteField, graph: SegmentGraph,
+		chokes_pos: Array, rep: MetricReport) -> void:
+	for si in SIDES.size():
+		var routes: Array = []
+		var chokes: Array = []
+		for ri in rep.routes.size():
+			if rep.sides[ri] == SIDES[si]:
+				routes.append(rep.routes[ri])
+				chokes.append(chokes_pos[ri])
+		var c3 := c3_convergence(m, routes, chokes, field, p, graph)
+		rep.side_shared_share_pct.append(c3["share_pct"])
+		rep.side_last_shared.append(c3["last_shared"])
+		if not c3["ok"]:
+			rep.fail("C3", "%s: %s" % [SIDE_NAMES[si], c3["detail"]])
+	var by_side := side_lengths(rep.lengths, rep.sides)
+	for si in SIDES.size():
+		if not c4_lengths(by_side[si], p):
+			rep.fail("C4", "%s lengths %s outside [%d, %d] or ratio over %d %%"
+				% [SIDE_NAMES[si], by_side[si], p.c4_lmin, p.lmax(), p.c4_ratio_pct])
+
+
+## Per side in SIDES order, the lengths of the routes whose side (`sides`, aligned) it is, in
+## route order. Routes of side 0 (one-front maps) fall in neither.
+static func side_lengths(lengths: Array[int], sides: Array[int]) -> Array:
+	var out: Array = []
+	for s in SIDES:
+		var ls: Array[int] = []
+		for ri in lengths.size():
+			if sides[ri] == s:
+				ls.append(lengths[ri])
+		out.append(ls)
+	return out
+
+
+## C8 side balance (LT-168 §4.2): the larger of (longest of one side * 100 / shortest of the
+## other), rounded up, so `<= c4_ratio_pct` is exactly longest * 100 <= shortest * c4_ratio_pct;
+## -1 when a side has no route.
+@warning_ignore("integer_division")
+static func c8_ratio_pct(west: Array[int], east: Array[int]) -> int:
+	if west.is_empty() or east.is_empty():
+		return -1
+	var w_lo: int = west.min()
+	var e_lo: int = east.min()
+	var a := (int(west.max()) * 100 + e_lo - 1) / e_lo
+	var b := (int(east.max()) * 100 + w_lo - 1) / w_lo
+	return maxi(a, b)
+
+
+## C9 rift room (LT-168 §4.2, §3.1): the rift sites the land side's hardest band holds. Band:
+## west CHANNEL cells (pockets in, ENTRY and L out) at barricade-free route-field cost in
+## [floor_cells, floor_cells + rift_spread] cells; sites are picked greedily in ascending
+## grid.index, each dropping the candidates within 2 steps of it (the §3.1 draw, in index order).
+static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
+	var lo := p.floor_cells * SimTime.UNITS_PER_CELL
+	var hi := (p.floor_cells + p.rift_spread) * SimTime.UNITS_PER_CELL
+	var picks: Array[Vector2i] = []
+	for c in m.grid.cells():
+		if m.kind_at(c) != GenMap.Terrain.CHANNEL or m.side_of(c) != SIDES[0]:
+			continue
+		var cost := field.cost_at(c)
+		if cost == RouteField.UNREACHED or cost < lo or cost > hi:
+			continue
+		var free := true
+		for q in picks:
+			if m.grid.steps(c, q) <= 2:
+				free = false
+				break
+		if free:
+			picks.append(c)
+	return picks.size()
+
+
+## The centre overlap (LT-168 §4.2, reported, not a rule): buildable cells within `r` of a cell of
+## the west trunk and of a cell of the east trunk (GenMap.trunks); -1 without two trunks.
+static func centre_overlap(m: GenMap, r: float) -> int:
+	if m.trunks.size() < 2:
+		return -1
+	var n := 0
+	for c in m.grid.cells():
+		if m.is_buildable(c) and _near_any(m.grid, c, m.trunks[0], r) \
+				and _near_any(m.grid, c, m.trunks[1], r):
+			n += 1
+	return n
+
+
+static func _near_any(grid: GridTopology, c: Vector2i, cells: Array, r: float) -> bool:
+	for t: Vector2i in cells:
+		if within(grid, c, t, r):
+			return true
+	return false
 
 
 ## exposure(b, r): route cells of `route` whose centre lies within `r` of b's centre.

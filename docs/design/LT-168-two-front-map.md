@@ -67,9 +67,13 @@ generated map.)
   reads as high ground (hills, walls, farm plots), CHANNEL as roads and ravines. Kinds and rules
   are unchanged (towers on ISLAND, enemies on CHANNEL, barricades on CHANNEL); only the look
   differs by side (§4.5).
-- **Land entries**: `k_land` in `[entries_min, entries_max]`, one per row band of the mainland,
-  each a mesh cell on text column 0 (the land edge), not next to the coast water. Same S2 rule
-  as today when a band has no candidate.
+- **Land entries**: `k_land` in `[entries_min, entries_max]`, each a mesh cell on text column 0
+  (the land edge), not next to the coast water. The bands split the candidate rows (the `n`
+  column-0 rows whose cell can hold an entry: a mesh cell, or an inlet passing the R1 check),
+  not all mainland rows: band `b` covers candidate rows `[b*n/k, (b+1)*n/k)` (LT-185 C), so two
+  entries can sit closer than a mainland row band, never next to each other. With `n < k_land`
+  the bands fall back to row bands of the mainland. Same S2 rule as today when a band has no
+  candidate.
 - **Pockets** on the land side are drawn near the land edge (the LT-141 rule with
   "within `pocket_sea_steps` of the sea" read as "of the side's spawn edge"). They matter for the
   land mechanic only if it spawns there (§3).

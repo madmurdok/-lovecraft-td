@@ -1,7 +1,8 @@
 extends SceneTree
 ## LT-130 §5, LT-141 §3: the map generator report. Run through scripts/mapgen-report.sh. Args
 ## after `--`:
-##   --preset small|large  (default large: 32x18, 1-4 entries; small: 24x16, 1-3 entries)
+##   --preset small|large|two_front  (default large: 32x18, 1-4 entries; small: 24x16, 1-3
+##   entries; two_front: LT-168 57x18, 1-4 entries per side, per-side report fields are LT-188)
 ##   --seeds N (default 1000)  --from S (default 1)  --params f.json (MapGenParams.from_dict
 ##   overrides on the preset)  --share N (rock_share_pct, over the params)  --maps (one line
 ##   per map)  --out report.json
@@ -33,8 +34,10 @@ func _main() -> int:
 			p = MapGenParams.p1_small()
 		"large":
 			p = MapGenParams.p1_large()
+		"two_front":
+			p = MapGenParams.two_front()
 		_:
-			printerr("unknown --preset \"%s\" (small|large)" % preset)
+			printerr("unknown --preset \"%s\" (small|large|two_front)" % preset)
 			return 2
 	if seeds < 1:
 		printerr("--seeds must be >= 1")
