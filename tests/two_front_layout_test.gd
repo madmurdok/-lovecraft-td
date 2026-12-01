@@ -253,7 +253,7 @@ func test_each_side_has_its_own_funnel_and_trunk() -> void:
 
 ## The sink draws are unconditional (one per eligible island, whatever sink_pct): at sink_pct 0,
 ## 60 and 100 the walkable cells, entries and the route field are identical; the only changes are
-## ISLAND -> SEA at text x >= Lx + sink_from = 40, whole islands at a time, and what drowns at 60
+## ISLAND -> SEA at text x >= Lx + sink_from (L's x from the map, sink_from from the params), whole islands at a time, and what drowns at 60
 ## also drowns at 100. Something drowns at 100 on every seed here.
 func test_sinking_keeps_the_route_field() -> void:
 	for s: int in [2, 3]:
@@ -278,7 +278,8 @@ func test_sinking_keeps_the_route_field() -> void:
 					problems.append("seed %d pct %d: walkable differs at %s" % [s, pair[0], c])
 				if mm.kind_at(c) == m0.kind_at(c):
 					continue
-				if m0.kind_at(c) != T.ISLAND or mm.kind_at(c) != T.SEA or g.text_of(c).x < LX + 12:
+				if m0.kind_at(c) != T.ISLAND or mm.kind_at(c) != T.SEA \
+						or g.text_of(c).x < m0.spine_x() + p0.sink_from:
 					problems.append("seed %d pct %d: %s %d -> %d" % [s, pair[0], g.text_of(c),
 						m0.kind_at(c), mm.kind_at(c)])
 				drowned[pair[0]][c] = true
@@ -314,8 +315,57 @@ func test_metric_per_side_on_a_generated_map() -> void:
 	for i in 2:
 		assert_that(rep.side_last_shared[i]).is_not_equal(GenMap.NO_CELL)
 		assert_int(m.side_of(rep.side_last_shared[i])).is_equal([-1, 1][i])
-	var by := ChokepointMetric.side_lengths(rep.lengths, rep.sides)
-	assert_int(rep.c8_ratio_pct).is_equal(ChokepointMetric.c8_ratio_pct(by[0], by[1]))
+	# Pinned from the LT-187/S3 probe (route lengths, sides, C9, centre overlap of this map).
+	assert_array(rep.lengths).is_equal([38, 36, 36, 37, 35])
+	assert_array(rep.sides).is_equal([1, -1, -1, -1, 1])
+	# C8 from its §4.2 definition, by hand: the longest route of one side over the shortest of
+	# the other, rounded up, the larger of the two. West [36, 36, 37], east [38, 35]:
+	# ceil(37 * 100 / 35) = 106, ceil(38 * 100 / 36) = 106.
+	assert_int(rep.c8_ratio_pct).is_equal(106)
 	assert_int(rep.c8_ratio_pct).is_less_equal(p.c4_ratio_pct)
-	assert_int(rep.rift_sites).is_greater_equal(p.rift_count_max)
-	assert_int(rep.centre_overlap).is_greater_equal(0)
+	assert_int(rep.rift_sites).is_equal(3)
+	assert_int(rep.centre_overlap).is_equal(7)
+
+
+## §1.3 whole islands: only an island lying wholly at text x >= Lx + sink_from gets a draw and
+## may drown; one straddling the band edge never does. Fixture (hex 57 x 18, L at x 28): eight
+## straddling islands, text rows 1, 3 .. 15 from x = b - 1 to the east edge (mean b + 7.5, so
+## without the whole-island rule each drowns at sink_pct 100 with ~50 %), and one single-cell
+## island at the east edge of row 17 (row 16 is sea, so it is its own island, wholly inside: it
+## drowns at 100 whatever the draw).
+## Control: dropping the `x < b` check in MapGenerator._sink drowns straddlers on this rng
+## seed: the straddlers of rows 7, 11, 13, 15 drown (LT-187/S3: checked by applying the revert).
+func test_sinking_spares_islands_straddling_the_band_edge() -> void:
+	var p := MapGenParams.two_front()
+	p.sink_pct = 100
+	var w := p.width
+	var b := p.spine_x() + p.sink_from
+	var rows: Array = []
+	for y in 18:
+		var row := ""
+		for x in w:
+			if y == 0 and x == p.spine_x():
+				row += "L"
+			elif y % 2 == 1 and y < 16 and x >= b - 1:
+				row += "."
+			elif y == 17 and x == w - 1:
+				row += "."
+			else:
+				row += "~"
+		rows.append(row)
+	var m := GenMap.from_rows("hex", rows)
+	m.two_front = true
+	assert_int(m.spine_x() + p.sink_from).is_equal(b)
+	var g := m.grid
+	var touch := MapGenerator._touch_table(SegmentGraph.neighbour_table(g))
+	MapGenerator._sink(m, MapRng.new(1), p, touch)
+	var problems: Array[String] = []
+	for c in g.cells():
+		var t := g.text_of(c)
+		var was_island := (t.y % 2 == 1 and t.y < 16 and t.x >= b - 1) or (t.y == 17 and t.x == w - 1)
+		if not was_island:
+			continue
+		var want := T.SEA if t.y == 17 else T.ISLAND
+		if m.kind_at(c) != want:
+			problems.append("%s: %d, want %d" % [t, m.kind_at(c), want])
+	assert_array(problems).is_empty()
