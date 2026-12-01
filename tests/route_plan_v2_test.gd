@@ -22,7 +22,7 @@ extends SimTestBase
 ##   12 test_v2_run_leaves_the_route_stream_undrawn
 ##   13 test_bare_spawn_system_on_v2_walks_the_field_route
 ##   14 golden_replay_test, golden_trace_test (run, not edited)
-## Controls: scratchpad LT-173/controls.md (C5, C6, C7, C9 fail here).
+## Controls (LT-173/S2): C5-C8 and C10 fail in this suite.
 
 const T := SimEvent.Type
 const U := SimTime.UNITS_PER_CELL

@@ -19,7 +19,7 @@ extends SimTestBase
 ##      test_all_cells_equals_cells_per_id_on_the_fixed_provider
 ##   7  test_walk_field_costs_equal_route_field_costs (and route_field_test, two_front_layout_test,
 ##      map_generator_test, chokepoint_metric_test run unchanged)
-## Controls: scratchpad LT-173/controls.md (C1, C3, C4, C8 fail here).
+## Controls (LT-173/S2): C1-C4 and C9 fail in this suite.
 
 const U := SimTime.UNITS_PER_CELL
 const E1 := "entry_1"
