@@ -205,8 +205,11 @@ can answer, spawns on cells that then walk the route field.
 - **Sites, drawn at dawn.** At `_begin_build` of the day before a land wave (the moment
   `route_next` is planned, LT-109 §2.6), on the dawn field (no barricades placed yet that day),
   `count` sites are drawn on a new `RIFT` stream (appended last in `SimRng`): repeatedly
-  `pick` from C9's spaced set: the candidates taken greedily in ascending `grid.index`, each
-  dropping the candidates fewer than `rift_gap` (default 2) steps from it (LT-201). Fewer candidates than `count` gives fewer sites (logged, no crash). The sites are then
+  `pick` from the band's spaced set, built the way C9 builds its own (§4.2): the band's candidates
+  taken greedily in ascending `grid.index`, each dropping the candidates fewer than `rift_gap`
+  (default 2) steps from it (LT-201). On the hardest band (`near' = floor_cells`) this is exactly
+  C9's set, so C9 >= `rift_count_max` guarantees the sites. Fewer candidates than `count` gives
+  fewer sites (logged, no crash). The sites are then
   fixed for that day and night: later barricades do not move them, and a barricade may not be
   placed on a site cell (placement check, like the floor ban).
 - **Light never touches the draw.** Sites are drawn before and independently of any light test,
