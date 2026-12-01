@@ -15,6 +15,8 @@ extends RefCounted
 ## route_ids[i] = "entry_<i+1>"; its cells come from the field provider (LT-172), so a v2 map
 ## holds no authored `path` or `routes`. Without `version` (or with 1) the map is v1 and
 ## parses exactly as before.
+## LT-172: route_provider() of a v2 map is a FieldRouteProvider over the PATH cells (`#`, `S`,
+## `L`) toward L, entry i starting route_ids[i]; a v1 map keeps its FixedRouteProvider.
 
 enum Kind {BUILDABLE, PATH, WATER, ROCK}
 
@@ -211,9 +213,22 @@ func _derive_path(r: ConfigReader) -> void:
 
 
 ## LT-109: the route source of this map. A v1 map's routes are fixed (authored). A v2 map
-## (LT-170) has route ids but no authored cells yet: LT-172 returns a field provider here.
+## (LT-170) gets a field provider (LT-172): the walk toward L from each entry, recomputed per
+## call of the provider, so `routes` / `path` stay empty on v2.
 func route_provider() -> RouteProvider:
+	if version >= 2:
+		return FieldRouteProvider.new(grid, lighthouse, _walk_mask(), entries, route_ids,
+			SimTime.UNITS_PER_CELL)
 	return FixedRouteProvider.new(routes, route_ids)
+
+
+## LT-172: 1 per walkable cell index (Kind.PATH: `#`, `S`, `L`), 0 for ISLAND, ROCK, SEA.
+func _walk_mask() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(_kinds.size())
+	for i in _kinds.size():
+		out[i] = 1 if _kinds[i] == Kind.PATH else 0
+	return out
 
 
 func _path_neighbours(cell: Vector2i) -> Array[Vector2i]:

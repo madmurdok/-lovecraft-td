@@ -16,7 +16,8 @@ extends SimSpawner
 ## (fakes, relic tokens, wage, sanity; LT-99), then emits WAVE_CLEARED and resets the night luck.
 ## LT-109: every build phase first calls Simulation.on_build_start(next wave) (route plan of
 ## the next wave), and start_wave calls Simulation.on_wave_start after advancing wave_index,
-## before WAVE_STARTED (that plan becomes the one spawns read). Neither draws nor emits.
+## before WAVE_STARTED (that plan becomes the one spawns read). Neither draws; LT-172:
+## on_build_start emits ROUTE_PLANNED on v2 maps (before BUILD_STARTED), nothing on v1.
 ## A wave is cleared when every group has fired all its events, no real pack member is still
 ## queued (LT-63) and no real enemy is alive (fakes do not count). Clearing pays award_wave_bonus(n) (the dawn wage) before the outcome check, so the
 ## last wave's bonus is paid in the same tick WON is set; the between-waves sanity regen

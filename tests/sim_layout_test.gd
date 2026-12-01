@@ -20,6 +20,7 @@ const HOMES := {
 	"SimEvent": API, "SimCommand": API, "SimEnums": API,
 	"GridTopology": GRID, "GridFactory": GRID, "SquareGrid": GRID, "HexGrid": GRID,
 	"RouteProvider": GRID, "FixedRouteProvider": GRID,
+	"WalkField": GRID, "FieldRouteProvider": GRID,
 }
 
 
@@ -65,7 +66,7 @@ func test_1_classes_live_in_their_folders_with_their_uid() -> void:
 			wrong.append("%s is at '%s', want %s" % [cls, p, HOMES[cls]])
 		elif not FileAccess.file_exists(p + ".uid"):
 			no_uid.append(cls)
-	assert_int(HOMES.size()).is_equal(12)
+	assert_int(HOMES.size()).is_equal(14)
 	assert_array(wrong).override_failure_message(
 		"class not in its folder: " + "; ".join(wrong)).is_empty()
 	assert_array(no_uid).override_failure_message(

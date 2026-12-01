@@ -31,7 +31,11 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		CREW_CHANGED,
 		## LT-32, id = the post: {kind, cell, crew} when deployed; {kind, cell, reason: "dawn"}
 		## when removed (posts never emit TOWER_BUILT / TOWER_SOLD)
-		POST_DEPLOYED, POST_REMOVED}
+		POST_DEPLOYED, POST_REMOVED,
+		## LT-172, id 0: {wave, routes: Array[String]} when RouteSystem plans the routes of
+		## `wave` at the build start (v2 maps only); routes = the ids Simulation.planned_routes()
+		## returns, same order (re-query it for the cells)
+		ROUTE_PLANNED}
 
 var type: Type
 var tick: int
