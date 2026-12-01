@@ -590,6 +590,7 @@ func test_two_front_side_without_a_route_fails_c4_not_c8() -> void:
 ## side only). Spread 6: x = LX2 - 12 .. LX2 - 6, picks - 12, - 9, - 6: 3 sites, C9 passes.
 func test_two_front_c9_counts_spaced_west_band_cells() -> void:
 	var p := _square_params()
+	p.rift_gap = 3  # the pre-LT-201 spacing (default is 2 now)
 	var rep := ChokepointMetric.evaluate(_two_lanes(25, 25), p)
 	assert_int(rep.rift_sites).is_equal(2)
 	assert_bool(rep.reasons.has("C9")).is_true()

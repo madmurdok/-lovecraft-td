@@ -205,8 +205,8 @@ can answer, spawns on cells that then walk the route field.
 - **Sites, drawn at dawn.** At `_begin_build` of the day before a land wave (the moment
   `route_next` is planned, LT-109 §2.6), on the dawn field (no barricades placed yet that day),
   `count` sites are drawn on a new `RIFT` stream (appended last in `SimRng`): repeatedly
-  `pick` from the candidates in ascending `grid.index`, then drop candidates within 2 steps of
-  the pick. Fewer candidates than `count` gives fewer sites (logged, no crash). The sites are then
+  `pick` from C9's spaced set: the candidates taken greedily in ascending `grid.index`, each
+  dropping the candidates fewer than `rift_gap` (default 2) steps from it (LT-201). Fewer candidates than `count` gives fewer sites (logged, no crash). The sites are then
   fixed for that day and night: later barricades do not move them, and a barricade may not be
   placed on a site cell (placement check, like the floor ban).
 - **Light never touches the draw.** Sites are drawn before and independently of any light test,
@@ -261,8 +261,8 @@ can answer, spawns on cells that then walk the route field.
 - New **C8 side balance**: the longest route of one side over the shortest of the other
   `<= c4_ratio_pct` (default 200), so neither front is a sprint.
 - New **C9 rift room**: the land side has at least `rift_count_max` cells (default 3) in the
-  band `[floor_cells, floor_cells + spread]` spaced 2 steps apart, so the hardest band still
-  holds every site.
+  band `[floor_cells, floor_cells + spread]` spaced at least `rift_gap` (default 2) steps apart, built greedily in ascending
+  `grid.index` (LT-201), so the hardest band still holds every site; the §3.1 draw picks from this set.
 - Reported, not constrained: the **centre overlap** = buildable cells within `R` of both trunks.
 - The report (`tools/mapgen/mapgen_report.gd`) prints every per-route field with a side tag and
   per-side medians; the viewer (`tools/proto/map_viewer.gd`) colours the sides' networks and

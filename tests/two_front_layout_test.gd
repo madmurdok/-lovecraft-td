@@ -23,8 +23,8 @@ const ATTEMPT0_DIGESTS := {
 }
 ## generate(3): accepted on attempt 5 (same probe).
 const GENERATE_SEED := 3
-const GENERATE_ATTEMPTS := 5
-const GENERATE_DIGEST := "1731df3d9938019001c19c512a986825b9bda09708175943227d1c13b1fb38f3"
+const GENERATE_ATTEMPTS := 1
+const GENERATE_DIGEST := "26f8895a2c32c7ae4527e488e3b48766d43b817678586233eb3b05e37bfb0991"
 ## Attempt 0 of seeds 1..10 that lay out completely (no layout error, every drawn entry placed):
 ## 1 places 3 of 4 entries (S2), 5 stops at S7, 9 at S6.
 const COMPLETE_SEEDS: Array[int] = [2, 3, 4, 6, 7, 8, 10]
@@ -323,7 +323,7 @@ func test_metric_per_side_on_a_generated_map() -> void:
 	# ceil(37 * 100 / 35) = 106, ceil(38 * 100 / 36) = 106.
 	assert_int(rep.c8_ratio_pct).is_equal(106)
 	assert_int(rep.c8_ratio_pct).is_less_equal(p.c4_ratio_pct)
-	assert_int(rep.rift_sites).is_equal(3)
+	assert_int(rep.rift_sites).is_equal(4)
 	assert_int(rep.centre_overlap).is_equal(7)
 
 
