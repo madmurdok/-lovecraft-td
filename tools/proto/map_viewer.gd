@@ -1,21 +1,22 @@
 extends Node2D
 ## LT-130 §6: throwaway grey viewer for the P1 map generator, not part of the game (deleted when
 ## the generator enters it; excluded from exports). 20 seeds side by side (5 x 4) for one preset.
-## Launch: godot --path . res://tools/proto/map_viewer.tscn -- --mute [--preset small|large]
+## Launch: godot --path . res://tools/proto/map_viewer.tscn -- --mute [--preset small|large|two_front]
 ##   [--from 1] [--params f.json] [--share N] [--screenshot out.png]
 ## Keys: H plain / jittered hexes, N / P next / previous 20 seeds.
 ## Marks (LT-141): closed seams = rock colour, the required network Rq a shade lighter than the
 ## optional open channels, routes = polylines (one colour per entry), chokepoint segment
 ## representatives = rings, pockets = hatched, required loop links = dashed, F = diamond,
 ## L = white dot.
+## LT-188 (LT-168 §4.2): two_front shows 6 seeds (2 x 3) per page; each side's channel network is
+## tinted (west warm, east cool) and its routes drawn in that side's palette.
 
-const COLS := 5
-const ROWS := 4
-const PER_PAGE := COLS * ROWS
-const TILE := Vector2(380.0, 255.0)
+const SCREEN := Vector2i(1900, 1050)
+## One-front pages: 5 x 4 seeds; two-front pages (57 columns wide): 2 x 3.
+const GRID_ONE_FRONT := Vector2i(5, 4)
+const GRID_TWO_FRONT := Vector2i(2, 3)
 const LABEL_H := 22.0
 const JITTER := 0.14  ## in cell units
-const SCREEN := Vector2i(COLS * 380, ROWS * 255 + 30)
 const KIND_COLOUR := {
 	GenMap.Terrain.SEA: Color(0.13, 0.20, 0.30),
 	GenMap.Terrain.CHANNEL: Color(0.34, 0.42, 0.52),
@@ -29,19 +30,39 @@ const ROUTE_COLOURS: Array[Color] = [Color.ORANGE_RED, Color.LIME_GREEN, Color.D
 const CHOKE_COLOUR := Color(1.0, 1.0, 0.3)
 const POCKET_COLOUR := Color(0.18, 0.18, 0.16)
 const REQUIRED_COLOUR := Color(0.46, 0.56, 0.68)  ## Rq channels, lighter than CHANNEL
+## LT-188: two-front side tints (west = land side warm, east = sea side cool), mixed into the
+## channel colours, and per-side route palettes; keyed by GenMap.side_of (-1 west, 1 east).
+const SIDE_TINT := {-1: Color(0.85, 0.45, 0.20), 1: Color(0.20, 0.55, 0.90)}
+const SIDE_TINT_WEIGHT := 0.35
+const SIDE_ROUTE_COLOURS := {
+	-1: [Color.ORANGE_RED, Color.GOLD, Color.DEEP_PINK, Color.CORAL],
+	1: [Color.DEEP_SKY_BLUE, Color.SPRING_GREEN, Color.MEDIUM_PURPLE, Color.AQUAMARINE],
+}
 
 var _params: MapGenParams
 var _preset := "large"
 var _first := 1
 var _jitter := true
 var _results: Array[MapGenerator.GenResult] = []
+var _grid := GRID_ONE_FRONT  ## seeds per page, columns x rows
+var _tile_size := Vector2(380.0, 255.0)
+
+
+func _per_page() -> int:
+	return _grid.x * _grid.y
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	DebugArgs.apply_mute(args)
 	_preset = _opt(args, "--preset", "large")
-	_params = MapGenParams.p1_large() if _preset == "large" else MapGenParams.p1_small()
+	match _preset:
+		"large":
+			_params = MapGenParams.p1_large()
+		"two_front":
+			_params = MapGenParams.two_front()
+		_:
+			_params = MapGenParams.p1_small()
 	var pf := _opt(args, "--params", "")
 	if pf != "":
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(pf))
@@ -55,8 +76,10 @@ func _ready() -> void:
 	if share != "":
 		_params.rock_share_pct = clampi(int(share), 0, 100)
 	_first = int(_opt(args, "--from", "1"))
+	_grid = GRID_TWO_FRONT if _params.fronts == 2 else GRID_ONE_FRONT
+	_tile_size = Vector2(float(SCREEN.x) / _grid.x, float(SCREEN.y - 30) / _grid.y)
 	var w := get_window()
-	w.content_scale_size = SCREEN  # the whole 5 x 4 sheet fits whatever the window size
+	w.content_scale_size = SCREEN  # the whole sheet fits whatever the window size
 	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	w.size = Vector2i(1500, 900)
@@ -84,17 +107,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_H:
 			_jitter = not _jitter
 		KEY_N:
-			_first += PER_PAGE
+			_first += _per_page()
 			_load_page()
 		KEY_P:
-			_first = maxi(1, _first - PER_PAGE)
+			_first = maxi(1, _first - _per_page())
 			_load_page()
 	queue_redraw()
 
 
 func _load_page() -> void:
 	_results.clear()
-	for i in PER_PAGE:
+	for i in _per_page():
 		_results.append(MapGenerator.generate(_first + i, _params))
 	queue_redraw()
 
@@ -103,12 +126,14 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, Vector2(SCREEN)), Color(0.08, 0.08, 0.09))
 	for i in _results.size():
-		var origin := Vector2(i % COLS, i / COLS) * TILE
+		var origin := Vector2(i % _grid.x, i / _grid.x) * _tile_size
 		_draw_tile(origin, _first + i, _results[i], font)
 	draw_string(font, Vector2(6.0, SCREEN.y - 8.0),
 		"%s %dx%d share %d | H: %s hexes | N/P: seeds %d-%d | light = Rq, rings = chokepoint segments, hatched = pockets, dashed = loops" % [
 			_preset, _params.width, _params.height, _params.rock_share_pct,
-			"jittered" if _jitter else "plain", _first, _first + PER_PAGE - 1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
+			"jittered" if _jitter else "plain", _first, _first + _per_page() - 1]
+			+ (" | west warm, east cool" if _params.fronts == 2 else ""),
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13)
 
 
 func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font) -> void:
@@ -122,7 +147,7 @@ func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font
 	var m := res.map
 	var rep := res.report
 	var b := m.grid.bounds()
-	var room := TILE - Vector2(8.0, LABEL_H + 6.0)
+	var room := _tile_size - Vector2(8.0, LABEL_H + 6.0)
 	var sc := minf(room.x / b.size.x, room.y / b.size.y)
 	var off := origin + Vector2(4.0, LABEL_H) - b.position * sc
 	var pocket_set := {}
@@ -134,6 +159,9 @@ func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font
 		if not pocket_set.has(c) and m.kind_at(c) == GenMap.Terrain.CHANNEL \
 				and not m.required.is_empty() and m.required[m.grid.index(c)] == 1:
 			col = REQUIRED_COLOUR
+		if not pocket_set.has(c) and m.kind_at(c) == GenMap.Terrain.CHANNEL \
+				and SIDE_TINT.has(m.side_of(c)):
+			col = col.lerp(SIDE_TINT[m.side_of(c)], SIDE_TINT_WEIGHT)
 		draw_colored_polygon(poly, col)
 		if pocket_set.has(c):
 			var mid := m.grid.centre(c) * sc + off
@@ -148,7 +176,7 @@ func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font
 		var pts := PackedVector2Array()
 		for c: Vector2i in rep.routes[ri]:
 			pts.append(m.grid.centre(c) * sc + off)
-		draw_polyline(pts, ROUTE_COLOURS[ri % ROUTE_COLOURS.size()], 2.0)
+		draw_polyline(pts, _route_colour(rep, ri), 2.0)
 		for c: Vector2i in rep.chokepoints[ri]:
 			draw_arc(m.grid.centre(c) * sc + off, sc * 0.26, 0.0, TAU, 10, CHOKE_COLOUR, 1.0)
 	for li in range(0, m.links.size() - 1, 2):
@@ -160,6 +188,20 @@ func _draw_tile(origin: Vector2, s: int, res: MapGenerator.GenResult, font: Font
 		draw_colored_polygon(PackedVector2Array([f + Vector2(0.0, -d), f + Vector2(d, 0.0),
 			f + Vector2(0.0, d), f + Vector2(-d, 0.0)]), Color(0.9, 0.3, 0.9))
 	draw_circle(m.grid.centre(m.lighthouse) * sc + off, sc * 0.35, Color.WHITE)
+
+
+## A route's colour: one-front maps cycle ROUTE_COLOURS by entry; two-front maps cycle the
+## route's side palette by its rank among that side's routes.
+static func _route_colour(rep: ChokepointMetric.MetricReport, ri: int) -> Color:
+	var side: int = rep.sides[ri] if ri < rep.sides.size() else 0
+	if not SIDE_ROUTE_COLOURS.has(side):
+		return ROUTE_COLOURS[ri % ROUTE_COLOURS.size()]
+	var rank := 0
+	for k in ri:
+		if rep.sides[k] == side:
+			rank += 1
+	var pal: Array = SIDE_ROUTE_COLOURS[side]
+	return pal[rank % pal.size()]
 
 
 ## The cell polygon scaled and placed; jittered when on: every vertex moves by an offset hashed
