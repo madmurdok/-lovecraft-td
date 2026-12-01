@@ -14,7 +14,7 @@ const KEYS: PackedStringArray = [
 	"island_max", "attempt_cap", "terminal_tries", "tower_range", "choke_k", "choke_e",
 	"c1_m", "c1_s", "c2_g", "floor_cells", "c3_share_pct", "c4_lmin", "c4_lmax",
 	"c4_lmax_square", "c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
-	"fronts", "coast_min", "coast_max", "sink_from", "sink_pct",
+	"fronts", "coast_min", "coast_max", "sink_from", "sink_pct", "rift_count_max", "rift_spread",
 ]
 
 ## Knobs that are counts, distances or thresholds: a negative value has no meaning (and a
@@ -22,6 +22,7 @@ const KEYS: PackedStringArray = [
 const NON_NEGATIVE: PackedStringArray = [
 	"route_jitter_pct", "size_rounds", "pocket_sea_steps", "choke_k", "choke_e", "c1_m", "c1_s",
 	"c2_g", "floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover", "sink_pct",
+	"rift_count_max", "rift_spread",
 ]
 
 # --- board --------------------------------------------------------------------------------
@@ -59,6 +60,9 @@ var coast_min := 1  ## west coast water depth per text column, north and south, 
 var coast_max := 3
 var sink_from := 12  ## islands wholly at text x >= Lx + sink_from may drown (§1.3)
 var sink_pct := 60  ## the drowning chance at the east edge, percent (rises linearly from sink_from)
+## C9 rift room (LT-168 §4.2): the land side needs this many rift sites in the hardest band ...
+var rift_count_max := 3
+var rift_spread := 4  ## ... [floor_cells, floor_cells + rift_spread] cells of route-field cost
 
 # --- metric (LT-18 §8) --------------------------------------------------------------------
 var tower_range := 3.0  ## R: the rifleman L1 range in cells
