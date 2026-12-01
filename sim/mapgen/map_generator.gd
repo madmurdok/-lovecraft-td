@@ -209,12 +209,18 @@ static func _spine(m: GenMap, rng: MapRng, p: MapGenParams) -> Vector2i:
 ## that column become SEA. Column 0 is the land edge and stays dry.
 static func _coast(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
 	var g := m.grid
-	for x in range(1, m.spine_x()):
-		var north := rng.randi_range(p.coast_min, p.coast_max)
-		var south := rng.randi_range(p.coast_min, p.coast_max)
-		for y in p.height:
-			if y < north or y >= p.height - south:
-				m.set_kind(g.cell_of_text(x, y), T.SEA)
+	var lx := m.spine_x()
+	var north := PackedInt64Array()
+	var south := PackedInt64Array()
+	north.resize(lx)
+	south.resize(lx)
+	for x in range(1, lx):  # draws first, column by column (north, then south)
+		north[x] = rng.randi_range(p.coast_min, p.coast_max)
+		south[x] = rng.randi_range(p.coast_min, p.coast_max)
+	for c in g.cells():
+		var t := g.text_of(c)
+		if t.x >= 1 and t.x < lx and (t.y < north[t.x] or t.y >= p.height - south[t.x]):
+			m.set_kind(c, T.SEA)
 
 
 ## After step 5a (no draws): L joins the mesh on each side, west first. A BFS from L over that
@@ -349,8 +355,11 @@ static func _land_rows(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
 		touch: Array[PackedInt64Array]) -> PackedInt64Array:
 	var g := m.grid
 	var out := PackedInt64Array()
-	for y in p.height:
-		var i := g.index(g.cell_of_text(0, y))
+	for c in g.cells():  # row-major: column 0 comes in ascending y
+		var t := g.text_of(c)
+		if t.x != 0:
+			continue
+		var i := g.index(c)
 		if m.terrain[i] != T.CHANNEL and m.terrain[i] != T.ISLAND:
 			continue
 		var at_sea := false
@@ -363,7 +372,7 @@ static func _land_rows(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
 		if at_sea or at_entry:
 			continue
 		if m.terrain[i] == T.CHANNEL or (at_mesh and _inlet_ok(m, p, adj, touch, i)):
-			out.append(y)
+			out.append(t.y)
 	return out
 
 
