@@ -255,11 +255,13 @@ static func _jetties(m: GenMap, adj: Array[PackedInt64Array]) -> void:
 
 
 ## Step 7 on a two-front map: L is placed already (step 1). Land entries first: k_land =
-## randi_range(entries_min, entries_max) row bands over the mainland rows (§1.2: the text-column-0
-## rows from the first to the last whose cell is not next to SEA, i.e. between the actual coast
-## water of column 1; no draws), per band one drawn mesh cell on text column 0 not next to SEA
-## (the coast water) nor to a placed entry; when the band has none, one drawn inlet (an ISLAND
-## cell there next to the mesh passing _inlet_ok). Then the sea entries: k_sea bands over the
+## randi_range(entries_min, entries_max) bands over the candidate rows (§1.2, LT-185 C: the
+## n text-column-0 rows whose cell may hold an entry, see _land_rows; band b covers candidate
+## rows [b*n/k, (b+1)*n/k); with n < k, row bands over the mainland rows as before: the rows
+## from the first to the last whose column-0 cell is not next to SEA; no draws), per band one
+## drawn mesh cell on text column 0 not next to SEA (the coast water) nor to a placed entry;
+## when the band has none, one drawn inlet (an ISLAND cell there next to the mesh passing
+## _inlet_ok). Then the sea entries: k_sea bands over the
 ## whole height, per band as _terminals but only east of the spine. Any
 ## band with neither: S2 (false). GenMap.entries end in ascending grid.index; entries_drawn =
 ## k_land + k_sea. Then thinning around the terminals, as _terminals.
@@ -282,14 +284,19 @@ static func _terminals_two(m: GenMap, rng: MapRng, p: MapGenParams,
 		if not at_sea:
 			top = mini(top, y)
 			bottom = y
+	var land_rows := _land_rows(m, p, adj, touch)
 	for side in [-1, 1]:
 		var k := rng.randi_range(p.entries_min, p.entries_max)
 		m.entries_drawn += k
 		var y0 := top if side < 0 else 0
 		var rows := maxi(0, bottom - top + 1) if side < 0 else h
+		var n := land_rows.size()
 		for band in k:
 			var lo := y0 + band * rows / k
 			var hi := y0 + (band + 1) * rows / k - 1
+			if side < 0 and n >= k:
+				lo = land_rows[band * n / k]
+				hi = land_rows[(band + 1) * n / k - 1]
 			var ec := PackedInt64Array()
 			var inlets := PackedInt64Array()
 			for i in g.cell_count():
@@ -333,6 +340,31 @@ static func _terminals_two(m: GenMap, rng: MapRng, p: MapGenParams,
 				around.append(j)
 	_thin(m, adj, around)
 	return true
+
+
+## LT-185 C: the text-column-0 rows (ascending y) whose cell may hold a land entry before any
+## is placed, by the band filter of _terminals_two: a CHANNEL cell, or an ISLAND cell next to
+## the mesh passing _inlet_ok; either not next to SEA (the coast water). No draws.
+static func _land_rows(m: GenMap, p: MapGenParams, adj: Array[PackedInt64Array],
+		touch: Array[PackedInt64Array]) -> PackedInt64Array:
+	var g := m.grid
+	var out := PackedInt64Array()
+	for y in p.height:
+		var i := g.index(g.cell_of_text(0, y))
+		if m.terrain[i] != T.CHANNEL and m.terrain[i] != T.ISLAND:
+			continue
+		var at_sea := false
+		var at_mesh := false
+		var at_entry := false
+		for j in adj[i]:
+			at_sea = at_sea or m.terrain[j] == T.SEA
+			at_mesh = at_mesh or m.terrain[j] == T.CHANNEL
+			at_entry = at_entry or m.terrain[j] == T.ENTRY
+		if at_sea or at_entry:
+			continue
+		if m.terrain[i] == T.CHANNEL or (at_mesh and _inlet_ok(m, p, adj, touch, i)):
+			out.append(y)
+	return out
 
 
 ## Step 11 on a two-front map (§1.3), after the share draw and before C7: every island (ISLAND
