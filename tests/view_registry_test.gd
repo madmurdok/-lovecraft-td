@@ -77,27 +77,28 @@ func test_events_registered_in_the_documented_order() -> void:
 	await _start()
 	assert_array(_game.views(Game.ViewRole.EVENTS)).is_equal([_game.board, _game.sanity_fx,
 		_game.relic_tokens, _game.hud, _game.picker, _game.tower_panel,
-		_game.lighthouse_panel, _game.crew_panel, _game.monster_card])
+		_game.lighthouse_panel, _game.crew_panel, _game.monster_card, _game.barricade_panel])
 
 
 ## _register_views: the flush order.
 func test_flush_registered_in_the_documented_order() -> void:
 	await _start()
 	assert_array(_game.views(Game.ViewRole.FLUSH)).is_equal([_game.hud, _game.picker,
-		_game.tower_panel, _game.lighthouse_panel, _game.crew_panel])
+		_game.tower_panel, _game.lighthouse_panel, _game.crew_panel, _game.barricade_panel])
 
 
 ## _register_views: the close order.
 func test_close_registered_in_the_documented_order() -> void:
 	await _start()
 	assert_array(_game.views(Game.ViewRole.CLOSE)).is_equal([_game.picker, _game.tower_panel,
-		_game.lighthouse_panel, _game.crew_panel, _game.monster_card])
+		_game.lighthouse_panel, _game.crew_panel, _game.monster_card, _game.barricade_panel])
 
 
-## _register_views: stepped hook is hud then monster_card; the tick hook is relic_tokens only.
+## _register_views: stepped hook is hud, monster_card, barricade_panel; the tick hook is relic_tokens only.
 func test_stepped_and_tick_registered_in_the_documented_order() -> void:
 	await _start()
-	assert_array(_game.views(Game.ViewRole.STEPPED)).is_equal([_game.hud, _game.monster_card])
+	assert_array(_game.views(Game.ViewRole.STEPPED)).is_equal([_game.hud, _game.monster_card,
+		_game.barricade_panel])
 	assert_array(_game.views(Game.ViewRole.TICK)).is_equal([_game.relic_tokens])
 
 
