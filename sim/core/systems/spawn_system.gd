@@ -177,9 +177,15 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 ## LT-109: `route_id`, or the default route ("" or unknown, the latter with an error) of the
 ## plan in force (state.route_now; the map's route ids when no RouteSystem set one: tests that
 ## build this system without the facade).
+## LT-190: on a two-front map "" is the frozen wave's first group route (a route of the wave's
+## side: hallucinated fakes and the flood's no-cell fallback enter on that side), ids[0] when
+## no plan or an empty one is in force.
 func _resolve_route_id(route_id: String) -> String:
 	var ids := _config.map.route_ids
 	if route_id.is_empty():
+		if _config.map.two_front and _state.route_now != null \
+				and not _state.route_now.group_routes.is_empty():
+			return _state.route_now.group_routes[0]
 		return ids[0]
 	if not _route_cells(route_id).is_empty():
 		return route_id

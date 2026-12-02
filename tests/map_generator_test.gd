@@ -611,7 +611,8 @@ func test_from_rows_round_trip() -> void:
 	assert_int(m.kind_at(m.grid.cell_of_text(0, 0))).is_equal(T.SEA)
 	assert_int(m.kind_at(m.grid.cell_of_text(1, 0))).is_equal(T.ISLAND)
 	assert_int(m.kind_at(m.grid.cell_of_text(1, 1))).is_equal(T.ROCK)
-	assert_dict(m.to_map_dict()).is_equal({"width": 4, "height": 2, "grid": "hex", "rows": rows})
+	assert_dict(m.to_map_dict()).is_equal(
+		{"version": 2, "width": 4, "height": 2, "grid": "hex", "rows": rows})
 
 
 ## §3: digest = sha256 of "mapv2|<kind>|<w>x<h>|" + rows + "|E:" + entries + "|P:" + pockets,

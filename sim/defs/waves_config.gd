@@ -29,7 +29,7 @@ static func parse(r: ConfigReader, root: Dictionary, enemy_ids: Variant) -> Wave
 class Wave:
 	extends RefCounted
 
-	const WAVE_FIELDS := ["groups", "hp_mult", "speed_mult", "flood"]
+	const WAVE_FIELDS := ["groups", "hp_mult", "speed_mult", "flood", "side"]
 
 	var groups: Array[SpawnGroup] = []
 	## LT-111: optional per-wave multipliers on every enemy's spawn HP and base speed
@@ -38,6 +38,10 @@ class Wave:
 	var speed_mult := 1.0
 	## LT-179: the wave's flood; null = no flood.
 	var flood: Flood = null
+	## LT-190 (LT-168 §2.2): the front this wave comes from, one of MapDef.FRONTS; "" = absent
+	## (a one-front map; routeless groups take the map's default route). Required on a
+	## two-front map (GameConfig._check_sides).
+	var side := ""
 
 	static func parse(r: ConfigReader, obj: Dictionary, path: String, enemy_ids: Variant) -> Wave:
 		r.check_keys(obj, WAVE_FIELDS, path)
@@ -59,6 +63,8 @@ class Wave:
 			var fo: Variant = r.as_object(obj["flood"], fp)
 			if fo != null:
 				w.flood = Flood.parse(r, fo, fp, enemy_ids)
+		if obj.has("side"):
+			w.side = r.as_string(obj["side"], ConfigReader.join(path, "side"), MapDef.FRONTS)
 		return w
 
 
