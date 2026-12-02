@@ -46,12 +46,15 @@ static func passable(map: MapDef, base: WalkField, floor_cells: int) -> PackedBy
 
 
 ## The water sources: every WATER cell of the grid with a passable neighbour, ascending
-## grid.index. Cells off the grid are never sources.
+## grid.index. Cells off the grid are never sources. LT-190: on a two-front map only water east
+## of the spine (the sea side; the generator writes the west coast as SEA too).
 static func sources(map: MapDef, mask: PackedByteArray) -> Array[Vector2i]:
 	var grid := map.grid
 	var out: Array[Vector2i] = []
 	for c in grid.cells():
 		if map.kind_at(c) != MapDef.Kind.WATER:
+			continue
+		if map.two_front and map.side_of(c) <= 0:
 			continue
 		for nb in grid.neighbours(c):
 			if mask[grid.index(nb)] == 1:

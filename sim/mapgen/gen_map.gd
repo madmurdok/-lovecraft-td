@@ -114,10 +114,12 @@ func rows() -> PackedStringArray:
 	return out
 
 
-## The map.json shape (`width`, `height`, `grid`, `rows`) LT-109's MapDef v2 parses.
-## A two-front map adds "two_front": true (LT-168 §2.1); a one-front map has no such key.
+## The map.json shape (`version` 2, `width`, `height`, `grid`, `rows`) LT-109's MapDef v2
+## parses. A two-front map adds "two_front": true (LT-168 §2.1); a one-front map has no such
+## key. LT-190: carries "version": 2, so a generated map loads as MapDef as is.
 func to_map_dict() -> Dictionary:
-	var out := {"width": width, "height": height, "grid": grid.kind(), "rows": Array(rows())}
+	var out := {"version": 2, "width": width, "height": height, "grid": grid.kind(),
+		"rows": Array(rows())}
 	if two_front:
 		out["two_front"] = true
 	return out

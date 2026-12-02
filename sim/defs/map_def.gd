@@ -17,13 +17,22 @@ extends RefCounted
 ## parses exactly as before.
 ## LT-172: route_provider() of a v2 map is a FieldRouteProvider over the PATH cells (`#`, `S`,
 ## `L`) toward L, entry i starting route_ids[i]; a v1 map keeps its FixedRouteProvider.
+## LT-190 (LT-168 §2.1): `"two_front": true` (v2 only) splits the map at the spine column
+## (width / 2, all `^` except L): S west of it are land entries, S east of it sea entries.
+## Entries are the land ones then the sea ones (each in ascending grid.index), route ids
+## `land_1..k` then `sea_1..m`, so entries[i] <-> route_ids[i] still holds. A one-front v2 map
+## keeps `entry_<i+1>` in ascending grid.index.
 
 enum Kind {BUILDABLE, PATH, WATER, ROCK}
 
-const FIELDS := ["width", "height", "rows", "grid", "version"]
+const FIELDS := ["width", "height", "rows", "grid", "version", "two_front"]
 const DEFAULT_ROUTE := "main"  ## LT-109: the route id of a v1 map's single S ... L walk
 const ENTRY_ROUTE_PREFIX := "entry_"  ## LT-170: v2 route id of entry i is "entry_<i+1>"
 const MAX_VERSION := 2
+## LT-190: the fronts of a two-front map, the one list (WavesConfig, EnemyDef read it).
+const FRONTS: PackedStringArray = ["land", "sea"]
+const LAND_ROUTE_PREFIX := "land_"  ## LT-190: route id of land entry i is "land_<i+1>"
+const SEA_ROUTE_PREFIX := "sea_"  ## LT-190: route id of sea entry i is "sea_<i+1>"
 const KIND_OF := {".": Kind.BUILDABLE, "#": Kind.PATH, "~": Kind.WATER, "S": Kind.PATH,
 	"L": Kind.PATH}
 ## LT-170: the v2 legend (LT-18 §2): v1's characters plus "^" ROCK.
@@ -33,9 +42,10 @@ const KIND_OF_V2 := {".": Kind.BUILDABLE, "#": Kind.PATH, "~": Kind.WATER, "S": 
 var width: int  ## >= 1
 var height: int  ## >= 1
 var version := 1  ## LT-170: map format, 1 (one S ... L walk) or 2 (LT-18 terrain, entries)
+var two_front := false  ## LT-190: v2 only; land entries west of the spine, sea entries east
 var spawn: Vector2i  ## the S cell (path start, docks); entries[0] on a v2 map
 ## LT-170: the S cells in ascending grid.index; entries[i]'s route id is route_ids[i].
-## [spawn] on a v1 map.
+## [spawn] on a v1 map. LT-190: on a two-front map the land entries, then the sea ones.
 var entries: Array[Vector2i] = []
 var lighthouse: Vector2i  ## the L cell (path end)
 var path: Array[Vector2i] = []  ## S ... L inclusive, in walking order
@@ -46,6 +56,8 @@ var routes: Dictionary[String, Array] = {}
 var route_ids: PackedStringArray = []
 var grid: GridTopology  ## cell geometry (LT-77); built by GridFactory; "square" or "hex"
 var _kinds: PackedByteArray = []  ## Kind per cell, indexed by grid.index
+var _land_ids: PackedStringArray = []  ## LT-190: land route ids in route_ids order
+var _sea_ids: PackedStringArray = []  ## LT-190: sea route ids in route_ids order
 
 
 static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
@@ -56,6 +68,9 @@ static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
 	m.height = r.req_int(root, "height", "", 1)
 	if root.has("version"):
 		m.version = r.as_int(root["version"], "version", 1, MAX_VERSION, 1)
+	m.two_front = r.opt_bool(root, "two_front", "", false)
+	if m.two_front and m.version != 2:
+		r.error("two_front", "needs \"version\": 2")
 	var grid_kind := r.opt_string(root, "grid", "", "square")
 	m.grid = GridFactory.make(grid_kind, m.width, m.height)
 	if m.grid == null:  # LT-108 F1: report, then go on as square so later checks still run
@@ -106,7 +121,7 @@ func _read_rows(r: ConfigReader, rows: Array) -> void:
 	if r.errors.size() > start_errors:
 		return  # a skipped row may hold S or L; counting them now would mislead
 	if version == 2:
-		_read_entries(r, starts, ends)
+		_read_entries(r, starts, ends, rows)
 		return
 	if starts.size() != 1:
 		r.error("rows", "expected exactly one S (path start), got %d" % starts.size())
@@ -122,7 +137,10 @@ func _read_rows(r: ConfigReader, rows: Array) -> void:
 
 ## LT-170, v2: one L, at least one S; entries in ascending grid.index, one route id each;
 ## then the connectivity check. route_ids is set only when the map has no error.
-func _read_entries(r: ConfigReader, starts: Array[Vector2i], ends: Array[Vector2i]) -> void:
+## LT-190: a two-front map also checks the spine (L on it, every other cell `^`) and that each
+## side has an entry, then orders the land entries before the sea ones.
+func _read_entries(r: ConfigReader, starts: Array[Vector2i], ends: Array[Vector2i],
+		rows: Array) -> void:
 	var n := r.errors.size()
 	if starts.is_empty():
 		r.error("rows", "expected at least one S (entry), got 0")
@@ -133,16 +151,60 @@ func _read_entries(r: ConfigReader, starts: Array[Vector2i], ends: Array[Vector2
 	var by_index: Array[Vector2i] = starts.duplicate()
 	by_index.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return grid.index(a) < grid.index(b))
+	lighthouse = ends[0]
+	if two_front:
+		_check_spine(r, rows)
+		var land: Array[Vector2i] = []
+		var sea: Array[Vector2i] = []
+		for cell in by_index:
+			var side := side_of(cell)
+			if side < 0:
+				land.append(cell)
+			elif side > 0:
+				sea.append(cell)
+		if land.is_empty():
+			r.error("rows",
+				"two_front needs at least one land entry (S west of column %d)" % spine_x())
+		if sea.is_empty():
+			r.error("rows",
+				"two_front needs at least one sea entry (S east of column %d)" % spine_x())
+		if r.errors.size() > n:
+			return
+		land.append_array(sea)
+		by_index = land
 	entries = by_index
 	spawn = entries[0]
-	lighthouse = ends[0]
 	_check_connected(r)
 	if r.errors.size() > n:
 		return
 	var ids := PackedStringArray()
-	for i in entries.size():
-		ids.append("%s%d" % [ENTRY_ROUTE_PREFIX, i + 1])
+	if two_front:
+		for cell in entries:
+			if side_of(cell) < 0:
+				_land_ids.append("%s%d" % [LAND_ROUTE_PREFIX, _land_ids.size() + 1])
+			else:
+				_sea_ids.append("%s%d" % [SEA_ROUTE_PREFIX, _sea_ids.size() + 1])
+		ids.append_array(_land_ids)
+		ids.append_array(_sea_ids)
+	else:
+		for i in entries.size():
+			ids.append("%s%d" % [ENTRY_ROUTE_PREFIX, i + 1])
 	route_ids = ids
+
+
+## LT-190 (LT-168 §1.1): on a two-front map L stands on the spine column and every other
+## spine cell is `^` (ROCK), one error per offending row.
+func _check_spine(r: ConfigReader, rows: Array) -> void:
+	var spine := spine_x()
+	var lt := grid.text_of(lighthouse)
+	if lt.x != spine:
+		r.error(ConfigReader.index("rows", lt.y),
+			"L must be on the spine column %d (two_front), got column %d" % [spine, lt.x])
+	for y in rows.size():
+		var ch: String = rows[y][spine]
+		if ch != "^" and ch != "L":
+			r.error(ConfigReader.index("rows", y),
+				"spine column %d must be \"^\" or L (two_front), got \"%s\"" % [spine, ch])
 
 
 ## LT-170, v2 connectivity check (LT-18 §10): every entry reaches L through walkable (PATH)
@@ -245,6 +307,44 @@ func kind_at(cell: Vector2i) -> Kind:
 	if not grid.contains(cell):
 		return Kind.WATER
 	return _kinds[grid.index(cell)] as Kind
+
+
+## LT-190: the spine column (text x) of a two-front map, -1 on a one-front one
+## (as GenMap.spine_x).
+@warning_ignore("integer_division")
+func spine_x() -> int:
+	return width / 2 if two_front else -1
+
+
+## LT-190: the side of `cell`, sign(text x - spine): -1 west (land), 1 east (sea), 0 on the
+## spine; always 0 on a one-front map (as GenMap.side_of).
+func side_of(cell: Vector2i) -> int:
+	if not two_front:
+		return 0
+	return signi(grid.text_of(cell).x - spine_x())
+
+
+## LT-190: the route ids of `side` ("land" or "sea") in route_ids order; every route id on a
+## one-front map.
+func side_route_ids(side: String) -> PackedStringArray:
+	if not two_front:
+		return route_ids
+	if side == FRONTS[0]:
+		return _land_ids
+	if side == FRONTS[1]:
+		return _sea_ids
+	return PackedStringArray()
+
+
+## LT-190: "land" or "sea", the side of route `id`; "" on a one-front map or for an unknown id.
+func route_side(id: String) -> String:
+	if not two_front:
+		return ""
+	if _land_ids.has(id):
+		return FRONTS[0]
+	if _sea_ids.has(id):
+		return FRONTS[1]
+	return ""
 
 
 ## The lighthouse cell is a path cell, so it is never buildable.
