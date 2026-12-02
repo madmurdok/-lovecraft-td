@@ -102,6 +102,10 @@ patch edits the replaced file). Use it for a different map and the waves that go
 - On a v2 map a wave group without `route` walks `route_ids[0]`; ship a `waves.json` that
   sets `route` per group to use every entry. A copied `waves.json` does not follow later
   edits of `data/waves.json`.
+- Make a map pair with the exporter: `Godot --headless --path . -s
+  res://tools/mapgen/export_map.gd -- --preset small --seed 1 --out tools/balance/maps` writes
+  `small_s1.map.json` (the generated v2 map) and `small_s1.waves.json` (`data/waves.json` with
+  each wave's groups cycling `entry_1..n`). Shipped: `lt182_v2_small` (small, seed 1, 3 entries).
 - The bot needs no flag: it plays the variant's data directory.
 
 ### Vary the bot's strategies (`bot`, LT-112)

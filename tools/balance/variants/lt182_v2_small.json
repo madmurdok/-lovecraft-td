@@ -1,0 +1,5 @@
+{
+  "description": "LT-182: generated one-front v2 map (small preset, seed 1, 3 entries, wave groups cycle entry_1..3), barricade policy on",
+  "files": { "map.json": "small_s1.map.json", "waves.json": "small_s1.waves.json" },
+  "bot": { "tunables": { "barricade_max": 3 } }
+}
