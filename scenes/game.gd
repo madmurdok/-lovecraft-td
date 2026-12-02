@@ -51,6 +51,7 @@ var tower_panel: TowerPanel  ## tower view of side_panel
 var lighthouse_panel: LighthousePanel  ## LT-30: lighthouse view of side_panel
 var crew_panel: CrewPanel  ## LT-32 §4: crew view of side_panel (opened from the HUD)
 var monster_card: MonsterCard  ## LT-66 §5: monster view of side_panel (a night enemy click)
+var barricade_panel: BarricadePanel  ## LT-177: barricade view of side_panel (a channel click)
 var end_screen: EndScreen
 ## LT-135: what Game drives each view for. A view registers with the roles it serves, and
 ## Game calls every view of a role in registration order (see _register_views):
@@ -133,6 +134,7 @@ func _ready() -> void:
 	lighthouse_panel = side_panel.lighthouse_panel
 	crew_panel = side_panel.crew_panel
 	monster_card = side_panel.monster_card
+	barricade_panel = side_panel.barricade_panel
 	end_screen = EndScreen.new()
 	end_screen.name = "EndScreen"
 	ui.add_child(end_screen)
@@ -155,6 +157,8 @@ func _register_views() -> void:
 	register_view(lighthouse_panel, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
 	register_view(crew_panel, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
 	register_view(monster_card, ViewRole.EVENTS | ViewRole.CLOSE | ViewRole.STEPPED)
+	register_view(barricade_panel,
+		ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE | ViewRole.STEPPED)
 
 
 ## LT-135: appends `view` to every role in `roles` (a ViewRole bit mask), after the views
@@ -336,12 +340,26 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 		lighthouse_panel.open()
 	elif snapshot.tower_at(cell) != null:
 		tower_panel.open_for(snapshot.tower_at(cell).id)
+	elif BarricadePanel.barricade_on(snapshot, cell) != null:
+		barricade_panel.open_for(cell)  # LT-177: by night too, to watch its HP
+	elif snapshot.phase != SimEnums.Phase.WAVE and _barricade_channel(cell):
+		barricade_panel.open_for(cell)  # LT-177: build on an empty channel cell, by day
 	elif snapshot.map.is_buildable(cell) \
 			and (snapshot.phase != SimEnums.Phase.WAVE or sim.config.crew_on()):
 		picker.open_for(cell)  # LT-66 §2: by night only the reserve-post list (crew on)
 	else:
 		return
 	board.camera.reveal(snapshot.map.grid.centre(cell))  # LT-66 §6.1 auto-reveal
+
+
+## LT-177: whether `cell` is a channel cell the barricade view opens on: the sim's
+## can_build_barricade refuses it neither as "barricades off" nor as "not a channel" (nor
+## after the outcome). IN_FLOOR, the cap or gold still open it, to name the refusal.
+func _barricade_channel(cell: Vector2i) -> bool:
+	var r := reader.can_build_barricade(cell)
+	return r != SimCommand.CommandResult.NO_BARRICADES \
+		and r != SimCommand.CommandResult.NOT_A_CHANNEL \
+		and r != SimCommand.CommandResult.OUTCOME_REACHED
 
 
 ## LT-66 §4: a night click on a drawn enemy opens its monster card.

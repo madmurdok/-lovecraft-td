@@ -60,6 +60,18 @@ func deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult:
 	return game.commands.deploy(kind, cell)
 
 
+func build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
+	return game.commands.build_barricade(cell)
+
+
+func repair_barricade(id: int) -> SimCommand.CommandResult:
+	return game.commands.repair_barricade(id)
+
+
+func remove_barricade(id: int) -> SimCommand.CommandResult:
+	return game.commands.remove_barricade(id)
+
+
 func set_preview(range_cells: float, glyph: String, cast: String) -> void:
 	game.selection.set_preview(range_cells, glyph, cast)
 
