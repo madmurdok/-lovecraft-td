@@ -217,13 +217,14 @@ func _derive_path(r: ConfigReader) -> void:
 ## call of the provider, so `routes` / `path` stay empty on v2.
 func route_provider() -> RouteProvider:
 	if version >= 2:
-		return FieldRouteProvider.new(grid, lighthouse, _walk_mask(), entries, route_ids,
+		return FieldRouteProvider.new(grid, lighthouse, walk_mask(), entries, route_ids,
 			SimTime.UNITS_PER_CELL)
 	return FixedRouteProvider.new(routes, route_ids)
 
 
 ## LT-172: 1 per walkable cell index (Kind.PATH: `#`, `S`, `L`), 0 for ISLAND, ROCK, SEA.
-func _walk_mask() -> PackedByteArray:
+## LT-176: public, the barricade base field (BarricadeSystem) reads it too.
+func walk_mask() -> PackedByteArray:
 	var out := PackedByteArray()
 	out.resize(_kinds.size())
 	for i in _kinds.size():

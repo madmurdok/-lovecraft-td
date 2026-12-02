@@ -24,7 +24,7 @@ const SNAP_PROPS: Array[String] = ["enemies", "towers", "allies", "tick", "outco
 	"wave_index", "waves_total", "build_ticks_left", "gold", "relics", "sanity", "sanity_cap",
 	"sanity_state", "lighthouse_hp", "lighthouse_level", "night_luck", "oil",
 	"flare_ticks_left", "flare_cooldown_ticks", "map", "_enemy_by_id", "_tower_by_id",
-	"_tower_at"]
+	"_tower_at", "barricades", "barricade_cap"]
 const SCALARS: Array[String] = ["tick", "outcome", "phase", "wave_index", "waves_total",
 	"build_ticks_left", "gold", "sanity", "sanity_cap", "sanity_state", "lighthouse_hp",
 	"lighthouse_level", "night_luck", "oil", "flare_ticks_left", "flare_cooldown_ticks", "map"]

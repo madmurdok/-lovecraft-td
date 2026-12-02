@@ -61,3 +61,7 @@ var oil := 0
 var route_now: RoutePlan
 ## LT-109: route plan of the next wave, made at the build start; the day telegraph reads it.
 var route_next: RoutePlan
+## LT-176: standing barricades, id order (ids from next_id); a broken one leaves at once.
+## Written only by BarricadeSystem.
+var barricades: Array[SimBarricade] = []
+var barricade_at: Dictionary[Vector2i, int] = {}  ## LT-176: barricade cell -> barricade id

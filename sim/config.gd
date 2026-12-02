@@ -20,6 +20,7 @@ const ECONOMY_FILE := "economy.json"
 const SANITY_FILE := "sanity.json"
 const MAP_FILE := "map.json"
 const CREW_FILE := "crew.json"  ## LT-32: optional; absent = crew off
+const BARRICADES_FILE := "barricades.json"  ## LT-176: optional; absent = barricades off
 
 var towers: Dictionary[String, TowerDef] = {}
 var enemies: Dictionary[String, EnemyDef] = {}
@@ -30,6 +31,9 @@ var map: MapDef
 ## LT-32 §2.1: crew.json, or null when the file is absent. Parsed (and validated) also with
 ## `enabled: false`; read crew_on() for whether crew is in play.
 var crew: CrewConfig
+## LT-176: barricades.json, or null when the file is absent. Parsed (and validated) also with
+## `enabled: false`; read barricades_on() for whether barricades are in play.
+var barricades: BarricadeConfig
 
 
 ## Builds and validates a config from already-parsed file roots (LT-102: the file IO is
@@ -110,6 +114,7 @@ static func _sections() -> Array[Array]:
 		[SANITY_FILE, _parse_sanity, true],
 		[MAP_FILE, _parse_map, true],
 		[CREW_FILE, _parse_crew, false],  # LT-32: last, so the older files keep their error order
+		[BARRICADES_FILE, _parse_barricades, false],  # LT-176: last, same reason
 	]
 
 
@@ -181,6 +186,17 @@ static func _parse_crew(r: ConfigReader, root: Dictionary, c: GameConfig,
 	var tr: ConfigReader = ctx.get("towers_reader")
 	if tr != null and tr.errors.is_empty():
 		_check_crew(r, c)
+
+
+static func _parse_barricades(r: ConfigReader, root: Dictionary, c: GameConfig,
+		ctx: Dictionary) -> void:
+	c.barricades = BarricadeConfig.parse(r, root, ctx.get("enemy_ids", []))
+
+
+## LT-176: true when barricades.json is present and `enabled`; false when the file is absent
+## or `enabled: false`.
+func barricades_on() -> bool:
+	return barricades != null and barricades.enabled
 
 
 ## LT-32: true when crew.json is present and `enabled` (crew in play: hire, crewed builds,

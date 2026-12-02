@@ -9,6 +9,7 @@ extends RefCounted
 var enemies: Array[EnemyRecord] = []
 var towers: Array[TowerRecord] = []
 var allies: Array[AllyRecord] = []
+var barricades: Array[BarricadeRecord] = []  ## LT-176: standing barricades, id order
 
 # Scalars, copied from SimState.
 var tick := 0
@@ -28,6 +29,7 @@ var night_luck := 1.0
 var oil := 0
 var flare_ticks_left := 0
 var flare_cooldown_ticks := 0
+var barricade_cap := 0  ## LT-176: live barricades allowed now (0 when barricades are off)
 var map: MapDef  ## shared immutable config
 
 # Lookups, built once by index(). _enemy_by_id stays empty while `enemies` is in id order
@@ -53,6 +55,12 @@ func index(tower_cells: Dictionary[Vector2i, int], enemies_in_id_order := false)
 
 
 ## The live enemy `id`, or null.
+## LT-176: appends a record of barricade `b` (centre: its cell centre in cell units). Called by
+## Simulation.snapshot in id order; the record type stays in sim/view (G17).
+func add_barricade(b: SimBarricade, centre: Vector2) -> void:
+	barricades.append(BarricadeRecord.from_barricade(b, centre))
+
+
 func enemy(id: int) -> EnemyRecord:
 	if not _enemy_by_id.is_empty():
 		return _enemy_by_id.get(id)

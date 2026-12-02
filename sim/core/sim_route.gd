@@ -6,6 +6,8 @@ extends RefCounted
 var length: int = 0  ## total length in units
 var _points: PackedVector2Array = []  ## cell centres in cell units
 var _cumulative: PackedInt64Array = []  ## distance of each point from the start, in units
+## LT-176: cell -> its index in the route (routes are simple paths: each cell once).
+var _index: Dictionary[Vector2i, int] = {}
 
 
 ## Route through `cells` in order; each step's length is the grid distance between the
@@ -18,11 +20,19 @@ static func from_cells(grid: GridTopology, cells: Array[Vector2i]) -> SimRoute:
 	route._cumulative.resize(cells.size())
 	var total := 0
 	for i in cells.size():
+		route._index[cells[i]] = i
 		if i > 0:
 			total += roundi(grid.distance(cells[i - 1], cells[i]) * SimTime.UNITS_PER_CELL)
 		route._cumulative[i] = total
 	route.length = total
 	return route
+
+
+## LT-176: the distance of `cell`'s centre from the start, in units; -1 when `cell` is not on
+## the route.
+func distance_of(cell: Vector2i) -> int:
+	var i: int = _index.get(cell, -1)
+	return -1 if i < 0 else _cumulative[i]
 
 
 ## Straight two-point route (flyers): length is the rounded euclidean distance.

@@ -28,6 +28,7 @@ var _combat: CombatSystem
 var _ally: AllySystem
 var _spawn: SpawnSystem
 var _routes: RouteSystem  ## LT-109: writes state.route_now / route_next
+var _barricades: BarricadeSystem  ## LT-176: writes state.barricades / barricade_at
 var _traits: TraitSystem
 var _hallucinations := HallucinationSystem.new()
 
@@ -44,10 +45,13 @@ func _init(p_config: GameConfig, run_seed: int) -> void:
 	_crew = CrewSystem.new(_ctx, _economy)  # LT-32: the reserve (empty when crew is off)
 	_sanity = SanitySystem.new(_ctx, _economy)
 	_light = LightSystem.new(_ctx, _economy)
-	_routes = RouteSystem.new(_ctx)  # LT-109: the default plan, before any spawn
+	# LT-176: before Routes (its plans read the breach weight); emits, draws and ids nothing.
+	_barricades = BarricadeSystem.new(_ctx, _economy)
+	_routes = RouteSystem.new(_ctx, _barricades)  # LT-109: the default plan, before any spawn
 	# LT-82: Ally holds Combat; Combat spawns through method Callables (object id, no ref).
 	# LT-83: Combat holds Spawn (push_back); Spawn compacts allies through a method Callable.
 	_spawn = SpawnSystem.new(_ctx)
+	_spawn.set_barricades(_barricades)
 	_combat = CombatSystem.new(_ctx, _light, _sanity, _economy, _spawn)
 	_ally = AllySystem.new(_ctx, _combat)
 	_combat.set_ally_hooks(_ally.spawn, _ally.allies_of)
@@ -637,6 +641,7 @@ func on_dawn(n: int) -> int:
 	auto_restore_sanity()  # LT-13: exit rule auto_restore; regen above is 0 in madness
 	_crew.on_dawn()  # LT-32 Q4: posts leave, their men return to the reserve
 	_economy.end_same_day_refunds()  # LT-169: towers through the night sell at the sell ratio
+	_barricades.on_dawn()  # LT-176: barricades through the night refund at the sell ratio
 	return bonus
 
 
@@ -727,6 +732,66 @@ func crew_reserve() -> Dictionary:
 
 func post_def(kind: String) -> TowerDef:
 	return _crew.post_def(kind)
+
+
+# --- LT-176: barricades (BarricadeSystem forwarders) --------------------------------------
+# Every OK build / repair / remove re-plans the next wave's routes (LT-18 §3.1 a); all three
+# are day only, so the frozen route_now never changes at night.
+
+func barricades_on() -> bool:
+	return _barricades.barricades_on()
+
+
+func barricade_cost() -> int:
+	return _barricades.cost()
+
+
+func barricade_cap() -> int:
+	return _barricades.cap()
+
+
+## Pro rata repair price of barricade `id`; 0 when there is no such barricade.
+func repair_cost_of(id: int) -> int:
+	var b := _barricades.barricade_by_id(id)
+	return 0 if b == null else _barricades.repair_cost(b)
+
+
+## Remove refund of barricade `id`; 0 when there is no such barricade.
+func remove_refund_of(id: int) -> int:
+	var b := _barricades.barricade_by_id(id)
+	return 0 if b == null else _barricades.remove_refund(b)
+
+
+func can_build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
+	return _barricades.can_build_barricade(cell)
+
+
+func build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
+	return _replan_after(_barricades.build_barricade(cell))
+
+
+func can_repair_barricade(id: int) -> SimCommand.CommandResult:
+	return _barricades.can_repair_barricade(id)
+
+
+func repair_barricade(id: int) -> SimCommand.CommandResult:
+	return _replan_after(_barricades.repair_barricade(id))
+
+
+func can_remove_barricade(id: int) -> SimCommand.CommandResult:
+	return _barricades.can_remove_barricade(id)
+
+
+func remove_barricade(id: int) -> SimCommand.CommandResult:
+	return _replan_after(_barricades.remove_barricade(id))
+
+
+## After an OK barricade command: plan wave wave_index + 1 again (in BUILD the wave the build
+## start planned), so route_next reads the new breach weight. Returns `result`.
+func _replan_after(result: SimCommand.CommandResult) -> SimCommand.CommandResult:
+	if result == SimCommand.CommandResult.OK:
+		_routes.plan_next(state.wave_index + 1)
+	return result
 
 
 ## 1.0 without a WaveDirector (the director is the facade's, so it is passed in).
@@ -872,6 +937,9 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	snap.flare_ticks_left = state.flare_ticks_left
 	snap.flare_cooldown_ticks = state.flare_cooldown_ticks
 	snap.map = state.map
+	for b in state.barricades:
+		snap.add_barricade(b, state.map.grid.centre(b.cell))
+	snap.barricade_cap = _barricades.cap()
 	snap.index(state.tower_at, in_order)
 	return snap
 

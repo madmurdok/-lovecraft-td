@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "cost": 40,
+  "hp": 100,
+  "weight_cells": 8,
+  "water_weight_cells": 4,
+  "max_count": 3,
+  "per_lighthouse_level": 1,
+  "floor_cells": 6,
+  "breach": { "default": 1.0, "hybrid": 2.0, "shoggoth": 4.0 }
+}

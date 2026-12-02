@@ -10,6 +10,7 @@ const R2 := SimCommand.CommandResult
 const SIGN := "elder_sign"
 const NECRO := "necronomicon_reader"
 const RIFLE := "rifleman"
+const BARRICADE := Vector2i(2, 0)  ## LT-176: _ready_sim's barricade (path cell, outside the floor)
 
 
 # --- helpers ---------------------------------------------------------------------------
@@ -316,11 +317,23 @@ func _crew_on(sim: Simulation) -> void:
 	assert_bool(sim.config.crew_on()).is_true()
 
 
+## LT-176: barricades on for a test sim (the wsim config has no barricades.json): the shipped
+## data/barricades.json, parsed into the sim's own config.
+func _barricades_on(sim: Simulation) -> void:
+	var root: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://data/barricades.json"))
+	var r := ConfigReader.new("barricades.json")
+	sim.config.barricades = BarricadeConfig.parse(r, root, sim.config.enemies.keys())
+	assert_array(r.errors).is_empty()
+	assert_bool(sim.config.barricades_on()).is_true()
+
+
 func _twin() -> Array:
 	var pair: Array = []
 	for i in 2:
 		var sim := wsim([[group("deep_one", 1)]], 5)
 		_crew_on(sim)
+		_barricades_on(sim)
 		sim.state.gold = 100000
 		sim.state.relics["star_stone"] = 2
 		sim.config.sanity.madness.exit_rule = "buyout"
@@ -477,7 +490,8 @@ func test_unknown_command_is_a_distinct_result() -> void:
 	assert_int(R2.UNKNOWN_COMMAND).is_equal(R2.NO_RELICS + 1)
 	assert_int(R2.BAD_ARGS).is_equal(R2.UNKNOWN_COMMAND + 1)
 	assert_int(R2.NOT_NIGHT).is_equal(R2.BAD_ARGS + 1)
-	assert_int(R2.NOT_A_TOWER).is_equal(R2.size() - 1)  # LT-32 appended NO_CREW, RESERVE_SHORT, NOT_A_TOWER
+	assert_int(R2.NO_BARRICADES).is_equal(R2.NOT_A_TOWER + 1)  # LT-176 appended six
+	assert_int(R2.FULL_HP).is_equal(R2.size() - 1)
 	assert_int(R2.NO_CREW).is_equal(R2.OIL_FULL + 1)
 	assert_int(R2.OK).is_equal(0)
 
@@ -505,11 +519,18 @@ const BAD_ENTRIES := {
 	"hire": [[0, "hire"], [0, "hire", 1], [0, "hire", "rifleman", 1]],
 	"deploy": [[0, "deploy"], [0, "deploy", "rifleman"], [0, "deploy", "rifleman", Vector2(3, 1)],
 		[0, "deploy", 1, Vector2i(3, 1)], [0, "deploy", "rifleman", Vector2i(3, 1), 1]],
+	"build_barricade": [[0, "build_barricade"], [0, "build_barricade", Vector2(3, 0)],
+		[0, "build_barricade", Vector2i(3, 0), 1]],
+	"repair_barricade": [[0, "repair_barricade"], [0, "repair_barricade", "1"],
+		[0, "repair_barricade", 1, 2]],
+	"remove_barricade": [[0, "remove_barricade"], [0, "remove_barricade", 1.0],
+		[0, "remove_barricade", null]],
 }
 
 
 ## A sim where every well-formed command could apply: gold, relics, a tower (id known),
-## exit rule "buyout" and the player in MADNESS.
+## exit rule "buyout" and the player in MADNESS. LT-176: barricades on and one at half HP on
+## BARRICADE (id third), so repair and remove could apply.
 func _ready_sim() -> Array:
 	var sim := wsim([[group("deep_one", 1)]], 5)
 	sim.state.gold = 100000
@@ -519,13 +540,17 @@ func _ready_sim() -> Array:
 	var t := build(sim, RIFLE, Vector2i(5, 1))
 	_crew_on(sim)  # after the build: the tower is uncrewed; two riflemen wait in the reserve
 	sim.state.crew["rifleman"] = 2
+	_barricades_on(sim)
+	assert_int(sim.build_barricade(BARRICADE)).is_equal(R2.OK)
+	var bid: int = sim.state.barricade_at[BARRICADE]
+	sim.state.barricades[0].hp = sim.state.barricades[0].max_hp / 2.0
 	sim.drain_events()
 	# LT-30: a day sim, so upgrade_lighthouse and buy_oil would apply; fire_flare (night
 	# only) gets its own night sim in the bad-args test.
 	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(sim.can_buy_oil()).is_equal(R2.OK)
 	assert_int(sim.can_upgrade_lighthouse()).is_equal(R2.OK)
-	return [sim, t.id]
+	return [sim, t.id, bid]
 
 
 func test_bad_entries_cover_every_replayable_command() -> void:
@@ -666,7 +691,7 @@ func test_commands_keys_are_the_names_log_command_writes() -> void:
 	var want: Array = CommandTable.COMMANDS.keys()
 	want.sort()
 	assert_array(want).is_equal(got)
-	assert_int(want.size()).is_equal(14)
+	assert_int(want.size()).is_equal(17)  # LT-176: + three barricade commands
 
 
 ## Each entry: exactly the four fields; args a list of Variant types; text a String; can and
@@ -703,7 +728,7 @@ func test_every_command_entry_is_well_formed() -> void:
 
 ## The args each command is tried with in the can/apply test: a valid call and, for the
 ## commands with a target, one naming a missing target or an occupied cell.
-func _calls(tid: int) -> Array:
+func _calls(tid: int, bid := -1) -> Array:
 	return [["build", [RIFLE, Vector2i(6, 1)]], ["build", [RIFLE, Vector2i(5, 1)]],
 		["sell", [tid]], ["sell", [9999]], ["upgrade", [tid, ""]], ["upgrade", [9999, ""]],
 		["set_target_priority", [tid, "strongest"]], ["set_target_priority", [9999, "strongest"]],
@@ -711,7 +736,10 @@ func _calls(tid: int) -> Array:
 		["sell_relics", ["no_such_relic"]], ["debug_set_sanity", [12.0]],
 		["upgrade_lighthouse", []], ["buy_oil", []], ["fire_flare", []], ["debug_end_night", []],
 		["hire", [RIFLE]], ["hire", ["no_such_kind"]],
-		["deploy", [RIFLE, Vector2i(9, 1)]], ["deploy", [RIFLE, Vector2i(5, 1)]]]
+		["deploy", [RIFLE, Vector2i(9, 1)]], ["deploy", [RIFLE, Vector2i(5, 1)]],
+		["build_barricade", [Vector2i(3, 0)]], ["build_barricade", [BARRICADE]],
+		["repair_barricade", [bid]], ["repair_barricade", [9999]],
+		["remove_barricade", [bid]], ["remove_barricade", [9999]]]
 
 
 ## A fresh _ready_sim in condition `st`: day, night (wave called), over (run lost), poor (no
@@ -745,7 +773,7 @@ func test_can_and_apply_agree_for_every_command() -> void:
 		for i in _calls(-1).size():
 			var p := _sim_in(st)
 			var sim: Simulation = p[0]
-			var call: Array = _calls(p[1])[i]
+			var call: Array = _calls(p[1], p[2])[i]
 			var args: Array = call[1]
 			var cmd: String = call[0]
 			var e: Dictionary = CommandTable.COMMANDS[cmd]
@@ -802,7 +830,7 @@ func _issued_same_as_direct(pair: Array, name: String, args: Array, direct: Call
 		.is_equal(pair[1].state.command_log)
 
 
-## All 14 commands, OK and refused, through issue == the named method.
+## All 17 commands, OK and refused, through issue == the named method.
 func test_issue_equals_the_direct_call_for_every_command() -> void:
 	var p := _twin()
 	for s: Simulation in p:
@@ -843,6 +871,23 @@ func test_issue_equals_the_direct_call_for_every_command() -> void:
 		return s.hire("no_such_kind"))  # NO_CREW on both
 	_issued_same_as_direct(p, "deploy", [RIFLE, Vector2i(9, 1)], func(s: Simulation) -> int:
 		return s.deploy(RIFLE, Vector2i(9, 1)))  # NOT_NIGHT on both
+	# LT-176: build (OK, then OCCUPIED), repair a half-HP one, remove it (then gone).
+	var bc := Vector2i(3, 0)
+	_issued_same_as_direct(p, "build_barricade", [bc], func(s: Simulation) -> int:
+		return s.build_barricade(bc))
+	_issued_same_as_direct(p, "build_barricade", [bc], func(s: Simulation) -> int:
+		return s.build_barricade(bc))  # occupied on both
+	var bid: int = p[0].state.barricade_at[bc]
+	for s: Simulation in p:
+		s.state.barricades[0].hp = s.state.barricades[0].max_hp / 2.0
+	_issued_same_as_direct(p, "repair_barricade", [bid], func(s: Simulation) -> int:
+		return s.repair_barricade(bid))
+	_issued_same_as_direct(p, "repair_barricade", [bid], func(s: Simulation) -> int:
+		return s.repair_barricade(bid))  # FULL_HP on both
+	_issued_same_as_direct(p, "remove_barricade", [bid], func(s: Simulation) -> int:
+		return s.remove_barricade(bid))
+	_issued_same_as_direct(p, "remove_barricade", [bid], func(s: Simulation) -> int:
+		return s.remove_barricade(bid))  # gone on both
 	_issued_same_as_direct(p, "call_wave", [], func(s: Simulation) -> int: return s.call_wave())
 	_issued_same_as_direct(p, "hire", [RIFLE], func(s: Simulation) -> int: return s.hire(RIFLE))
 	_issued_same_as_direct(p, "deploy", [RIFLE, Vector2i(9, 1)], func(s: Simulation) -> int:
