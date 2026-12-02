@@ -27,4 +27,11 @@ const COMMANDS: Dictionary[String, Dictionary] = {
 	"hire": {"args": [TYPE_STRING], "can": &"can_hire", "apply": &"hire", "text": "hire"},
 	"deploy": {"args": [TYPE_STRING, TYPE_VECTOR2I], "can": &"can_deploy", "apply": &"deploy",
 		"text": "deploy"},
+	# LT-176: barricades (BarricadeSystem through Simulation forwarders)
+	"build_barricade": {"args": [TYPE_VECTOR2I], "can": &"can_build_barricade",
+		"apply": &"build_barricade", "text": ""},
+	"repair_barricade": {"args": [TYPE_INT], "can": &"can_repair_barricade",
+		"apply": &"repair_barricade", "text": ""},
+	"remove_barricade": {"args": [TYPE_INT], "can": &"can_remove_barricade",
+		"apply": &"remove_barricade", "text": ""},
 }

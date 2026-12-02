@@ -6,7 +6,9 @@ extends RefCounted
 ## by the sim facade, which orders the step slots and forwards the public names. Combat holds
 ## this system (push_back). Spawn needs no system of its own except the allied units' slot-8
 ## compaction, which the facade wires through a method Callable (set_ally_compact; it keeps
-## the object id, not a reference, so there is no RefCounted cycle).
+## the object id, not a reference, so there is no RefCounted cycle). LT-176: ground walkers
+## stop before a standing barricade on their route and breach it (BarricadeSystem, set by the
+## facade; none in a bare-system test).
 
 var _ctx: SimContext
 var _state: SimState
@@ -31,6 +33,8 @@ var _compact_allies: Callable
 var _pack_queue: Array = []
 ## LT-106: the trait API, set by the facade once (set_trait_host).
 var _host: TraitHost
+## LT-176: stop_for / hit / breach_dps; null = no barricades (set_barricades).
+var _barricades: BarricadeSystem
 
 
 func _init(ctx: SimContext) -> void:
@@ -47,6 +51,11 @@ func set_ally_compact(compact_allies: Callable) -> void:
 ## The facade wires the trait API once (LT-106), before the first spawn.
 func set_trait_host(host: TraitHost) -> void:
 	_host = host
+
+
+## The facade wires the barricades once (LT-176); null leaves move() barricade-free.
+func set_barricades(b: BarricadeSystem) -> void:
+	_barricades = b
 
 
 ## Spawns `def_id` at the start of route `route_id` ("" = the plan's default route; LT-109)
@@ -199,14 +208,28 @@ func _wave_mults() -> Array[float]:
 	return [w.hp_mult, w.speed_mult]
 
 
-## Slot 3: every live enemy walks one tick along its route.
+## Slot 3: every live enemy walks one tick along its route. LT-176 §3: a ground walker stops
+## at the nearest standing barricade ahead on its route (BarricadeSystem.stop_for); one that
+## stands there with a step > 0 (not held or stunned) and is real breaches it for
+## breach_dps x DT (fakes stop but deal nothing, LT-18 Q8). A barricade broken here is gone
+## for the enemies after this one in the loop. With no barricade standing the check is
+## skipped, so the arithmetic is the pre-LT-176 one.
 func move() -> void:
 	for e in _state.enemies:
 		if not e.is_live():
 			continue
 		e.prev_distance = e.distance
 		var step_units := roundi(e.base_units_per_tick * e.speed_mult)
+		if _barricades == null or _state.barricades.is_empty() or e.def.flying:
+			e.distance = clampi(e.distance + step_units, 0, e.route.length)
+			continue
+		var stop := _barricades.stop_for(e)
 		e.distance = clampi(e.distance + step_units, 0, e.route.length)
+		if stop.y == 0:
+			continue
+		e.distance = mini(e.distance, stop.x)
+		if e.distance == stop.x and step_units > 0 and not e.is_fake:
+			_barricades.hit(stop.y, _barricades.breach_dps(e.def) * SimTime.DT, e.id)
 
 
 ## LT-29 P5: moves `e` `cells` back along its own route (path walkers along the path,

@@ -29,7 +29,8 @@ func _file_order(r: ConfigLoadResult) -> Array[String]:
 
 
 func test_registry_lists_every_config_file_once_in_load_order() -> void:
-	assert_array(_registry_files()).contains_exactly([E, T, W, EC, S, M, "crew.json"])
+	assert_array(_registry_files()).contains_exactly([E, T, W, EC, S, M, "crew.json",
+		"barricades.json"])
 
 
 func test_errors_follow_registry_order_across_all_six_files() -> void:
@@ -41,7 +42,8 @@ func test_errors_follow_registry_order_across_all_six_files() -> void:
 	var r := ConfigLoader.load_dir(dir)
 	assert_bool(r.ok).is_false()
 	assert_object(r.config).is_null()
-	# crew.json (LT-32) is the optional seventh row and is not in make_dir's copy.
+	# crew.json (LT-32) and barricades.json (LT-176) are the optional seventh and eighth rows
+	# and are not in make_dir's copy.
 	assert_array(_file_order(r)).contains_exactly(_registry_files().filter(
 		func(f: String) -> bool: return FILES.has(f)))
 	for e in r.errors:
@@ -77,7 +79,7 @@ func test_drops_cross_check_skipped_when_economy_is_broken() -> void:
 func test_missing_required_file_keeps_old_error_text() -> void:
 	for row: Array in GameConfig._sections():
 		if not row[1 + 1]:
-			continue  # optional rows (crew.json, LT-32) may be absent
+			continue  # optional rows (crew.json LT-32, barricades.json LT-176) may be absent
 		var f: String = row[0]
 		var dir := make_dir()
 		DirAccess.remove_absolute(dir.path_join(f))

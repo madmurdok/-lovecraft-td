@@ -35,6 +35,12 @@ const TEXT := {
 	SimCommand.CommandResult.NO_CREW: "no crew for this",
 	SimCommand.CommandResult.RESERVE_SHORT: "not enough crew",
 	SimCommand.CommandResult.NOT_A_TOWER: "a post, not a tower",
+	SimCommand.CommandResult.NO_BARRICADES: GENERIC,
+	SimCommand.CommandResult.NOT_A_CHANNEL: "not a channel",
+	SimCommand.CommandResult.IN_FLOOR: "too close to the lighthouse",
+	SimCommand.CommandResult.BARRICADE_CAP: "barricade limit reached",
+	SimCommand.CommandResult.NO_SUCH_BARRICADE: "barricade is gone",
+	SimCommand.CommandResult.FULL_HP: "not damaged",
 }
 
 ## LT-107: per-command overrides of TEXT, {CommandTable.COMMANDS[cmd].text: {CommandResult: text}}.

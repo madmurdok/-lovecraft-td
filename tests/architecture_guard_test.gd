@@ -794,7 +794,9 @@ func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
 ## LT-147: SimDriver forwards its tool's drain (the tool stays the one consumer).
 const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 ## LT-174: ROUTE_PLANNED is consumed by the board's RouteLayer (LT-172 pinned it here until then).
-const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
+## LT-176: the BARRICADE_* events stay pinned until the barricade view (LT-177) consumes them.
+const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE",
+	"BARRICADE_BUILT", "BARRICADE_REPAIRED", "BARRICADE_REMOVED", "BARRICADE_BROKEN"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
 const G6_REFRESH := "\\b(hud|picker|tower_panel|lighthouse_panel)\\.refresh\\(\\)"
@@ -1007,6 +1009,8 @@ const G4B_OWNERS := {
 	"towers": ["core/simulation.gd", "core/systems/crew_system.gd"],  # LT-32: posts
 	"tower_at": ["core/simulation.gd", "core/systems/crew_system.gd"],
 	"crew": ["core/systems/crew_system.gd"],
+	"barricades": ["core/systems/barricade_system.gd"],  # LT-176
+	"barricade_at": ["core/systems/barricade_system.gd"],
 	"route_now": ["core/systems/route_system.gd"],  # LT-109
 	"route_next": ["core/systems/route_system.gd"],
 }

@@ -99,7 +99,7 @@ func _gd_files(dir: String) -> Array[String]:
 # --- LT-107: per-command overrides (BY_COMMAND) ----------------------------------------------
 
 func test_reason_with_any_existing_command_equals_the_shared_text() -> void:
-	assert_int(CommandTable.COMMANDS.size()).is_equal(14)
+	assert_int(CommandTable.COMMANDS.size()).is_equal(17)  # LT-176: + three barricade commands
 	for cmd: String in CommandTable.COMMANDS:
 		for name: String in R.keys():
 			var over: Dictionary = CommandText.BY_COMMAND.get(cmd, {})
