@@ -54,13 +54,13 @@ func index(tower_cells: Dictionary[Vector2i, int], enemies_in_id_order := false)
 			_tower_at[cell] = t
 
 
-## The live enemy `id`, or null.
 ## LT-176: appends a record of barricade `b` (centre: its cell centre in cell units). Called by
 ## Simulation.snapshot in id order; the record type stays in sim/view (G17).
 func add_barricade(b: SimBarricade, centre: Vector2) -> void:
 	barricades.append(BarricadeRecord.from_barricade(b, centre))
 
 
+## The live enemy `id`, or null.
 func enemy(id: int) -> EnemyRecord:
 	if not _enemy_by_id.is_empty():
 		return _enemy_by_id.get(id)
