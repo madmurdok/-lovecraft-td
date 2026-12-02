@@ -8,7 +8,8 @@ extends VBoxContainer
 ## remove_refund_of), never from a rule copied here (G1).
 ## LT-78: a field group is rebuilt only when a sim event marks it (REFRESH_ON, flush);
 ## refresh() syncs every group on open. Night breaches lower the HP every tick with no event,
-## so on_stepped re-reads the head while a barricade is shown (only when its text changed).
+## so on_stepped re-reads the view while a barricade is shown (only when its HP text changed):
+## the head and the buttons, whose repair price, refund and FULL_HP refusal follow the HP.
 ## `visible` is "the barricade view is shown"; SidePanel shows its idle text otherwise.
 
 const TITLE_TEXT := "Barricade"
@@ -125,13 +126,14 @@ func flush() -> void:
 
 
 ## Game.advance, on frames with sim steps: a breach lowers HP with no event, so the head is
-## re-read while a barricade is shown, and rebuilt only when its text changed.
+## re-read while a barricade is shown, and rebuilt only when its text changed; the buttons
+## too, as the repair price, the refund and the FULL_HP refusal follow the HP.
 func on_stepped() -> void:
 	if not visible or barricade_id == 0:
 		return
 	var b := barricade_by_id(ctx.snapshot, barricade_id)
 	if b == null or not stats_label.text.begins_with(hp_text(b)):
-		_rebuild(G_HEAD)
+		_rebuild(G_ALL)
 
 
 func _rebuild(mask: int) -> void:
