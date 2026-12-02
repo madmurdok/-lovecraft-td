@@ -29,6 +29,7 @@ var _ally: AllySystem
 var _spawn: SpawnSystem
 var _routes: RouteSystem  ## LT-109: writes state.route_now / route_next
 var _barricades: BarricadeSystem  ## LT-176: writes state.barricades / barricade_at
+var _flood: FloodSystem  ## LT-179: writes state.flood_*
 var _traits: TraitSystem
 var _hallucinations := HallucinationSystem.new()
 
@@ -52,6 +53,7 @@ func _init(p_config: GameConfig, run_seed: int) -> void:
 	# LT-83: Combat holds Spawn (push_back); Spawn compacts allies through a method Callable.
 	_spawn = SpawnSystem.new(_ctx)
 	_spawn.set_barricades(_barricades)
+	_flood = FloodSystem.new(_ctx, _barricades, _spawn)  # LT-179: emits, draws, ids nothing
 	_combat = CombatSystem.new(_ctx, _light, _sanity, _economy, _spawn)
 	_ally = AllySystem.new(_ctx, _combat)
 	_combat.set_ally_hooks(_ally.spawn, _ally.allies_of)
@@ -642,6 +644,7 @@ func on_dawn(n: int) -> int:
 	_crew.on_dawn()  # LT-32 Q4: posts leave, their men return to the reserve
 	_economy.end_same_day_refunds()  # LT-169: towers through the night sell at the sell ratio
 	_barricades.on_dawn()  # LT-176: barricades through the night refund at the sell ratio
+	_flood.on_dawn()  # LT-179: a flood still up recedes (cut)
 	return bonus
 
 
@@ -651,6 +654,7 @@ func on_dawn(n: int) -> int:
 ## ROUTE_PLANNED (LT-172), on a v1 map nothing.
 func on_build_start(next_wave: int) -> void:
 	_routes.plan_next(next_wave)
+	_flood.plan_preview(next_wave)  # LT-179: the day's flood preview (no event, no draw)
 
 
 ## LT-109 wave-start hook: the wave director calls it when a wave starts (timer or call_wave),
@@ -658,6 +662,33 @@ func on_build_start(next_wave: int) -> void:
 ## spawns read (state.route_now).
 func on_wave_start() -> void:
 	_routes.freeze()
+	_flood.on_wave_start()  # LT-179: the day's flood preview is the wave's flood (Q4)
+
+
+## LT-179: the flood cells in take order (a copy). BUILD: the set wave wave_index + 1 would
+## flood with the standing barricades; WAVE: the set frozen at the wave start; empty when
+## that wave has no flood, or in NONE / DONE. Pure (no draw, no event).
+func flood_preview() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	match state.phase:
+		SimEnums.Phase.BUILD:
+			return _flood.preview_cells()
+		SimEnums.Phase.WAVE:
+			out.assign(state.flood_cells)
+	return out
+
+
+## LT-179: WaveDirector's flood hooks (FloodSystem.step / pending / debug_skip).
+func flood_step(wave_tick: int) -> void:
+	_flood.step(wave_tick)
+
+
+func flood_pending() -> bool:
+	return _flood.pending()
+
+
+func flood_debug_skip() -> void:
+	_flood.debug_skip()
 
 
 ## LT-172 (LT-18 §3): the routes the next wave's groups use (_planned_ids), one
@@ -791,6 +822,7 @@ func remove_barricade(id: int) -> SimCommand.CommandResult:
 func _replan_after(result: SimCommand.CommandResult) -> SimCommand.CommandResult:
 	if result == SimCommand.CommandResult.OK:
 		_routes.plan_next(state.wave_index + 1)
+		_flood.plan_preview(state.wave_index + 1)  # LT-179: the water weight changed too
 	return result
 
 
@@ -940,8 +972,27 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	for b in state.barricades:
 		snap.add_barricade(b, state.map.grid.centre(b.cell))
 	snap.barricade_cap = _barricades.cap()
+	if state.phase == SimEnums.Phase.BUILD:
+		snap.flood_forecast = flood_preview()
+	snap.flood_cells = state.flood_cells
+	snap.flood_bands = state.flood_bands
+	snap.flood_phase = state.flood_phase
+	snap.flood_progress = _flood_progress()
 	snap.index(state.tower_at, in_order)
 	return snap
+
+
+## LT-179: how far the flood is up, 0..1: RISING elapsed / ticks, FALLING 1 - elapsed / ticks
+## (1.0 while ticks is 0); 0 in NONE / PENDING.
+func _flood_progress() -> float:
+	var ticks := state.flood_phase_ticks
+	var elapsed := float(state.tick - state.flood_phase_tick)
+	match state.flood_phase:
+		SimEnums.FloodPhase.RISING:
+			return 1.0 if ticks == 0 else clampf(elapsed / ticks, 0.0, 1.0)
+		SimEnums.FloodPhase.FALLING:
+			return 1.0 if ticks == 0 else clampf(1.0 - elapsed / ticks, 0.0, 1.0)
+	return 0.0
 
 
 func spawn_ally(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,

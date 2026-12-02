@@ -9,3 +9,6 @@ enum Phase {NONE, BUILD, WAVE, DONE}
 ## Sanity thresholds, sanest first (GDD §5.3; sanity.json `thresholds`). Derived from
 ## `sanity` by Simulation.sanity_state_for; MADNESS only at exactly 0 (LT-10).
 enum SanityState {LUCID, WHISPERS, FRAYING, MADNESS}
+## LT-179: the current wave's flood. NONE = no flood (or the water is gone); PENDING = the
+## set is frozen, the rise has not started; RISING up to the peak; FALLING after it.
+enum FloodPhase {NONE, PENDING, RISING, FALLING}

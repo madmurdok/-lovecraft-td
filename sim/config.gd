@@ -122,7 +122,7 @@ static func _sections() -> Array[Array]:
 ## `func(c: GameConfig) -> Array[String]` (formatted errors) and must cope with a section
 ## that is null (missing or broken).
 static func _cross_checks() -> Array[Callable]:
-	return [_check_drops, _check_routes]
+	return [_check_drops, _check_routes, _check_flood]  # LT-179: last, older errors keep their order
 
 
 static func _parse_enemies(r: ConfigReader, root: Dictionary, c: GameConfig,
@@ -270,6 +270,24 @@ static func _check_routes(c: GameConfig) -> Array[String]:
 			elif not c.map.route_ids.has(route):
 				r.error(path, "unknown route \"%s\" (map routes: %s)"
 					% [route, ", ".join(c.map.route_ids)])
+	return r.errors
+
+
+## LT-179 cross-file check: a wave with a `flood` block needs a walking "deep_one" (its Deep
+## Ones walk a field route; a missing one is reported by WavesConfig.Flood.parse). Reported in
+## waves.json at waves[i].flood. Skipped when waves.json failed. Returns the errors.
+static func _check_flood(c: GameConfig) -> Array[String]:
+	var r := ConfigReader.new(WAVES_FILE)
+	if c.waves == null:
+		return r.errors
+	var def: EnemyDef = c.enemies.get(WavesConfig.Flood.ENEMY)
+	if def == null or not def.flying:
+		return r.errors
+	for i in c.waves.waves.size():
+		if c.waves.waves[i].flood != null:
+			r.error(ConfigReader.join(ConfigReader.index("waves", i), "flood"),
+				"enemy \"%s\" must not be flying (it walks a field route)"
+				% WavesConfig.Flood.ENEMY)
 	return r.errors
 
 
