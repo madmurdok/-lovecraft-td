@@ -795,9 +795,8 @@ func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
 const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 ## LT-174: ROUTE_PLANNED is consumed by the board's RouteLayer (LT-172 pinned it here until then).
 ## LT-177: the BARRICADE_* events (pinned by LT-176) are consumed by the BarricadePanel.
-## LT-179: the FLOOD_* events stay pinned until the flood view (LT-180) consumes them.
-const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE",
-	"FLOOD_RISING", "FLOOD_PEAK", "FLOOD_RECEDED"]
+## LT-180: the FLOOD_* events (pinned by LT-179) are consumed by the board's FloodLayer.
+const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
 const G6_REFRESH := "\\b(hud|picker|tower_panel|lighthouse_panel)\\.refresh\\(\\)"
