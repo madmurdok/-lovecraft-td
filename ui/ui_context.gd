@@ -61,6 +61,9 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func fire_flare() -> SimCommand.CommandResult
 @abstract func upgrade_lighthouse() -> SimCommand.CommandResult
 @abstract func buy_flare_oil() -> SimCommand.CommandResult
+@abstract func build_barricade(cell: Vector2i) -> SimCommand.CommandResult  ## LT-177
+@abstract func repair_barricade(id: int) -> SimCommand.CommandResult  ## LT-177
+@abstract func remove_barricade(id: int) -> SimCommand.CommandResult  ## LT-177
 
 
 # Views (LT-135's registry stays on the Game; widgets never register themselves).

@@ -6,7 +6,9 @@ extends RefCounted
 ## by the sim facade, which orders the step slots and forwards the public names. Combat holds
 ## this system (push_back). Spawn needs no system of its own except the allied units' slot-8
 ## compaction, which the facade wires through a method Callable (set_ally_compact; it keeps
-## the object id, not a reference, so there is no RefCounted cycle).
+## the object id, not a reference, so there is no RefCounted cycle). LT-176: ground walkers
+## stop before a standing barricade on their route and breach it (BarricadeSystem, set by the
+## facade; none in a bare-system test).
 
 var _ctx: SimContext
 var _state: SimState
@@ -31,6 +33,8 @@ var _compact_allies: Callable
 var _pack_queue: Array = []
 ## LT-106: the trait API, set by the facade once (set_trait_host).
 var _host: TraitHost
+## LT-176: stop_for / hit / breach_dps; null = no barricades (set_barricades).
+var _barricades: BarricadeSystem
 
 
 func _init(ctx: SimContext) -> void:
@@ -49,6 +53,11 @@ func set_trait_host(host: TraitHost) -> void:
 	_host = host
 
 
+## The facade wires the barricades once (LT-176); null leaves move() barricade-free.
+func set_barricades(b: BarricadeSystem) -> void:
+	_barricades = b
+
+
 ## Spawns `def_id` at the start of route `route_id` ("" = the plan's default route; LT-109)
 ## (one spawn event). LT-106: a `pack` enemy's
 ## PackTrait.on_spawn then rolls min..max members (on SPAWN, or SANITY for a fake, LT-12 §2)
@@ -63,6 +72,23 @@ func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
 		push_error("Simulation.spawn_enemy: unknown enemy \"%s\"" % def_id)
 		return 0
 	return _enter(_config.enemies[def_id], is_fake, 0, true, route_id)
+
+
+## LT-179: one flood Deep One (any `def_id`) enters at the first of `cells` and walks them to
+## L (route id FloodRules.ROUTE_ID); empty `cells` = the start of the plan's default route
+## (§5 Q5). `from_event` false: no pack roll, no SPAWN draw. Same guards and return as
+## spawn_enemy.
+func spawn_on_cells(def_id: String, cells: Array[Vector2i]) -> int:
+	if _state.outcome != SimEnums.Outcome.NONE:
+		return 0
+	if not _config.enemies.has(def_id):
+		push_error("Simulation.spawn_on_cells: unknown enemy \"%s\"" % def_id)
+		return 0
+	var def: EnemyDef = _config.enemies[def_id]
+	if cells.is_empty():
+		return _enter(def, false, 0, false, "")
+	return _enter(def, false, 0, false, FloodRules.ROUTE_ID,
+		SimRoute.from_cells(_config.map.grid, cells))
 
 
 ## LT-63 / LT-106 (TraitHost.queue_pack_member): one pack member enters at `due_tick` with
@@ -111,9 +137,10 @@ func clear_pack_queue() -> void:
 ## member); returns that id. LT-111: HP and base speed are scaled by the current
 ## wave's hp_mult / speed_mult (fakes and queued pack members alike); base_max_hp keeps
 ## def.hp for the HP caps. Unconditional multiply: x 1.0 is exact, so absent fields
-## change nothing.
+## change nothing. LT-179: a given `route` (a flood Deep One's) is taken as is with
+## `route_id`, no plan lookup and no cache.
 func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
-		route_id: String) -> int:
+		route_id: String, route: SimRoute = null) -> int:
 	var m := _wave_mults()
 	var e := SimEnemy.new()
 	e.id = _ctx.next_id()
@@ -131,8 +158,12 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 	var units := SimTime.units_per_tick(def.speed * m[1])
 	e.base_units_per_tick = maxi(units, mini(SimTime.units_per_tick(def.speed), 1))
 	# Flyers start at their route's start too (owner decision, §7 Q3) and fly straight to L.
-	e.route_id = _resolve_route_id(route_id)
-	e.route = _route_for(e.route_id, def.flying)
+	if route != null:
+		e.route_id = route_id
+		e.route = route
+	else:
+		e.route_id = _resolve_route_id(route_id)
+		e.route = _route_for(e.route_id, def.flying)
 	_state.enemies.append(e)
 	_ctx.emit(SimEvent.Type.SPAWNED, e.id, {"def": def.id})
 	if def.hooks & EnemyTrait.ON_SPAWN:
@@ -199,14 +230,28 @@ func _wave_mults() -> Array[float]:
 	return [w.hp_mult, w.speed_mult]
 
 
-## Slot 3: every live enemy walks one tick along its route.
+## Slot 3: every live enemy walks one tick along its route. LT-176 §3: a ground walker stops
+## at the nearest standing barricade ahead on its route (BarricadeSystem.stop_for); one that
+## stands there with a step > 0 (not held or stunned) and is real breaches it for
+## breach_dps x DT (fakes stop but deal nothing, LT-18 Q8). A barricade broken here is gone
+## for the enemies after this one in the loop. With no barricade standing the check is
+## skipped, so the arithmetic is the pre-LT-176 one.
 func move() -> void:
 	for e in _state.enemies:
 		if not e.is_live():
 			continue
 		e.prev_distance = e.distance
 		var step_units := roundi(e.base_units_per_tick * e.speed_mult)
+		if _barricades == null or _state.barricades.is_empty() or e.def.flying:
+			e.distance = clampi(e.distance + step_units, 0, e.route.length)
+			continue
+		var stop := _barricades.stop_for(e)
 		e.distance = clampi(e.distance + step_units, 0, e.route.length)
+		if stop.y == 0:
+			continue
+		e.distance = mini(e.distance, stop.x)
+		if e.distance == stop.x and step_units > 0 and not e.is_fake:
+			_barricades.hit(stop.y, _barricades.breach_dps(e.def) * SimTime.DT, e.id)
 
 
 ## LT-29 P5: moves `e` `cells` back along its own route (path walkers along the path,

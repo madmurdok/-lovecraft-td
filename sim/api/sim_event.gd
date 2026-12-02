@@ -35,7 +35,19 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		## LT-172, id 0: {wave, routes: Array[String]} when RouteSystem plans the routes of
 		## `wave` at the build start (v2 maps only); routes = the ids Simulation.planned_routes()
 		## returns, same order (re-query it for the cells)
-		ROUTE_PLANNED}
+		ROUTE_PLANNED,
+		## LT-176, id = the barricade: {cell, cost, hp} built; {cell, cost, hp} repaired (hp =
+		## max); {cell, refund} removed by day; {cell, by (the enemy id)} broken by a breach
+		BARRICADE_BUILT, BARRICADE_REPAIRED, BARRICADE_REMOVED, BARRICADE_BROKEN,
+		## LT-179, id 0: {wave, cells: Array[Vector2i] (take order), rise_ticks} when the
+		## wave's flood starts to rise (the set frozen at the wave start)
+		FLOOD_RISING,
+		## LT-179, id 0: {wave, deep_ones: int} at the flood's peak, before the Deep Ones'
+		## SPAWNEDs
+		FLOOD_PEAK,
+		## LT-179, id 0: {wave, cut: bool} when the water is gone; cut = the dawn came before
+		## the fall ended
+		FLOOD_RECEDED}
 
 var type: Type
 var tick: int

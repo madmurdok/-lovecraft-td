@@ -36,4 +36,11 @@ enum CommandResult {
 	NO_CREW,  ## hire / deploy: crew is off, or the kind has no crew (LT-32)
 	RESERVE_SHORT,  ## deploy: the kind's reserve is below the post's crew (LT-32)
 	NOT_A_TOWER,  ## sell / upgrade: the id is a reserve post, not a tower (LT-32 Q3)
+	NO_BARRICADES,  ## *_barricade: barricades are off (no barricades.json or disabled) (LT-176)
+	## build_barricade: not a channel cell (island, rock, sea, an entry, L, or unreached) (LT-176)
+	NOT_A_CHANNEL,
+	IN_FLOOR,  ## build_barricade: the cell is in the floor near L (LT-176 §6)
+	BARRICADE_CAP,  ## build_barricade: the live barricade cap is reached (LT-176 §6)
+	NO_SUCH_BARRICADE,  ## repair / remove_barricade: unknown or gone barricade id (LT-176)
+	FULL_HP,  ## repair_barricade: the barricade is at full HP (LT-176)
 }

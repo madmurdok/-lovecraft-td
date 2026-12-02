@@ -794,6 +794,8 @@ func test_g17_a_known_row_excuses_only_its_own_file_and_class() -> void:
 ## LT-147: SimDriver forwards its tool's drain (the tool stays the one consumer).
 const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 ## LT-174: ROUTE_PLANNED is consumed by the board's RouteLayer (LT-172 pinned it here until then).
+## LT-177: the BARRICADE_* events (pinned by LT-176) are consumed by the BarricadePanel.
+## LT-180: the FLOOD_* events (pinned by LT-179) are consumed by the board's FloodLayer.
 const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
@@ -1007,8 +1009,15 @@ const G4B_OWNERS := {
 	"towers": ["core/simulation.gd", "core/systems/crew_system.gd"],  # LT-32: posts
 	"tower_at": ["core/simulation.gd", "core/systems/crew_system.gd"],
 	"crew": ["core/systems/crew_system.gd"],
+	"barricades": ["core/systems/barricade_system.gd"],  # LT-176
+	"barricade_at": ["core/systems/barricade_system.gd"],
 	"route_now": ["core/systems/route_system.gd"],  # LT-109
 	"route_next": ["core/systems/route_system.gd"],
+	"flood_cells": ["core/systems/flood_system.gd"],  # LT-179
+	"flood_bands": ["core/systems/flood_system.gd"],
+	"flood_phase": ["core/systems/flood_system.gd"],
+	"flood_phase_tick": ["core/systems/flood_system.gd"],
+	"flood_phase_ticks": ["core/systems/flood_system.gd"],
 }
 
 

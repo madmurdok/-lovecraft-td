@@ -278,9 +278,10 @@ func test_next_plan_follows_a_cleared_wave() -> void:
 func test_rng_stream_enum_and_seeds() -> void:
 	assert_int(SimRng.Stream.LIFT).is_equal(7)
 	assert_int(SimRng.Stream.ROUTE).is_equal(8)
-	assert_int(SimRng.Stream.size()).is_equal(9)
+	assert_int(SimRng.Stream.FLOOD).is_equal(9)  # LT-179: appended last
+	assert_int(SimRng.Stream.size()).is_equal(10)
 	var sim := Simulation.new(tconfig(), SEED)
-	for i in 9:
+	for i in 10:
 		var fresh := RandomNumberGenerator.new()
 		fresh.seed = SEED * 16 + i
 		var g := sim.rng(i as SimRng.Stream)

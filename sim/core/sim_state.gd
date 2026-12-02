@@ -61,3 +61,15 @@ var oil := 0
 var route_now: RoutePlan
 ## LT-109: route plan of the next wave, made at the build start; the day telegraph reads it.
 var route_next: RoutePlan
+## LT-176: standing barricades, id order (ids from next_id); a broken one leaves at once.
+## Written only by BarricadeSystem.
+var barricades: Array[SimBarricade] = []
+var barricade_at: Dictionary[Vector2i, int] = {}  ## LT-176: barricade cell -> barricade id
+## LT-179: the current wave's flood, written only by FloodSystem. The cells frozen at the
+## wave start (take order, nearest the sea first) and their band per cell; replaced, never
+## mutated (the snapshot shares them). Empty with no flood.
+var flood_cells: Array[Vector2i] = []
+var flood_bands := PackedInt64Array()
+var flood_phase := SimEnums.FloodPhase.NONE
+var flood_phase_tick := 0  ## the tick the current flood phase began
+var flood_phase_ticks := 0  ## the length of the rise (RISING) or the fall (FALLING) in ticks

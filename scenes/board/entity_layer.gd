@@ -12,6 +12,8 @@ extends BoardLayer
 ## rings, summon leash rings, ally claw lines) draw in draw_ground on the GroundEntityLayer,
 ## under every figure; _draw keeps the upright figures. LT-128 I2: body_anchor and
 ## tower_anchor are the one place a body or a tower glyph is anchored, for draw and pick.
+## LT-177: barricades (snapshot.barricades): a plank bed on the ground, stakes and an HP bar
+## as a figure in the depth-sorted pass, anchored like a tower.
 
 const LIT_MARK_COLOR := Color(1.0, 0.95, 0.6)  ## LT-30: tower inside a beam
 ## LT-70 §5: the plate fill of a lit (amber) and a shadowed (violet) tower, and the weight
@@ -88,13 +90,26 @@ const ALLY_HP := Color(0.35, 1.6, 1.25)
 const ALLY_RADIUS_CELLS := 0.2
 const SUMMON_RING_ALPHA := 0.18
 const BANISH_LID_CELLS := 0.33
+## LT-177: a barricade: a dark plank bed on its channel tile (ground), a row of upright stakes
+## with a cross rail (figure) and an HP bar above them. The bar is amber, not the enemies' red.
+const BARRICADE_BED := Color(0.2, 0.13, 0.07, 0.85)
+const BARRICADE_RIM := Color(0.55, 0.38, 0.2)
+const BARRICADE_WOOD := Color(0.62, 0.43, 0.24)
+const BARRICADE_DARK := Color(0.16, 0.1, 0.05)  ## stake outlines and the rail's shade
+const BARRICADE_HP := Color(0.95, 0.7, 0.25)
+const BARRICADE_INSET := 5.0  ## the bed inside its tile, px
+const BARRICADE_STAKES := 4
+const BARRICADE_W_CELLS := 0.62  ## the stake row's width
+const BARRICADE_H_CELLS := 0.42  ## a stake's height above the anchor
+const BARRICADE_BAR_CELLS := 0.62  ## HP bar width; it sits above the stakes
 
 
 ## LT-126 (LT-64 §1.3): the kinds of the one depth-sorted figure pass, in their tie order:
 ## at equal depth towers are drawn first, then enemies, then allies (the top-down order, so
 ## the identity view draws what it drew before). LT-128: the summon leash ring left this
-## pass for the ground (draw_ground).
-enum Fig { TOWER, ENEMY, ALLY }
+## pass for the ground (draw_ground). LT-177: barricades last (appended, so the older tie
+## order is unchanged).
+enum Fig { TOWER, ENEMY, ALLY, BARRICADE }
 
 var _flicker := 0.0  ## board.flicker_strength() for this draw's enemies (_draw_figures)
 var _madness := 0.0  ## the sanity madness grade for this draw's enemies (_draw_figures)
@@ -129,6 +144,8 @@ func draw_ground(ci: CanvasItem) -> void:
 	for t in s.towers:
 		if not t.post:
 			_draw_tower_ground(ci, t)
+	for b in s.barricades:
+		_draw_barricade_ground(ci, b)
 	var pos: Dictionary[int, Vector2] = {}
 	for e in s.enemies:
 		var p := e.position(alpha)
@@ -193,19 +210,23 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var a := s.allies[i]
 		var p := a.position(alpha)
 		figs.append([view.depth(p), Fig.ALLY, i, a, p])
+	for i in s.barricades.size():
+		var b := s.barricades[i]
+		figs.append([view.depth(b.centre), Fig.BARRICADE, i, b])
 	figs.sort_custom(figure_before)
 	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
 	_tint = view.proj != null and game.lighting != null and figure_light.prepare(game.lighting)
 	for f in figs:
 		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (b2 only: 1
 		# at identity, where no transform is set). Text is not scaled (_figure_text).
-		var p: Vector2 = f[3].centre if f[1] == Fig.TOWER else f[4]
+		var cell_fig: bool = f[1] == Fig.TOWER or f[1] == Fig.BARRICADE
+		var p: Vector2 = f[3].centre if cell_fig else f[4]
 		if _tint:
 			_gain = figure_light.gain(p)
 		var k := view.figure_scale(p)
 		_fig_k = k
 		if k != 1.0:
-			var a := tower_anchor(f[3].cell) if f[1] == Fig.TOWER else figure_anchor(p, _flies(f))
+			var a := tower_anchor(f[3].cell) if cell_fig else figure_anchor(p, _flies(f))
 			_fig_a = a
 			draw_set_transform(a * (1.0 - k), 0.0, Vector2(k, k))
 		match f[1]:
@@ -215,6 +236,8 @@ func _draw_figures(s: SimSnapshot) -> void:
 				_draw_enemy(f[3], f[4])
 			Fig.ALLY:
 				_draw_ally(f[3], f[4])
+			Fig.BARRICADE:
+				_draw_barricade(f[3])
 		if k != 1.0:
 			draw_set_transform(Vector2.ZERO)
 	_tint = false
@@ -370,6 +393,51 @@ func _draw_tower(t: TowerRecord) -> void:
 		draw_rect(Rect2(at["pip"] + Vector2(PIP_STEP * i, 0), Vector2(4, 4)), Color.BLACK)
 	if not t.branch.is_empty():
 		_figure_text(at["branch"], t.branch, 11, Color.BLACK)
+
+
+## LT-177: the ground part of barricade `b`: a dark plank bed with a wooden rim on its tile.
+func _draw_barricade_ground(ci: CanvasItem, b: BarricadeRecord) -> void:
+	view.fill_cell(ci, b.cell, BARRICADE_BED, BARRICADE_INSET)
+	view.outline_cell(ci, b.cell, BARRICADE_RIM, 2.0, BARRICADE_INSET)
+
+
+## LT-177: the board-px box of the upright part of the barricade on `cell` (stakes, rail and
+## HP bar, as _draw_barricade draws them round tower_anchor at figure scale 1). Board.
+## tower_at_screen picks it scaled by figure_scale round the anchor, as a tower's plate.
+func barricade_box(cell: Vector2i) -> Rect2:
+	var at := tower_anchor(cell)
+	var w := view.cells_to_px(BARRICADE_W_CELLS)
+	var h := view.cells_to_px(BARRICADE_H_CELLS)
+	var bottom := at.y + h * 0.35
+	var top := bottom - h - 7.0
+	return Rect2(at.x - w * 0.5 - 2.0, top, w + 4.0, bottom - top)
+
+
+## LT-177: the upright part of barricade `b` round tower_anchor (its cell centre, the same
+## anchor as a tower's glyph): BARRICADE_STAKES pointed stakes with a cross rail, and an HP
+## bar above them (hp / max_hp; amber on the enemies' dark back).
+func _draw_barricade(b: BarricadeRecord) -> void:
+	var at := tower_anchor(b.cell)
+	var w := view.cells_to_px(BARRICADE_W_CELLS)
+	var h := view.cells_to_px(BARRICADE_H_CELLS)
+	var step := w / BARRICADE_STAKES
+	var base := at + Vector2(-w * 0.5, h * 0.35)  # the stakes stand a little below the centre
+	for i in BARRICADE_STAKES:
+		var x := base.x + step * i
+		var top := base.y - h * (0.9 if i % 2 == 0 else 1.0)
+		var stake := PackedVector2Array([Vector2(x + 1, base.y), Vector2(x + step - 1, base.y),
+			Vector2(x + step - 1, top + 3), Vector2(x + step * 0.5, top), Vector2(x + 1, top + 3)])
+		draw_colored_polygon(stake, _lit(BARRICADE_WOOD))
+		stake.append(stake[0])
+		draw_polyline(stake, _lit(BARRICADE_DARK), 1.0)
+	var rail := Rect2(base + Vector2(-2, -h * 0.55), Vector2(w + 4, 4))
+	draw_rect(rail, _lit(BARRICADE_WOOD))
+	draw_rect(rail, _lit(BARRICADE_DARK), false, 1.0)
+	var bw := view.cells_to_px(BARRICADE_BAR_CELLS)
+	var bar := Rect2(Vector2(at.x - bw * 0.5, base.y - h - 7), Vector2(bw, 4))
+	draw_rect(bar, _lit(COLOR_HP_BACK))
+	bar.size.x = bw * clampf(b.hp / b.max_hp, 0.0, 1.0) if b.max_hp > 0.0 else 0.0
+	draw_rect(bar, _lit(BARRICADE_HP))
 
 
 ## LT-32 §4: a reserve post: `t.crew` small figures side by side (head, body, legs and a

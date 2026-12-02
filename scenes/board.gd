@@ -40,6 +40,8 @@ extends Node2D
 ## so ground marks, ground fx and fog lie under the figures (§11 Q4, accepted).
 ## LT-174: RouteLayer, right above MapLayer in GroundRoot, highlights the next wave's planned
 ## routes by day (map v2: refreshed on ROUTE_PLANNED, which a v1 map never emits).
+## LT-180: FloodLayer, between MapLayer and RouteLayer in GroundRoot: the day's flood forecast
+## outline and the wave's rising / falling water (snapshot flood_*; FLOOD_* events: pulse, fade).
 
 signal cell_clicked(cell: Vector2i)
 signal outside_clicked  ## LT-28: a left click no control took that misses the grid
@@ -73,6 +75,7 @@ var map_layer: MapLayer  ## LT-41: the cached static map, drawn below everything
 ## behind it: MapLayer, PhantomLayer, the three GroundLayers and (the Game adds it) Lighting.
 var ground_root: Node2D
 ## LT-84: the drawing layers, in draw order. One set before _ready is kept (a test seam).
+var flood_layer: FloodLayer  ## LT-180: the flood forecast and water, on the ground
 var route_layer: RouteLayer  ## LT-174: the next wave's planned routes, on the ground
 var phantom_layer: PhantomLayer
 var ground_entity_layer: GroundLayer  ## LT-128: entity_layer.draw_ground
@@ -100,6 +103,8 @@ func _ready() -> void:
 	map_layer.show_behind_parent = true  # below the phantom and every ground layer
 	ground_root.add_child(map_layer)
 	sync_map()
+	flood_layer = _add_layer(flood_layer if flood_layer != null else FloodLayer.new(),
+		"FloodLayer", ground_root)
 	route_layer = _add_layer(route_layer if route_layer != null else RouteLayer.new(),
 		"RouteLayer", ground_root)
 	phantom_layer = _add_layer(phantom_layer if phantom_layer != null else PhantomLayer.new(),
@@ -217,7 +222,8 @@ func enemy_at_screen(p: Vector2) -> int:
 ## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn) contains
 ## screen point `p`; the nearest (largest depth, drawn last) wins. OFF_BOARD when none. On a
 ## far row the plate is taller than the cell, so without it a click on the glyph would pick
-## the cell behind. At the identity view the plate lies inside its own cell.
+## the cell behind. At the identity view the plate lies inside its own cell. LT-177: a
+## barricade's upright box (EntityLayer.barricade_box, scaled the same way) picks its cell too.
 func tower_at_screen(p: Vector2) -> Vector2i:
 	if game == null or game.snapshot == null or view.grid == null:
 		return BoardView.OFF_BOARD
@@ -236,6 +242,16 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 		var dep := view.depth(t.centre)
 		if dep > best_depth:
 			best = t.cell
+			best_depth = dep
+	for b in game.snapshot.barricades:  # LT-177: stakes and HP bar, as a tower's plate
+		var k := view.figure_scale(b.centre)
+		var a := entity_layer.tower_anchor(b.cell)
+		var box := entity_layer.barricade_box(b.cell)
+		if not Rect2(a + (box.position - a) * k, box.size * k).has_point(local):
+			continue
+		var dep := view.depth(b.centre)
+		if dep > best_depth:
+			best = b.cell
 			best_depth = dep
 	return best
 
@@ -266,9 +282,11 @@ func edge_pan_allowed() -> bool:
 
 ## Sim events for the effects (SHOT, BLAST, DIED, FAKE_DISSOLVED, LEAKED): FxLayer;
 ## LT-174: ROUTE_PLANNED for the route highlight: RouteLayer.
+## LT-180: FLOOD_RISING / FLOOD_PEAK / FLOOD_RECEDED for the water's pulse and fade: FloodLayer.
 func on_event(ev: SimEvent) -> void:
 	fx_layer.on_event(ev)
 	route_layer.on_event(ev)
+	flood_layer.on_event(ev)
 
 
 ## LT-25 §1: the attack look from the tower's current stats (so upgrades and branches
@@ -278,15 +296,16 @@ static func shot_kind(t: TowerRecord) -> String:
 	return LookCatalog.tower_look(t)
 
 
-## Advances effects time by `delta` seconds: the effects' ttl (FxLayer) and the phantom
-## path (PhantomLayer); LT-66: the camera's key/edge pan and ease. The Game calls it once per
-## frame.
+## Advances effects time by `delta` seconds: the effects' ttl (FxLayer), the phantom
+## path (PhantomLayer) and the flood's pulse and fade (FloodLayer, LT-180); LT-66: the
+## camera's key/edge pan and ease. The Game calls it once per frame.
 func tick_effects(delta: float) -> void:
 	time += delta
 	if game != null and is_inside_tree():  # LT-66 §6.2-§6.3: key and edge pan, the ease
 		camera.tick(delta, game.get_local_mouse_position(), edge_pan_allowed())
 	fx_layer.tick(delta)
 	phantom_layer.tick(delta)
+	flood_layer.tick(delta)
 
 
 func flicker_strength() -> float:
@@ -320,6 +339,7 @@ func _draw() -> void:
 	if game == null or game.reader == null:
 		return
 	sync_map()  # O(1) unless the map changed; the map itself is drawn by map_layer
+	flood_layer.queue_redraw()
 	route_layer.queue_redraw()
 	phantom_layer.queue_redraw()
 	ground_entity_layer.queue_redraw()

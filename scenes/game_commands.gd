@@ -106,3 +106,18 @@ func hire(kind: String) -> SimCommand.CommandResult:
 ## LT-32: deploy a reserve post of `kind` men on `cell` (at night).
 func deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult:
 	return issue("deploy", [kind, cell])
+
+
+## LT-177: build a barricade on channel cell `cell` (by day).
+func build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
+	return issue("build_barricade", [cell])
+
+
+## LT-177: repair barricade `id` to full HP for its pro rata price (by day).
+func repair_barricade(id: int) -> SimCommand.CommandResult:
+	return issue("repair_barricade", [id])
+
+
+## LT-177: remove barricade `id` for its refund (by day).
+func remove_barricade(id: int) -> SimCommand.CommandResult:
+	return issue("remove_barricade", [id])

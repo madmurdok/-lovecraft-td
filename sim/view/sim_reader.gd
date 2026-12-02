@@ -158,6 +158,39 @@ func would_drive_mad_build(def_id: String) -> bool:
 	return _ask.call(&"would_drive_mad_build", [def_id])
 
 
+# Barricades (LT-177): the barricade view's prices, cap and command checks
+func barricades_on() -> bool:
+	return _ask.call(&"barricades_on", [])
+
+
+func barricade_cost() -> int:
+	return _ask.call(&"barricade_cost", [])
+
+
+func barricade_cap() -> int:
+	return _ask.call(&"barricade_cap", [])
+
+
+func repair_cost_of(id: int) -> int:
+	return _ask.call(&"repair_cost_of", [id])
+
+
+func remove_refund_of(id: int) -> int:
+	return _ask.call(&"remove_refund_of", [id])
+
+
+func can_build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
+	return _ask.call(&"can_build_barricade", [cell])
+
+
+func can_repair_barricade(id: int) -> SimCommand.CommandResult:
+	return _ask.call(&"can_repair_barricade", [id])
+
+
+func can_remove_barricade(id: int) -> SimCommand.CommandResult:
+	return _ask.call(&"can_remove_barricade", [id])
+
+
 # Tower: upgrade, sell, targeting
 func upgrade_branches_of(tower_id: int) -> PackedStringArray:
 	return _ask.call(&"upgrade_branches_of", [tower_id])

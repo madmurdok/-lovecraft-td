@@ -6,18 +6,23 @@ extends RefCounted
 ## map's RouteProvider (LT-172: a FieldRouteProvider on a v2 map, one field per plan). No
 ## path draws: an "any" route (LT-18) will be one draw per group on the ROUTE stream through
 ## _ctx.randi_range, in group order. LT-172: plan_next emits ROUTE_PLANNED on a v2 map only
-## (a v1 run emits nothing new, so golden digests stay put).
+## (a v1 run emits nothing new, so golden digests stay put). LT-176: a plan adds the standing
+## barricades' breach weight (BarricadeSystem.route_extra_cost; empty with none, so the
+## pre-LT-176 call); a v1 map's FixedRouteProvider ignores it.
 
 var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
 var _provider: RouteProvider
 var _announce := false  ## LT-172: emit ROUTE_PLANNED (map version >= 2); set once in _init
+var _barricades: BarricadeSystem  ## LT-176: the breach weight source; null = none
 
 
 ## Both plans start as the default plan (wave 0). Draws nothing, emits nothing (LT-80 §3).
-func _init(ctx: SimContext) -> void:
+## `barricades` null (a bare-system test) plans with no breach weight.
+func _init(ctx: SimContext, barricades: BarricadeSystem = null) -> void:
 	_ctx = ctx
+	_barricades = barricades
 	_state = ctx.state
 	_config = ctx.config
 	_provider = _config.map.route_provider()
@@ -52,7 +57,8 @@ func _plan(wave: int, group_routes: PackedStringArray) -> RoutePlan:
 	var plan := RoutePlan.new()
 	plan.wave = wave
 	plan.group_routes = group_routes
-	plan.cells = _provider.all_cells(PackedInt64Array())
+	var extra := PackedInt64Array() if _barricades == null else _barricades.route_extra_cost()
+	plan.cells = _provider.all_cells(extra)
 	return plan
 
 

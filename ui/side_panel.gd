@@ -4,7 +4,8 @@ extends PanelContainer
 ## the board, PANEL_W wide from below the HUD bar to the bottom, laid out in base viewport
 ## units (canvas_items stretch scales it with the window); a click on it never reaches the
 ## board. One view at a time inside a vertical scroll: idle text, the tower view
-## (TowerPanel), the lighthouse view, the crew view (LT-32), the monster card (LT-66 §5), or
+## (TowerPanel), the lighthouse view, the crew view (LT-32), the monster card (LT-66 §5), the
+## barricade view (LT-177), or
 ## (LT-61 §1) while the build list (TowerPicker, above the scroll) is open the hovered
 ## tower's L1 card (LT-32: or the hovered reserve post's card), or "Pick a tower to build"
 ## with no hover. LT-66 §2 (sync_visible): by day it always shows (idle text when no view is
@@ -37,6 +38,7 @@ var card_id := ""  ## def id the card shows, "" while hidden
 var lighthouse_panel: LighthousePanel  ## LT-30
 var crew_panel: CrewPanel  ## LT-32 §4
 var monster_card: MonsterCard  ## LT-66 §5
+var barricade_panel: BarricadePanel  ## LT-177: build / repair / remove a barricade
 var card_upgrades: Label  ## the card's "Upgrades" head (hidden for a reserve post)
 
 
@@ -124,10 +126,15 @@ func _ready() -> void:
 	monster_card.name = "MonsterCard"
 	monster_card.ctx = ctx
 	views.add_child(monster_card)
+	barricade_panel = BarricadePanel.new()
+	barricade_panel.name = "BarricadePanel"
+	barricade_panel.ctx = ctx
+	views.add_child(barricade_panel)
 	lighthouse_panel.visibility_changed.connect(_update_idle)
 	crew_panel.visibility_changed.connect(_update_idle)
 	tower_panel.visibility_changed.connect(_update_idle)
 	monster_card.visibility_changed.connect(_update_idle)
+	barricade_panel.visibility_changed.connect(_update_idle)
 	picker.visibility_changed.connect(_update_idle)
 	picker.hovered_changed.connect(show_card)
 	_update_idle()
@@ -199,15 +206,17 @@ func _update_idle() -> void:
 	card.visible = picking and not card_id.is_empty()
 	idle_label.text = PICK_TEXT if picking else IDLE_TEXT
 	idle_label.visible = not card.visible and not tower_panel.visible \
-		and not lighthouse_panel.visible and not crew_panel.visible and not monster_card.visible
+		and not lighthouse_panel.visible and not crew_panel.visible and not monster_card.visible \
+		and not barricade_panel.visible
 	scroll.scroll_vertical = 0
 	sync_visible()
 
 
-## True while a view is open: the build list, tower, lighthouse, crew or monster view.
+## True while a view is open: the build list, tower, lighthouse, crew, monster or barricade
+## view.
 func any_view_open() -> bool:
 	return picker.visible or tower_panel.visible or lighthouse_panel.visible \
-		or crew_panel.visible or monster_card.visible
+		or crew_panel.visible or monster_card.visible or barricade_panel.visible
 
 
 ## LT-66 §2: the one place the overlay's visibility is decided: shown by day, by night only
