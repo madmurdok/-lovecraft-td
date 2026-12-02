@@ -21,6 +21,12 @@ extends GdUnitTestSuite
 ##  S20 integer disc: disc() back to LightRules.in_cast_radius(grid.centre(b), r,
 ##      grid.centre(cell)) -> test_hex_disc_r3_is_37_on_every_interior_cell fails
 ##      (rows with 33 / 35).
+##  LT-201 C1: c9_rift_sites back to `steps(c, q) <= 2` -> test_two_front_c9_counts_spaced_west_
+##      band_cells (gap 2 gives 2) and test_c9_fork_branches_count_separately_when_spaced fail.
+##  LT-201 C2: `<= p.rift_gap` instead of `< p.rift_gap` -> the same two fail (off by one).
+##  LT-201 C3: evaluate runs C9 outside `if m.two_front` -> test_one_front_ignores_rift_gap and
+##      test_one_front_metric_has_no_side_rules fail.
+##  LT-201 C4: C9 detail without the gap -> test_two_front_c9_counts_spaced_west_band_cells fails.
 
 const LANE_W := 28
 
@@ -584,20 +590,109 @@ func test_two_front_side_without_a_route_fails_c4_not_c8() -> void:
 	assert_bool(rep.reasons.has("C8")).is_false()
 
 
-## C9 on the west lane (floor 6, spread 4): band cells x = LX2 - 10 .. LX2 - 6 (cost 10 .. 6
-## cells); greedy in ascending index picks LX2 - 10 (drops - 9, - 8: within 2 steps), then
-## LX2 - 7 (drops - 6): 2 sites < 3, C9 fails. The east lane's band cells do not count (land
-## side only). Spread 6: x = LX2 - 12 .. LX2 - 6, picks - 12, - 9, - 6: 3 sites, C9 passes.
+## C9 band cells of the west lane (LT-168 §4.2): its CHANNEL cells (not L at cost 0, not the
+## entry at cost west_len) at cost in [floor_cells, floor_cells + rift_spread] cells. Cell x of a
+## lane has cost LX2 - x cells, so these are consecutive cells of one row, 1 step apart.
+func _lane_band(west_len: int, p: MapGenParams) -> int:
+	var n := 0
+	for cost in range(p.floor_cells, p.floor_cells + p.rift_spread + 1):
+		if cost > 0 and cost < west_len:
+			n += 1
+	return n
+
+
+## Greedy sites on a row of n consecutive cells, each pick dropping the next gap - 1 cells:
+## picks 0, gap, 2 gap, ..., so ceil(n / gap) (from either end).
+@warning_ignore("integer_division")
+func _row_sites(n: int, gap: int) -> int:
+	return (n + gap - 1) / gap
+
+
+## LT-201 §2 A: C9 on the west lane (floor 6, spread 4): band x = LX2 - 10 .. LX2 - 6, 5 cells.
+## rift_gap 3 (the pre-LT-201 `steps <= 2` drop) picks - 10, - 7: 2 sites < 3, C9 fails and
+## its detail names the band and the gap; the default gap 2 picks - 10, - 8, - 6: 3, passes.
+## The east lane's band cells do not count (land side only: they would add 3 more). Spread 6
+## at gap 3: 7 cells, picks - 12, - 9, - 6: 3 sites, passes.
 func test_two_front_c9_counts_spaced_west_band_cells() -> void:
 	var p := _square_params()
+	assert_int(p.rift_gap).is_equal(2)  # the LT-201 default
+	var n := _lane_band(25, p)
+	assert_int(n).is_equal(5)
+	p.rift_gap = 3
 	var rep := ChokepointMetric.evaluate(_two_lanes(25, 25), p)
-	assert_int(rep.rift_sites).is_equal(2)
+	assert_int(_row_sites(n, 3)).is_equal(2)
+	assert_int(rep.rift_sites).is_equal(_row_sites(n, 3))
 	assert_bool(rep.reasons.has("C9")).is_true()
-	assert_str(_details_with(rep, "C9:")[0]).contains("2 rift sites at [6, 10]")
-	p.rift_spread = 6
+	assert_str(_details_with(rep, "C9:")[0]) \
+		.is_equal("C9: land side holds 2 rift sites at [6, 10] cells, spaced >= 3 (need 3)")
+	p.rift_gap = 2
 	rep = ChokepointMetric.evaluate(_two_lanes(25, 25), p)
-	assert_int(rep.rift_sites).is_equal(3)
+	assert_int(_row_sites(n, 2)).is_equal(3)
+	assert_int(rep.rift_sites).is_equal(_row_sites(n, 2))
+	assert_bool(rep.reasons.has("C9")).override_failure_message(str(rep.details)).is_false()
+	# Every gap on the same lane: gap 1 takes every band cell, gap >= 5 one site.
+	var m := _two_lanes(25, 25)
+	var f := RouteField.build(m)
+	for gap in range(1, 7):
+		p.rift_gap = gap
+		assert_int(ChokepointMetric.c9_rift_sites(m, f, p)).override_failure_message("gap %d" % gap) \
+			.is_equal(_row_sites(n, gap))
+	p.rift_gap = 3
+	p.rift_spread = 6
+	assert_int(_lane_band(25, p)).is_equal(7)
+	rep = ChokepointMetric.evaluate(_two_lanes(25, 25), p)
+	assert_int(rep.rift_sites).is_equal(_row_sites(7, 3))
 	assert_bool(rep.reasons.has("C9")).is_false()
+
+
+## A fork on the west side (square, spine x = 10): the trunk from S (0, 3) splits at column 3
+## into branches along rows 1 and 5 that rejoin at column 8, then row 3 runs to L (10, 3).
+## Branch cell (x, 1) or (x, 5) has cost (8 - x) + 2 + 2 cells (along the branch, down column 8,
+## along row 3); column 8 costs at most 4, column 3 and the trunk west of it at least 9.
+const FORK_ROWS: PackedStringArray = [
+	"^^^^^^^^^^^^^^^^^^^^^",
+	"^^^######^^^^^^^^^^^^",
+	"^^^#^^^^#^^^^^^^^^^^^",
+	"S###^^^^##L^^^^^^^^^^",
+	"^^^#^^^^#^^^^^^^^^^^^",
+	"^^^######^^^^^^^^^^^^",
+	"^^^^^^^^^^^^^^^^^^^^^",
+]
+const FORK_GAP := 4  ## steps between the branch rows 1 and 5 at one x
+
+
+func _fork() -> GenMap:
+	var m := GenMap.from_rows("square", Array(FORK_ROWS))
+	m.two_front = true
+	return m
+
+
+## LT-201 behaviour 2: the two branches count separately when their band cells are at least
+## rift_gap steps apart. Floor 7, spread 0: the band is (5, 1) and (5, 5), FORK_GAP apart: 2
+## sites up to gap FORK_GAP, 1 above it. Floor 5, spread 2: x = 5..7 on each branch (3 cells a
+## row); the branches are >= FORK_GAP apart, so for gap <= FORK_GAP each row is its own
+## ceil(3 / gap).
+func test_c9_fork_branches_count_separately_when_spaced() -> void:
+	var m := _fork()
+	var f := RouteField.build(m)
+	assert_int(m.spine_x()).is_equal(10)
+	for x in range(3, 9):
+		for y: int in [1, 5]:
+			assert_int(f.cost_at(_at(m, x, y))).is_equal((8 - x + 4) * SimTime.UNITS_PER_CELL)
+	var p := _square_params()
+	p.floor_cells = 7
+	p.rift_spread = 0
+	assert_int(m.grid.steps(_at(m, 5, 1), _at(m, 5, 5))).is_equal(FORK_GAP)
+	for gap in range(1, FORK_GAP + 3):
+		p.rift_gap = gap
+		assert_int(ChokepointMetric.c9_rift_sites(m, f, p)).override_failure_message("gap %d" % gap) \
+			.is_equal(2 if gap <= FORK_GAP else 1)
+	p.floor_cells = 5
+	p.rift_spread = 2
+	for gap in range(1, FORK_GAP + 1):
+		p.rift_gap = gap
+		assert_int(ChokepointMetric.c9_rift_sites(m, f, p)).override_failure_message("gap %d" % gap) \
+			.is_equal(2 * _row_sites(3, gap))
 
 
 ## C9 band membership by kind: L (cost 0) and an ENTRY (cost 8) are never sites, whatever the
@@ -630,6 +725,20 @@ func test_one_front_metric_has_no_side_rules() -> void:
 	assert_int(rep.c8_ratio_pct).is_equal(-1)
 	assert_int(rep.rift_sites).is_equal(-1)
 	assert_int(rep.centre_overlap).is_equal(-1)
+
+
+## LT-201 §4: rift_gap changes nothing on a one-front map (C9 never runs there). The same lanes
+## at every gap: no C9, rift_sites -1, the same reasons as at the default gap.
+func test_one_front_ignores_rift_gap() -> void:
+	var p := _square_params()
+	var base := ChokepointMetric.evaluate(_two_lanes(25, 25, false), p)
+	assert_int(base.rift_sites).is_equal(-1)
+	for gap: int in [1, 3, 100]:
+		p.rift_gap = gap
+		var rep := ChokepointMetric.evaluate(_two_lanes(25, 25, false), p)
+		assert_bool(rep.reasons.has("C9")).override_failure_message("gap %d" % gap).is_false()
+		assert_int(rep.rift_sites).override_failure_message("gap %d" % gap).is_equal(-1)
+		assert_array(rep.reasons).is_equal(base.reasons)
 
 
 func test_side_lengths_and_c8_ratio() -> void:

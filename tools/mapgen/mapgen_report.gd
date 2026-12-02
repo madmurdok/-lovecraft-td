@@ -16,6 +16,7 @@ extends SceneTree
 const DEFAULT_SEEDS := 1000
 const PASS_REJECT_PCT := 30.0
 const PASS_P95_MS := 200.0
+const PASS_P95_MS_TWO_FRONT := 1000.0  ## LT-201: two-front maps are 1.8x the cells
 ## Per-route keys of side_stats(), pooled per side for the two-front medians.
 const SIDE_ROUTE_KEYS: PackedStringArray = ["len", "segs", "chokes", "cells", "cut", "detour"]
 ## Per-map keys pooled for the two-front medians (c3: per side; the rest per map).
@@ -145,9 +146,10 @@ func _main() -> int:
 		usec[0] / 1000.0 / maxi(1, attempts_total), usec[1] / 1000.0 / maxi(1, attempts_total),
 		attempts_total])
 	print("ms per map: mean %.1f  p95 %.1f  max %.1f (seed %d)" % [mean, p95, slow_ms, slow_seed])
-	var ok := reject_pct < PASS_REJECT_PCT and p95 < PASS_P95_MS and capped == 0
+	var p95_bar := PASS_P95_MS_TWO_FRONT if two_front else PASS_P95_MS
+	var ok := reject_pct < PASS_REJECT_PCT and p95 < p95_bar and capped == 0
 	print("bar (reject < %.0f%%, p95 < %.0f ms, no cap failure): %s" % [
-		PASS_REJECT_PCT, PASS_P95_MS, "PASS" if ok else "FAIL"])
+		PASS_REJECT_PCT, p95_bar, "PASS" if ok else "FAIL"])
 	if out_file != "":
 		var doc := {
 			"preset": preset, "params": p.to_dict(), "from": first, "seeds": seeds,

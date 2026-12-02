@@ -15,6 +15,7 @@ const KEYS: PackedStringArray = [
 	"c1_m", "c1_s", "c2_g", "floor_cells", "c3_share_pct", "c4_lmin", "c4_lmax",
 	"c4_lmax_square", "c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
 	"fronts", "coast_min", "coast_max", "sink_from", "sink_pct", "rift_count_max", "rift_spread",
+	"rift_gap",
 ]
 
 ## Knobs that are counts, distances or thresholds: a negative value has no meaning (and a
@@ -22,7 +23,7 @@ const KEYS: PackedStringArray = [
 const NON_NEGATIVE: PackedStringArray = [
 	"route_jitter_pct", "size_rounds", "pocket_sea_steps", "choke_k", "choke_e", "c1_m", "c1_s",
 	"c2_g", "floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover", "sink_pct",
-	"rift_count_max", "rift_spread",
+	"rift_count_max", "rift_spread", "rift_gap",
 ]
 
 # --- board --------------------------------------------------------------------------------
@@ -63,6 +64,7 @@ var sink_pct := 60  ## the drowning chance at the east edge, percent (rises line
 ## C9 rift room (LT-168 §4.2): the land side needs this many rift sites in the hardest band ...
 var rift_count_max := 3
 var rift_spread := 4  ## ... [floor_cells, floor_cells + rift_spread] cells of route-field cost
+var rift_gap := 2  ## sites at least this many steps apart (LT-201; C9 and the §3.1 dawn draw)
 
 # --- metric (LT-18 §8) --------------------------------------------------------------------
 var tower_range := 3.0  ## R: the rifleman L1 range in cells
@@ -193,6 +195,8 @@ func check() -> PackedStringArray:
 			% MapRng.ATTEMPT_STRIDE)
 	if c4_lmin < 0 or c4_lmax < c4_lmin or c4_lmax_square < c4_lmin:
 		out.append("c4_lmin / c4_lmax / c4_lmax_square: need 0 <= c4_lmin <= c4_lmax, c4_lmax_square")
+	if rift_gap < 1:
+		out.append("rift_gap: at least 1")
 	if c7_hud_rows >= height:
 		out.append("c7_hud_rows: below height")
 	for key in NON_NEGATIVE:
