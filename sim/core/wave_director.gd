@@ -56,7 +56,7 @@ func end_tick(sim: Simulation) -> void:
 	var s := sim.state
 	if s.phase != SimEnums.Phase.WAVE or s.lighthouse_hp == 0:
 		return  # a wave that ends with the lighthouse is not survived: no bonus
-	if not _all_fired(s) or sim.has_queued_real_members():
+	if not _all_fired(sim) or sim.has_queued_real_members():
 		return
 	for e in s.enemies:
 		if not e.is_fake:
@@ -70,7 +70,7 @@ func end_tick(sim: Simulation) -> void:
 func fake_candidates(sim: Simulation) -> Array[String]:
 	var out: Array[String] = []
 	var s := sim.state
-	if s.phase != SimEnums.Phase.WAVE or _all_fired(s):
+	if s.phase != SimEnums.Phase.WAVE or _all_fired(sim):
 		return out
 	var groups := _current_wave(s).groups
 	for gi in groups.size():
@@ -112,6 +112,7 @@ func debug_fire_all(sim: Simulation) -> void:
 	var groups := _current_wave(sim.state).groups
 	for gi in groups.size():
 		_fired[gi] = groups[gi].count
+	sim.flood_debug_skip()  # LT-179: the flood peak counts as spawned, nothing enters
 
 
 func _begin_build(sim: Simulation) -> void:
@@ -135,15 +136,18 @@ func _spawn_due(sim: Simulation) -> void:
 		while _fired[gi] < g.count and delay + _fired[gi] * interval <= _wave_tick:
 			_fired[gi] += 1
 			sim.spawn_enemy(g.enemy_id, false, routes[gi] if gi < routes.size() else "")
+	if _current_wave(sim.state).flood != null:
+		sim.flood_step(_wave_tick)  # LT-179: after the groups' spawns of this wave tick
 	_wave_tick += 1
 
 
-func _all_fired(s: SimState) -> bool:
-	var groups := _current_wave(s).groups
+## Every group fired all its events and (LT-179) the wave's flood peak has spawned.
+func _all_fired(sim: Simulation) -> bool:
+	var groups := _current_wave(sim.state).groups
 	for gi in groups.size():
 		if _fired[gi] < groups[gi].count:
 			return false
-	return true
+	return not sim.flood_pending()
 
 
 func _clear_wave(sim: Simulation) -> void:

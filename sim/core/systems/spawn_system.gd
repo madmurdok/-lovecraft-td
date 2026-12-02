@@ -74,6 +74,23 @@ func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
 	return _enter(_config.enemies[def_id], is_fake, 0, true, route_id)
 
 
+## LT-179: one flood Deep One (any `def_id`) enters at the first of `cells` and walks them to
+## L (route id FloodRules.ROUTE_ID); empty `cells` = the start of the plan's default route
+## (§5 Q5). `from_event` false: no pack roll, no SPAWN draw. Same guards and return as
+## spawn_enemy.
+func spawn_on_cells(def_id: String, cells: Array[Vector2i]) -> int:
+	if _state.outcome != SimEnums.Outcome.NONE:
+		return 0
+	if not _config.enemies.has(def_id):
+		push_error("Simulation.spawn_on_cells: unknown enemy \"%s\"" % def_id)
+		return 0
+	var def: EnemyDef = _config.enemies[def_id]
+	if cells.is_empty():
+		return _enter(def, false, 0, false, "")
+	return _enter(def, false, 0, false, FloodRules.ROUTE_ID,
+		SimRoute.from_cells(_config.map.grid, cells))
+
+
 ## LT-63 / LT-106 (TraitHost.queue_pack_member): one pack member enters at `due_tick` with
 ## pack_of `pack_of` on route `route_id` (LT-109: the leader's), queue order
 ## (release_pack_members).
@@ -120,9 +137,10 @@ func clear_pack_queue() -> void:
 ## member); returns that id. LT-111: HP and base speed are scaled by the current
 ## wave's hp_mult / speed_mult (fakes and queued pack members alike); base_max_hp keeps
 ## def.hp for the HP caps. Unconditional multiply: x 1.0 is exact, so absent fields
-## change nothing.
+## change nothing. LT-179: a given `route` (a flood Deep One's) is taken as is with
+## `route_id`, no plan lookup and no cache.
 func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
-		route_id: String) -> int:
+		route_id: String, route: SimRoute = null) -> int:
 	var m := _wave_mults()
 	var e := SimEnemy.new()
 	e.id = _ctx.next_id()
@@ -140,8 +158,12 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 	var units := SimTime.units_per_tick(def.speed * m[1])
 	e.base_units_per_tick = maxi(units, mini(SimTime.units_per_tick(def.speed), 1))
 	# Flyers start at their route's start too (owner decision, §7 Q3) and fly straight to L.
-	e.route_id = _resolve_route_id(route_id)
-	e.route = _route_for(e.route_id, def.flying)
+	if route != null:
+		e.route_id = route_id
+		e.route = route
+	else:
+		e.route_id = _resolve_route_id(route_id)
+		e.route = _route_for(e.route_id, def.flying)
 	_state.enemies.append(e)
 	_ctx.emit(SimEvent.Type.SPAWNED, e.id, {"def": def.id})
 	if def.hooks & EnemyTrait.ON_SPAWN:

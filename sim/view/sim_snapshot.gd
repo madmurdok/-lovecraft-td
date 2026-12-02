@@ -30,6 +30,16 @@ var oil := 0
 var flare_ticks_left := 0
 var flare_cooldown_ticks := 0
 var barricade_cap := 0  ## LT-176: live barricades allowed now (0 when barricades are off)
+## LT-179: the flood. flood_forecast: BUILD only, the next wave's flood set (the faint
+## outline), else empty. flood_cells / flood_bands: the current wave's frozen set in take order
+## and its band per cell (shared with SimState, never mutated). flood_progress 0..1: how much of
+## the set is under water (rising up, falling down); the view shows the first
+## ceil(progress x size) cells in take order.
+var flood_forecast: Array[Vector2i] = []
+var flood_cells: Array[Vector2i] = []
+var flood_bands := PackedInt64Array()
+var flood_phase := SimEnums.FloodPhase.NONE
+var flood_progress := 0.0
 var map: MapDef  ## shared immutable config
 
 # Lookups, built once by index(). _enemy_by_id stays empty while `enemies` is in id order

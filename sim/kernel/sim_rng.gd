@@ -11,7 +11,8 @@ extends RefCounted
 ## LIFT rolls the night-gaunt's drop cell (LT-117), so a lift never reshuffles SPAWN.
 ## ROUTE resolves a group's "any" route at the build start (LT-109), so a route draw never
 ## reshuffles SPAWN.
-enum Stream {SPAWN, COMBAT, SANITY, MADNESS, LOOT, GHOST_LOOT, CRIT, LIFT, ROUTE}
+## FLOOD picks a flood Deep One's cell inside its band (LT-179).
+enum Stream {SPAWN, COMBAT, SANITY, MADNESS, LOOT, GHOST_LOOT, CRIT, LIFT, ROUTE, FLOOD}
 
 const STREAM_SEED_STRIDE := 16
 

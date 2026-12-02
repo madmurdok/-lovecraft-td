@@ -54,6 +54,12 @@ func in_floor(cell: Vector2i) -> bool:
 		and c < _config.barricades.floor_cells * SimTime.UNITS_PER_CELL
 
 
+## LT-179: the base field (no barricade weight) the floor is read from; FloodSystem shares it
+## so flood and barricades have one floor. Read-only by contract.
+func base_field() -> WalkField:
+	return _base
+
+
 func barricade_by_id(id: int) -> SimBarricade:
 	for b in _state.barricades:
 		if b.id == id:

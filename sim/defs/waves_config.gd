@@ -29,13 +29,15 @@ static func parse(r: ConfigReader, root: Dictionary, enemy_ids: Variant) -> Wave
 class Wave:
 	extends RefCounted
 
-	const WAVE_FIELDS := ["groups", "hp_mult", "speed_mult"]
+	const WAVE_FIELDS := ["groups", "hp_mult", "speed_mult", "flood"]
 
 	var groups: Array[SpawnGroup] = []
 	## LT-111: optional per-wave multipliers on every enemy's spawn HP and base speed
 	## (absent = 1.0, range (0, 10]). Not SimEnemy.speed_mult (the runtime slow factor).
 	var hp_mult := 1.0
 	var speed_mult := 1.0
+	## LT-179: the wave's flood; null = no flood.
+	var flood: Flood = null
 
 	static func parse(r: ConfigReader, obj: Dictionary, path: String, enemy_ids: Variant) -> Wave:
 		r.check_keys(obj, WAVE_FIELDS, path)
@@ -52,7 +54,47 @@ class Wave:
 				var go: Variant = r.as_object(groups[i], ip)
 				if go != null:
 					w.groups.append(SpawnGroup.parse(r, go, ip, enemy_ids))
+		if obj.has("flood"):
+			var fp := ConfigReader.join(path, "flood")
+			var fo: Variant = r.as_object(obj["flood"], fp)
+			if fo != null:
+				w.flood = Flood.parse(r, fo, fp, enemy_ids)
 		return w
+
+
+## LT-179 (LT-18 §6): a wave's flood. `volume` cells of capacity flood from the sea along the
+## channels (FloodRules); at the peak `deep_ones` single Deep Ones (no pack roll) enter on the
+## flooded cells. Rise starts `at_s` s after wave tick 0, lasts `rise_s`; the water falls for
+## `fall_s`. `falloff` spreads the Deep Ones over the water bands (FloodRules.split).
+## FALLOFFS / ENEMY live here, not in FloodRules: defs may not name sim/rules (G17).
+class Flood:
+	extends RefCounted
+
+	const FLOOD_FIELDS := ["volume", "deep_ones", "at_s", "rise_s", "fall_s", "falloff"]
+	const FALLOFFS: PackedStringArray = ["linear", "front"]
+	const ENEMY := "deep_one"  ## the enemy id every flood spawns
+
+	var volume: int  ## >= 1, cells of capacity
+	var deep_ones: int  ## >= 0, single Deep Ones at the peak
+	var at_s := 0.0  ## >= 0, rise start after wave tick 0
+	var rise_s := 3.0  ## >= 0
+	var fall_s := 3.0  ## >= 0
+	var falloff := "linear"  ## one of FALLOFFS
+
+	static func parse(r: ConfigReader, obj: Dictionary, path: String,
+			enemy_ids: Variant) -> Flood:
+		r.check_keys(obj, FLOOD_FIELDS, path)
+		var f := Flood.new()
+		if enemy_ids != null and not enemy_ids.has(ENEMY):
+			r.error(path, "needs enemy \"%s\"" % ENEMY)
+		f.volume = r.req_int(obj, "volume", path, 1)
+		f.deep_ones = r.req_int(obj, "deep_ones", path, 0)
+		f.at_s = r.opt_number(obj, "at_s", path, 0.0, 0.0)
+		f.rise_s = r.opt_number(obj, "rise_s", path, 3.0, 0.0)
+		f.fall_s = r.opt_number(obj, "fall_s", path, 3.0, 0.0)
+		if obj.has("falloff"):
+			f.falloff = r.as_string(obj["falloff"], ConfigReader.join(path, "falloff"), FALLOFFS)
+		return f
 
 
 ## `count` spawn events of `enemy_id`, `interval` s apart, starting `delay` s
