@@ -217,7 +217,8 @@ func enemy_at_screen(p: Vector2) -> int:
 ## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn) contains
 ## screen point `p`; the nearest (largest depth, drawn last) wins. OFF_BOARD when none. On a
 ## far row the plate is taller than the cell, so without it a click on the glyph would pick
-## the cell behind. At the identity view the plate lies inside its own cell.
+## the cell behind. At the identity view the plate lies inside its own cell. LT-177: a
+## barricade's upright box (EntityLayer.barricade_box, scaled the same way) picks its cell too.
 func tower_at_screen(p: Vector2) -> Vector2i:
 	if game == null or game.snapshot == null or view.grid == null:
 		return BoardView.OFF_BOARD
@@ -236,6 +237,16 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 		var dep := view.depth(t.centre)
 		if dep > best_depth:
 			best = t.cell
+			best_depth = dep
+	for b in game.snapshot.barricades:  # LT-177: stakes and HP bar, as a tower's plate
+		var k := view.figure_scale(b.centre)
+		var a := entity_layer.tower_anchor(b.cell)
+		var box := entity_layer.barricade_box(b.cell)
+		if not Rect2(a + (box.position - a) * k, box.size * k).has_point(local):
+			continue
+		var dep := view.depth(b.centre)
+		if dep > best_depth:
+			best = b.cell
 			best_depth = dep
 	return best
 

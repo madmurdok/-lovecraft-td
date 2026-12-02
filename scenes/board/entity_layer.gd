@@ -401,6 +401,18 @@ func _draw_barricade_ground(ci: CanvasItem, b: BarricadeRecord) -> void:
 	view.outline_cell(ci, b.cell, BARRICADE_RIM, 2.0, BARRICADE_INSET)
 
 
+## LT-177: the board-px box of the upright part of the barricade on `cell` (stakes, rail and
+## HP bar, as _draw_barricade draws them round tower_anchor at figure scale 1). Board.
+## tower_at_screen picks it scaled by figure_scale round the anchor, as a tower's plate.
+func barricade_box(cell: Vector2i) -> Rect2:
+	var at := tower_anchor(cell)
+	var w := view.cells_to_px(BARRICADE_W_CELLS)
+	var h := view.cells_to_px(BARRICADE_H_CELLS)
+	var bottom := at.y + h * 0.35
+	var top := bottom - h - 7.0
+	return Rect2(at.x - w * 0.5 - 2.0, top, w + 4.0, bottom - top)
+
+
 ## LT-177: the upright part of barricade `b` round tower_anchor (its cell centre, the same
 ## anchor as a tower's glyph): BARRICADE_STAKES pointed stakes with a cross rail, and an HP
 ## bar above them (hp / max_hp; amber on the enemies' dark back).
