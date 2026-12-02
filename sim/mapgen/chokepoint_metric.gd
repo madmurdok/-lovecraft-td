@@ -135,8 +135,9 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 				% [by_side[0], by_side[1], rep.c8_ratio_pct, p.c4_ratio_pct])
 		rep.rift_sites = c9_rift_sites(m, field, p)
 		if rep.rift_sites < p.rift_count_max:
-			rep.fail("C9", "land side holds %d rift sites at [%d, %d] cells (need %d)"
-				% [rep.rift_sites, p.floor_cells, p.floor_cells + p.rift_spread, p.rift_count_max])
+			rep.fail("C9", "land side holds %d rift sites at [%d, %d] cells, spaced >= %d (need %d)"
+				% [rep.rift_sites, p.floor_cells, p.floor_cells + p.rift_spread, p.rift_gap,
+				p.rift_count_max])
 		rep.centre_overlap = centre_overlap(m, p.tower_range)
 	rep.passed = rep.reasons.is_empty()
 	return rep
@@ -196,7 +197,8 @@ static func c8_ratio_pct(west: Array[int], east: Array[int]) -> int:
 ## C9 rift room (LT-168 §4.2, §3.1): the rift sites the land side's hardest band holds. Band:
 ## west CHANNEL cells (pockets in, ENTRY and L out) at barricade-free route-field cost in
 ## [floor_cells, floor_cells + rift_spread] cells; sites are picked greedily in ascending
-## grid.index, each dropping the candidates within 2 steps of it (the §3.1 draw, in index order).
+## grid.index, each dropping the candidates fewer than rift_gap steps from it (LT-201: the set the
+## §3.1 dawn draw picks from).
 static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
 	var lo := p.floor_cells * SimTime.UNITS_PER_CELL
 	var hi := (p.floor_cells + p.rift_spread) * SimTime.UNITS_PER_CELL
@@ -209,7 +211,7 @@ static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
 			continue
 		var free := true
 		for q in picks:
-			if m.grid.steps(c, q) <= 2:
+			if m.grid.steps(c, q) < p.rift_gap:
 				free = false
 				break
 		if free:

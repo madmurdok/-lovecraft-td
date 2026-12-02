@@ -67,18 +67,23 @@ func edge_neighbour(cell: Vector2i, i: int) -> Vector2i:
 	return grid.cell_at(c + (mid - c) * 2.0)
 
 
-## D3: the seam between a cell of kind `a` and one of kind `b` (-1: off the map). Land is
-## BUILDABLE; PATH (channels) and WATER lie at sea level. Faint between land cells, none
-## inside one stretch of water, a firm coast where land meets anything else.
+## D3: the seam between a cell of kind `a` and one of kind `b` (-1: off the map). Raised
+## cells are land (BUILDABLE) and, on map v2, ROCK (LT-174); PATH (channels) and WATER lie at
+## sea level. Faint between raised cells of one kind, none inside one stretch of water, a firm
+## coast where a raised cell meets anything else (rock against land too: they differ in height).
 static func seam_of(a: int, b: int) -> Seam:
-	var land := MapDef.Kind.BUILDABLE
 	if b < 0:
-		return Seam.COAST if a == land else Seam.NONE
+		return Seam.COAST if _raised(a) else Seam.NONE
 	if a == b:
-		return Seam.FAINT if a == land else Seam.NONE
-	if a == land or b == land:
+		return Seam.FAINT if _raised(a) else Seam.NONE
+	if _raised(a) or _raised(b):
 		return Seam.COAST
 	return Seam.FAINT  # channel against open water
+
+
+## LT-174: whether kind `k` stands above sea level (TerraceBuilder.height_of > 0).
+static func _raised(k: int) -> bool:
+	return k == MapDef.Kind.BUILDABLE or k == MapDef.Kind.ROCK
 
 
 func _build(cell: Vector2i) -> PackedVector2Array:

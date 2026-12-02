@@ -3,13 +3,16 @@ extends RefCounted
 ## LT-109 §2.5-2.6: the one writer of state.route_now / state.route_next. Plans the next
 ## wave's routes at the build start (Simulation.on_build_start) and freezes that plan when the
 ## wave starts (Simulation.on_wave_start); SpawnSystem reads route_now. Cells come from the
-## map's RouteProvider. No LT-109 path draws: an "any" route (LT-18) will be one draw per
-## group on the ROUTE stream through _ctx.randi_range, in group order. Emits nothing.
+## map's RouteProvider (LT-172: a FieldRouteProvider on a v2 map, one field per plan). No
+## path draws: an "any" route (LT-18) will be one draw per group on the ROUTE stream through
+## _ctx.randi_range, in group order. LT-172: plan_next emits ROUTE_PLANNED on a v2 map only
+## (a v1 run emits nothing new, so golden digests stay put).
 
 var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
 var _provider: RouteProvider
+var _announce := false  ## LT-172: emit ROUTE_PLANNED (map version >= 2); set once in _init
 
 
 ## Both plans start as the default plan (wave 0). Draws nothing, emits nothing (LT-80 §3).
@@ -18,13 +21,15 @@ func _init(ctx: SimContext) -> void:
 	_state = ctx.state
 	_config = ctx.config
 	_provider = _config.map.route_provider()
+	_announce = _config.map.version >= 2
 	var plan := _plan(0, PackedStringArray())
 	_state.route_now = plan
 	_state.route_next = plan
 
 
 ## Builds route_next for wave `wave` (1-based): per spawn group its "route", or the default
-## route id when absent. A wave outside waves.json gets no group routes.
+## route id when absent. A wave outside waves.json gets no group routes. LT-172: on a v2 map
+## then emits ROUTE_PLANNED (id 0, {wave, routes: used_ids of the new plan}).
 func plan_next(wave: int) -> void:
 	var ids := _provider.ids()
 	var groups := PackedStringArray()
@@ -33,6 +38,9 @@ func plan_next(wave: int) -> void:
 		for g in waves.waves[wave - 1].groups:
 			groups.append(g.route if not g.route.is_empty() else ids[0])
 	_state.route_next = _plan(wave, groups)
+	if _announce:
+		_ctx.emit(SimEvent.Type.ROUTE_PLANNED, 0,
+			{"wave": wave, "routes": Array(used_ids(_state.route_next, ids))})
 
 
 ## The wave starts: its plan made by day becomes the one spawns read.
@@ -44,7 +52,21 @@ func _plan(wave: int, group_routes: PackedStringArray) -> RoutePlan:
 	var plan := RoutePlan.new()
 	plan.wave = wave
 	plan.group_routes = group_routes
-	var no_cost := PackedInt64Array()
-	for id in _provider.ids():
-		plan.cells[id] = _provider.cells(id, no_cost)
+	plan.cells = _provider.all_cells(PackedInt64Array())
 	return plan
+
+
+## LT-109 §2.8 / LT-172: the route ids `plan`'s groups use (the default route_ids[0] when it
+## names none), in `route_ids` order, each once. Simulation.planned_routes and
+## planned_route_cells read the same rule.
+static func used_ids(plan: RoutePlan, route_ids: PackedStringArray) -> PackedStringArray:
+	var used := {}
+	for id in plan.group_routes:
+		used[id] = true
+	if used.is_empty() and not route_ids.is_empty():
+		used[route_ids[0]] = true
+	var out := PackedStringArray()
+	for id in route_ids:
+		if used.has(id):
+			out.append(id)
+	return out

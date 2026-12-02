@@ -213,6 +213,11 @@ func planned_route_cells() -> Array[Vector2i]:
 	return _ask.call(&"planned_route_cells", [])
 
 
+# Board (LT-174): the route highlight re-queries this on ROUTE_PLANNED
+func planned_routes() -> Array[Dictionary]:
+	return _ask.call(&"planned_routes", [])
+
+
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
 	return _ask.call(&"light_at", [p, skip_id])
 

@@ -12,6 +12,9 @@ extends GdUnitTestSuite
 ##    test_networks_meet_only_at_l, test_digests_are_pinned fail.
 ##  - per-side 5c keep reverted to one global keep -> test_complete_seeds_are_pinned,
 ##    test_each_side_has_its_own_funnel_and_trunk fail (one side's mesh vanishes: S2).
+##  - LT-201: c9_rift_sites back to `steps(c, q) <= 2` (ignores rift_gap) -> test_digests_are_pinned
+##    (seed 3 accepted at attempt 5 again), test_rift_gap_moves_the_accept_point_of_seed_3,
+##    test_metric_per_side_on_a_generated_map (rift_sites 3) fail.
 
 const T := GenMap.Terrain
 const LX := 28
@@ -21,10 +24,11 @@ const ATTEMPT0_DIGESTS := {
 	3: "26f8895a2c32c7ae4527e488e3b48766d43b817678586233eb3b05e37bfb0991",
 	4: "ff7183819bb780dc4286ff68f5a97a539b2b2b97616da029137c84b6e98aa15f",
 }
-## generate(3): accepted on attempt 5 (same probe).
+## generate(3): accepted on its first attempt (attempt 0), so its digest is ATTEMPT0_DIGESTS[3]
+## (LT-201 rift_gap 2, computed by running the code; before LT-201 it took 5 attempts: C9).
 const GENERATE_SEED := 3
-const GENERATE_ATTEMPTS := 5
-const GENERATE_DIGEST := "1731df3d9938019001c19c512a986825b9bda09708175943227d1c13b1fb38f3"
+const GENERATE_ATTEMPTS := 1
+const GENERATE_DIGEST := "26f8895a2c32c7ae4527e488e3b48766d43b817678586233eb3b05e37bfb0991"
 ## Attempt 0 of seeds 1..10 that lay out completely (no layout error, every drawn entry placed):
 ## 1 places 3 of 4 entries (S2), 5 stops at S7, 9 at S6.
 const COMPLETE_SEEDS: Array[int] = [2, 3, 4, 6, 7, 8, 10]
@@ -66,6 +70,23 @@ func test_digests_are_pinned() -> void:
 	assert_int(res.attempts).is_equal(GENERATE_ATTEMPTS)
 	assert_str(res.map.digest()).is_equal(GENERATE_DIGEST)
 	assert_bool(res.report.passed).is_true()
+	# One attempt: the accepted map is attempt 0, the same layout ATTEMPT0_DIGESTS pins.
+	assert_str(GENERATE_DIGEST).is_equal(ATTEMPT0_DIGESTS[GENERATE_SEED])
+
+
+## LT-201 §2 A: the accept point of seed 3 moved, not its layout. Attempt 0 fails C9 at the
+## pre-LT-201 spacing (rift_gap 3 = the old `steps <= 2` drop) and passes at the default gap 2.
+func test_rift_gap_moves_the_accept_point_of_seed_3() -> void:
+	var m := _attempt(GENERATE_SEED)
+	var p := MapGenParams.two_front()
+	assert_int(p.rift_gap).is_equal(2)
+	var rep := MapGenerator.check(m, p)
+	assert_bool(rep.passed).override_failure_message(str(rep.details)).is_true()
+	assert_int(rep.rift_sites).is_greater_equal(p.rift_count_max)
+	p.rift_gap = 3
+	rep = MapGenerator.check(m, p)
+	assert_bool(rep.reasons.has("C9")).override_failure_message(str(rep.details)).is_true()
+	assert_int(rep.rift_sites).is_less(p.rift_count_max)
 
 
 ## Same seed -> same map, trunks, funnels and layout error; on a complete layout (20) and on one
@@ -323,8 +344,11 @@ func test_metric_per_side_on_a_generated_map() -> void:
 	# ceil(37 * 100 / 35) = 106, ceil(38 * 100 / 36) = 106.
 	assert_int(rep.c8_ratio_pct).is_equal(106)
 	assert_int(rep.c8_ratio_pct).is_less_equal(p.c4_ratio_pct)
-	assert_int(rep.rift_sites).is_equal(3)
+	assert_int(rep.rift_sites).is_equal(4)  # LT-201 gap 2 (rerun of the code)
 	assert_int(rep.centre_overlap).is_equal(7)
+	# The pre-LT-201 spacing (rift_gap 3 = the old `steps <= 2` drop) gives the old pin, 3.
+	p.rift_gap = 3
+	assert_int(ChokepointMetric.c9_rift_sites(m, RouteField.build(m), p)).is_equal(3)
 
 
 ## §1.3 whole islands: only an island lying wholly at text x >= Lx + sink_from gets a draw and

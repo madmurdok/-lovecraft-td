@@ -642,7 +642,8 @@ func on_dawn(n: int) -> int:
 
 ## LT-109 build-start hook: the wave director calls it first in every build phase (tick 0
 ## before wave 1, and after each cleared wave that has a next one), before BUILD_STARTED.
-## Plans the routes of wave `next_wave` (state.route_next). Draws and emits nothing today.
+## Plans the routes of wave `next_wave` (state.route_next). Draws nothing; on a v2 map emits
+## ROUTE_PLANNED (LT-172), on a v1 map nothing.
 func on_build_start(next_wave: int) -> void:
 	_routes.plan_next(next_wave)
 
@@ -654,27 +655,39 @@ func on_wave_start() -> void:
 	_routes.freeze()
 
 
+## LT-172 (LT-18 §3): the routes the next wave's groups use (_planned_ids), one
+## {"id": String, "cells": Array[Vector2i]} each, in route_ids order, cells start ... L. The
+## cells are copies: the plan (state.route_next) stays immutable. ROUTE_PLANNED (v2) tells a
+## reader to re-query this.
+func planned_routes() -> Array[Dictionary]:
+	var plan := state.route_next
+	var out: Array[Dictionary] = []
+	for id in _planned_ids():
+		var cells: Array[Vector2i] = []
+		cells.assign(plan.cells.get(id, []))
+		out.append({"id": id, "cells": cells})
+	return out
+
+
 ## LT-109 §2.8 (bot scoring): the cells of every route the next wave's groups use
-## (state.route_next; the default route when it names none), each cell once, in route_ids
-## order, then walking order. On a v1 map: map.path.
+## (_planned_ids), each cell once, in route_ids order, then walking order. On a v1 map:
+## map.path.
 func planned_route_cells() -> Array[Vector2i]:
 	var plan := state.route_next
-	var ids := config.map.route_ids
-	var used := {}
-	for id in plan.group_routes:
-		used[id] = true
-	if used.is_empty():
-		used[ids[0]] = true
 	var seen := {}
 	var out: Array[Vector2i] = []
-	for id in ids:
-		if not used.has(id):
-			continue
+	for id in _planned_ids():
 		for c: Vector2i in plan.cells.get(id, []):
 			if not seen.has(c):
 				seen[c] = true
 				out.append(c)
 	return out
+
+
+## The route ids of state.route_next's groups (the default route_ids[0] when it names none),
+## in route_ids order; the rule RouteSystem.used_ids shares with ROUTE_PLANNED.
+func _planned_ids() -> PackedStringArray:
+	return RouteSystem.used_ids(state.route_next, config.map.route_ids)
 
 
 # --- LT-32: crew (CrewSystem forwarders) ------------------------------------------------
