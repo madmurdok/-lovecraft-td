@@ -42,6 +42,9 @@ class Wave:
 	## (a one-front map; routeless groups take the map's default route). Required on a
 	## two-front map (GameConfig._check_sides).
 	var side := ""
+	## True when the wave names a `side`, valid or not: a rejected value (W1) is not also
+	## reported as missing (X2).
+	var side_given := false
 
 	static func parse(r: ConfigReader, obj: Dictionary, path: String, enemy_ids: Variant) -> Wave:
 		r.check_keys(obj, WAVE_FIELDS, path)
@@ -64,6 +67,7 @@ class Wave:
 			if fo != null:
 				w.flood = Flood.parse(r, fo, fp, enemy_ids)
 		if obj.has("side"):
+			w.side_given = true
 			w.side = r.as_string(obj["side"], ConfigReader.join(path, "side"), MapDef.FRONTS)
 		return w
 

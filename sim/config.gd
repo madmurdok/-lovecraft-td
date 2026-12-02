@@ -313,7 +313,8 @@ static func _check_sides(c: GameConfig) -> Array[String]:
 				r.error(ConfigReader.join(wp, "side"), "the map has one front; remove \"side\"")
 			continue
 		if w.side.is_empty():
-			r.error(wp, "missing \"side\" (the map is two-front: \"land\" or \"sea\")")
+			if not w.side_given:  # a rejected side was reported by waves.json (W1)
+				r.error(wp, "missing \"side\" (the map is two-front: \"land\" or \"sea\")")
 			continue
 		if w.flood != null:
 			var fp := ConfigReader.join(wp, "flood")
