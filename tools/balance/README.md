@@ -76,8 +76,33 @@ All keys are optional (`baseline.json` has only a description).
   being optional). The bot's crew policy is two optional tunables patched through `bot`:
   `{"tunables": {"crew_reserve": 2}}` (men held by day, default 0 = plays as crew off) and
   `post_min_live` (live enemies that trigger the night posts, default 4).
+- Barricades (LT-182): the bot's barricade policy is off unless a `bot` patch sets
+  `{"tunables": {"barricade_max": 3}}` (live barricades kept, default 0) and data has
+  barricades; `barricade_min_cover` (default 2) is the acting towers that must cover a cell.
 - The patched data still goes through the game's config validation; a value it rejects fails
   that variant's runs with `config errors: ...` in the `.err` log.
+
+### Map variants (`files`, LT-182)
+
+The optional key `files` maps a file in `data/` to a JSON file under `tools/balance/maps/`
+that replaces the whole data file in the variant's copy, **before** `patch` is applied (so a
+patch edits the replaced file). Use it for a different map and the waves that go with it:
+
+```json
+{
+  "description": "a generated one-front v2 map, barricade policy on",
+  "files": { "map.json": "small_s1.map.json", "waves.json": "small_s1.waves.json" },
+  "bot": { "tunables": { "barricade_max": 3 } }
+}
+```
+
+- A key that is not a file in `data/`, a path that is absolute or leaves `tools/balance/maps/`
+  (`..`), a missing file, or a file that is not valid JSON is an error naming the variant;
+  nothing is run.
+- On a v2 map a wave group without `route` walks `route_ids[0]`; ship a `waves.json` that
+  sets `route` per group to use every entry. A copied `waves.json` does not follow later
+  edits of `data/waves.json`.
+- The bot needs no flag: it plays the variant's data directory.
 
 ### Vary the bot's strategies (`bot`, LT-112)
 

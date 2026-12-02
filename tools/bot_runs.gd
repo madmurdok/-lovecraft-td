@@ -27,7 +27,16 @@ extends SceneTree
 ## Rows with `buy_sanity` try buy_sanity() in madness (refused under the "permanent" exit rule).
 ## Placement (greedy): the free buildable cell with the most path cells whose centre is
 ## within the tower's L1 range (and not inside its L1 min_range, LT-48); ties go to the
-## lowest row-major cell. No sells.
+## lowest row-major cell. LT-182 §1 (exposure score, LT-18 §8): the path cells are counted
+## per route of the next wave's plan (Simulation.planned_routes), so a trunk shared by k
+## routes counts k times; a v1 map has one route (map.path) and scores as before. No sells.
+## Barricades (LT-182 §2): off unless the table's optional `barricade_max` (default 0) is
+## above 0 and data/ has barricades. Then by day, once the board has build_first towers and
+## before the purchases, the bot repairs damaged barricades (id order, until refused), builds
+## at most one on the planned-route cell covered by the most acting towers (at least
+## `barricade_min_cover`, default 2), and removes it again the same day (full refund) only
+## when it made the next wave detour onto routes with less tower fire. RUN lines add no key;
+## the events tallies (BARRICADE_*, GOLD_CHANGED:barricade*) carry it.
 ## Upgrades (LT-24 §5, "wide then deep"): while the board has fewer than build_first towers
 ## the next purchase is the next build; after that it is the cheapest upgrade (gold; ties
 ## -> lower tower id) among the towers, L3 branch from the row's branches. A tower whose picked
@@ -223,6 +232,8 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	var event_deltas := {}
 	var event_flags := {}
 	_policy().shadowed_builds = 0
+	_policy().barricades_built = 0
+	_policy().barricades_reverted = 0
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
 	var tick_cap := _tick_cap()

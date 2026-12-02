@@ -92,6 +92,20 @@ func planned_route_cells() -> Array[Vector2i]:
 	return _reader.planned_route_cells()
 
 
+## LT-182: the next wave's routes ({"id", "cells"} each, route_ids order; exposure scoring).
+func planned_routes() -> Array[Dictionary]:
+	return _reader.planned_routes()
+
+
+## LT-182: the barricade policy's checks (the policy is a no-op when barricades are off).
+func barricades_on() -> bool:
+	return _reader.barricades_on()
+
+
+func can_build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
+	return _reader.can_build_barricade(cell)
+
+
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
 	return _reader.light_at(p, skip_id)
 

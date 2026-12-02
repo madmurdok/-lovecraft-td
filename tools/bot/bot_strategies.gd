@@ -20,6 +20,10 @@ var lighthouse := true  ## false with --lighthouse=0
 var flare := true  ## false with --flare=0
 var branch_override := {}  ## tower def id -> branch from --branch=, wins over the row's branches
 var shadowed_builds := 0  ## LT-70: mundane towers placed inside a shadow radius, this run
+## LT-182 §2: barricades the policy built / removed again the same day (a fire-lowering
+## detour), this run. Not in RUN lines (the events tallies carry them); tests read them.
+var barricades_built := 0
+var barricades_reverted := 0
 
 ## The next build of `strat` at order index `i`: its row's `prefix`, then its `cycle`
 ## repeated. A "fallback" row (occult) whose cap guard blocks an occult cycle item returns
@@ -51,8 +55,9 @@ func cap_allows(sim: SimDriver, strat: String, delta: float) -> bool:
 ## At night (a wave) only tries buy_sanity() (rows with `buy_sanity`: occult, mixed), fires
 ## the flare and deploys reserve posts (LT-32). By day sells every relic, buys as many
 ## purchases (builds, then upgrades per the header) as affordable, tops the crew reserve up
-## to the table's crew_reserve (LT-32) and in BUILD then calls the wave. Returns the new
-## build-order index.
+## to the table's crew_reserve (LT-32) and in BUILD then calls the wave. LT-182: once the
+## board has build_first towers at the start of the day, the barricade policy
+## (day_barricades) runs before the purchases. Returns the new build-order index.
 func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 	if table.row(strat).buy_sanity:
 		sim.issue("buy_sanity", [])  # refused unless exit_rule is "buyout" and state is MADNESS
@@ -63,6 +68,8 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 	sim.issue("sell_relics", [""])  # refused with an empty stash
 	var lighthouse_refused := false  # a refused lighthouse buy falls through to the builds
 	var build_first := table.build_first
+	if tower_count(sim) >= build_first:
+		day_barricades(sim)
 	var topped := not flare  # LT-57: the oil reserve comes after the build_first towers
 	while true:
 		if not topped and tower_count(sim) >= build_first:
@@ -181,6 +188,42 @@ func hire_reserve(sim: SimDriver) -> void:
 	while _reserve_total(sim) < table.crew_reserve \
 			and sim.issue("hire", [cheapest]) == SimCommand.CommandResult.OK:
 		pass
+
+
+## LT-182 §2, day: the barricade policy; no-op with the table's barricade_max 0 (shipped) or
+## barricades off. 1. Repairs every damaged standing barricade in id order until a repair is
+## refused. 2. Builds at most one barricade while live ones are below min(barricade_max, the
+## sim's cap), on Placement.barricade_cell. 3. If that build re-planned the next wave's routes
+## (a detour) and lowered Placement.route_fire, removes it the same day (full refund) and the
+## policy is done for the day. Never removes a barricade otherwise.
+func day_barricades(sim: SimDriver) -> void:
+	if table.barricade_max <= 0 or not sim.barricades_on():
+		return
+	var damaged: Array[int] = []
+	for b in sim.board_snapshot().barricades:
+		if b.hp < b.max_hp:
+			damaged.append(b.id)
+	for id in damaged:
+		if sim.issue("repair_barricade", [id]) != SimCommand.CommandResult.OK:
+			break  # refused (gold): no more repairs today
+	var snap := sim.board_snapshot()
+	if snap.barricades.size() >= mini(table.barricade_max, snap.barricade_cap):
+		return
+	var cell := Placement.barricade_cell(sim, table.barricade_min_cover)
+	if cell.x < 0:
+		return
+	var routes_before := Placement.route_key(sim)
+	var fire_before := Placement.route_fire(sim)
+	if sim.issue("build_barricade", [cell]) != SimCommand.CommandResult.OK:
+		return
+	barricades_built += 1
+	if Placement.route_key(sim) == routes_before or Placement.route_fire(sim) >= fire_before:
+		return  # a breach (routes unchanged) or a detour that keeps the fire: kept
+	for b in sim.board_snapshot().barricades:
+		if b.cell == cell:
+			if sim.issue("remove_barricade", [b.id]) == SimCommand.CommandResult.OK:
+				barricades_reverted += 1
+			return
 
 
 static func _reserve_total(sim: SimDriver) -> int:
