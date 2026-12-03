@@ -1,7 +1,8 @@
 extends RefCounted
 ## LT-101: the bot's strategies as data. Loads and validates tools/bot/strategies.json: the
 ## shared tunables (`build_first`, `flare_min_live`; optional `crew_reserve`, `post_min_live`,
-## LT-32; optional `ticks_per_wave`, `post_tower`, LT-139) and one row per strategy (build order as
+## LT-32; optional `ticks_per_wave`, `post_tower`, LT-139; optional `barricade_max`,
+## `barricade_min_cover`, LT-182) and one row per strategy (build order as
 ## `prefix` + `cycle`, L3 `branches`, cap guard `cap_floor` with its `on_blocked` policy,
 ## `buy_sanity`). Read by tools/bot/bot_strategies.gd (the interpreter), tools/bot_runs.gd
 ## (the strategy list), tests/golden_runs.gd and tools/balance/balance.py (by json.load).
@@ -17,7 +18,11 @@ const TUNABLE_KEYS := ["build_first", "flare_min_live"]
 ## texts stay valid). crew_reserve 0 plays exactly as with crew off.
 ## LT-139: `ticks_per_wave` (the harness's run cap per wave; 6 simulated minutes) moved here
 ## from tools/bot_runs.gd.
-const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4, "ticks_per_wave": 10800}
+## LT-182 §2: `barricade_max` (live barricades the bot keeps; 0, the default, never builds,
+## repairs or removes one) and `barricade_min_cover` (acting towers that must cover a cell
+## before the bot barricades it).
+const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4, "ticks_per_wave": 10800,
+	"barricade_max": 0, "barricade_min_cover": 2}
 ## LT-139: optional tower-id tunables -> their default. `post_tower`: the tower whose best free
 ## cell a night post takes (a post fights as a rifleman); was a literal in bot_strategies.gd.
 const OPTIONAL_TOWER_TUNABLES := {"post_tower": "rifleman"}
@@ -43,6 +48,10 @@ var post_min_live := 4
 var ticks_per_wave := 10800
 ## LT-139: the tower def id whose placement score picks a night post's cell.
 var post_tower := "rifleman"
+## LT-182 §2: live barricades the bot keeps by day (capped by the sim's cap); 0: policy off.
+var barricade_max := 0
+## LT-182 §2: acting real towers in range of a cell before the bot barricades it.
+var barricade_min_cover := 2
 
 
 ## Parses and validates `text` (validation 1-5 of the design); `errors` lists every problem.

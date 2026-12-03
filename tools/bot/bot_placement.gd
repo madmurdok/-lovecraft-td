@@ -6,21 +6,24 @@ extends RefCounted
 
 ## LT-70 §6: path cells one lit/shadowed tower is worth in `best_cell` (tunable).
 const CAST_WEIGHT := 3
-## LT-109: the score cache entry holding the route cells its scores were made for; a new
-## route plan with other cells empties the cache (def ids are never this key).
+## LT-109: the score cache entry holding the routes its scores were made for; LT-182: the
+## next wave's routes as [[id, cells], ...] (Simulation.planned_routes, compared by value). A
+## re-plan with other routes (a new wave, a barricade build, repair or removal) empties the
+## cache (def ids are never this key).
 const ROUTE_CELLS_KEY := "@route_cells"
 
 
-## The free buildable cell with the most path cells within the tower's L1 range (and not
-## inside its L1 min_range, LT-48), plus CAST_WEIGHT * cast_term; ties go to the lowest
-## row-major cell. (-1, -1) when none is free. LT-109: the path cells are the next wave's
-## planned routes (Simulation.planned_route_cells; map.path on a v1 map).
+## The free buildable cell with the highest exposure score, plus CAST_WEIGHT * cast_term;
+## ties go to the lowest row-major cell. (-1, -1) when none is free. LT-182 §1 (LT-18 §8): the
+## score of cell b is the sum over the next wave's planned routes (Simulation.planned_routes;
+## map.path on a v1 map) of exposure(b, route), so a trunk shared by k routes counts k times.
+## On a one-route map it equals the LT-109 count over planned_route_cells.
 static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: Dictionary) \
 		-> Vector2i:
-	var route_cells := sim.planned_route_cells()
-	if not score_cache.has(ROUTE_CELLS_KEY) or score_cache[ROUTE_CELLS_KEY] != route_cells:
+	var routes := route_key(sim)
+	if not score_cache.has(ROUTE_CELLS_KEY) or score_cache[ROUTE_CELLS_KEY] != routes:
 		score_cache.clear()
-		score_cache[ROUTE_CELLS_KEY] = route_cells
+		score_cache[ROUTE_CELLS_KEY] = routes
 	if not score_cache.has(id):
 		var rng_cells: float = cfg.towers[id].levels[0].range_cells
 		var min_cells: float = cfg.towers[id].levels[0].min_range
@@ -30,10 +33,8 @@ static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: 
 			if not m.is_buildable(c):
 				continue
 			var score := 0
-			for p in route_cells:
-				var d := m.grid.distance(c, p)
-				if d <= rng_cells and d >= min_cells:
-					score += 1
+			for r: Array in routes:
+				score += exposure(m.grid, c, r[1], rng_cells, min_cells)
 			if score > 0:
 				list.append([score, c])
 		list.sort_custom(func(a, b): return a[0] > b[0])  # stable enough: row-major kept
@@ -49,6 +50,73 @@ static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: 
 			best_score = sc
 			best = e[1]
 	return best
+
+
+## LT-182: the next wave's routes as [[id, cells], ...] in route_ids order (the score cache
+## key and the routes best_cell and route_fire sum over).
+static func route_key(sim: SimDriver) -> Array:
+	var out: Array = []
+	for r: Dictionary in sim.planned_routes():
+		out.append([r["id"], r["cells"]])
+	return out
+
+
+## LT-182 §1 (LT-18 §8): the cells of `cells` a tower on `b` with L1 range `rng` and L1
+## min_range `min_rng` reaches: min_rng <= grid.distance(b, p) <= rng (centre distance in the
+## world frame, the ball of ChokepointMetric._within).
+static func exposure(grid: GridTopology, b: Vector2i, cells: Array, rng: float, min_rng: float) -> int:
+	var n := 0
+	for p: Vector2i in cells:
+		var d := grid.distance(b, p)
+		if d <= rng and d >= min_rng:
+			n += 1
+	return n
+
+
+## LT-182 §2: acting real towers (not posts) whose current-level range covers `cell`
+## (min_range <= distance <= range_cells): the guns that fire on enemies stalled there.
+static func cover(sim: SimDriver, cell: Vector2i) -> int:
+	var grid := sim.config.map.grid
+	var n := 0
+	for t in sim.board_snapshot().towers:
+		if t.post or not t.stats.acts():
+			continue
+		var d := grid.distance(t.cell, cell)
+		if d <= t.stats.range_cells and d >= t.stats.min_range:
+			n += 1
+	return n
+
+
+## LT-182 §2: the cell the bot barricades, or (-1, -1): among the cells of
+## planned_route_cells (route_ids order, then walking order) that can_build_barricade
+## accepts and `skip` does not hold (cells whose detour was reverted this run), the one with
+## the most cover() when that is at least `min_cover`; ties keep the first candidate.
+static func barricade_cell(sim: SimDriver, min_cover: int, skip: Dictionary = {}) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_cover := -1
+	for c in sim.planned_route_cells():
+		if skip.has(c) or sim.can_build_barricade(c) != SimCommand.CommandResult.OK:
+			continue
+		var n := cover(sim, c)
+		if n >= min_cover and n > best_cover:
+			best_cover = n
+			best = c
+	return best
+
+
+## LT-182 §2: tower-cells of fire the next wave walks: the sum over acting real towers t and
+## planned routes r of exposure(t.cell, r) with t's current-level range. The barricade
+## revert check compares it before and after a build.
+static func route_fire(sim: SimDriver) -> int:
+	var grid := sim.config.map.grid
+	var routes := route_key(sim)
+	var total := 0
+	for t in sim.board_snapshot().towers:
+		if t.post or not t.stats.acts():
+			continue
+		for r: Array in routes:
+			total += exposure(grid, t.cell, r[1], t.stats.range_cells, t.stats.min_range)
+	return total
 
 
 ## LT-70 §6: how many towers on the board a build of `id` at `cell` would put on the right

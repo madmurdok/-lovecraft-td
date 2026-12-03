@@ -946,5 +946,168 @@ class MainTest(TempDirs):
                   "name may not change", "build_frist", "'bot' must be an object"):
             self.assertIn(s, err)
 
+# --- LT-182 §3: a variant's "files" key copies whole data files from tools/balance/maps/ ------
+
+class MapFilesTest(TempDirs):
+    """docs/design/LT-182-bot-v2.md §3 (owner answer Q4): "files" maps a data file name to a
+    JSON file under MAPS, copied over the data/ copy before the patch; bad values exit 2
+    naming the variant; a variant without "files" materializes as before."""
+
+    def setUp(self):
+        super().setUp()
+        self.maps = os.path.join(self.tmp, "maps")
+        os.makedirs(os.path.join(self.maps, "sub"))
+        p = mock.patch.object(balance, "MAPS", self.maps)
+        p.start()
+        self.addCleanup(p.stop)
+        self.write(self.data, "map.json", '{"width": 1,\n "rows": ["S"]}\n')
+        self.write(self.data, "waves.json", {"waves": [{"groups": [{"count": 1}]}]})
+        self.write(self.data, "other.json", {"k": 1})
+        self.v2_text = '{ "version": 2,\n  "width": 9, "rows": ["S.L"] }\n'
+        self.write(self.maps, "v2.map.json", self.v2_text)
+        self.write(os.path.join(self.maps, "sub"), "w.json",
+                   {"waves": [{"groups": [{"count": 2, "route": "entry_1"}]}]})
+
+    def variant(self, name, body):
+        self.write(self.variants, name + ".json", body)
+        return balance.load_variant(name)
+
+    def test_files_replace_the_data_copy_byte_for_byte(self):
+        v = self.variant("m", {"files": {"map.json": "v2.map.json", "waves.json": "sub/w.json"}})
+        self.assertEqual(v["files"], {"map.json": "v2.map.json", "waves.json": "sub/w.json"})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        self.assertEqual(self.read(os.path.join(dest, "map.json")), self.v2_text.encode())
+        self.assertEqual(self.read(os.path.join(dest, "waves.json")),
+                         self.read(os.path.join(self.maps, "sub", "w.json")))
+        self.assertEqual(self.read(os.path.join(dest, "other.json")),
+                         self.read(os.path.join(self.data, "other.json")))
+        # data/ and maps/ untouched
+        self.assertEqual(json.loads(self.read(os.path.join(self.data, "map.json"))),
+                         {"width": 1, "rows": ["S"]})
+
+    def test_patch_applies_on_top_of_the_replaced_file(self):
+        v = self.variant("m", {"files": {"map.json": "v2.map.json"},
+                               "patch": {"map.json": {"width": 3}}})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        self.assertEqual(json.loads(self.read(os.path.join(dest, "map.json"))),
+                         {"version": 2, "width": 3, "rows": ["S.L"]})
+        self.assertEqual(self.read(os.path.join(self.maps, "v2.map.json")), self.v2_text.encode())
+
+    def test_a_patch_key_only_the_replaced_file_has_is_accepted(self):
+        # "version" exists only in the replaced map, so the patch must read the copy, not data/.
+        v = self.variant("m", {"files": {"map.json": "v2.map.json"},
+                               "patch": {"map.json": {"version": 2}}})
+        balance.materialize(v, os.path.join(self.tmp, "out"))
+
+    def test_without_files_materialize_is_unchanged(self):
+        v = self.variant("plain", {"patch": {"other.json": {"k": 2}}})
+        self.assertEqual(v["files"], {})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        for f in ("map.json", "waves.json"):
+            self.assertEqual(self.read(os.path.join(dest, f)),
+                             self.read(os.path.join(self.data, f)))
+        self.assertEqual(json.loads(self.read(os.path.join(dest, "other.json"))), {"k": 2})
+        self.assertEqual(sorted(os.listdir(dest)), ["map.json", "other.json", "waves.json"])
+
+    def test_bad_files_raise_naming_the_variant(self):
+        self.write(self.maps, "bad.json", "{not json")
+        self.write(self.tmp, "outside.json", {"x": 1})
+        os.symlink(os.path.join(self.tmp, "outside.json"), os.path.join(self.maps, "link.json"))
+        cases = {
+            "not_object": (["map.json"], "'files' must map"),
+            "value_not_str": ({"map.json": 3}, "'files' must map"),
+            "unknown_data_file": ({"nope.json": "v2.map.json"}, "no data file data/nope.json"),
+            "data_subpath": ({"sub/map.json": "v2.map.json"}, "no data file"),
+            "dotdot": ({"map.json": "../outside.json"}, "inside tools/balance/maps/"),
+            "absolute": ({"map.json": os.path.join(self.maps, "v2.map.json")},
+                         "inside tools/balance/maps/"),
+            "symlink_out": ({"map.json": "link.json"}, "inside tools/balance/maps/"),
+            "missing": ({"map.json": "ghost.json"}, "no map file ghost.json"),
+            "not_json": ({"map.json": "bad.json"}, "not valid JSON"),
+        }
+        for name, (files, msg) in cases.items():
+            self.write(self.variants, "f_" + name + ".json", {"files": files})
+            with self.subTest(name), self.assertRaises(PatchError) as cm:
+                balance.load_variant("f_" + name)
+            self.assertIn("f_" + name, str(cm.exception))
+            self.assertIn(msg, str(cm.exception))
+
+    def main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(balance, "bot_strategies", return_value=["s1"]), \
+                mock.patch.object(balance, "godot_bin", return_value="/fake/godot"), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = balance.main(list(args))
+        return rc, err.getvalue()
+
+    def test_bad_files_exit_2(self):
+        self.write(self.variants, "bad.json", {"files": {"map.json": "ghost.json"}})
+        work = os.path.join(self.tmp, "work")
+        rc, err = self.main("bad", "--check", "--work=" + work)
+        self.assertEqual(rc, 2)
+        self.assertIn("bad", err)
+        self.assertIn("ghost.json", err)
+
+    def test_no_stale_files_between_variants_and_runs(self):
+        work = os.path.join(self.tmp, "work")
+        self.write(self.variants, "m.json", {"files": {"map.json": "v2.map.json"}})
+        self.write(self.variants, "plain.json", {})
+        rc, err = self.main("m", "plain", "--check", "--work=" + work)
+        self.assertEqual(rc, 0, err)
+        data_map = self.read(os.path.join(self.data, "map.json"))
+        self.assertEqual(self.read(os.path.join(work, "data_m", "map.json")), self.v2_text.encode())
+        self.assertEqual(self.read(os.path.join(work, "data_plain", "map.json")), data_map)
+        # Second run in the same work dir: m drops its "files"; its data copy is data/'s again.
+        self.write(self.variants, "m.json", {})
+        rc, err = self.main("m", "--check", "--work=" + work)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.read(os.path.join(work, "data_m", "map.json")), data_map)
+
+
+class ShippedMapVariantTest(unittest.TestCase):
+    """LT-182 §3 / Q5: the shipped lt182_v2_small variant and its two map files (real repo)."""
+
+    def test_variant_loads_and_materializes(self):
+        v = balance.load_variant("lt182_v2_small")
+        self.assertEqual(v["files"], {"map.json": "small_s1.map.json",
+                                      "waves.json": "small_s1.waves.json"})
+        self.assertEqual(v["bot"], {"tunables": {"barricade_max": 3}})
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "data")
+            balance.materialize(v, dest)
+            for f in ("map.json", "waves.json"):
+                with open(os.path.join(dest, f), "rb") as a, \
+                        open(os.path.join(balance.MAPS, v["files"][f]), "rb") as b:
+                    self.assertEqual(a.read(), b.read())
+            bot = os.path.join(tmp, "bot.json")
+            balance.materialize_bot(v, bot)
+            with open(bot) as f:
+                self.assertEqual(json.load(f)["tunables"]["barricade_max"], 3)
+
+    def test_waves_are_data_waves_with_routes_cycling_the_entries(self):
+        with open(os.path.join(balance.MAPS, "small_s1.map.json")) as f:
+            m = json.load(f)
+        entries = sum(row.count("S") for row in m["rows"])
+        self.assertEqual(m["version"], 2)
+        self.assertNotIn("two_front", m)
+        self.assertEqual(entries, 3)
+        with open(os.path.join(balance.MAPS, "small_s1.waves.json")) as f:
+            got = json.load(f)
+        with open(os.path.join(balance.DATA, "waves.json")) as f:
+            want = json.load(f)
+        for w in got["waves"]:
+            for gi, g in enumerate(w["groups"]):
+                self.assertEqual(g.pop("route"), "entry_%d" % (gi % entries + 1))
+        self.assertEqual(got, want)
+
+    def test_shipped_strategies_file_keeps_the_policy_off(self):
+        with open(balance.STRATEGIES_FILE) as f:
+            t = json.load(f)["tunables"]
+        self.assertEqual((t["barricade_max"], t["barricade_min_cover"]), (0, 2))
+
+
 if __name__ == "__main__":
     unittest.main()
