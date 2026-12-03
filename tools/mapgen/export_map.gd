@@ -11,7 +11,8 @@ extends SceneTree
 ##                                  (gi mod entries), gi the group's index in its wave, so the
 ##                                  groups of a wave cycle through the entries.
 ## Prints one line: the files, the entries and the attempts. Exit 2 on bad arguments, 1 when the
-## generator hit its attempt cap or a file cannot be read or written.
+## generator hit its attempt cap, MapDef rejects the generated map (no route ids; nothing is
+## written) or a file cannot be read or written.
 
 
 func _initialize() -> void:
@@ -48,6 +49,9 @@ func _main() -> int:
 		printerr("export_map: %s: not a waves file (an object with a \"waves\" array)" % waves_file)
 		return 1
 	var ids := route_ids(res.map)
+	if ids.is_empty():
+		printerr("export_map: no route ids (MapDef rejected the generated map); nothing written")
+		return 1
 	cycle_routes(waves, ids)
 	var name := "%s_s%d" % [preset, map_seed]
 	var map_path := out_dir.path_join(name + ".map.json")
@@ -63,7 +67,8 @@ func _main() -> int:
 
 ## The route ids of `m`'s entries in entry order, as MapDef v2 names them (entries[i] <->
 ## route_ids[i]): "entry_<i+1>" on a one-front map; land_1..k then sea_1..m on a two-front one,
-## so that case takes them from MapDef itself.
+## so that case takes them from MapDef itself. Empty, after printing MapDef's errors, when that
+## parse fails.
 static func route_ids(m: GenMap) -> PackedStringArray:
 	var out := PackedStringArray()
 	if not m.two_front:
@@ -73,6 +78,8 @@ static func route_ids(m: GenMap) -> PackedStringArray:
 	var r := ConfigReader.new("map.json")
 	var def := MapDef.parse(r, m.to_map_dict())
 	if def == null or not r.errors.is_empty():
+		for e in r.errors:
+			printerr("export_map: ", e)
 		return out
 	return def.route_ids
 

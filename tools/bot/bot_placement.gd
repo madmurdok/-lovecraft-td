@@ -89,13 +89,13 @@ static func cover(sim: SimDriver, cell: Vector2i) -> int:
 
 ## LT-182 §2: the cell the bot barricades, or (-1, -1): among the cells of
 ## planned_route_cells (route_ids order, then walking order) that can_build_barricade
-## accepts, the one with the most cover() when that is at least `min_cover`; ties keep the
-## first candidate.
-static func barricade_cell(sim: SimDriver, min_cover: int) -> Vector2i:
+## accepts and `skip` does not hold (cells whose detour was reverted this run), the one with
+## the most cover() when that is at least `min_cover`; ties keep the first candidate.
+static func barricade_cell(sim: SimDriver, min_cover: int, skip: Dictionary = {}) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_cover := -1
 	for c in sim.planned_route_cells():
-		if sim.can_build_barricade(c) != SimCommand.CommandResult.OK:
+		if skip.has(c) or sim.can_build_barricade(c) != SimCommand.CommandResult.OK:
 			continue
 		var n := cover(sim, c)
 		if n >= min_cover and n > best_cover:

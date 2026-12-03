@@ -234,6 +234,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	_policy().shadowed_builds = 0
 	_policy().barricades_built = 0
 	_policy().barricades_reverted = 0
+	_policy().barricades_skip = {}
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
 	var tick_cap := _tick_cap()

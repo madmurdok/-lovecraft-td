@@ -24,6 +24,9 @@ var shadowed_builds := 0  ## LT-70: mundane towers placed inside a shadow radius
 ## detour), this run. Not in RUN lines (the events tallies carry them); tests read them.
 var barricades_built := 0
 var barricades_reverted := 0
+## Cells whose barricade was reverted (a fire-lowering detour) this run, cell -> true:
+## barricade_cell skips them, so the next day tries the next candidate. Reset per run.
+var barricades_skip := {}
 
 ## The next build of `strat` at order index `i`: its row's `prefix`, then its `cycle`
 ## repeated. A "fallback" row (occult) whose cap guard blocks an occult cycle item returns
@@ -195,7 +198,8 @@ func hire_reserve(sim: SimDriver) -> void:
 ## refused. 2. Builds at most one barricade while live ones are below min(barricade_max, the
 ## sim's cap), on Placement.barricade_cell. 3. If that build re-planned the next wave's routes
 ## (a detour) and lowered Placement.route_fire, removes it the same day (full refund) and the
-## policy is done for the day. Never removes a barricade otherwise.
+## policy is done for the day; that cell is never tried again this run (barricades_skip), so
+## the next day's build tries the next candidate. Never removes a barricade otherwise.
 func day_barricades(sim: SimDriver) -> void:
 	if table.barricade_max <= 0 or not sim.barricades_on():
 		return
@@ -209,7 +213,7 @@ func day_barricades(sim: SimDriver) -> void:
 	var snap := sim.board_snapshot()
 	if snap.barricades.size() >= mini(table.barricade_max, snap.barricade_cap):
 		return
-	var cell := Placement.barricade_cell(sim, table.barricade_min_cover)
+	var cell := Placement.barricade_cell(sim, table.barricade_min_cover, barricades_skip)
 	if cell.x < 0:
 		return
 	var routes_before := Placement.route_key(sim)
@@ -223,6 +227,7 @@ func day_barricades(sim: SimDriver) -> void:
 		if b.cell == cell:
 			if sim.issue("remove_barricade", [b.id]) == SimCommand.CommandResult.OK:
 				barricades_reverted += 1
+				barricades_skip[cell] = true
 			return
 
 
