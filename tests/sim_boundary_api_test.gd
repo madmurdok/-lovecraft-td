@@ -491,7 +491,8 @@ func test_unknown_command_is_a_distinct_result() -> void:
 	assert_int(R2.BAD_ARGS).is_equal(R2.UNKNOWN_COMMAND + 1)
 	assert_int(R2.NOT_NIGHT).is_equal(R2.BAD_ARGS + 1)
 	assert_int(R2.NO_BARRICADES).is_equal(R2.NOT_A_TOWER + 1)  # LT-176 appended six
-	assert_int(R2.FULL_HP).is_equal(R2.size() - 1)
+	assert_int(R2.RIFT_SITE).is_equal(R2.FULL_HP + 1)  # LT-192 appended one
+	assert_int(R2.RIFT_SITE).is_equal(R2.size() - 1)
 	assert_int(R2.NO_CREW).is_equal(R2.OIL_FULL + 1)
 	assert_int(R2.OK).is_equal(0)
 
