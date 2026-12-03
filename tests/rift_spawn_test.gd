@@ -27,6 +27,7 @@ extends FloodTestBase
 ##   19 test_dawn_with_the_rift_open_cuts_it
 ##   20 test_wave_without_a_rift_draws_and_emits_nothing
 ##   Q3 / S4 test_zero_site_wave_enters_on_the_default_route
+##   22 (S2) test_snapshot_rift_fields_through_each_phase
 ## Controls: LT-193-controls.md (scratchpad of the LT-192 run; verify slice builds them).
 
 const OK := SimCommand.CommandResult.OK
@@ -491,3 +492,36 @@ func test_zero_site_wave_enters_on_the_default_route() -> void:
 	for e in sim.state.enemies:
 		if ids.has(e.id):
 			assert_object(start_cell(sim, e)).is_equal(LAND)
+
+
+# --- 22 (S2): snapshot ----------------------------------------------------------------------------
+
+func test_snapshot_rift_fields_through_each_phase() -> void:
+	# open on tick 60 for 30 ticks, closed on tick 90; wave 2 plain
+	var sim := fsim(_cfg([_land(_rift(2, ["hybrid", 4])), _land()]))
+	run(sim, 1)
+	var s := sim.snapshot()
+	assert_int(s.rift_phase).is_equal(SimEnums.RiftPhase.PLANNED)
+	assert_float(s.rift_progress).is_equal(0.0)
+	assert_array(s.rifts).is_equal(sim.rift_preview())
+	assert_int(s.rifts.size()).is_equal(2)
+	run_to(sim, 45)
+	s = sim.snapshot()
+	assert_int(s.rift_phase).is_equal(SimEnums.RiftPhase.FROZEN)
+	assert_float(s.rift_progress).is_equal(0.0)
+	assert_array(s.rifts).is_equal(sim.rift_preview())
+	assert_int(s.rifts.size()).is_equal(2)
+	run_to(sim, 60)
+	s = sim.snapshot()
+	assert_int(s.rift_phase).is_equal(SimEnums.RiftPhase.OPEN)
+	assert_float(s.rift_progress).is_equal(0.0)
+	run_to(sim, 75)  # 15 of 30 ticks
+	s = sim.snapshot()
+	assert_int(s.rift_phase).is_equal(SimEnums.RiftPhase.OPEN)
+	assert_float(s.rift_progress).is_equal_approx(0.5, 1.0e-6)
+	assert_array(s.rifts).is_equal(sim.rift_preview())
+	run_to(sim, 91)
+	s = sim.snapshot()
+	assert_int(s.rift_phase).is_equal(SimEnums.RiftPhase.NONE)
+	assert_float(s.rift_progress).is_equal(0.0)
+	assert_array(s.rifts).is_empty()
