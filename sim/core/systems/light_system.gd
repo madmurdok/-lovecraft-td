@@ -317,6 +317,13 @@ func _casters() -> Array[SimTower]:
 	return out
 
 
+## LT-192 (LT-168 §3.1): some tower whose current level casts light (effects.casts_light > 0)
+## covers the point p. Towers only: the beam and the flare do not count, and shadow casters do
+## not cancel it (Q5). Pure.
+func lit_by_towers(p: Vector2) -> bool:
+	return _in_cast(p, "casts_light", -1, _casters())
+
+
 ## LT-70 §2.1: true when some caster other than `skip_id` whose current level has
 ## effects[key] > 0 covers the point p (in_cast_radius of its centre and range).
 func _in_cast(p: Vector2, key: String, skip_id: int, casters: Array[SimTower]) -> bool:

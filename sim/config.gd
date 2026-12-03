@@ -122,7 +122,8 @@ static func _sections() -> Array[Array]:
 ## `func(c: GameConfig) -> Array[String]` (formatted errors) and must cope with a section
 ## that is null (missing or broken).
 static func _cross_checks() -> Array[Callable]:
-	return [_check_drops, _check_routes, _check_flood]  # LT-179: last, older errors keep their order
+	# LT-179, LT-190, LT-192: appended last, so older errors keep their order
+	return [_check_drops, _check_routes, _check_flood, _check_sides, _check_rifts]
 
 
 static func _parse_enemies(r: ConfigReader, root: Dictionary, c: GameConfig,
@@ -251,14 +252,15 @@ static func _check_drops(c: GameConfig) -> Array[String]:
 
 ## LT-109 cross-file check: every non-empty group "route" of waves.json is a route id of the
 ## map (reported in waves.json, path waves[i].groups[j].route). "any" is rejected until Map v2
-## (LT-18) enables its draw. Skipped when waves.json or map.json failed (no route ids).
-## Returns the errors.
+## (LT-18) enables its draw. LT-190: on a two-front map a wave with a side names only routes
+## of that side. Skipped when waves.json or map.json failed (no route ids). Returns the errors.
 static func _check_routes(c: GameConfig) -> Array[String]:
 	var r := ConfigReader.new(WAVES_FILE)
 	if c.waves == null or c.map == null or c.map.route_ids.is_empty():
 		return r.errors
 	for i in c.waves.waves.size():
 		var groups := c.waves.waves[i].groups
+		var side := c.waves.waves[i].side
 		for j in groups.size():
 			var route := groups[j].route
 			if route.is_empty():
@@ -270,6 +272,9 @@ static func _check_routes(c: GameConfig) -> Array[String]:
 			elif not c.map.route_ids.has(route):
 				r.error(path, "unknown route \"%s\" (map routes: %s)"
 					% [route, ", ".join(c.map.route_ids)])
+			elif c.map.two_front and not side.is_empty() and c.map.route_side(route) != side:
+				r.error(path, "route \"%s\" is on side \"%s\", not the wave's side \"%s\""
+					% [route, c.map.route_side(route), side])
 	return r.errors
 
 
@@ -288,6 +293,75 @@ static func _check_flood(c: GameConfig) -> Array[String]:
 			r.error(ConfigReader.join(ConfigReader.index("waves", i), "flood"),
 				"enemy \"%s\" must not be flying (it walks a field route)"
 				% WavesConfig.Flood.ENEMY)
+	return r.errors
+
+
+## LT-190 (LT-168 §2.2, §2.3) cross-file check of wave sides, reported in waves.json: on a
+## two-front map every wave has a `side` (X2), a flood wave is a sea wave (X4) whose Deep Ones
+## may come from the sea (X6), and every group's enemy has the wave's front (X5); a one-front
+## map has no `side` at all (X3, the only error of such a wave). Types not in enemies.json are
+## skipped (reported elsewhere). Skipped when waves.json or map.json failed. Returns the errors.
+static func _check_sides(c: GameConfig) -> Array[String]:
+	var r := ConfigReader.new(WAVES_FILE)
+	if c.waves == null or c.map == null or c.map.route_ids.is_empty():
+		return r.errors
+	for i in c.waves.waves.size():
+		var w := c.waves.waves[i]
+		var wp := ConfigReader.index("waves", i)
+		if not c.map.two_front:
+			if not w.side.is_empty():
+				r.error(ConfigReader.join(wp, "side"), "the map has one front; remove \"side\"")
+			continue
+		if w.side.is_empty():
+			if not w.side_given:  # a rejected side was reported by waves.json (W1)
+				r.error(wp, "missing \"side\" (the map is two-front: \"land\" or \"sea\")")
+			continue
+		if w.flood != null:
+			var fp := ConfigReader.join(wp, "flood")
+			if w.side != "sea":
+				r.error(fp, "a flood needs side \"sea\", the wave's side is \"%s\"" % w.side)
+			var deep: EnemyDef = c.enemies.get(WavesConfig.Flood.ENEMY)
+			if deep != null and not deep.has_front("sea"):
+				r.error(fp, "enemy \"%s\" has no front \"sea\" (fronts: %s)"
+					% [WavesConfig.Flood.ENEMY, ", ".join(deep.fronts)])
+		for j in w.groups.size():
+			var def: EnemyDef = c.enemies.get(w.groups[j].enemy_id)
+			if def != null and not def.has_front(w.side):
+				r.error(ConfigReader.join(ConfigReader.index(ConfigReader.join(wp, "groups"), j),
+					"type"), "enemy \"%s\" has no front \"%s\" (fronts: %s)"
+					% [def.id, w.side, ", ".join(def.fronts)])
+	return r.errors
+
+
+## LT-192 (LT-168 §3) cross-file check of wave rifts, reported in waves.json at waves[i].rift:
+## on a two-front map a rift wave is a land wave (R1) and every rift type has the land front
+## (R2); on any map no rift type flies (R3, its creatures walk a field route, Q4). R1 / R2 need
+## a valid side (a missing or rejected one is _check_sides' X2 / W1 only) and map.json; types
+## not in enemies.json are skipped (reported by WavesConfig). Skipped when waves.json failed.
+static func _check_rifts(c: GameConfig) -> Array[String]:
+	var r := ConfigReader.new(WAVES_FILE)
+	if c.waves == null:
+		return r.errors
+	var fronts := c.map != null and not c.map.route_ids.is_empty() and c.map.two_front
+	for i in c.waves.waves.size():
+		var w := c.waves.waves[i]
+		if w.rift == null:
+			continue
+		var rp := ConfigReader.join(ConfigReader.index("waves", i), "rift")
+		var sided := fronts and not w.side.is_empty()
+		if sided and w.side != "land":
+			r.error(rp, "a rift needs side \"land\", the wave's side is \"%s\"" % w.side)
+		var sp := ConfigReader.join(rp, "spawns")
+		for k in w.rift.spawns.size():
+			var def: EnemyDef = c.enemies.get(w.rift.spawns[k].enemy_id)
+			if def == null:
+				continue
+			var tp := ConfigReader.join(ConfigReader.index(sp, k), "type")
+			if sided and not def.has_front("land"):
+				r.error(tp, "enemy \"%s\" has no front \"land\" (fronts: %s)"
+					% [def.id, ", ".join(def.fronts)])
+			if def.flying:
+				r.error(tp, "enemy \"%s\" must not be flying (it walks a field route)" % def.id)
 	return r.errors
 
 

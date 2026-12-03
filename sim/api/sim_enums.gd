@@ -12,3 +12,6 @@ enum SanityState {LUCID, WHISPERS, FRAYING, MADNESS}
 ## LT-179: the current wave's flood. NONE = no flood (or the water is gone); PENDING = the
 ## set is frozen, the rise has not started; RISING up to the peak; FALLING after it.
 enum FloodPhase {NONE, PENDING, RISING, FALLING}
+## LT-192: the rifts of the next or current wave. NONE = no rift (or closed); PLANNED = sites
+## drawn by day; FROZEN = counts fixed at the wave start, not open yet; OPEN = spawning.
+enum RiftPhase {NONE, PLANNED, FROZEN, OPEN}

@@ -43,4 +43,5 @@ enum CommandResult {
 	BARRICADE_CAP,  ## build_barricade: the live barricade cap is reached (LT-176 §6)
 	NO_SUCH_BARRICADE,  ## repair / remove_barricade: unknown or gone barricade id (LT-176)
 	FULL_HP,  ## repair_barricade: the barricade is at full HP (LT-176)
+	RIFT_SITE,  ## build_barricade: a rift of the next wave opens on the cell (LT-192)
 }

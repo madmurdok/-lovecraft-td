@@ -40,6 +40,12 @@ var flood_cells: Array[Vector2i] = []
 var flood_bands := PackedInt64Array()
 var flood_phase := SimEnums.FloodPhase.NONE
 var flood_progress := 0.0
+## LT-192: the rifts. rifts = Simulation.rift_preview() (BUILD: the next wave's sites with live
+## lit / counts; WAVE: the frozen ones; one {cell, counts, lit} per site). rift_progress 0..1:
+## how far the open rifts are through their window (0 unless OPEN).
+var rifts: Array[Dictionary] = []
+var rift_phase := SimEnums.RiftPhase.NONE
+var rift_progress := 0.0
 var map: MapDef  ## shared immutable config
 
 # Lookups, built once by index(). _enemy_by_id stays empty while `enemies` is in id order

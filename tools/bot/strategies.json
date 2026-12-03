@@ -5,7 +5,9 @@
     "crew_reserve": 0,
     "post_min_live": 4,
     "ticks_per_wave": 10800,
-    "post_tower": "rifleman"
+    "post_tower": "rifleman",
+    "barricade_max": 0,
+    "barricade_min_cover": 2
   },
   "strategies": [
     {"name": "mundane", "about": "rifleman, rifleman, harpooner repeated; never builds occult",
