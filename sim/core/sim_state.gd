@@ -73,3 +73,12 @@ var flood_bands := PackedInt64Array()
 var flood_phase := SimEnums.FloodPhase.NONE
 var flood_phase_tick := 0  ## the tick the current flood phase began
 var flood_phase_ticks := 0  ## the length of the rise (RISING) or the fall (FALLING) in ticks
+## LT-192: the rifts of the next (by day) or current (by night) wave, written only by
+## RiftSystem; replaced, never mutated. rift_sites in draw order (planned at the build start);
+## rift_lit / rift_counts per site (type -> int, spawns order), set at the wave start only.
+var rift_sites: Array[Vector2i] = []
+var rift_lit: Array[bool] = []
+var rift_counts: Array[Dictionary] = []
+var rift_phase := SimEnums.RiftPhase.NONE
+var rift_phase_tick := 0  ## the tick the current rift phase began
+var rift_phase_ticks := 0  ## OPEN: the spawn window in ticks

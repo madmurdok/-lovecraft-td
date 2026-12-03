@@ -113,6 +113,7 @@ func debug_fire_all(sim: Simulation) -> void:
 	for gi in groups.size():
 		_fired[gi] = groups[gi].count
 	sim.flood_debug_skip()  # LT-179: the flood peak counts as spawned, nothing enters
+	sim.rift_debug_skip()  # LT-192: every rift creature counts as spawned, nothing enters
 
 
 func _begin_build(sim: Simulation) -> void:
@@ -138,16 +139,19 @@ func _spawn_due(sim: Simulation) -> void:
 			sim.spawn_enemy(g.enemy_id, false, routes[gi] if gi < routes.size() else "")
 	if _current_wave(sim.state).flood != null:
 		sim.flood_step(_wave_tick)  # LT-179: after the groups' spawns of this wave tick
+	if _current_wave(sim.state).rift != null:
+		sim.rift_step(_wave_tick)  # LT-192: after the flood's step of this wave tick
 	_wave_tick += 1
 
 
-## Every group fired all its events and (LT-179) the wave's flood peak has spawned.
+## Every group fired all its events, (LT-179) the wave's flood peak has spawned and (LT-192)
+## every rift creature has spawned.
 func _all_fired(sim: Simulation) -> bool:
 	var groups := _current_wave(sim.state).groups
 	for gi in groups.size():
 		if _fired[gi] < groups[gi].count:
 			return false
-	return not sim.flood_pending()
+	return not sim.flood_pending() and not sim.rift_pending()
 
 
 func _clear_wave(sim: Simulation) -> void:

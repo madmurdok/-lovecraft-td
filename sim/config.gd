@@ -122,8 +122,8 @@ static func _sections() -> Array[Array]:
 ## `func(c: GameConfig) -> Array[String]` (formatted errors) and must cope with a section
 ## that is null (missing or broken).
 static func _cross_checks() -> Array[Callable]:
-	# LT-179, LT-190: appended last, so older errors keep their order
-	return [_check_drops, _check_routes, _check_flood, _check_sides]
+	# LT-179, LT-190, LT-192: appended last, so older errors keep their order
+	return [_check_drops, _check_routes, _check_flood, _check_sides, _check_rifts]
 
 
 static func _parse_enemies(r: ConfigReader, root: Dictionary, c: GameConfig,
@@ -330,6 +330,38 @@ static func _check_sides(c: GameConfig) -> Array[String]:
 				r.error(ConfigReader.join(ConfigReader.index(ConfigReader.join(wp, "groups"), j),
 					"type"), "enemy \"%s\" has no front \"%s\" (fronts: %s)"
 					% [def.id, w.side, ", ".join(def.fronts)])
+	return r.errors
+
+
+## LT-192 (LT-168 §3) cross-file check of wave rifts, reported in waves.json at waves[i].rift:
+## on a two-front map a rift wave is a land wave (R1) and every rift type has the land front
+## (R2); on any map no rift type flies (R3, its creatures walk a field route, Q4). R1 / R2 need
+## a valid side (a missing or rejected one is _check_sides' X2 / W1 only) and map.json; types
+## not in enemies.json are skipped (reported by WavesConfig). Skipped when waves.json failed.
+static func _check_rifts(c: GameConfig) -> Array[String]:
+	var r := ConfigReader.new(WAVES_FILE)
+	if c.waves == null:
+		return r.errors
+	var fronts := c.map != null and not c.map.route_ids.is_empty() and c.map.two_front
+	for i in c.waves.waves.size():
+		var w := c.waves.waves[i]
+		if w.rift == null:
+			continue
+		var rp := ConfigReader.join(ConfigReader.index("waves", i), "rift")
+		var sided := fronts and not w.side.is_empty()
+		if sided and w.side != "land":
+			r.error(rp, "a rift needs side \"land\", the wave's side is \"%s\"" % w.side)
+		var sp := ConfigReader.join(rp, "spawns")
+		for k in w.rift.spawns.size():
+			var def: EnemyDef = c.enemies.get(w.rift.spawns[k].enemy_id)
+			if def == null:
+				continue
+			var tp := ConfigReader.join(ConfigReader.index(sp, k), "type")
+			if sided and not def.has_front("land"):
+				r.error(tp, "enemy \"%s\" has no front \"land\" (fronts: %s)"
+					% [def.id, ", ".join(def.fronts)])
+			if def.flying:
+				r.error(tp, "enemy \"%s\" must not be flying (it walks a field route)" % def.id)
 	return r.errors
 
 

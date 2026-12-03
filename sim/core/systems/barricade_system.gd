@@ -69,7 +69,8 @@ func barricade_by_id(id: int) -> SimBarricade:
 
 ## Whether build_barricade(cell) would be applied now; OK or the first failing reason in this
 ## order: OUTCOME_REACHED, NO_BARRICADES, NOT_A_CHANNEL (not a walkable cell, an entry / the
-## spawn, L, or not reached by the base field), IN_FLOOR, OCCUPIED (a barricade there, or a
+## spawn, L, or not reached by the base field), IN_FLOOR, RIFT_SITE (LT-192: a site drawn for
+## the next or current wave's rift), OCCUPIED (a barricade there, or a
 ## live ground enemy on the cell), BARRICADE_CAP, NOT_ENOUGH_GOLD, NOT_BUILD_PHASE (at night,
 ## SimContext.day_only, last). Changes nothing.
 func can_build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
@@ -81,6 +82,8 @@ func can_build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
 		return SimCommand.CommandResult.NOT_A_CHANNEL
 	if in_floor(cell):
 		return SimCommand.CommandResult.IN_FLOOR
+	if _state.rift_sites.has(cell):
+		return SimCommand.CommandResult.RIFT_SITE
 	if _state.barricade_at.has(cell) or _ground_enemy_on(cell):
 		return SimCommand.CommandResult.OCCUPIED
 	if _state.barricades.size() >= cap():

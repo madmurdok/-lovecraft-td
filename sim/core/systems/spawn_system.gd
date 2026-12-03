@@ -75,10 +75,11 @@ func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
 
 
 ## LT-179: one flood Deep One (any `def_id`) enters at the first of `cells` and walks them to
-## L (route id FloodRules.ROUTE_ID); empty `cells` = the start of the plan's default route
+## L (route id `route_id`: FloodRules.ROUTE_ID, LT-192 RiftRules.ROUTE_ID); empty `cells` = the start of the plan's default route
 ## (§5 Q5). `from_event` false: no pack roll, no SPAWN draw. Same guards and return as
 ## spawn_enemy.
-func spawn_on_cells(def_id: String, cells: Array[Vector2i]) -> int:
+func spawn_on_cells(def_id: String, cells: Array[Vector2i],
+		route_id := FloodRules.ROUTE_ID) -> int:
 	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0
 	if not _config.enemies.has(def_id):
@@ -87,7 +88,7 @@ func spawn_on_cells(def_id: String, cells: Array[Vector2i]) -> int:
 	var def: EnemyDef = _config.enemies[def_id]
 	if cells.is_empty():
 		return _enter(def, false, 0, false, "")
-	return _enter(def, false, 0, false, FloodRules.ROUTE_ID,
+	return _enter(def, false, 0, false, route_id,
 		SimRoute.from_cells(_config.map.grid, cells))
 
 
@@ -174,6 +175,15 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 	return e.id
 
 
+## LT-192/S4: the default route ("" route id) under `plan`: on a two-front map its first group
+## route, else (or with no plan / an empty one) the map's first route id. Pure; the rift
+## preview reads it with route_next by day and route_now by night.
+func default_route_id(plan: RoutePlan) -> String:
+	if _config.map.two_front and plan != null and not plan.group_routes.is_empty():
+		return plan.group_routes[0]
+	return _config.map.route_ids[0]
+
+
 ## LT-109: `route_id`, or the default route ("" or unknown, the latter with an error) of the
 ## plan in force (state.route_now; the map's route ids when no RouteSystem set one: tests that
 ## build this system without the facade).
@@ -183,10 +193,7 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 func _resolve_route_id(route_id: String) -> String:
 	var ids := _config.map.route_ids
 	if route_id.is_empty():
-		if _config.map.two_front and _state.route_now != null \
-				and not _state.route_now.group_routes.is_empty():
-			return _state.route_now.group_routes[0]
-		return ids[0]
+		return default_route_id(_state.route_now)
 	if not _route_cells(route_id).is_empty():
 		return route_id
 	push_error("SpawnSystem: unknown route \"%s\", using \"%s\"" % [route_id, ids[0]])
