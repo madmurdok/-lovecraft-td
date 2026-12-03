@@ -60,6 +60,16 @@ var _land_ids: PackedStringArray = []  ## LT-190: land route ids in route_ids or
 var _sea_ids: PackedStringArray = []  ## LT-190: sea route ids in route_ids order
 
 
+
+## LT-182: parses `root` as map.json for a caller that may not name ConfigReader (tools, G17).
+## Returns the MapDef, or null with the errors appended to `errors`.
+static func parse_root(root: Dictionary, errors: Array[String]) -> MapDef:
+	var r := ConfigReader.new("map.json")
+	var def := parse(r, root)
+	errors.append_array(r.errors)
+	return def if r.errors.is_empty() else null
+
+
 static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
 	r.check_keys(root, FIELDS, "")
 	var m := MapDef.new()

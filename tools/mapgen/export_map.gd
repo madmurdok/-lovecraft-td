@@ -75,10 +75,10 @@ static func route_ids(m: GenMap) -> PackedStringArray:
 		for i in m.entries.size():
 			out.append(MapDef.ENTRY_ROUTE_PREFIX + str(i + 1))
 		return out
-	var r := ConfigReader.new("map.json")
-	var def := MapDef.parse(r, m.to_map_dict())
-	if def == null or not r.errors.is_empty():
-		for e in r.errors:
+	var errors: Array[String] = []
+	var def := MapDef.parse_root(m.to_map_dict(), errors)
+	if def == null:
+		for e in errors:
 			printerr("export_map: ", e)
 		return out
 	return def.route_ids
