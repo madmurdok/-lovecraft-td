@@ -47,7 +47,17 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		FLOOD_PEAK,
 		## LT-179, id 0: {wave, cut: bool} when the water is gone; cut = the dawn came before
 		## the fall ended
-		FLOOD_RECEDED}
+		FLOOD_RECEDED,
+		## LT-192, id 0: {wave, cells: Array[Vector2i] (the sites, draw order), wanted: int (the
+		## rift block's count; cells.size() < wanted = fewer sites)} when RiftSystem draws the
+		## sites of `wave` at the build start, before BUILD_STARTED
+		RIFT_PLANNED,
+		## LT-192, id 0: {wave, cells: Array[Vector2i], lit: Array[bool], counts:
+		## Array[Dictionary] (type -> int, spawns order)} when the wave's rifts open, before the
+		## SPAWNEDs of that tick
+		RIFT_OPENED,
+		## LT-192, id 0: {wave, cut: bool} when the rifts close; cut = the dawn came first
+		RIFT_CLOSED}
 
 var type: Type
 var tick: int

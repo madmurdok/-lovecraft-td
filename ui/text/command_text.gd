@@ -41,6 +41,7 @@ const TEXT := {
 	SimCommand.CommandResult.BARRICADE_CAP: "barricade limit reached",
 	SimCommand.CommandResult.NO_SUCH_BARRICADE: "barricade is gone",
 	SimCommand.CommandResult.FULL_HP: "not damaged",
+	SimCommand.CommandResult.RIFT_SITE: "a rift opens here",
 }
 
 ## LT-107: per-command overrides of TEXT, {CommandTable.COMMANDS[cmd].text: {CommandResult: text}}.

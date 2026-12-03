@@ -29,7 +29,7 @@ static func parse(r: ConfigReader, root: Dictionary, enemy_ids: Variant) -> Wave
 class Wave:
 	extends RefCounted
 
-	const WAVE_FIELDS := ["groups", "hp_mult", "speed_mult", "flood", "side"]
+	const WAVE_FIELDS := ["groups", "hp_mult", "speed_mult", "flood", "side", "rift"]
 
 	var groups: Array[SpawnGroup] = []
 	## LT-111: optional per-wave multipliers on every enemy's spawn HP and base speed
@@ -38,6 +38,8 @@ class Wave:
 	var speed_mult := 1.0
 	## LT-179: the wave's flood; null = no flood.
 	var flood: Flood = null
+	## LT-192: the wave's rifts; null = no rift.
+	var rift: Rift = null
 	## LT-190 (LT-168 §2.2): the front this wave comes from, one of MapDef.FRONTS; "" = absent
 	## (a one-front map; routeless groups take the map's default route). Required on a
 	## two-front map (GameConfig._check_sides).
@@ -66,6 +68,11 @@ class Wave:
 			var fo: Variant = r.as_object(obj["flood"], fp)
 			if fo != null:
 				w.flood = Flood.parse(r, fo, fp, enemy_ids)
+		if obj.has("rift"):
+			var rp := ConfigReader.join(path, "rift")
+			var ro: Variant = r.as_object(obj["rift"], rp)
+			if ro != null:
+				w.rift = Rift.parse(r, ro, rp, enemy_ids)
 		if obj.has("side"):
 			w.side_given = true
 			w.side = r.as_string(obj["side"], ConfigReader.join(path, "side"), MapDef.FRONTS)
@@ -105,6 +112,72 @@ class Flood:
 		if obj.has("falloff"):
 			f.falloff = r.as_string(obj["falloff"], ConfigReader.join(path, "falloff"), FALLOFFS)
 		return f
+
+
+## LT-192 (LT-168 §3): a wave's rifts. Up to `count` sites are drawn at the build start in the
+## land channels `near` .. `near + spread` cells from L (RiftRules.band, floored at the
+## barricade floor); they open `at_s` s after wave tick 0 and spawn `spawns` (split over the
+## sites, halved on a lit site at the wave start) over `open_s` s.
+class Rift:
+	extends RefCounted
+
+	const RIFT_FIELDS := ["count", "near", "spread", "at_s", "open_s", "spawns"]
+
+	var count: int  ## >= 1, sites wanted
+	var near: int  ## >= 0, band start in cells from L
+	var spread: int  ## >= 0, band width in cells
+	var at_s := 0.0  ## >= 0, opening after wave tick 0
+	var open_s := 8.0  ## >= 0, spawn window
+	var spawns: Array[Spawn] = []  ## non-empty, one per type, data order
+
+	static func parse(r: ConfigReader, obj: Dictionary, path: String,
+			enemy_ids: Variant) -> Rift:
+		r.check_keys(obj, RIFT_FIELDS, path)
+		var f := Rift.new()
+		f.count = r.req_int(obj, "count", path, 1)
+		f.near = r.req_int(obj, "near", path, 0)
+		f.spread = r.req_int(obj, "spread", path, 0)
+		f.at_s = r.opt_number(obj, "at_s", path, 0.0, 0.0)
+		f.open_s = r.opt_number(obj, "open_s", path, 8.0, 0.0)
+		var spawns: Variant = r.req_array(obj, "spawns", path)
+		if spawns != null:
+			var sp := ConfigReader.join(path, "spawns")
+			if spawns.is_empty():
+				r.error(sp, "must not be empty")
+			var seen := {}
+			for i in spawns.size():
+				var ip := ConfigReader.index(sp, i)
+				var so: Variant = r.as_object(spawns[i], ip)
+				if so == null:
+					continue
+				var s := Spawn.parse(r, so, ip, enemy_ids)
+				if not s.enemy_id.is_empty() and seen.has(s.enemy_id):
+					# kept, so spawns[k] stays data index k for the cross-checks' paths
+					r.error(ConfigReader.join(ip, "type"), "duplicate type \"%s\"" % s.enemy_id)
+				seen[s.enemy_id] = true
+				f.spawns.append(s)
+		return f
+
+
+	## One `spawns` entry of a rift: `count` creatures of `enemy_id` in all, before the split.
+	class Spawn:
+		extends RefCounted
+
+		const SPAWN_FIELDS := ["type", "count"]
+
+		var enemy_id: String
+		var count: int  ## >= 1
+
+		static func parse(r: ConfigReader, obj: Dictionary, path: String,
+				enemy_ids: Variant) -> Spawn:
+			r.check_keys(obj, SPAWN_FIELDS, path)
+			var s := Spawn.new()
+			s.enemy_id = r.req_string(obj, "type", path)
+			if enemy_ids != null and not s.enemy_id.is_empty() \
+					and not enemy_ids.has(s.enemy_id):
+				r.error(ConfigReader.join(path, "type"), "unknown enemy \"%s\"" % s.enemy_id)
+			s.count = r.req_int(obj, "count", path, 1)
+			return s
 
 
 ## `count` spawn events of `enemy_id`, `interval` s apart, starting `delay` s

@@ -12,7 +12,9 @@ extends RefCounted
 ## ROUTE resolves a group's "any" route at the build start (LT-109), so a route draw never
 ## reshuffles SPAWN.
 ## FLOOD picks a flood Deep One's cell inside its band (LT-179).
-enum Stream {SPAWN, COMBAT, SANITY, MADNESS, LOOT, GHOST_LOOT, CRIT, LIFT, ROUTE, FLOOD}
+## RIFT draws a wave's rift sites at the build start (LT-192), so the dawn draw depends on
+## nothing the player builds and never reshuffles another stream.
+enum Stream {SPAWN, COMBAT, SANITY, MADNESS, LOOT, GHOST_LOOT, CRIT, LIFT, ROUTE, FLOOD, RIFT}
 
 const STREAM_SEED_STRIDE := 16
 

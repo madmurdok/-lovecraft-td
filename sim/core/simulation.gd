@@ -30,6 +30,7 @@ var _spawn: SpawnSystem
 var _routes: RouteSystem  ## LT-109: writes state.route_now / route_next
 var _barricades: BarricadeSystem  ## LT-176: writes state.barricades / barricade_at
 var _flood: FloodSystem  ## LT-179: writes state.flood_*
+var _rift: RiftSystem  ## LT-192: writes state.rift_*
 var _traits: TraitSystem
 var _hallucinations := HallucinationSystem.new()
 
@@ -54,6 +55,7 @@ func _init(p_config: GameConfig, run_seed: int) -> void:
 	_spawn = SpawnSystem.new(_ctx)
 	_spawn.set_barricades(_barricades)
 	_flood = FloodSystem.new(_ctx, _barricades, _spawn)  # LT-179: emits, draws, ids nothing
+	_rift = RiftSystem.new(_ctx, _light, _barricades, _spawn)  # LT-192: same
 	_combat = CombatSystem.new(_ctx, _light, _sanity, _economy, _spawn)
 	_ally = AllySystem.new(_ctx, _combat)
 	_combat.set_ally_hooks(_ally.spawn, _ally.allies_of)
@@ -645,6 +647,7 @@ func on_dawn(n: int) -> int:
 	_economy.end_same_day_refunds()  # LT-169: towers through the night sell at the sell ratio
 	_barricades.on_dawn()  # LT-176: barricades through the night refund at the sell ratio
 	_flood.on_dawn()  # LT-179: a flood still up recedes (cut)
+	_rift.on_dawn()  # LT-192: rifts still open close (cut)
 	return bonus
 
 
@@ -655,6 +658,7 @@ func on_dawn(n: int) -> int:
 func on_build_start(next_wave: int) -> void:
 	_routes.plan_next(next_wave)
 	_flood.plan_preview(next_wave)  # LT-179: the day's flood preview (no event, no draw)
+	_rift.plan(next_wave)  # LT-192: draws the sites on RIFT, RIFT_PLANNED (rift waves only)
 
 
 ## LT-109 wave-start hook: the wave director calls it when a wave starts (timer or call_wave),
@@ -663,6 +667,7 @@ func on_build_start(next_wave: int) -> void:
 func on_wave_start() -> void:
 	_routes.freeze()
 	_flood.on_wave_start()  # LT-179: the day's flood preview is the wave's flood (Q4)
+	_rift.on_wave_start()  # LT-192: lit sites and counts frozen on the towers standing now
 
 
 ## LT-179: the flood cells in take order (a copy). BUILD: the set wave wave_index + 1 would
@@ -689,6 +694,31 @@ func flood_pending() -> bool:
 
 func flood_debug_skip() -> void:
 	_flood.debug_skip()
+
+
+## LT-192: one {cell: Vector2i, counts: Dictionary (type -> int, spawns order), lit: bool} per
+## rift site in site order. BUILD: the next wave's sites, lit by the towers standing now and
+## counts halved by it (the freeze's rules: at the last BUILD tick this is what spawns); WAVE:
+## the counts frozen at the wave start; empty with no rift, after the close, or in NONE / DONE.
+## Pure (no draw, no event).
+func rift_preview() -> Array[Dictionary]:
+	if state.phase != SimEnums.Phase.BUILD and state.phase != SimEnums.Phase.WAVE:
+		var none: Array[Dictionary] = []
+		return none
+	return _rift.preview()
+
+
+## LT-192: WaveDirector's rift hooks (RiftSystem.step / pending / debug_skip).
+func rift_step(wave_tick: int) -> void:
+	_rift.step(wave_tick)
+
+
+func rift_pending() -> bool:
+	return _rift.pending()
+
+
+func rift_debug_skip() -> void:
+	_rift.debug_skip()
 
 
 ## LT-172 (LT-18 §3): the routes the next wave's groups use (_planned_ids), one
@@ -978,6 +1008,9 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	snap.flood_bands = state.flood_bands
 	snap.flood_phase = state.flood_phase
 	snap.flood_progress = _flood_progress()
+	snap.rifts = rift_preview()
+	snap.rift_phase = state.rift_phase
+	snap.rift_progress = _rift_progress()
 	snap.index(state.tower_at, in_order)
 	return snap
 
@@ -993,6 +1026,17 @@ func _flood_progress() -> float:
 		SimEnums.FloodPhase.FALLING:
 			return 1.0 if ticks == 0 else clampf(1.0 - elapsed / ticks, 0.0, 1.0)
 	return 0.0
+
+
+## LT-192: how far the open rifts are through their window, 0..1: OPEN elapsed / ticks (1.0
+## while ticks is 0); 0 otherwise.
+func _rift_progress() -> float:
+	if state.rift_phase != SimEnums.RiftPhase.OPEN:
+		return 0.0
+	var ticks := state.rift_phase_ticks
+	if ticks == 0:
+		return 1.0
+	return clampf(float(state.tick - state.rift_phase_tick) / ticks, 0.0, 1.0)
 
 
 func spawn_ally(tower: int, source: String, at: Vector2, hp: float, dps: float, speed: float,

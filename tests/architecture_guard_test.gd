@@ -796,7 +796,9 @@ const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 ## LT-174: ROUTE_PLANNED is consumed by the board's RouteLayer (LT-172 pinned it here until then).
 ## LT-177: the BARRICADE_* events (pinned by LT-176) are consumed by the BarricadePanel.
 ## LT-180: the FLOOD_* events (pinned by LT-179) are consumed by the board's FloodLayer.
-const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
+## LT-192: the RIFT_* events are pinned until the view's rift layer consumes them (LT-194).
+const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE",
+	"RIFT_PLANNED", "RIFT_OPENED", "RIFT_CLOSED"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
 const G6_REFRESH := "\\b(hud|picker|tower_panel|lighthouse_panel)\\.refresh\\(\\)"
@@ -1018,6 +1020,12 @@ const G4B_OWNERS := {
 	"flood_phase": ["core/systems/flood_system.gd"],
 	"flood_phase_tick": ["core/systems/flood_system.gd"],
 	"flood_phase_ticks": ["core/systems/flood_system.gd"],
+	"rift_sites": ["core/systems/rift_system.gd"],  # LT-192
+	"rift_lit": ["core/systems/rift_system.gd"],
+	"rift_counts": ["core/systems/rift_system.gd"],
+	"rift_phase": ["core/systems/rift_system.gd"],
+	"rift_phase_tick": ["core/systems/rift_system.gd"],
+	"rift_phase_ticks": ["core/systems/rift_system.gd"],
 }
 
 
