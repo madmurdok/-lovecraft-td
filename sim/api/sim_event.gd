@@ -54,7 +54,8 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		RIFT_PLANNED,
 		## LT-192, id 0: {wave, cells: Array[Vector2i], lit: Array[bool], counts:
 		## Array[Dictionary] (type -> int, spawns order)} when the wave's rifts open, before the
-		## SPAWNEDs of that tick
+		## SPAWNEDs of that tick; LT-192/S4: a 0-site wave (cells/lit/counts []) adds route_row:
+		## {route: String, counts, lit: false}, the creatures entering on the wave's default route
 		RIFT_OPENED,
 		## LT-192, id 0: {wave, cut: bool} when the rifts close; cut = the dawn came first
 		RIFT_CLOSED}

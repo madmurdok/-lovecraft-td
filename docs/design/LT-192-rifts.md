@@ -155,6 +155,13 @@ lit: bool}` per site in site order:
   at the last BUILD tick equals what spawns.
 - WAVE with phase FROZEN or OPEN: the frozen `rift_lit` / `rift_counts`.
 - Otherwise (no rift, after close, DONE): empty. No draw, no event.
+- **LT-192/S4 (owner: "Строка превью на маршрут волны (Recommended)").** A rift wave with 0 sites
+  (Q3) gives one site-less row `{route: String, counts, lit: false}` with no `cell` key: `route` is
+  the default route its creatures enter on (`SpawnSystem.default_route_id`: on a two-front map the
+  plan's first group route, else the map's first route id; `route_next` by day, `route_now` by
+  night), `counts` the whole spawns list (split over 1, never halved). `RIFT_OPENED` of such a
+  wave keeps `cells` / `lit` / `counts` empty and adds `route_row` with that row; waves with sites
+  carry no `route_row`. LT-194 tells the row kinds apart by `row.has("cell")`.
 
 ## 8. State, events, snapshot
 

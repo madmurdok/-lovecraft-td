@@ -138,8 +138,11 @@ func step(wave_tick: int) -> void:
 		_set_phase(SimEnums.RiftPhase.OPEN, o)
 		var cells: Array[Vector2i] = []
 		cells.assign(_state.rift_sites)
-		_ctx.emit(SimEvent.Type.RIFT_OPENED, 0, {"wave": _state.wave_index, "cells": cells,
-			"lit": _state.rift_lit.duplicate(), "counts": _state.rift_counts.duplicate(true)})
+		var payload := {"wave": _state.wave_index, "cells": cells,
+			"lit": _state.rift_lit.duplicate(), "counts": _state.rift_counts.duplicate(true)}
+		if _slot_virtual:  # LT-192/S4: 0 sites, the creatures' row on the wave's route
+			payload["route_row"] = _route_row(_state.route_now, _slot_counts[0])
+		_ctx.emit(SimEvent.Type.RIFT_OPENED, 0, payload)
 	if wave_tick >= a:
 		for i in _slot_counts.size():
 			var m := int(_slot_total[i])
@@ -181,6 +184,9 @@ func on_dawn() -> void:
 ## One {cell, counts (type -> int, spawns order), lit} per site in site order. PLANNED (by
 ## day): lit read now and counts halved by it, the freeze's own rules, so the preview at the
 ## last BUILD tick is what spawns. FROZEN / OPEN: the frozen state. Otherwise empty. Pure.
+## LT-192/S4: a rift wave with 0 sites gives one site-less row {route, counts, lit: false}
+## (no "cell" key): the wave's default route (route_next by day, route_now by night) and the
+## counts that enter there (Q3).
 func preview() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var sites := _state.rift_sites
@@ -190,10 +196,17 @@ func preview() -> Array[Dictionary]:
 		SimEnums.RiftPhase.PLANNED:
 			if _planned == null:
 				return out
+			if sites.is_empty():
+				var none: Array[bool] = [false]
+				out.append(_route_row(_state.route_next, _counts(_planned, 1, none)[0]))
+				return out
 			for s in sites:
 				lit.append(_lit(s))
 			counts = _counts(_planned, sites.size(), lit)
 		SimEnums.RiftPhase.FROZEN, SimEnums.RiftPhase.OPEN:
+			if _slot_virtual:
+				out.append(_route_row(_state.route_now, _slot_counts[0]))
+				return out
 			lit = _state.rift_lit
 			counts = _state.rift_counts
 		_:
@@ -201,6 +214,12 @@ func preview() -> Array[Dictionary]:
 	for i in sites.size():
 		out.append({"cell": sites[i], "counts": counts[i].duplicate(), "lit": lit[i]})
 	return out
+
+
+## LT-192/S4: the site-less row of a 0-site rift wave: its default route under `plan`
+## (SpawnSystem.default_route_id, where spawn_on_cells(type, []) enters) and its counts.
+func _route_row(plan: RoutePlan, counts: Dictionary) -> Dictionary:
+	return {"route": _spawn.default_route_id(plan), "counts": counts.duplicate(), "lit": false}
 
 
 ## Slot i's creature j: its type is the spawns entry whose block (spawns order) holds j.

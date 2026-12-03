@@ -700,7 +700,8 @@ func flood_debug_skip() -> void:
 ## rift site in site order. BUILD: the next wave's sites, lit by the towers standing now and
 ## counts halved by it (the freeze's rules: at the last BUILD tick this is what spawns); WAVE:
 ## the counts frozen at the wave start; empty with no rift, after the close, or in NONE / DONE.
-## Pure (no draw, no event).
+## Pure (no draw, no event). LT-192/S4: a rift wave with 0 sites gives one site-less row
+## {route, counts, lit: false} (no "cell"), its creatures' default route (RiftSystem.preview).
 func rift_preview() -> Array[Dictionary]:
 	if state.phase != SimEnums.Phase.BUILD and state.phase != SimEnums.Phase.WAVE:
 		var none: Array[Dictionary] = []
