@@ -311,9 +311,10 @@ func _refresh_phase() -> void:
 	refresh_count += 1
 	var s := ctx.snapshot
 	phase_label.text = phase_text(s)
-	front_button.text = front_text(s, ctx.config.waves)
+	var side := ctx.front_side()
+	front_button.text = front_text(side)
 	front_button.visible = front_button.text != ""
-	front_button.tooltip_text = "Show the %s side" % front_side(s, ctx.config.waves)
+	front_button.tooltip_text = "Show the %s side" % ("land" if side < 0 else "sea")
 	call_wave_button.disabled = ctx.reader.can_call_wave() != SimCommand.CommandResult.OK
 	call_wave_button.text = "Light the lamp" if call_wave_button.disabled \
 		else "Light the lamp (luck %s)" % luck_text(ctx.reader.early_night_luck())
@@ -464,28 +465,15 @@ static func phase_text(s: SimSnapshot) -> String:
 	return ""
 
 
-## LT-194 §3: the front button's text, "◀ Land front" (land, west = screen left) or
-## "Sea front ▶" (sea); "" on a one-front map.
-static func front_text(s: SimSnapshot, waves: WavesConfig) -> String:
-	match front_side(s, waves):
-		"land":
+## LT-194 §3: the front button's text for the active side (UiContext.front_side): "◀ Land
+## front" (-1, land, west = screen left), "Sea front ▶" (1, sea); "" otherwise (one-front map).
+static func front_text(side: int) -> String:
+	match side:
+		-1:
 			return "◀ Land front"
-		"sea":
+		1:
 			return "Sea front ▶"
 	return ""
-
-
-## LT-194 §1: the active wave's side ("land" / "sea"; "" on a one-front map): the running
-## wave at night, else the next one. The same rule as FrontView.active_side, which ui/ may
-## not name (G17: ui does not import scenes/board).
-static func front_side(s: SimSnapshot, waves: WavesConfig) -> String:
-	if s.map == null or not s.map.two_front or waves == null or s.waves_total <= 0:
-		return ""
-	var n := s.wave_index if s.phase == SimEnums.Phase.WAVE else s.wave_index + 1
-	n = clampi(n, 1, s.waves_total)
-	if n > waves.waves.size():
-		return ""
-	return waves.waves[n - 1].side
 
 
 ## "×1.62": a luck multiplier, up to 2 decimals.

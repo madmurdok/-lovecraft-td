@@ -98,6 +98,12 @@ func show_front() -> void:
 		game.board.follow_front(true)
 
 
+func front_side() -> int:
+	if game.snapshot == null or game.reader == null:
+		return 0
+	return FrontView.active_side(game.snapshot, game.reader.config.waves)
+
+
 func call_wave() -> SimCommand.CommandResult:
 	return game.commands.call_wave()
 

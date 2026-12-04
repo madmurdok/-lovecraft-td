@@ -74,6 +74,9 @@ const NO_CELL := Vector2i(-1, -1)
 ## LT-194 §3: eases the board back to the active front at zoom 1, even when the side did not
 ## change (the HUD's front button); no-op without a board.
 @abstract func show_front() -> void
+## LT-194 §1: the active front (-1 land, 1 sea, 0 one-front or no sim), the one rule
+## FrontView.active_side keeps (ui/ may not name FrontView, G17).
+@abstract func front_side() -> int
 ## The crew view replaces whatever the side panel shows (the HUD's crew button).
 @abstract func open_crew_view() -> void
 
