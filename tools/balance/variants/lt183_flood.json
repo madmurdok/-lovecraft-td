@@ -1,0 +1,12 @@
+{
+  "description": "LT-183: v2 small s1, wave 2 Deep Ones from a flood (volume 20, deep_ones 2, at_s 8)",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w2.waves.json"
+  },
+  "bot": {
+    "tunables": {
+      "barricade_max": 3
+    }
+  }
+}
