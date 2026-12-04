@@ -9,7 +9,9 @@ const CAST_WEIGHT := 3
 ## LT-109: the score cache entry holding the routes its scores were made for; LT-182: the
 ## next wave's routes as [[id, cells], ...] (Simulation.planned_routes, compared by value). A
 ## re-plan with other routes (a new wave, a barricade build, repair or removal) empties the
-## cache (def ids are never this key).
+## cache (def ids are never this key). LT-204: on a two-front map with lookahead K > 1 it holds
+## [K, lookahead_terms(sim, K)] instead, so a re-plan of a later wave's routes or another K
+## empties it too.
 const ROUTE_CELLS_KEY := "@route_cells"
 
 
@@ -18,8 +20,14 @@ const ROUTE_CELLS_KEY := "@route_cells"
 ## score of cell b is the sum over the next wave's planned routes (Simulation.planned_routes;
 ## map.path on a v1 map) of exposure(b, route), so a trunk shared by k routes counts k times.
 ## On a one-route map it equals the LT-109 count over planned_route_cells.
-static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: Dictionary) \
-		-> Vector2i:
+## LT-204 §1.2: `lookahead` K (the caller's front_lookahead; 1 = the rule above). On a
+## two-front map with K > 1 the score of b is sum of weight * exposure(b, route) over
+## lookahead_terms(sim, K) (waves next .. next+K-1, weights 2^(K-1) .. 1), and the cast term is
+## scaled by 2^(K-1) so it keeps its worth relative to the next wave's exposure.
+static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: Dictionary,
+		lookahead := 1) -> Vector2i:
+	if cfg.map.two_front and lookahead > 1:
+		return _best_cell_ahead(cfg, sim, id, score_cache, lookahead)
 	var routes := route_key(sim)
 	if not score_cache.has(ROUTE_CELLS_KEY) or score_cache[ROUTE_CELLS_KEY] != routes:
 		score_cache.clear()
@@ -50,6 +58,60 @@ static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: 
 			best_score = sc
 			best = e[1]
 	return best
+
+
+## LT-204 §1.2: best_cell's two-front path with lookahead `k` > 1 (cache key [k, terms],
+## weighted exposure, cast term scaled by the next wave's weight 2^(k-1)). Integers only.
+static func _best_cell_ahead(cfg: GameConfig, sim: SimDriver, id: String,
+		score_cache: Dictionary, k: int) -> Vector2i:
+	var terms := lookahead_terms(sim, k)
+	var key := [k, terms]
+	if not score_cache.has(ROUTE_CELLS_KEY) or score_cache[ROUTE_CELLS_KEY] != key:
+		score_cache.clear()
+		score_cache[ROUTE_CELLS_KEY] = key
+	if not score_cache.has(id):
+		var rng_cells: float = cfg.towers[id].levels[0].range_cells
+		var min_cells: float = cfg.towers[id].levels[0].min_range
+		var m := cfg.map
+		var list: Array = []
+		for c in m.grid.cells():
+			if not m.is_buildable(c):
+				continue
+			var score := 0
+			for t: Array in terms:
+				var w: int = t[0]
+				for r: Array in t[1]:
+					score += w * exposure(m.grid, c, r[1], rng_cells, min_cells)
+			if score > 0:
+				list.append([score, c])
+		list.sort_custom(func(a, b): return a[0] > b[0])  # stable enough: row-major kept
+		score_cache[id] = list
+	var cast_weight := (1 << (k - 1)) * CAST_WEIGHT
+	var best := Vector2i(-1, -1)
+	var best_score := -1000000
+	var snap := sim.board_snapshot()
+	for e in score_cache[id]:
+		if snap.tower_at(e[1]) != null:
+			continue
+		var sc: int = e[0] + cast_weight * cast_term(cfg, sim, id, e[1])
+		if sc > best_score:  # strict: ties keep the cached order (path score, row-major)
+			best_score = sc
+			best = e[1]
+	return best
+
+
+## LT-204 §1.2: [[weight, routes], ...] for j = 0 .. k-1 with weight 1 << (k-1-j) and routes
+## sim.upcoming_routes(j) as [[id, cells], ...] (the route_key shape); a j whose wave is past
+## the wave table (no routes) is left out.
+static func lookahead_terms(sim: SimDriver, k: int) -> Array:
+	var out: Array = []
+	for j in k:
+		var routes: Array = []
+		for r: Dictionary in sim.upcoming_routes(j):
+			routes.append([r["id"], r["cells"]])
+		if not routes.is_empty():
+			out.append([1 << (k - 1 - j), routes])
+	return out
 
 
 ## LT-182: the next wave's routes as [[id, cells], ...] in route_ids order (the score cache

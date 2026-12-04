@@ -79,6 +79,10 @@ All keys are optional (`baseline.json` has only a description).
 - Barricades (LT-182): the bot's barricade policy is off unless a `bot` patch sets
   `{"tunables": {"barricade_max": 3}}` (live barricades kept, default 0) and data has
   barricades; `barricade_min_cover` (default 2) is the acting towers that must cover a cell.
+- Two-front look-ahead (LT-204): on a two-front map a day build scores each cell against the
+  next `front_lookahead` waves (default 3, weights 4/2/1 by distance, so the next wave counts
+  most); one-front maps ignore it. A variant returns to the next-wave-only bot with
+  `{"tunables": {"front_lookahead": 1}}` (0 is a parse error).
 - The patched data still goes through the game's config validation; a value it rejects fails
   that variant's runs with `config errors: ...` in the `.err` log.
 

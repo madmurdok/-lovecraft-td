@@ -103,7 +103,7 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 			if up.is_empty() or sim.issue("upgrade", [up[0], up[1]]) != SimCommand.CommandResult.OK:
 				break
 			continue
-		var cell := Placement.best_cell(cfg, sim, id, score_cache)
+		var cell := Placement.best_cell(cfg, sim, id, score_cache, table.front_lookahead)
 		var in_sign := cfg.towers[id].kind == "mundane" and Placement.in_shadow_radius(sim, cell)
 		if cell.x < 0 or sim.issue("build", [id, cell]) != SimCommand.CommandResult.OK:
 			break

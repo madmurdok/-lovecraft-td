@@ -97,6 +97,12 @@ func planned_routes() -> Array[Dictionary]:
 	return _reader.planned_routes()
 
 
+## LT-204: the routes wave route_next.wave + `ahead` would use ({"id", "cells"} each, route_ids
+## order; empty past the wave table). The bot's look-ahead on two-front maps.
+func upcoming_routes(ahead: int) -> Array[Dictionary]:
+	return _reader.upcoming_routes(ahead)
+
+
 ## LT-182: the barricade policy's checks (the policy is a no-op when barricades are off).
 func barricades_on() -> bool:
 	return _reader.barricades_on()

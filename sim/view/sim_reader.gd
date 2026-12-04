@@ -251,6 +251,11 @@ func planned_routes() -> Array[Dictionary]:
 	return _ask.call(&"planned_routes", [])
 
 
+# Tools (LT-204): the bot's look-ahead over the wave table (SimDriver)
+func upcoming_routes(ahead: int) -> Array[Dictionary]:
+	return _ask.call(&"upcoming_routes", [ahead])
+
+
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
 	return _ask.call(&"light_at", [p, skip_id])
 
