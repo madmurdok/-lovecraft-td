@@ -93,6 +93,17 @@ func set_board_visible_rect(r: Rect2) -> void:
 		game.board.camera.set_visible_rect(r)
 
 
+func show_front() -> void:
+	if game.board != null:
+		game.board.follow_front(true)
+
+
+func front_side() -> int:
+	if game.snapshot == null or game.reader == null:
+		return 0
+	return FrontView.active_side(game.snapshot, game.reader.config.waves)
+
+
 func call_wave() -> SimCommand.CommandResult:
 	return game.commands.call_wave()
 
