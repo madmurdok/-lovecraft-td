@@ -93,6 +93,11 @@ func set_board_visible_rect(r: Rect2) -> void:
 		game.board.camera.set_visible_rect(r)
 
 
+func show_front() -> void:
+	if game.board != null:
+		game.board.follow_front(true)
+
+
 func call_wave() -> SimCommand.CommandResult:
 	return game.commands.call_wave()
 

@@ -71,6 +71,9 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func close_views() -> void
 ## The board's visible rect (the camera eases its pan to the clamp); no-op without a board.
 @abstract func set_board_visible_rect(r: Rect2) -> void
+## LT-194 §3: eases the board back to the active front at zoom 1, even when the side did not
+## change (the HUD's front button); no-op without a board.
+@abstract func show_front() -> void
 ## The crew view replaces whatever the side panel shows (the HUD's crew button).
 @abstract func open_crew_view() -> void
 

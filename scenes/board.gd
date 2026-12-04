@@ -42,6 +42,11 @@ extends Node2D
 ## routes by day (map v2: refreshed on ROUTE_PLANNED, which a v1 map never emits).
 ## LT-180: FloodLayer, between MapLayer and RouteLayer in GroundRoot: the day's flood forecast
 ## outline and the wave's rising / falling water (snapshot flood_*; FLOOD_* events: pulse, fade).
+## LT-194: RiftLayer, the rifts (snapshot rifts / rift_*; RIFT_* events: pulse, fade): its
+## ground crack in GroundRiftLayer right after RouteLayer, its upright count badge drawn
+## before EntityLayer (creatures stand in front of badges). On a two-front map the camera
+## fits the active side (FrontView): fit_front on a new map, follow_front at each dawn
+## (Game) and from the HUD's front button (forced).
 
 signal cell_clicked(cell: Vector2i)
 signal outside_clicked  ## LT-28: a left click no control took that misses the grid
@@ -77,6 +82,8 @@ var ground_root: Node2D
 ## LT-84: the drawing layers, in draw order. One set before _ready is kept (a test seam).
 var flood_layer: FloodLayer  ## LT-180: the flood forecast and water, on the ground
 var route_layer: RouteLayer  ## LT-174: the next wave's planned routes, on the ground
+var rift_layer: RiftLayer  ## LT-194: the rifts' upright count badges (its crack: below)
+var ground_rift_layer: GroundLayer  ## LT-194: rift_layer.draw_ground (the cracks)
 var phantom_layer: PhantomLayer
 var ground_entity_layer: GroundLayer  ## LT-128: entity_layer.draw_ground
 var ground_fx_layer: GroundLayer  ## LT-128: fx_layer.draw_ground
@@ -107,6 +114,8 @@ func _ready() -> void:
 		"FloodLayer", ground_root)
 	route_layer = _add_layer(route_layer if route_layer != null else RouteLayer.new(),
 		"RouteLayer", ground_root)
+	rift_layer = rift_layer if rift_layer != null else RiftLayer.new()
+	ground_rift_layer = _add_ground(rift_layer, "GroundRiftLayer")
 	phantom_layer = _add_layer(phantom_layer if phantom_layer != null else PhantomLayer.new(),
 		"PhantomLayer", ground_root)
 	entity_layer = entity_layer if entity_layer != null else EntityLayer.new()
@@ -115,6 +124,7 @@ func _ready() -> void:
 	ground_entity_layer = _add_ground(entity_layer, "GroundEntityLayer")
 	ground_fx_layer = _add_ground(fx_layer, "GroundFxLayer")
 	ground_overlay = _add_ground(overlay_layer, "GroundOverlay")
+	_add_layer(rift_layer, "RiftLayer")
 	_add_layer(entity_layer, "EntityLayer")
 	_add_layer(fx_layer, "FxLayer")
 	_add_layer(overlay_layer, "OverlayLayer")
@@ -144,7 +154,31 @@ func sync_map() -> void:
 		view.map = game.snapshot.map  # LT-163: cell heights under b2
 		map_layer.set_map(game.snapshot.map)
 		if changed and view.proj != null:  # LT-128 §4: a new map is fitted at zoom 1
-			camera.fit()
+			fit_front()
+
+
+## LT-194 §1: the active front (-1 land, 1 sea, 0 one-front or no sim), FrontView.active_side.
+func active_side() -> int:
+	if game == null or game.snapshot == null or game.reader == null:
+		return 0
+	return FrontView.active_side(game.snapshot, game.reader.config.waves)
+
+
+## LT-194 §2.2 (b2): zoom 1 at once on the active side's fit (the whole map on a one-front
+## map). sync_map calls it on a new map, Game._add_board_3d at boot.
+func fit_front() -> void:
+	if view.proj == null:
+		return
+	camera.fit_rect = FrontView.fit_rect(view.map, active_side())
+	camera.fit()
+
+
+## LT-194 §2.2 (b2): eases to the active side's fit when the side changed (Game, at
+## BUILD_STARTED), or always when `force` (the HUD's front button).
+func follow_front(force := false) -> void:
+	if view.proj == null:
+		return
+	camera.follow(FrontView.fit_rect(view.map, active_side()), true, force)
 
 
 ## LT-66 §6.1: the board node follows the pan, so every layer, Lighting and the sea move.
@@ -283,10 +317,12 @@ func edge_pan_allowed() -> bool:
 ## Sim events for the effects (SHOT, BLAST, DIED, FAKE_DISSOLVED, LEAKED): FxLayer;
 ## LT-174: ROUTE_PLANNED for the route highlight: RouteLayer.
 ## LT-180: FLOOD_RISING / FLOOD_PEAK / FLOOD_RECEDED for the water's pulse and fade: FloodLayer.
+## LT-194: RIFT_PLANNED / RIFT_OPENED / RIFT_CLOSED for the rifts' pulse and fade: RiftLayer.
 func on_event(ev: SimEvent) -> void:
 	fx_layer.on_event(ev)
 	route_layer.on_event(ev)
 	flood_layer.on_event(ev)
+	rift_layer.on_event(ev)
 
 
 ## LT-25 §1: the attack look from the tower's current stats (so upgrades and branches
@@ -306,6 +342,7 @@ func tick_effects(delta: float) -> void:
 	fx_layer.tick(delta)
 	phantom_layer.tick(delta)
 	flood_layer.tick(delta)
+	rift_layer.tick(delta)
 
 
 func flicker_strength() -> float:
@@ -341,6 +378,8 @@ func _draw() -> void:
 	sync_map()  # O(1) unless the map changed; the map itself is drawn by map_layer
 	flood_layer.queue_redraw()
 	route_layer.queue_redraw()
+	ground_rift_layer.queue_redraw()
+	rift_layer.queue_redraw()
 	phantom_layer.queue_redraw()
 	ground_entity_layer.queue_redraw()
 	entity_layer.queue_redraw()
@@ -380,7 +419,7 @@ class MapLayer extends Node2D:
 		var m := map
 		var out := BoardView.CellTris.new()
 		for c in m.grid.cells():
-			var color := fill_color(m, m.kind_at(c))
+			var color := fill_color(m, m.kind_at(c), m.side_of(c))
 			if view.look == null:
 				view.mesh_fill_cell(out, c, color)
 				view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
@@ -397,12 +436,16 @@ class MapLayer extends Node2D:
 		return out
 
 	## The tile colour of kind `k` on map `m`: water, land, path (v1) or channel (v2), rock.
-	static func fill_color(m: MapDef, k: int) -> Color:
+	## LT-194 §4: `side` (MapDef.side_of) gives a v2 land channel COLOR_CHANNEL_LAND and a
+	## sea island COLOR_ISLAND_SEA; side 0 (the spine, one-front maps) keeps today's colours.
+	static func fill_color(m: MapDef, k: int, side := 0) -> Color:
 		match k:
 			MapDef.Kind.BUILDABLE:
-				return Board.COLOR_BUILDABLE
+				return BoardPalette.COLOR_ISLAND_SEA if side == 1 else Board.COLOR_BUILDABLE
 			MapDef.Kind.PATH:
-				return BoardPalette.COLOR_CHANNEL if m.version >= 2 else Board.COLOR_PATH
+				if m.version < 2:
+					return Board.COLOR_PATH
+				return BoardPalette.COLOR_CHANNEL_LAND if side == -1 else BoardPalette.COLOR_CHANNEL
 			MapDef.Kind.ROCK:
 				return BoardPalette.COLOR_ROCK
 		return BoardPalette.COLOR_WATER

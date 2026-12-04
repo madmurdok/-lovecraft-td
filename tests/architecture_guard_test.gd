@@ -796,9 +796,8 @@ const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 ## LT-174: ROUTE_PLANNED is consumed by the board's RouteLayer (LT-172 pinned it here until then).
 ## LT-177: the BARRICADE_* events (pinned by LT-176) are consumed by the BarricadePanel.
 ## LT-180: the FLOOD_* events (pinned by LT-179) are consumed by the board's FloodLayer.
-## LT-192: the RIFT_* events are pinned until the view's rift layer consumes them (LT-194).
-const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE",
-	"RIFT_PLANNED", "RIFT_OPENED", "RIFT_CLOSED"]
+## LT-194: the RIFT_* events (pinned by LT-192) are consumed by the board's RiftLayer.
+const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
 const G6_REFRESH := "\\b(hud|picker|tower_panel|lighthouse_panel)\\.refresh\\(\\)"
