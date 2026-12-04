@@ -108,6 +108,41 @@ patch edits the replaced file). Use it for a different map and the waves that go
   each wave's groups cycling `entry_1..n`). Shipped: `lt182_v2_small` (small, seed 1, 3 entries).
 - The bot needs no flag: it plays the variant's data directory.
 
+### Two-front variants (LT-196)
+
+`--preset two_front` writes a waves file the two-front map loads: no group `route` (the sim
+round-robins over the side's routes), a `side` per wave and a `rift` block on every land wave.
+
+- `--sides auto|land|sea|<csv>`: `auto` (default) = `sea` for a wave with a `deep_one` group,
+  else `land` (4 land / 6 sea on today's data); `land`/`sea` = every wave; a csv names one per
+  wave.
+- `--rift <json>` overrides keys of the block `{"count": 3, "near": 12, "spread": 4, "at_s": 10,
+  "open_s": 8}` (LT-168 §3.1). Spawns scale per wave: `round(n / d)` hybrids (halves up, at
+  least 1), n = the wave's group creatures, d = `--rift-per` (default 4). A `--rift` with
+  `spawns` writes that list verbatim on every land wave (`--rift-per` with it: exit 2).
+- `--params <json>`: generator parameter overrides (`MapGenParams.from_dict`), e.g.
+  `{"sink_pct": 100}`; `--name <stem>`: output stem (default `<preset>_s<N>`).
+- `--sides`, `--rift`, `--rift-per` on a one-front preset, an unknown key or a csv of the wrong
+  length: exit 2. One-front output is unchanged.
+
+Shipped (map seed 1, the first seed that exports and loads): `lt196_two_front` (`--sides auto`)
+and `lt196_two_front_allsea` (`--sides sea --name two_front_s1_allsea`, same map: the all-sea
+control, no rifts). On a two-front map the RUN lines add `centre_kills`/`tower_kills` (the last
+tower that hit an enemy gets its kill; centre = within R = `MapGenParams.two_front().tower_range`
+of the lighthouse) and `rift_sites`/`rift_lit`/`rift_spawned`/`rift_base`; the report adds a
+**Two fronts** table right after the HP table (centre-kill share, lit-rift share, both pooled;
+rift spawned/base; wave reached, mean/median), per strategy and `all`.
+
+Sweeps on top of `lt196_two_front`'s `files` (LT-197):
+
+| Sweep | x2 / /2 |
+|---|---|
+| rift `near` | `"patch": {"waves.json": {"waves": {"side=land": {"rift": {"near": 24}}}}}` / `6` |
+| rift `count` | same path, `"count": 6` / `1` |
+| `sink_pct` | a map exported with `--params '{"sink_pct": 100}' --name two_front_s1_sink100` / `30` |
+| side table | `lt196_two_front` vs `lt196_two_front_allsea` |
+| rift strength | waves re-exported with `--rift-per 2` / `8` |
+
 ### Vary the bot's strategies (`bot`, LT-112)
 
 The optional key `bot` patches a copy of `tools/bot/strategies.json` (see *Add a strategy*

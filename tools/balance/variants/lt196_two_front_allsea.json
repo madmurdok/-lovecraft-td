@@ -1,0 +1,4 @@
+{
+  "description": "LT-196: all-sea control for lt196_two_front (same map and groups, every wave from the sea, no rifts)",
+  "files": { "map.json": "two_front_s1.map.json", "waves.json": "two_front_s1_allsea.waves.json" }
+}
