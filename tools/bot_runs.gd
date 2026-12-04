@@ -30,6 +30,9 @@ extends SceneTree
 ## lowest row-major cell. LT-182 §1 (exposure score, LT-18 §8): the path cells are counted
 ## per route of the next wave's plan (Simulation.planned_routes), so a trunk shared by k
 ## routes counts k times; a v1 map has one route (map.path) and scores as before. No sells.
+## LT-204: on a two-front map a day build looks ahead over the wave table instead: the next
+## `front_lookahead` waves (tunable, default 3; 1 = next wave only) weighted 4/2/1
+## (Simulation.upcoming_routes); night posts and barricades keep the next wave's routes.
 ## Barricades (LT-182 §2): off unless the table's optional `barricade_max` (default 0) is
 ## above 0 and data/ has barricades. Then by day, once the board has build_first towers and
 ## before the purchases, the bot repairs damaged barricades (id order, until refused), builds

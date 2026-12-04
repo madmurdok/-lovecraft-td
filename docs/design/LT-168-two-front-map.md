@@ -273,8 +273,11 @@ can answer, spawns on cells that then walk the route field.
 
 ### 4.3 Bot (`tools/bot/`)
 
-`bot_placement.gd` scores cells against `planned_route_cells()` (LT-109 §2.8), so it builds for
-the next wave's side with no change. It does not know about rifts: a tower next to a site scores
+`bot_placement.gd` scored cells against `planned_route_cells()` (LT-109 §2.8), so it built for
+the next wave's side with no change. LT-204 replaces that on two-front maps with a look-ahead
+over the side table: a day build scores against the next `front_lookahead` waves (default 3,
+weights 4/2/1, `Simulation.upcoming_routes`), so a side that comes soon again pulls towers
+toward the centre (`docs/design/LT-204-bot-two-fronts.md`). It does not know about rifts: a tower next to a site scores
 only for the route cells it sees. Proposed: none in the first cut; the lab reports the share of
 lit sites per run, and if it stays near 0 a scorer term "covers a rift site" (worth `n/2`
 creatures) is added.

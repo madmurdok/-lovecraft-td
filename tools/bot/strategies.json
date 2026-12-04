@@ -7,7 +7,8 @@
     "ticks_per_wave": 10800,
     "post_tower": "rifleman",
     "barricade_max": 0,
-    "barricade_min_cover": 2
+    "barricade_min_cover": 2,
+    "front_lookahead": 3
   },
   "strategies": [
     {"name": "mundane", "about": "rifleman, rifleman, harpooner repeated; never builds occult",

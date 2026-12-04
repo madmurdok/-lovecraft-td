@@ -34,29 +34,12 @@ func _init(ctx: SimContext, barricades: BarricadeSystem = null) -> void:
 	_state.route_next = plan
 
 
-## Builds route_next for wave `wave` (1-based): per spawn group its "route", or the default
-## route id when absent. A wave outside waves.json gets no group routes. LT-172: on a v2 map
-## then emits ROUTE_PLANNED (id 0, {wave, routes: used_ids of the new plan}).
-## LT-190: when the wave has a `side`, routeless group gi takes side_ids[gi % size]
-## (map.side_route_ids; gi counts groups with an explicit route too).
+## Builds route_next for wave `wave` (1-based): its group routes (group_routes) and the cells
+## of every route. LT-172: on a v2 map then emits ROUTE_PLANNED (id 0, {wave, routes:
+## used_ids of the new plan}).
 func plan_next(wave: int) -> void:
 	var ids := _provider.ids()
-	var groups := PackedStringArray()
-	var waves := _config.waves
-	if waves != null and wave >= 1 and wave <= waves.waves.size():
-		var w := waves.waves[wave - 1]
-		var side_ids := PackedStringArray()
-		if not w.side.is_empty():
-			side_ids = _config.map.side_route_ids(w.side)
-		for gi in w.groups.size():
-			var g := w.groups[gi]
-			if not g.route.is_empty():
-				groups.append(g.route)
-			elif not side_ids.is_empty():
-				groups.append(side_ids[gi % side_ids.size()])
-			else:
-				groups.append(ids[0])
-	_state.route_next = _plan(wave, groups)
+	_state.route_next = _plan(wave, group_routes(_config, wave))
 	if _announce:
 		_ctx.emit(SimEvent.Type.ROUTE_PLANNED, 0,
 			{"wave": wave, "routes": Array(used_ids(_state.route_next, ids))})
@@ -67,10 +50,34 @@ func freeze() -> void:
 	_state.route_now = _state.route_next
 
 
-func _plan(wave: int, group_routes: PackedStringArray) -> RoutePlan:
+## LT-204 (extracted from plan_next): the route id per spawn group of wave `wave` (1-based):
+## its "route", or the default route id when absent. A wave outside waves.json gets no group
+## routes. LT-190: when the wave has a `side`, routeless group gi takes side_ids[gi % size]
+## (map.side_route_ids; gi counts groups with an explicit route too). Pure: no draw, no event.
+static func group_routes(config: GameConfig, wave: int) -> PackedStringArray:
+	var ids := config.map.route_ids
+	var groups := PackedStringArray()
+	var waves := config.waves
+	if waves != null and wave >= 1 and wave <= waves.waves.size():
+		var w := waves.waves[wave - 1]
+		var side_ids := PackedStringArray()
+		if not w.side.is_empty():
+			side_ids = config.map.side_route_ids(w.side)
+		for gi in w.groups.size():
+			var g := w.groups[gi]
+			if not g.route.is_empty():
+				groups.append(g.route)
+			elif not side_ids.is_empty():
+				groups.append(side_ids[gi % side_ids.size()])
+			else:
+				groups.append(ids[0])
+	return groups
+
+
+func _plan(wave: int, routes: PackedStringArray) -> RoutePlan:
 	var plan := RoutePlan.new()
 	plan.wave = wave
-	plan.group_routes = group_routes
+	plan.group_routes = routes
 	var extra := PackedInt64Array() if _barricades == null else _barricades.route_extra_cost()
 	plan.cells = _provider.all_cells(extra)
 	return plan
