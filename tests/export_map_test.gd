@@ -31,8 +31,11 @@ func _out_dir() -> String:
 
 func _export(args: Array) -> Array:
 	var out: Array = []
+	# With an output array OS.execute runs the command through a shell, each argument wrapped
+	# in double quotes, so a JSON argument's own quotes must be escaped to survive (LT-196).
+	var quoted: Array = args.map(func(a: String) -> String: return a.replace('"', '\\"'))
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path",
-		ProjectSettings.globalize_path("res://"), "-s", SCRIPT, "--"] + args, out, true)
+		ProjectSettings.globalize_path("res://"), "-s", SCRIPT, "--"] + quoted, out, true)
 	return [code, "\n".join(PackedStringArray(out))]
 
 
@@ -124,3 +127,212 @@ func test_bad_arguments_exit_2_and_write_nothing() -> void:
 		assert_int(got[0]).override_failure_message("%s\n%s" % [args, got[1]]).is_equal(2)
 		assert_bool(DirAccess.dir_exists_absolute(dir) and DirAccess.get_files_at(dir).size() > 0) \
 			.is_false()
+
+
+# --- LT-196: two-front export (docs/design/LT-196-lab-two-front.md §2.1) ------------------------
+
+## Parsed JSON with whole-number floats back to ints (as the exporter writes them).
+func _parse(text: String) -> Dictionary:
+	return Export._ints(JSON.parse_string(text))
+
+
+## The waves of a written or shipped waves file.
+func _waves_at(path: String) -> Array:
+	return _parse(FileAccess.get_file_as_string(path))["waves"]
+
+
+func _group_sum(w: Dictionary) -> int:
+	var n := 0
+	for g: Dictionary in w.get("groups", []):
+		n += int(g["count"])
+	return n
+
+
+## auto: "sea" for a wave with a deep_one group, else "land" (a wave without groups is land).
+func test_auto_sides_sea_only_with_a_deep_one_group() -> void:
+	var waves := {"waves": [
+		{"groups": [{"type": "cultist", "count": 3}]},
+		{"groups": [{"type": "cultist", "count": 3}, {"type": "deep_one", "count": 1}]},
+		{"groups": []},
+		{"groups": [{"type": "deep_one", "count": 2}]},
+		{"groups": [{"type": "hybrid", "count": 4}]},
+	]}
+	assert_array(Array(Export.auto_sides(waves))).is_equal(["land", "sea", "land", "sea", "land"])
+
+
+## --sides values: auto, land, sea (every wave), a csv (one item per wave, spaces stripped);
+## a csv of the wrong length or with a bad item gives an empty array.
+func test_resolve_sides_values_and_bad_csv() -> void:
+	var waves := {"waves": [
+		{"groups": [{"type": "cultist", "count": 3}]},
+		{"groups": [{"type": "deep_one", "count": 1}]},
+		{"groups": [{"type": "hybrid", "count": 1}]},
+	]}
+	assert_array(Array(Export.resolve_sides("auto", waves))).is_equal(["land", "sea", "land"])
+	assert_array(Array(Export.resolve_sides("land", waves))).is_equal(["land", "land", "land"])
+	assert_array(Array(Export.resolve_sides("sea", waves))).is_equal(["sea", "sea", "sea"])
+	assert_array(Array(Export.resolve_sides("sea, sea,land", waves))) \
+		.is_equal(["sea", "sea", "land"])
+	assert_array(Array(Export.resolve_sides("land,sea", waves))).is_empty()
+	assert_array(Array(Export.resolve_sides("land,sea,land,sea", waves))).is_empty()
+	assert_array(Array(Export.resolve_sides("land,sky,sea", waves))).is_empty()
+
+
+## h = max(1, (n + d / 2) / d): round(n / d) with halves up, at least 1.
+func test_rift_hybrids_round_halves_up_with_a_floor_of_1() -> void:
+	var d := Export.RIFT_PER
+	assert_int(d).is_equal(4)  # owner Q1: k = 1/4
+	for pair: Array in [[12, 3], [22, 6], [36, 9], [55, 14], [1, 1], [0, 1], [2, 1], [6, 2],
+			[5, 1], [7, 2]]:
+		assert_int(Export.rift_hybrids(pair[0], d)).override_failure_message(str(pair)) \
+			.is_equal(pair[1])
+	assert_int(Export.rift_hybrids(12, 2)).is_equal(6)
+	assert_int(Export.rift_hybrids(22, 2)).is_equal(11)
+	assert_int(Export.rift_hybrids(22, 8)).is_equal(3)
+
+
+## rift_block: a copy of the base plus [hybrids] scaled by the wave's group creatures; a base
+## with spawns is written verbatim. The base is not changed.
+func test_rift_block_scales_spawns_unless_the_base_has_them() -> void:
+	var wave := {"groups": [{"type": "cultist", "count": 8}, {"type": "cultist", "count": 4},
+		{"type": "hybrid", "count": 10}]}
+	var base := Export.DEFAULT_RIFT.duplicate(true)
+	var got := Export.rift_block(wave, base, Export.RIFT_PER)
+	var want := Export.DEFAULT_RIFT.duplicate(true)
+	want["spawns"] = [{"type": Export.RIFT_TYPE, "count": Export.rift_hybrids(22, Export.RIFT_PER)}]
+	assert_dict(got).is_equal(want)
+	assert_bool(base.has("spawns")).is_false()
+	assert_int(Export.rift_block(wave, base, 2)["spawns"][0]["count"]).is_equal(11)
+	var fixed := {"count": 6, "near": 12, "spread": 4, "at_s": 10, "open_s": 8,
+		"spawns": [{"type": "cultist", "count": 2}]}
+	assert_dict(Export.rift_block(wave, fixed, Export.RIFT_PER)).is_equal(fixed)
+	assert_dict(Export.rift_block(wave, fixed, 1)).is_equal(fixed)
+
+
+## set_sides: every wave gets its side, land waves a rift block, sea waves none (an input rift
+## is dropped), every group loses its route, whole floats become ints.
+func test_set_sides_writes_sides_rifts_and_drops_routes() -> void:
+	var waves: Dictionary = JSON.parse_string(JSON.stringify({"build_phase_seconds": 20, "waves": [
+		{"groups": [{"type": "cultist", "count": 8, "route": "entry_1"},
+			{"type": "cultist", "count": 4, "route": "entry_2", "interval": 1.5}]},
+		{"groups": [{"type": "deep_one", "count": 2, "route": "entry_1"}],
+			"rift": {"count": 1}},
+	]}))
+	Export.set_sides(waves, PackedStringArray(["land", "sea"]), Export.DEFAULT_RIFT)
+	var w0: Dictionary = waves["waves"][0]
+	var w1: Dictionary = waves["waves"][1]
+	assert_str(w0["side"]).is_equal("land")
+	assert_str(w1["side"]).is_equal("sea")
+	assert_bool(w1.has("rift")).is_false()
+	var want := Export.DEFAULT_RIFT.duplicate(true)
+	want["spawns"] = [{"type": Export.RIFT_TYPE, "count": Export.rift_hybrids(12, Export.RIFT_PER)}]
+	assert_dict(w0["rift"]).is_equal(want)
+	for w: Dictionary in waves["waves"]:
+		for g: Dictionary in w["groups"]:
+			assert_bool(g.has("route")).is_false()
+	assert_int(typeof(w0["groups"][0]["count"])).is_equal(TYPE_INT)
+	assert_int(typeof(waves["build_phase_seconds"])).is_equal(TYPE_INT)
+	assert_float(w0["groups"][1]["interval"]).is_equal(1.5)
+	# d is passed through.
+	Export.set_sides(waves, PackedStringArray(["land", "land"]), Export.DEFAULT_RIFT, 1)
+	assert_int(waves["waves"][0]["rift"]["spawns"][0]["count"]).is_equal(12)
+	assert_int(waves["waves"][1]["rift"]["spawns"][0]["count"]).is_equal(2)
+
+
+## The exporter reproduces the shipped two-front files (seed 1, --sides auto; the all-sea
+## control with --sides sea) byte for byte; the output loads with ConfigLoader as a two-front
+## v2 config whose land waves (and only those) have a scaled rift, and whose groups are
+## data/waves.json's with no route.
+func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
+	var dir := _out_dir()
+	var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir])
+	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
+	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--sides", "sea",
+		"--name", "two_front_s1_allsea"])
+	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
+	for f: String in ["two_front_s1.map.json", "two_front_s1.waves.json",
+			"two_front_s1_allsea.waves.json"]:
+		var want := FileAccess.get_file_as_bytes(MAPS + f)
+		assert_int(want.size()).is_greater(0)
+		assert_bool(FileAccess.get_file_as_bytes(dir.path_join(f)) == want) \
+			.override_failure_message(f + " differs").is_true()
+	assert_bool(FileAccess.get_file_as_bytes(dir.path_join("two_front_s1_allsea.map.json")) \
+		== FileAccess.get_file_as_bytes(MAPS + "two_front_s1.map.json")).is_true()
+	var data: Array = _parse(FileAccess.get_file_as_string("res://data/waves.json"))["waves"]
+	for stem: String in ["two_front_s1", "two_front_s1_allsea"]:
+		var r := load_edited(func(d: String) -> void:
+			write_file(d, "map.json", FileAccess.get_file_as_string(dir.path_join("two_front_s1.map.json")))
+			write_file(d, "waves.json", FileAccess.get_file_as_string(dir.path_join(stem + ".waves.json"))))
+		assert_bool(r.ok).override_failure_message(stem + "\n" + "\n".join(r.errors)).is_true()
+		assert_bool(r.config.map.two_front).is_true()
+		var waves := _waves_at(dir.path_join(stem + ".waves.json"))
+		assert_int(waves.size()).is_equal(data.size())
+		var land := 0
+		for i in waves.size():
+			var w: Dictionary = waves[i]
+			assert_array(w["groups"]).is_equal(data[i]["groups"])
+			var sea: bool = stem.ends_with("allsea") \
+				or data[i]["groups"].any(func(g: Dictionary) -> bool: return g["type"] == "deep_one")
+			assert_str(w["side"]).is_equal("sea" if sea else "land")
+			assert_bool(w.has("rift")).is_equal(not sea)
+			if not sea:
+				land += 1
+				assert_array(w["rift"]["spawns"]).is_equal([{"type": Export.RIFT_TYPE,
+					"count": Export.rift_hybrids(_group_sum(w), Export.RIFT_PER)}])
+		assert_int(land).is_equal(0 if stem.ends_with("allsea") else 4)
+
+
+## --rift keys override the block and keep the scaled spawns; --rift-per changes d; --rift
+## spawns are written verbatim; --params and --name write <name>.* .
+func test_two_front_rift_flags_params_and_name() -> void:
+	var dir := _out_dir()
+	var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--rift",
+		'{"count": 6, "near": 24}', "--rift-per", "2", "--name", "scaled"])
+	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
+	var land := 0
+	for w: Dictionary in _waves_at(dir.path_join("scaled.waves.json")):
+		if w["side"] != "land":
+			continue
+		land += 1
+		var want := Export.DEFAULT_RIFT.duplicate(true)
+		want["count"] = 6
+		want["near"] = 24
+		want["spawns"] = [{"type": Export.RIFT_TYPE, "count": Export.rift_hybrids(_group_sum(w), 2)}]
+		assert_dict(w["rift"]).is_equal(want)
+	assert_int(land).is_greater(0)
+	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--sides", "land",
+		"--rift", '{"spawns": [{"type": "cultist", "count": 2}]}', "--name", "verbatim"])
+	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
+	for w: Dictionary in _waves_at(dir.path_join("verbatim.waves.json")):
+		assert_str(w["side"]).is_equal("land")
+		assert_array(w["rift"]["spawns"]).is_equal([{"type": "cultist", "count": 2}])
+	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--params",
+		'{"sink_pct": 100}', "--name", "sink100"])
+	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
+	assert_bool(FileAccess.file_exists(dir.path_join("sink100.map.json"))).is_true()
+	assert_bool(FileAccess.file_exists(dir.path_join("sink100.waves.json"))).is_true()
+
+
+## Bad two-front flags, and two-front flags on a one-front preset, exit 2 and write nothing.
+func test_bad_two_front_flags_exit_2_and_write_nothing() -> void:
+	var dir := _out_dir()
+	var tf := ["--preset", "two_front", "--seed", "1", "--out", dir]
+	var small := ["--preset", "small", "--seed", "1", "--out", dir]
+	for args: Array in [
+			tf + ["--rift", '{"spawns": [{"type": "hybrid", "count": 1}]}', "--rift-per", "2"],
+			tf + ["--rift", '{"nosuch": 1}'],
+			tf + ["--rift", "[1]"],
+			tf + ["--rift-per", "0"],
+			tf + ["--rift-per", "x"],
+			tf + ["--sides", "land,sea"],
+			tf + ["--sides", "sky"],
+			tf + ["--params", '{"nosuch": 1}'],
+			tf + ["--params", '{"sink_pct": "x"}'],
+			tf + ["--name", "a/b"],
+			small + ["--sides", "auto"],
+			small + ["--rift", '{"count": 3}'],
+			small + ["--rift-per", "4"]]:
+		var got := _export(args)
+		assert_int(got[0]).override_failure_message("%s\n%s" % [args, got[1]]).is_equal(2)
+		assert_bool(DirAccess.dir_exists_absolute(dir) and DirAccess.get_files_at(dir).size() > 0) \
+			.override_failure_message(str(args)).is_false()
