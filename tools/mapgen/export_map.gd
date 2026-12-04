@@ -2,14 +2,27 @@ extends SceneTree
 ## LT-182 §3: exports one generated map as lab data files (tools/balance/maps/, a variant's
 ## "files" key). Run headless:
 ##   Godot --headless --path . -s res://tools/mapgen/export_map.gd -- \
-##     --preset small|large|two_front --seed N --out <dir> [--waves <file>]
-## MapGenerator.generate on the preset at seed N writes
-##   <out>/<preset>_s<N>.map.json   GenMap.to_map_dict() (v2: version, width, height, grid, rows,
-##                                  plus "two_front": true on a two-front map)
-##   <out>/<preset>_s<N>.waves.json the waves file (default res://data/waves.json) with every
-##                                  group's "route" set to MapDef's route id of entry
-##                                  (gi mod entries), gi the group's index in its wave, so the
-##                                  groups of a wave cycle through the entries.
+##     --preset small|large|two_front --seed N --out <dir> [--waves <file>] [--name <stem>]
+##     [--params <json object>] [--sides auto|land|sea|<csv>] [--rift <json object>]
+##     [--rift-per <d>]
+## MapGenerator.generate on the preset (with --params' keys applied, MapGenParams.from_dict;
+## LT-196) at seed N writes (<name> = --name, default <preset>_s<N>)
+##   <out>/<name>.map.json   GenMap.to_map_dict() (v2: version, width, height, grid, rows,
+##                           plus "two_front": true on a two-front map)
+##   <out>/<name>.waves.json the waves file (default res://data/waves.json). One-front map:
+##                           every group's "route" set to MapDef's route id of entry
+##                           (gi mod entries), gi the group's index in its wave, so the
+##                           groups of a wave cycle through the entries.
+##                           Two-front map (LT-196 §2.1): no group "route" (the sim's round
+##                           robin over the side's routes), a "side" per wave (--sides: auto,
+##                           default = "sea" when a group is a deep_one, else "land"; land or sea
+##                           = every wave; a csv = one land/sea per wave) and a "rift" block on
+##                           every land wave: DEFAULT_RIFT with --rift's keys over it, spawns
+##                           = rift_hybrids(n, --rift-per) hybrids (n = the wave's group
+##                           creatures, d default RIFT_PER) unless --rift gives "spawns", which
+##                           are then written verbatim.
+## --sides, --rift and --rift-per on a one-front preset, an unknown --rift key, --rift-per
+## together with --rift "spawns", a --rift-per below 1 or a csv of the wrong length: exit 2.
 ## Prints one line: the files, the entries and the attempts. Exit 2 on bad arguments, 1 when the
 ## generator hit its attempt cap, MapDef rejects the generated map (no route ids; nothing is
 ## written) or a file cannot be read or written.
@@ -26,6 +39,9 @@ func _main() -> int:
 	var out_dir := _opt(args, "--out", "")
 	var waves_file := _opt(args, "--waves", "res://data/waves.json")
 	var p: MapGenParams
+	var usage := "usage: -- --preset small|large|two_front --seed N --out <dir> [--waves <file>]" \
+		+ " [--name <stem>] [--params <json>] [--sides auto|land|sea|<csv>] [--rift <json>]" \
+		+ " [--rift-per <d>]"
 	match preset:
 		"small":
 			p = MapGenParams.p1_small()
@@ -37,9 +53,52 @@ func _main() -> int:
 			printerr("unknown --preset \"%s\" (small|large|two_front)" % preset)
 			return 2
 	if not seed_text.is_valid_int() or out_dir == "":
-		printerr("usage: -- --preset small|large|two_front --seed N --out <dir> [--waves <file>]")
+		printerr(usage)
 		return 2
 	var map_seed := int(seed_text)
+	# LT-196: --params overrides the preset's keys.
+	if args.has("--params"):
+		var pd: Variant = JSON.parse_string(_opt(args, "--params", ""))
+		if not pd is Dictionary:
+			printerr("export_map: --params: not a JSON object")
+			return 2
+		var parsed := MapGenParams.from_dict(_ints(pd), p)
+		if parsed["params"] == null:
+			for e: String in parsed["errors"]:
+				printerr("export_map: --params: ", e)
+			return 2
+		p = parsed["params"]
+	var two_front := p.fronts == 2
+	var front_flags := ["--sides", "--rift", "--rift-per"]
+	if not two_front:
+		for flag: String in front_flags:
+			if args.has(flag):
+				printerr("export_map: %s needs a two-front map (--preset two_front)" % flag)
+				return 2
+	var rift := DEFAULT_RIFT.duplicate(true)
+	var per := RIFT_PER
+	if two_front:
+		if args.has("--rift"):
+			var ro: Variant = JSON.parse_string(_opt(args, "--rift", ""))
+			if not ro is Dictionary:
+				printerr("export_map: --rift: not a JSON object")
+				return 2
+			for k: Variant in ro:
+				if not DEFAULT_RIFT.has(k) and k != "spawns":
+					printerr("export_map: --rift: unknown key \"%s\" (%s, spawns)" % [k,
+						", ".join(DEFAULT_RIFT.keys())])
+					return 2
+				rift[k] = ro[k]
+			_ints(rift)
+		if args.has("--rift-per"):
+			var per_text := _opt(args, "--rift-per", "")
+			if not per_text.is_valid_int() or int(per_text) < 1:
+				printerr("export_map: --rift-per: an int >= 1, not \"%s\"" % per_text)
+				return 2
+			if rift.has("spawns"):
+				printerr("export_map: --rift-per together with --rift \"spawns\" (verbatim)")
+				return 2
+			per = int(per_text)
 	var res := MapGenerator.generate(map_seed, p)
 	if res.map == null:
 		printerr("export_map: no map: ", res.error)
@@ -52,8 +111,17 @@ func _main() -> int:
 	if ids.is_empty():
 		printerr("export_map: no route ids (MapDef rejected the generated map); nothing written")
 		return 1
-	cycle_routes(waves, ids)
-	var name := "%s_s%d" % [preset, map_seed]
+	if two_front:
+		var sides := resolve_sides(_opt(args, "--sides", "auto"), waves)
+		if sides.is_empty():
+			return 2
+		set_sides(waves, sides, rift, per)
+	else:
+		cycle_routes(waves, ids)
+	var name := _opt(args, "--name", "%s_s%d" % [preset, map_seed])
+	if name == "" or name.get_file() != name:
+		printerr("export_map: --name: a file stem, not \"%s\"" % name)
+		return 2
 	var map_path := out_dir.path_join(name + ".map.json")
 	var waves_path := out_dir.path_join(name + ".waves.json")
 	if DirAccess.make_dir_recursive_absolute(out_dir) != OK \
@@ -95,6 +163,94 @@ static func cycle_routes(waves: Dictionary, ids: PackedStringArray) -> void:
 			if groups[gi] is Dictionary and not ids.is_empty():
 				groups[gi]["route"] = ids[gi % ids.size()]
 	_ints(waves)
+
+
+## LT-168 §3.1's rift block (the shipped 0.23.0 waves have none); export_map's base for every
+## land wave of a two-front map, --rift's keys over it. Spawns come from rift_block.
+const DEFAULT_RIFT := {"count": 3, "near": 12, "spread": 4, "at_s": 10, "open_s": 8}
+## LT-196 §2.1 (owner Q1, "Масштаб по волне"): default divisor d, one hybrid per d group
+## creatures of the wave (k = 1/4).
+const RIFT_PER := 4
+const RIFT_TYPE := "hybrid"  ## LT-168 Q4: the land type every land wave already fights
+
+
+## LT-196 §2.1: one front per wave of `waves` from the --sides argument `arg`: "auto"
+## (auto_sides), "land" or "sea" (every wave) or a csv of land/sea with one item per wave.
+## Empty, after printing why, on a bad value or a csv of the wrong length.
+static func resolve_sides(arg: String, waves: Dictionary) -> PackedStringArray:
+	var n: int = waves["waves"].size()
+	var out := PackedStringArray()
+	if arg == "auto":
+		return auto_sides(waves)
+	if arg in MapDef.FRONTS:
+		for i in n:
+			out.append(arg)
+		return out
+	var items := arg.split(",")
+	if items.size() != n:
+		printerr("export_map: --sides: %d items for %d waves" % [items.size(), n])
+		return PackedStringArray()
+	for item in items:
+		var side := item.strip_edges()
+		if not side in MapDef.FRONTS:
+			printerr("export_map: --sides: \"%s\" is not auto, land, sea or a csv of them" % arg)
+			return PackedStringArray()
+		out.append(side)
+	return out
+
+
+## LT-168 §2.3's mechanical side table: "sea" for a wave with a deep_one group, else "land".
+static func auto_sides(waves: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for w: Variant in waves["waves"]:
+		var sea := false
+		if w is Dictionary and w.get("groups") is Array:
+			for g: Variant in w["groups"]:
+				if g is Dictionary and g.get("type") == "deep_one":
+					sea = true
+		out.append(MapDef.FRONTS[1] if sea else MapDef.FRONTS[0])
+	return out
+
+
+## LT-196 §2.1: writes a two-front waves file in place. Wave i gets "side" = sides[i] and, on a
+## land wave, "rift" = rift_block(wave, rift, d); a sea wave keeps no rift. Every group's
+## "route" is dropped (the sim round-robins over the side's routes). Whole-number floats go
+## back to ints.
+static func set_sides(waves: Dictionary, sides: PackedStringArray, rift: Dictionary,
+		d: int = RIFT_PER) -> void:
+	var list: Array = waves["waves"]
+	for i in list.size():
+		var w: Dictionary = list[i]
+		for g: Variant in w.get("groups", []):
+			if g is Dictionary:
+				g.erase("route")
+		w["side"] = sides[i]
+		w.erase("rift")
+		if sides[i] == MapDef.FRONTS[0]:
+			w["rift"] = rift_block(w, rift, d)
+	_ints(waves)
+
+
+## LT-196 §2.1 (owner Q1): rift hybrids for a wave of `n` group creatures at divisor `d`:
+## round(n / d), halves up, at least 1.
+@warning_ignore("integer_division")
+static func rift_hybrids(n: int, d: int) -> int:
+	return maxi(1, (n + d / 2) / d)
+
+
+## LT-196 §2.1: the rift block of land wave `wave`: a copy of `base` (DEFAULT_RIFT with --rift's
+## keys); when `base` has no "spawns", spawns = [rift_hybrids(n, d) hybrids], n the sum of the
+## wave's group counts; else `base`'s spawns verbatim.
+static func rift_block(wave: Dictionary, base: Dictionary, d: int) -> Dictionary:
+	var out := base.duplicate(true)
+	if out.has("spawns"):
+		return out
+	var n := 0
+	for g: Variant in wave.get("groups", []):
+		if g is Dictionary:
+			n += int(g.get("count", 0))
+	out["spawns"] = [{"type": RIFT_TYPE, "count": rift_hybrids(n, d)}]
+	return out
 
 
 ## JSON.parse gives floats only; turns whole-number floats back into ints, in place.

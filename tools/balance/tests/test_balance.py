@@ -1067,6 +1067,163 @@ class MapFilesTest(TempDirs):
         self.assertEqual(self.read(os.path.join(work, "data_m", "map.json")), data_map)
 
 
+class FrontTableTest(unittest.TestCase):
+    """LT-196 §1: two-front metrics (pooled shares, rift sums, wave reached) and their table."""
+
+    def results(self, cells):
+        return {(v, s): {"runs": r, "times": {}} for v, row in cells.items() for s, r in row.items()}
+
+    def test_front_ratio_pools_sums_not_per_run_ratios(self):
+        runs_ = [{"centre_kills": 3, "tower_kills": 3}, {"centre_kills": 0, "tower_kills": 297}]
+        # pooled 3/300 = 1%, a mean of per-run ratios would be 50%
+        self.assertEqual(balance.front_ratio(runs_, "centre_kills", "tower_kills"), "1%")
+        runs_ = [{"rift_lit": 1, "rift_sites": 3}, {"rift_lit": 2, "rift_sites": 3}]
+        self.assertEqual(balance.front_ratio(runs_, "rift_lit", "rift_sites"), "50%")
+
+    def test_front_ratio_skips_runs_without_the_keys(self):
+        runs_ = [{"centre_kills": 1, "tower_kills": 4}, {"outcome": "lost"},
+                 {"tower_kills": 100}]
+        self.assertEqual(balance.front_ratio(runs_, "centre_kills", "tower_kills"), "25%")
+
+    def test_front_ratio_dash_on_zero_or_no_data(self):
+        self.assertEqual(balance.front_ratio([], "rift_lit", "rift_sites"), "-")
+        self.assertEqual(balance.front_ratio([{"outcome": "won"}], "rift_lit", "rift_sites"), "-")
+        zero = [{"rift_lit": 0, "rift_sites": 0}] * 3
+        self.assertEqual(balance.front_ratio(zero, "rift_lit", "rift_sites"), "-")
+
+    def test_front_sums(self):
+        runs_ = [{"rift_spawned": 2, "rift_base": 3}, {"rift_spawned": 5, "rift_base": 6},
+                 {"outcome": "lost"}]
+        self.assertEqual(balance._front_sums(runs_, "rift_spawned", "rift_base"), "7/9")
+        self.assertEqual(balance._front_sums([{"rift_spawned": 0, "rift_base": 0}],
+                                             "rift_spawned", "rift_base"), "-")
+        self.assertEqual(balance._front_sums([], "rift_spawned", "rift_base"), "-")
+
+    def test_wave_reached_won_is_last_wave_lost_is_the_next(self):
+        won = {"outcome": "won", "waves_survived": 10}
+        lost = {"outcome": "lost", "waves_survived": 3}
+        out = {"outcome": "timeout", "waves_survived": 5}
+        self.assertEqual(balance.wave_reached_cell([won]), "10.0/10.0")
+        self.assertEqual(balance.wave_reached_cell([lost]), "4.0/4.0")
+        # ends 10, 4, 6: mean 6.7, median 6
+        self.assertEqual(balance.wave_reached_cell([won, lost, out]), "6.7/6.0")
+        # ends 4, 6: even count, median = the mean of the middle two
+        self.assertEqual(balance.wave_reached_cell([lost, out]), "5.0/5.0")
+
+    def test_wave_reached_dash_without_waves_survived(self):
+        self.assertEqual(balance.wave_reached_cell([]), "-")
+        self.assertEqual(balance.wave_reached_cell([{"outcome": "won"}]), "-")
+        self.assertEqual(balance.wave_reached_cell(
+            [{"outcome": "won"}, {"outcome": "lost", "waves_survived": 1}]), "2.0/2.0")
+
+    def test_front_table_empty_without_tower_kills(self):
+        variants = [{"name": "v", "description": "", "flags": []}]
+        res = self.results({"v": {"a": [{"outcome": "lost", "waves_survived": 2,
+                                          "lighthouse_hp": 0}]}})
+        self.assertEqual(balance.front_table(variants, ["a"], res), [])
+
+    def test_front_table_rows_only_for_two_front_variants_and_all_pools(self):
+        def run(ck, tk, lit, sites, sp, base, outcome="lost", ws=2):
+            return {"outcome": outcome, "waves_survived": ws, "centre_kills": ck,
+                    "tower_kills": tk, "rift_lit": lit, "rift_sites": sites,
+                    "rift_spawned": sp, "rift_base": base}
+        variants = [{"name": n, "description": "", "flags": []} for n in ("one", "two")]
+        res = self.results({
+            "one": {"a": [{"outcome": "lost", "waves_survived": 1}], "b": []},
+            "two": {"a": [run(1, 4, 1, 3, 2, 3)],
+                    "b": [run(0, 0, 0, 0, 0, 0, "won", 10), run(3, 4, 2, 3, 4, 6)]},
+        })
+        lines = balance.front_table(variants, ["a", "b"], res)
+        self.assertIn("| variant | metric | a | b | all |", lines)
+        rows = [l for l in lines if l.startswith("| one") or l.startswith("| two")]
+        self.assertEqual(rows, [
+            "| two | centre kills | 25% | 75% | 50% |",
+            "| two | lit rifts | 33% | 67% | 50% |",
+            "| two | rift spawned/base | 2/3 | 4/6 | 6/9 |",
+            "| two | wave reached | 3.0/3.0 | 6.5/6.5 | 5.3/3.0 |",
+        ])
+
+    def test_report_places_front_table_after_hp_table(self):
+        variants = [{"name": "v", "description": "", "flags": []}]
+        base = {"outcome": "lost", "waves_survived": 1, "lighthouse_hp": 0,
+                "seconds": {"madness": 1.0}}
+        front = dict(base, centre_kills=0, tower_kills=2, rift_lit=1, rift_sites=3,
+                     rift_spawned=3, rift_base=3)
+        md = balance.report(variants, ["a"], self.results({"v": {"a": [front]}}), 1, 0.5, META)
+        old = balance.report(variants, ["a"], self.results({"v": {"a": [base]}}), 1, 0.5, META)
+        self.assertIn("Two fronts (LT-196)", md)
+        self.assertNotIn("Two fronts", old)
+        hp = md.index("Lighthouse HP left")
+        fr = md.index("Two fronts (LT-196)")
+        self.assertLess(hp, fr)
+        # nothing between the HP table and the front table; the next table comes after it
+        between = md[hp:fr].split("\n")
+        self.assertFalse([l for l in between if l and not l.startswith("|")
+                          and not l.startswith("Lighthouse HP left")])
+        self.assertLess(fr, md.index("Seconds in madness per run"))
+        self.assertLess(md.index("Seconds in madness per run"), md.index("Variants:"))
+        # the front table only adds lines: without it the report is the old one
+        self.assertEqual(md.split("\nTwo fronts (LT-196)")[0].rstrip("\n"),
+                         old.split("\nSeconds in madness per run")[0].rstrip("\n"))
+
+
+class ShippedTwoFrontVariantTest(unittest.TestCase):
+    """LT-196 §2.2: the shipped two-front variants and their files (real repo)."""
+
+    def load(self, name):
+        with open(os.path.join(balance.MAPS, name)) as f:
+            return json.load(f)
+
+    def test_variants_load_and_materialize(self):
+        for name, waves in (("lt196_two_front", "two_front_s1.waves.json"),
+                            ("lt196_two_front_allsea", "two_front_s1_allsea.waves.json")):
+            v = balance.load_variant(name)
+            self.assertEqual(v["files"], {"map.json": "two_front_s1.map.json",
+                                          "waves.json": waves})
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = os.path.join(tmp, "data")
+                balance.materialize(v, dest)
+                for f in ("map.json", "waves.json"):
+                    with open(os.path.join(dest, f), "rb") as a, \
+                            open(os.path.join(balance.MAPS, v["files"][f]), "rb") as b:
+                        self.assertEqual(a.read(), b.read(), (name, f))
+
+    def test_side_land_patch_sets_only_the_land_waves(self):
+        v = balance.load_variant("lt196_two_front")
+        v["patch"] = {"waves.json": {"waves": {"side=land": {"rift": {"near": 24}}}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "data")
+            balance.materialize(v, dest)
+            with open(os.path.join(dest, "waves.json")) as f:
+                got = json.load(f)["waves"]
+        shipped = self.load("two_front_s1.waves.json")["waves"]
+        land = [i for i, w in enumerate(shipped) if w["side"] == "land"]
+        self.assertTrue(land)
+        self.assertLess(len(land), len(shipped))
+        for i, (g, w) in enumerate(zip(got, shipped)):
+            if i in land:
+                self.assertEqual(g["rift"]["near"], 24)
+                g["rift"]["near"] = w["rift"]["near"]
+            self.assertEqual(g, w, i)
+
+    def test_shipped_waves_are_data_groups_with_sides_and_scaled_rifts(self):
+        with open(os.path.join(balance.DATA, "waves.json")) as f:
+            data = json.load(f)["waves"]
+        for name, allsea in (("two_front_s1.waves.json", False),
+                             ("two_front_s1_allsea.waves.json", True)):
+            waves = self.load(name)["waves"]
+            self.assertEqual(len(waves), len(data))
+            for w, d in zip(waves, data):
+                self.assertEqual(w["groups"], d["groups"])
+                sea = allsea or any(g["type"] == "deep_one" for g in d["groups"])
+                self.assertEqual(w["side"], "sea" if sea else "land")
+                self.assertEqual("rift" in w, not sea)
+                if not sea:
+                    n = sum(g["count"] for g in d["groups"])
+                    self.assertEqual(w["rift"]["spawns"],
+                                     [{"type": "hybrid", "count": max(1, (n + 2) // 4)}])
+
+
 class ShippedMapVariantTest(unittest.TestCase):
     """LT-182 §3 / Q5: the shipped lt182_v2_small variant and its two map files (real repo)."""
 

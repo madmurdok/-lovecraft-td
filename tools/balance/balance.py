@@ -408,6 +408,73 @@ def hp_table(variants, strategies, results):
     return lines
 
 
+def front_ratio(runs, num, den):
+    """LT-196 §1: pooled sum(num) / sum(den) over the runs carrying both keys, as a whole
+    percent (a run with 3 kills must not weigh like one with 300). '-' when no run carries
+    them or the denominator sums to 0."""
+    rs = [r for r in runs if num in r and den in r]
+    d = sum(r[den] for r in rs)
+    if not d:
+        return "-"
+    return f"{100 * sum(r[num] for r in rs) / d:.0f}%"
+
+
+def _front_sums(runs, num, den):
+    """LT-196 §1.2: 'sum(num)/sum(den)' over the runs carrying both keys; '-' when the
+    denominator sums to 0 (or no run carries them)."""
+    rs = [r for r in runs if num in r and den in r]
+    d = sum(r[den] for r in rs)
+    return f"{sum(r[num] for r in rs)}/{d}" if d else "-"
+
+
+def wave_reached_cell(runs):
+    """LT-196 §1.3: 'mean/median' of the wave each run ended in (_end_wave: a won run its
+    last wave, a lost or timed-out run the one after those it survived), one decimal, over the
+    runs carrying waves_survived. '-' when none do."""
+    ends = sorted(_end_wave(r) for r in runs if _end_wave(r) is not None)
+    if not ends:
+        return "-"
+    mid = len(ends) // 2
+    med = ends[mid] if len(ends) % 2 else (ends[mid - 1] + ends[mid]) / 2
+    return f"{sum(ends) / len(ends):.1f}/{med:.1f}"
+
+
+FRONT_ROWS = (
+    ("centre kills", lambda rs: front_ratio(rs, "centre_kills", "tower_kills")),
+    ("lit rifts", lambda rs: front_ratio(rs, "rift_lit", "rift_sites")),
+    ("rift spawned/base", lambda rs: _front_sums(rs, "rift_spawned", "rift_base")),
+    ("wave reached", wave_reached_cell),
+)
+
+
+def front_table(variants, strategies, results):
+    """LT-196: two-front metrics, rows variant x {centre kills, lit rifts, rift spawned/base,
+    wave reached}, columns the strategies and `all` (every strategy's runs pooled). Only
+    variants whose runs carry tower_kills (a two-front map); empty when none does."""
+    front = [v for v in variants
+             if any("tower_kills" in r for s in strategies
+                    for r in results[(v["name"], s)]["runs"])]
+    if not front:
+        return []
+    lines = [
+        "",
+        "Two fronts (LT-196): `centre kills` = share of tower kills by a tower within R of the "
+        "lighthouse (last tower hit gets the kill), `lit rifts` = share of rift sites lit at "
+        "the freeze (both pooled over the runs), `rift spawned/base` = rift creatures spawned "
+        "/ the config's total, `wave reached` = mean/median wave a run ended in; '-' = no data.",
+        "",
+        "| variant | metric | " + " | ".join(strategies) + " | all |",
+        "|---|---|" + "---|" * len(strategies) + "---|",
+    ]
+    for v in front:
+        per = [results[(v["name"], s)]["runs"] for s in strategies]
+        pooled = [r for rs in per for r in rs]
+        for label, fn in FRONT_ROWS:
+            row = [fn(rs) for rs in per] + [fn(pooled)]
+            lines.append(f"| {v['name']} | {label} | " + " | ".join(row) + " |")
+    return lines
+
+
 def madness_cell(runs):
     """LT-121: 'mean/median' seconds in madness over the runs that carry seconds.madness (old
     logs lack it: skipped, not counted as 0), then ' xN' with the summed madness_exits when
@@ -531,6 +598,7 @@ def report(variants, strategies, results, seeds, target, meta):
                      + f" | {met}/{len(strategies)} | {spr} | {ur} |")
     lines += waves_table(variants, strategies, results)
     lines += hp_table(variants, strategies, results)
+    lines += front_table(variants, strategies, results)
     lines += madness_table(variants, strategies, results)
     lines += events_table(variants, strategies, results)
     lines += ["", "Variants:", ""]

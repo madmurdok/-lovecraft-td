@@ -89,6 +89,14 @@ extends SceneTree
 ## named fields above (shots, missed, astray, flares, lifts, posts, relics_sold, wage,
 ## oil_bought, oil_gold, crew_hired, crew_gold) are read from these tallies; the rest stay
 ## explicit derived metrics (_play).
+## LT-196 (two-front maps only: `_cfg.map.two_front`; one-front and v1 runs add no key and run
+## none of this): RUN lines add "centre_kills" / "tower_kills" and "rift_sites" / "rift_lit" /
+## "rift_spawned" / "rift_base" (front_tally). Kill attribution: the last tower (or post) whose
+## SHOT or BLAST hit the enemy gets its kill; a centre tower stands within R of the lighthouse
+## (ChokepointMetric.within, R = MapGenParams.two_front().tower_range, read once; the same R as the
+## generator's centre overlap, which instead means cells within R of both trunks). A kill nobody hit (and a fake's or a debug kill) counts nowhere.
+## Rifts are counted at RIFT_OPENED: sites, sites lit at the freeze, creatures spawned (route_row
+## included) and the config's unhalved spawns total of the wave.
 
 ## LT-86: the harness (this file: CLI args, seed loop, RUN lines) plays the strategies of
 ## tools/bot/bot_strategies.gd, which place towers with tools/bot/bot_placement.gd. LT-101:
@@ -113,6 +121,7 @@ var _event_sink := Callable()
 var _strategy: Strategies  ## created on first use by _policy()
 var _table: StrategyTable = null  ## --bot-strategies= table; null: the policy's default table
 var _type_names: Array = SimEvent.Type.keys()  ## SimEvent.Type value -> its name (enum order)
+var _centre_r := -1.0  ## LT-196: R of _is_centre, read on first use; < 0: not read yet
 
 
 func _init() -> void:
@@ -231,6 +240,12 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		events[name] = 0
 	var event_deltas := {}
 	var event_flags := {}
+	# LT-196: two-front metrics (front_tally), only on a two-front map.
+	var two_front := _cfg.map.two_front
+	var front := {}
+	var fake_seen := {}  ## every fake id seen this run (fakes can DIE)
+	var centre_of := Callable()
+	var rift_base_of := _rift_base
 	_policy().shadowed_builds = 0
 	_policy().barricades_built = 0
 	_policy().barricades_reverted = 0
@@ -256,6 +271,8 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 			madness_tick = st.tick
 		reserve_peak = maxf(reserve_peak, sim.reserve_total())
 		for id in sim.debug_fake_ids():
+			if two_front:
+				fake_seen[id] = true
 			if id > last_fake_id:
 				last_fake_id = id
 				fakes += 1
@@ -263,8 +280,12 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		if _event_sink.is_valid():
 			_event_sink.call(sim, evs)
 			st = sim.board_snapshot()  # a test sink may have written the sim
+		if two_front:
+			centre_of = _tower_centre.bind(st)
 		for ev in evs:
 			tally_event(ev, _type_names, events, event_deltas, event_flags)
+			if two_front:
+				front_tally(ev, centre_of, fake_seen, rift_base_of, front)
 			# Derived metrics that are more than a count or a reason sum (LT-139 keeps them).
 			match ev.type:
 				SimEvent.Type.WAVE_CLEARED:
@@ -344,6 +365,9 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		"events": events, "event_deltas": _sorted_keys(event_deltas),
 		"event_flags": _sorted_keys(event_flags),
 	}
+	if two_front:
+		for key in FRONT_KEYS:
+			run[key] = front.get(key, 0)
 	if _upgrades:
 		run["upgrades"] = upgrades
 		run["upgrade_gold"] = upgrade_gold
@@ -374,6 +398,86 @@ static func tally_event(ev: SimEvent, type_names: Array, events: Dictionary,
 		if typeof(v) == TYPE_BOOL and v:
 			var k := "%s.%s" % [name, field]
 			flags[k] = flags.get(k, 0) + 1
+
+
+## LT-196: the RUN keys front_tally fills (two-front maps only).
+const FRONT_KEYS := ["centre_kills", "tower_kills", "rift_sites", "rift_lit", "rift_spawned",
+	"rift_base"]
+
+
+## LT-196 §1.1/§1.2: adds one event to the two-front tallies in `acc` (FRONT_KEYS -> int, plus
+## "hit_centre": enemy id -> bool, the centre flag of the last tower that hit it). Pure over its
+## arguments. `centre_of.call(tower_id) -> int`: 1 a centre tower, 0 not, -1 no such tower (its
+## hits are not recorded). `fakes`: fake ids seen in the run (their DIED counts nowhere).
+## `rift_base_of.call(wave) -> int`: the config's spawns total of that (1-based) wave's rift.
+## SHOT (id = the shooter) and BLAST (data.tower) record the shooter's flag for every hit id;
+## DIED (source not "debug", not a fake) of a recorded enemy adds tower_kills, and centre_kills
+## when the flag is set. RIFT_OPENED adds its sites, its lit sites, every counts dict's
+## creatures (route_row's too) and the wave's base.
+static func front_tally(ev: SimEvent, centre_of: Callable, fakes: Dictionary,
+		rift_base_of: Callable, acc: Dictionary) -> void:
+	if not acc.has("hit_centre"):
+		acc["hit_centre"] = {}
+	var hit: Dictionary = acc["hit_centre"]
+	match ev.type:
+		SimEvent.Type.SHOT, SimEvent.Type.BLAST:
+			var shooter: int = ev.id if ev.type == SimEvent.Type.SHOT else int(ev.data["tower"])
+			var c: int = centre_of.call(shooter)
+			if c < 0:
+				return
+			for e: int in ev.data.get("hits", []):
+				hit[e] = c == 1
+		SimEvent.Type.DIED:
+			if ev.data.get("source") == "debug" or fakes.has(ev.id) or not hit.has(ev.id):
+				return
+			acc["tower_kills"] = acc.get("tower_kills", 0) + 1
+			if hit[ev.id]:
+				acc["centre_kills"] = acc.get("centre_kills", 0) + 1
+			hit.erase(ev.id)
+		SimEvent.Type.RIFT_OPENED:
+			var lit := 0
+			for f: bool in ev.data["lit"]:
+				if f:
+					lit += 1
+			var spawned := 0
+			var counts: Array = ev.data["counts"].duplicate()
+			if ev.data.has("route_row"):
+				counts.append(ev.data["route_row"]["counts"])
+			for d: Dictionary in counts:
+				for k: Variant in d:
+					spawned += int(d[k])
+			acc["rift_sites"] = acc.get("rift_sites", 0) + ev.data["cells"].size()
+			acc["rift_lit"] = acc.get("rift_lit", 0) + lit
+			acc["rift_spawned"] = acc.get("rift_spawned", 0) + spawned
+			acc["rift_base"] = acc.get("rift_base", 0) + int(rift_base_of.call(int(ev.data["wave"])))
+
+
+## LT-196: front_tally's centre_of over the snapshot `st`: 1 when tower `id` stands at a centre
+## cell, 0 when not, -1 when `st` has no such tower.
+func _tower_centre(id: int, st: SimSnapshot) -> int:
+	var t := st.tower(id)
+	if t == null:
+		return -1
+	return 1 if _is_centre(t.cell) else 0
+
+
+## LT-196 §1.1: whether `cell` lies within R hex steps of the lighthouse (ChokepointMetric.within,
+## R = MapGenParams.two_front().tower_range, read once; not the generator's centre overlap).
+func _is_centre(cell: Vector2i) -> bool:
+	if _centre_r < 0.0:
+		_centre_r = MapGenParams.two_front().tower_range
+	return ChokepointMetric.within(_cfg.map.grid, cell, _cfg.map.lighthouse, _centre_r)
+
+
+## LT-196 §1.2: the config's (unhalved) rift spawns total of 1-based wave `wave`; 0 when the
+## wave is out of range or has no rift.
+func _rift_base(wave: int) -> int:
+	if wave < 1 or wave > _cfg.waves.waves.size() or _cfg.waves.waves[wave - 1].rift == null:
+		return 0
+	var n := 0
+	for s in _cfg.waves.waves[wave - 1].rift.spawns:
+		n += s.count
+	return n
 
 
 ## A copy of `d` with its keys in sorted order (deterministic RUN key order, LT-139).
