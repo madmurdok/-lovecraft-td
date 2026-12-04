@@ -93,8 +93,8 @@ extends SceneTree
 ## none of this): RUN lines add "centre_kills" / "tower_kills" and "rift_sites" / "rift_lit" /
 ## "rift_spawned" / "rift_base" (front_tally). Kill attribution: the last tower (or post) whose
 ## SHOT or BLAST hit the enemy gets its kill; a centre tower stands within R of the lighthouse
-## (ChokepointMetric.within, R = MapGenParams.two_front().tower_range, the generator's centre
-## overlap radius, read once). A kill nobody hit (and a fake's or a debug kill) counts nowhere.
+## (ChokepointMetric.within, R = MapGenParams.two_front().tower_range, read once; the same R as the
+## generator's centre overlap, which instead means cells within R of both trunks). A kill nobody hit (and a fake's or a debug kill) counts nowhere.
 ## Rifts are counted at RIFT_OPENED: sites, sites lit at the freeze, creatures spawned (route_row
 ## included) and the config's unhalved spawns total of the wave.
 
@@ -461,8 +461,8 @@ func _tower_centre(id: int, st: SimSnapshot) -> int:
 	return 1 if _is_centre(t.cell) else 0
 
 
-## LT-196 §1.1: whether `cell` lies within R of the lighthouse (the generator's centre overlap:
-## ChokepointMetric.within, R = MapGenParams.two_front().tower_range, read once).
+## LT-196 §1.1: whether `cell` lies within R hex steps of the lighthouse (ChokepointMetric.within,
+## R = MapGenParams.two_front().tower_range, read once; not the generator's centre overlap).
 func _is_centre(cell: Vector2i) -> bool:
 	if _centre_r < 0.0:
 		_centre_r = MapGenParams.two_front().tower_range

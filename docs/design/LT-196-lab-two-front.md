@@ -22,8 +22,9 @@ wave reached; every existing variant's RUN lines are byte-identical.
   (`sim_event.gd`, `rift_system.gd` 137-145). `lit` is the freeze-time flag (LT-192 §5).
 - `WavesConfig.Rift.spawns: Array[Spawn]` (`waves_config.gd` 121-131) holds the unhalved totals.
 - `ChokepointMetric.within(grid, a, b, r)` (`chokepoint_metric.gd` 294) and
-  `MapGenParams.two_front().tower_range` (= R, the rifleman L1 range, 3.0) are what the generator's
-  **centre overlap** (LT-168 §4.2) uses; the lab reuses both so "centre" means the same thing.
+  `MapGenParams.two_front().tower_range` (= R, the rifleman L1 range, 3.0) are the tools the generator's
+  **centre overlap** (LT-168 §4.2) uses. The lab's "centre" is within R of `L`, not the generator's
+  overlap (cells within R of both trunks): same R, different set (LT-196/S3 review).
 - `MapDef.two_front`, `MapDef.lighthouse`, `MapDef.grid` (`map_def.gd` 45, 50, 57).
 - Wave reached already exists in `balance.py`: `_end_wave(run)` (330) = `waves_survived` for a won
   run, `waves_survived + 1` otherwise; `waves_table` prints its mean. No bot change is needed for it.
