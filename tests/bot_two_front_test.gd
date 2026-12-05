@@ -40,6 +40,12 @@ extends FloodTestBase
 ##   10 test_group_routes_is_the_wave_tables_group_routes
 ##   13 test_a_day_build_uses_the_tables_front_lookahead
 ## Controls: LT-204-controls.md (verify slice).
+##
+## LT-205 (per-front builds before spending): the last section. On a two-front map whose
+## look-ahead window holds both sides, the bot builds until each coverable side has build_first
+## (5) covering towers before it buys barricades, oil, the lighthouse or upgrades. Written from
+## the task spec and its behaviour list, not from the code; the maps are MAIN and the _rows
+## maps below (a side's buildable cells chosen by the test).
 
 const Placement := preload("res://tools/bot/bot_placement.gd")
 const Strategies := preload("res://tools/bot/bot_strategies.gd")
@@ -66,6 +72,13 @@ const CAST := [
 	"^^^^^^^^^^^^^",
 	"~~~~~~^~~~~~~",
 ]
+## LT-205: land cells out of reach of the sea route, sea cells (and sea ones) for _rows maps.
+const LAND5: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(0, 2),
+	Vector2i(1, 2)]  ## MAIN: land-side cells that see no sea route cell
+const SEA5: Array[Vector2i] = [Vector2i(8, 2), Vector2i(9, 2), Vector2i(10, 2), Vector2i(8, 5),
+	Vector2i(9, 5)]  ## MAIN: five sea-side cells
+const LAND6: Array[Vector2i] = [Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(0, 4),
+	Vector2i(1, 4), Vector2i(2, 4)]  ## _rows land cells: 3 or more from the sea route
 const LAND := "land_1"
 const SEA := "sea_1"
 const LSS := ["land", "sea", "sea"]
@@ -464,21 +477,33 @@ func test_night_posts_keep_the_next_wave_rule() -> void:
 	assert_that(posts[0].cell).is_equal(want)
 
 
-## §1.2: act's day build lands on best_cell with the table's front_lookahead: CENTRE with
-## 3 (shipped), the next-wave cell with 1.
+## §1.2 (LT-205: once no side is short): act's day build lands on best_cell with the table's
+## front_lookahead: CENTRE with 3 (shipped), the next-wave cell with 1. build_first towers
+## already stand on each side (LT-205 sends the first builds to the short side, scored on that
+## side only, see the last section), so the build is the table's look-ahead one.
 func test_a_day_build_uses_the_tables_front_lookahead() -> void:
 	var cfg := _side_cfg(MAIN, LSS)
 	var got := {}
 	for k in [3, 1]:
 		var sim := _sim(cfg)
 		var drv := SimDriver.for_sim(sim)
+		for c in LAND5:
+			_put(sim, RIFLE, c)
+		for c in SEA5:
+			_put(sim, RIFLE, c)
+		var before := sim.state.towers.size()
 		var want := Placement.best_cell(cfg, drv, RIFLE, {}, k)
 		got[k] = want
 		sim.state.gold = sim.build_price(RIFLE)
 		sim.drain_events()
-		_strat(cfg, _table({"front_lookahead": k})).act(drv, STRAT, 0, {})
-		assert_int(sim.state.towers.size()).override_failure_message("K %d" % k).is_equal(1)
-		assert_that(sim.state.towers[0].cell).override_failure_message("K %d" % k) \
+		var st := _strat(cfg, _table({"front_lookahead": k}))
+		st.upgrades = false
+		st.flare = false
+		assert_str(st.short_side(drv, STRAT, 5)).override_failure_message("K %d" % k).is_equal("")
+		st.act(drv, STRAT, 0, {})
+		assert_int(sim.state.towers.size()).override_failure_message("K %d" % k) \
+			.is_equal(before + 1)
+		assert_that(sim.state.towers[before].cell).override_failure_message("K %d" % k) \
 			.is_equal(want)
 	assert_that(got[3]).is_equal(CENTRE)
 	assert_that(got[1]).is_not_equal(CENTRE)
@@ -504,3 +529,378 @@ func test_front_lookahead_tunable_defaults_to_3_and_must_be_at_least_1() -> void
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Table.DEFAULT_PATH))
 	assert_int(int(raw["tunables"]["front_lookahead"])).is_equal(3)
 	assert_int(Table.load_file().front_lookahead).is_equal(3)
+
+
+# --- LT-205: per-front builds before spending -------------------------------------------------
+
+## A 13 x 10 two-front map: the sea route along row 1 and down column 7, the land route along
+## row 3, spine x = 6, and only the cells of `open` buildable (rock elsewhere).
+func _rows(open: Array) -> Array:
+	var rows := ["~~~~~~^~~~~~~", "^^^^^^^#####S", "^^^^^^^#^^^^^", "S#####L#^^^^^"]
+	for i in 5:
+		rows.append("^^^^^^^^^^^^^")
+	rows.append("~~~~~~^~~~~~~")
+	for c: Vector2i in open:
+		rows[c.y] = String(rows[c.y]).substr(0, c.x) + "." + String(rows[c.y]).substr(c.x + 1)
+	return rows
+
+
+## Builds `id` on `cell` from a temporary gold top-up; the gold is put back.
+func _put(sim: Simulation, id: String, cell: Vector2i) -> void:
+	var gold := sim.state.gold
+	sim.state.gold = 100000
+	assert_int(sim.build_tower(id, cell)).override_failure_message("%s at %s" % [id, cell]) \
+		.is_equal(R.OK)
+	sim.state.gold = gold
+
+
+## MAIN on `sides` with barricades (the shipped data) on and the lighthouse's next level at 10
+## gold, so every purchase of the gate is affordable and cheaper than any tower upgrade.
+func _spend_cfg(sides: Array) -> GameConfig:
+	var waves := []
+	for sd: String in sides:
+		waves.append(wave(one_hybrid(), {}, {"side": sd}))
+	var barricades: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://data/barricades.json"))
+	barricades["floor_cells"] = 2  # the shipped floor of 6 leaves no land route cell to barricade
+	return fcfg(MAIN, waves, barricades, func(dir: String) -> void:
+		edit(dir, MAP, func(root: Dictionary) -> void: root["two_front"] = true)
+		edit(dir, ECON, func(root: Dictionary) -> void:
+			root["lighthouse"]["beam"]["levels"][1]["upgrade_cost"] = 10))
+
+
+## A strategy over `cfg` with barricades on (1, any one covering tower) and the table's other
+## tunables as shipped (build_first 5, front_lookahead 3).
+func _spender(cfg: GameConfig) -> Strategies:
+	return _strat(cfg, _table({"barricade_max": 1, "barricade_min_cover": 1}))
+
+
+func _levels(sim: Simulation) -> int:
+	var n := 0
+	for t in sim.state.towers:
+		n += t.level
+	return n
+
+
+## LT-205 (1): five towers on the land side only and a sea wave in the window: the gold goes to
+## sea-side builds, none to a barricade, oil, the lighthouse or an upgrade. The gold is exactly
+## four builds (rifleman, rifleman, harpooner, rifleman), so any earlier purchase would cost
+## one of them.
+func test_both_sides_get_towers_before_any_purchase() -> void:
+	var cfg := _spend_cfg(LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for c in LAND5:
+		_put(sim, RIFLE, c)
+	assert_bool(sim.barricades_on()).is_true()
+	assert_int(sim.lighthouse_upgrade_cost()).is_equal(10)
+	assert_int(Placement.barricade_cell(drv, 1).x).is_greater_equal(0)  # a barricade is possible
+	sim.state.gold = 50 + 50 + 70 + 50
+	var st := _spender(cfg)
+	assert_int(Strategies.tower_count(drv)).is_equal(5)  # build_first towers, all on land
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(9)
+	assert_int(_levels(sim)).is_equal(0)
+	assert_int(sim.state.oil).is_equal(0)
+	assert_int(sim.state.lighthouse_level).is_equal(0)
+	assert_int(sim.state.barricades.size()).is_equal(0)
+	assert_int(st.barricades_built).is_equal(0)
+	assert_int(st.side_cover(drv, "sea")).is_equal(4)  # all four builds went to the sea side
+
+
+## LT-205 (1), the other arm: with five covering towers on each side the same purchases open
+## (guards the test above against a gate that never opens).
+func test_a_board_covered_on_both_sides_buys_upgrades_oil_the_lighthouse_and_barricades() -> void:
+	var cfg := _spend_cfg(LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for c in LAND5:
+		_put(sim, RIFLE, c)
+	for c in SEA5:
+		_put(sim, RIFLE, c)
+	sim.state.gold = 100000
+	var st := _spender(cfg)
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("")
+	st.act(drv, STRAT, 0, {})
+	assert_int(_levels(sim)).is_greater(0)
+	assert_int(sim.state.oil).is_greater(0)
+	assert_int(sim.state.lighthouse_level).is_greater(0)
+	assert_int(st.barricades_built).is_greater(0)
+
+
+## LT-205 (2): five land towers, a sea wave next but one in the window: the next build stands
+## on the cell with the most exposure to the sea wave's route, not on the cell the K = 3 rule
+## (land weighted 4, sea 2 + 1) picks.
+func test_a_short_side_gets_the_next_build_scored_on_that_side_only() -> void:
+	var cfg := _side_cfg(MAIN, LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for c in LAND5:
+		_put(sim, RIFLE, c)
+	var want := _argmax(_oracle(sim, RIFLE, [[SEA]], 1))
+	var rule := Placement.best_cell(cfg, drv, RIFLE, {}, 3)
+	assert_array(want).not_contains([rule])  # precondition: the two rules differ
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	var st := _strat(cfg, _table())
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(6)
+	assert_array(want).contains([sim.state.towers[5].cell])
+
+
+## LT-205 (3): with both sides short the first one in the window is built for first: L S S
+## land, S L L sea; the first build stands on that side.
+func test_the_short_sides_are_served_in_window_order() -> void:
+	for case: Array in [[LSS, ["land", "sea"], "land", -1], [["sea", "land", "land"],
+			["sea", "land"], "sea", 1]]:
+		var cfg := _side_cfg(MAIN, case[0])
+		var sim := _sim(cfg)
+		var drv := SimDriver.for_sim(sim)
+		var st := _strat(cfg, _table())
+		assert_array(st.window_sides(drv)).is_equal(case[1])
+		assert_str(st.short_side(drv, STRAT, 5)).override_failure_message(str(case[0])) \
+			.is_equal(case[2])
+		sim.state.gold = sim.build_price(RIFLE)
+		sim.drain_events()
+		st.act(drv, STRAT, 0, {})
+		assert_int(sim.state.towers.size()).is_equal(1)
+		assert_int(cfg.map.side_of(sim.state.towers[0].cell)).override_failure_message(
+			str(case[0])).is_equal(case[3])
+
+
+## LT-205 (4): a tower counts for a side by standing on it, or by reaching at least half of
+## the best buildable cell's exposure to the side's routes. On MAIN the best sea cell sees 8 sea
+## route cells; land cells next to the spine see 5 (counts), 4 (exactly half: counts), 3 and 2
+## (do not), a far land cell none; a sea cell counts for the sea, and not for land (1 of 5).
+func test_a_tower_covers_a_side_by_standing_on_it_or_by_half_the_best_exposure() -> void:
+	var cfg := _side_cfg(MAIN, LSS)
+	var probe := _sim(cfg)
+	var lv: TowerDef.Level = cfg.towers[RIFLE].levels[0]
+	var best := 0
+	for c in cfg.map.grid.cells():
+		if cfg.map.is_buildable(c):
+			best = maxi(best, _exposure(probe, RIFLE, c, SEA))
+	assert_int(best).is_equal(8)
+	# [cell, its sea exposure, counts for the sea, counts for the land]
+	for case: Array in [[Vector2i(5, 1), 5, 1, 1], [Vector2i(5, 2), 4, 1, 1],
+			[Vector2i(5, 4), 3, 0, 1], [Vector2i(4, 1), 2, 0, 1], [Vector2i(0, 1), 0, 0, 1],
+			[Vector2i(9, 3), 8, 1, 0]]:
+		var sim := _sim(cfg)
+		var drv := SimDriver.for_sim(sim)
+		var c: Vector2i = case[0]
+		assert_int(_exposure(sim, RIFLE, c, SEA)).override_failure_message(str(c)).is_equal(case[1])
+		_put(sim, RIFLE, c)
+		var st := _strat(cfg, _table())
+		assert_int(st.side_cover(drv, "sea")).override_failure_message("sea %s" % c) \
+			.is_equal(case[2])
+		assert_int(st.side_cover(drv, "land")).override_failure_message("land %s" % c) \
+			.is_equal(case[3])
+	assert_float(lv.range_cells).is_equal(3.0)
+
+
+## LT-205 (5): a reserve post is not a tower: a deployed post covers neither side and
+## tower_count stays 0.
+func test_a_post_covers_no_side() -> void:
+	var cfg := _side_cfg(MAIN, LSS, {}, true)
+	var men := cfg.crew.post.crew
+	var table := _table({"crew_reserve": men, "post_min_live": 1})
+	var sim := _sim(cfg)
+	sim.state.crew[RIFLE] = men
+	assert_int(sim.call_wave()).is_equal(R.OK)
+	for e in sim.state.enemies:
+		e.dead = true
+	sim.spawn_enemy("hybrid", false)
+	sim.drain_events()
+	var drv := SimDriver.for_sim(sim)
+	var st := _strat(cfg, table)
+	st.act(drv, STRAT, 0, {})
+	var posts := sim.state.towers.filter(func(t: SimTower) -> bool: return t.post)
+	assert_int(posts.size()).is_equal(1)
+	assert_int(cfg.map.side_of(posts[0].cell)).is_not_equal(0)  # stands on a side
+	assert_int(Strategies.tower_count(drv)).is_equal(0)
+	assert_int(st.side_cover(drv, "land")).is_equal(0)
+	assert_int(st.side_cover(drv, "sea")).is_equal(0)
+
+
+## LT-205 (6): a tower that does not act (an elder sign) counts for the side it stands on, as
+## tower_count counts it.
+func test_a_non_acting_tower_covers_the_side_it_stands_on() -> void:
+	var cfg := _side_cfg(MAIN, LSS)
+	for case: Array in [[Vector2i(0, 1), 1, 0], [Vector2i(9, 3), 0, 1]]:
+		var sim := _sim(cfg)
+		var drv := SimDriver.for_sim(sim)
+		_put(sim, SIGN, case[0])
+		assert_bool(sim.state.towers[0].stats().acts()).is_false()  # precondition
+		assert_int(Strategies.tower_count(drv)).is_equal(1)
+		var st := _strat(cfg, _table())
+		assert_int(st.side_cover(drv, "land")).override_failure_message(str(case[0])) \
+			.is_equal(case[1])
+		assert_int(st.side_cover(drv, "sea")).override_failure_message(str(case[0])) \
+			.is_equal(case[2])
+
+
+## LT-205 (7): a window with one side in it keeps the old gate (tower_count >= build_first) and
+## the old placement: all-sea waves, and L S S with front_lookahead 1 and a sea wave next.
+func test_a_one_side_window_keeps_the_old_gate_and_placement() -> void:
+	for case: Array in [[["sea", "sea", "sea"], 3], [["sea", "land", "land"], 1]]:
+		var cfg := _side_cfg(MAIN, case[0])
+		var sim := _sim(cfg)
+		var drv := SimDriver.for_sim(sim)
+		for c in LAND5:
+			_put(sim, RIFLE, c)  # five towers, none on the sea side
+		var st := _strat(cfg, _table({"front_lookahead": case[1]}))
+		assert_int(st.window_sides(drv).size()).override_failure_message(str(case)).is_equal(1)
+		assert_str(st.short_side(drv, STRAT, 5)).override_failure_message(str(case)).is_equal("")
+		assert_bool(st.fronts_ready(drv, STRAT, 5)).override_failure_message(str(case)).is_true()
+		var want := Placement.best_cell(cfg, drv, RIFLE, {}, case[1])
+		sim.state.gold = sim.build_price(RIFLE)
+		sim.drain_events()
+		st.upgrades = false
+		st.flare = false
+		st.act(drv, STRAT, 0, {})
+		assert_int(sim.state.towers.size()).is_equal(6)
+		assert_that(sim.state.towers[5].cell).override_failure_message(str(case)).is_equal(want)
+		# the same board with upgrades on spends on an upgrade before the next build
+		var sim2 := _sim(cfg)
+		for c in LAND5:
+			_put(sim2, RIFLE, c)
+		sim2.state.gold = 40
+		var st2 := _strat(cfg, _table({"front_lookahead": case[1]}))
+		st2.flare = false
+		st2.act(SimDriver.for_sim(sim2), STRAT, 0, {})
+		assert_int(_levels(sim2)).override_failure_message(str(case)).is_equal(1)
+
+
+## LT-205 (7): a one-front map has no sides: the gate is tower_count >= build_first and builds
+## take best_cell with the look-ahead the table names (which a one-front map ignores).
+func test_a_one_front_map_keeps_the_old_gate_and_placement() -> void:
+	var cfg := _route_cfg(MAIN, ["entry_2", "entry_1", "entry_1", "entry_2"])
+	assert_bool(cfg.map.two_front).is_false()
+	var sim := _sim(cfg)
+	var st := _strat(cfg, _table())
+	assert_array(st.window_sides(SimDriver.for_sim(sim))).is_empty()
+	assert_str(st.short_side(SimDriver.for_sim(sim), STRAT, 5)).is_equal("")
+	for i in 5:
+		assert_bool(st.fronts_ready(SimDriver.for_sim(sim), STRAT, 5)) \
+			.override_failure_message(str(i)).is_false()
+		_put(sim, RIFLE, LAND5[i])
+	var drv := SimDriver.for_sim(sim)
+	assert_bool(st.fronts_ready(drv, STRAT, 5)).is_true()
+	var want := Placement.best_cell(cfg, drv, RIFLE, {}, 1)
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	st.upgrades = false
+	st.flare = false
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(6)
+	assert_that(sim.state.towers[5].cell).is_equal(want)
+
+
+## LT-205 (8): a side with fewer than build_first cells that could cover it does not block
+## spending. The sea side has two buildable cells: after both are built (and land holds five)
+## the bot upgrades.
+func test_an_uncoverable_side_does_not_block_upgrades() -> void:
+	var cfg := _side_cfg(_rows(LAND6 + [Vector2i(8, 2), Vector2i(9, 2)]), LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for i in 5:
+		_put(sim, RIFLE, LAND6[i])
+	var st := _strat(cfg, _table())
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("sea")  # two free sea cells: still short
+	sim.state.gold = 1000
+	st.act(drv, STRAT, 0, {})
+	assert_bool(sim.state.tower_at.has(Vector2i(8, 2))).is_true()
+	assert_bool(sim.state.tower_at.has(Vector2i(9, 2))).is_true()
+	assert_int(_levels(sim)).is_greater(0)
+
+
+## LT-205 (8): an uncoverable first side (land: three cells, all taken, fewer than five) does
+## not hide the second: the next build goes to the sea cell with the most exposure to the sea
+## route, not to the cell the K = 3 rule picks.
+func test_an_uncoverable_first_side_does_not_starve_the_second() -> void:
+	var sea := [Vector2i(9, 2), Vector2i(8, 5)]  # (9,2) sees 7 sea cells, (8,5) 2 and a land one
+	var cfg := _side_cfg(_rows(LAND6.slice(0, 3) + sea), ["land", "sea"])
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for i in 3:
+		_put(sim, RIFLE, LAND6[i])
+	var want := _argmax(_oracle(sim, RIFLE, [[SEA]], 1))
+	var st := _strat(cfg, _table())
+	# precondition: building for the land side (the first in the window) would take (8,5)
+	assert_array(want).not_contains([Placement.best_cell_on(cfg, drv, RIFLE, {},
+		st.side_routes(drv, "land"))])
+	assert_array(st.cover_cells(drv, "land", STRAT).filter(func(c: Vector2i) -> bool:
+		return not sim.state.tower_at.has(c))).is_empty()  # land is out of cover cells
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("sea")
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(4)
+	assert_array(want).contains([sim.state.towers[3].cell])
+
+
+## LT-205 (9): the cells that keep a side short are those a tower of the strategy's own build
+## order could cover from. A sea cell only the coast battery (range 7) reaches is not one for
+## mundane (rifleman, harpooner): the bot upgrades with five land towers.
+func test_cover_cells_are_found_for_the_strategys_towers_only() -> void:
+	var cfg := _side_cfg(_rows(LAND6 + [Vector2i(10, 7)]), LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for i in 5:
+		_put(sim, RIFLE, LAND6[i])
+	var st := _strat(cfg, _table())
+	assert_array(st.cover_cells(drv, "sea", STRAT)).is_empty()
+	assert_array(st.cover_cells(drv, "sea", "battery")).is_not_empty()  # precondition
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("")
+	sim.state.gold = 40
+	st.flare = false  # the oil reserve comes before the first upgrade
+	st.act(drv, STRAT, 0, {})
+	assert_int(_levels(sim)).is_equal(1)
+
+
+## LT-205 (10): the short side has a free cover cell but none the built tower reaches (a sea
+## cell only the harpooner, range 4, sees; the build is a rifleman, range 3): the bot builds
+## by the old rule instead of saving.
+func test_no_cell_reaching_the_short_side_falls_back_to_the_old_rule() -> void:
+	var cfg := _side_cfg(_rows(LAND6 + [Vector2i(10, 5)]), LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	for i in 5:
+		_put(sim, RIFLE, LAND6[i])
+	var st := _strat(cfg, _table())
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("sea")  # (10,5) covers for the harpooner
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, st.side_routes(drv, "sea"))) \
+		.is_equal(Vector2i(-1, -1))
+	var want := Placement.best_cell(cfg, drv, RIFLE, {}, 3)
+	assert_int(want.x).is_greater_equal(0)
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(6)
+	assert_that(sim.state.towers[5].cell).is_equal(want)
+
+
+## LT-205 (11): best_cell_on keeps its own cache, keyed by the routes: the bot's shared
+## score_cache stays empty through a short-side build, a different side's routes empty the
+## cache, and on a tie the first cell in row-major order wins, as best_cell's.
+func test_best_cell_on_has_its_own_cache_and_breaks_ties_row_major() -> void:
+	var cfg := _side_cfg(_rows(LAND6 + [Vector2i(8, 2), Vector2i(9, 2)]), LSS)
+	var sim := _sim(cfg)
+	var drv := SimDriver.for_sim(sim)
+	var st := _strat(cfg, _table())
+	var sea := st.side_routes(drv, "sea")
+	var land := st.side_routes(drv, "land")
+	var cache := {}
+	# (8,2) and (9,2) both see 7 sea route cells: the first in row-major order wins
+	assert_int(_exposure(sim, RIFLE, Vector2i(8, 2), SEA)).is_equal(7)
+	assert_int(_exposure(sim, RIFLE, Vector2i(9, 2), SEA)).is_equal(7)
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, cache, sea)).is_equal(Vector2i(8, 2))
+	assert_bool(cache.has(RIFLE)).is_true()
+	var cached: Array = cache[RIFLE]
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, cache, land)).is_not_equal(Vector2i(8, 2))
+	assert_bool(cache[RIFLE] == cached).is_false()  # the land routes emptied and refilled it
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	st.act(drv, STRAT, 0, {})
+	assert_bool(st.score_cache.is_empty()).is_true()
+	assert_bool(st.side_cache.has(RIFLE)).is_true()
