@@ -65,7 +65,23 @@ static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: 
 static func _best_cell_ahead(cfg: GameConfig, sim: SimDriver, id: String,
 		score_cache: Dictionary, k: int) -> Vector2i:
 	var terms := lookahead_terms(sim, k)
-	var key := [k, terms]
+	return _best_cell_terms(cfg, sim, id, score_cache, [k, terms], terms, (1 << (k - 1)) * CAST_WEIGHT)
+
+
+## LT-205: the free buildable cell for a build of `id` scored on `routes` only ([[id, cells],
+## ...], e.g. one side's routes of its first wave in the look-ahead window): sum of exposure
+## over `routes` plus CAST_WEIGHT * cast_term, ties to the cached order, as best_cell's
+## one-wave rule. `cache` is the caller's own (keyed ["side", routes]), not the shared
+## score_cache, so the two do not empty each other.
+static func best_cell_on(cfg: GameConfig, sim: SimDriver, id: String, cache: Dictionary,
+		routes: Array) -> Vector2i:
+	return _best_cell_terms(cfg, sim, id, cache, ["side", routes], [[1, routes]], CAST_WEIGHT)
+
+
+## The scoring shared by _best_cell_ahead and best_cell_on: `terms` [[weight, routes], ...];
+## `cache` is emptied when its ROUTE_CELLS_KEY entry differs from `key`. Integers only.
+static func _best_cell_terms(cfg: GameConfig, sim: SimDriver, id: String,
+		score_cache: Dictionary, key: Array, terms: Array, cast_weight: int) -> Vector2i:
 	if not score_cache.has(ROUTE_CELLS_KEY) or score_cache[ROUTE_CELLS_KEY] != key:
 		score_cache.clear()
 		score_cache[ROUTE_CELLS_KEY] = key
@@ -86,7 +102,6 @@ static func _best_cell_ahead(cfg: GameConfig, sim: SimDriver, id: String,
 				list.append([score, c])
 		list.sort_custom(func(a, b): return a[0] > b[0])  # stable enough: row-major kept
 		score_cache[id] = list
-	var cast_weight := (1 << (k - 1)) * CAST_WEIGHT
 	var best := Vector2i(-1, -1)
 	var best_score := -1000000
 	var snap := sim.board_snapshot()
