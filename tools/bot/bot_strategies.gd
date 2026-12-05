@@ -32,6 +32,7 @@ var barricades_skip := {}
 ## Both are keyed by the routes, so they stay valid across runs of one harness.
 var side_cache := {}
 var _best_exposure := {}
+var _cover_cells := {}  ## cover_cells' cache, key [side, routes, build ids]
 
 ## LT-205: a tower covers a side it does not stand on when its exposure to that side's routes
 ## is at least 1 / COVER_SHARE_DIV of the best buildable cell's (same range). 2: half. The
@@ -73,7 +74,8 @@ func cap_allows(sim: SimDriver, strat: String, delta: float) -> bool:
 ## board has build_first towers at the start of the day, the barricade policy
 ## (day_barricades) runs before the purchases. Returns the new build-order index.
 ## LT-205: "build_first towers" is fronts_ready: on a two-front map whose look-ahead window
-## holds both sides, each side needs build_first towers covering it before barricades, oil,
+## holds both sides, each side needs build_first towers covering it (or no free cell left that
+## would add cover, see short_side) before barricades, oil,
 ## the lighthouse and upgrades, and while a side is short the next build goes to that side's
 ## routes (short_side, Placement.best_cell_on).
 func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
@@ -86,21 +88,21 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 	sim.issue("sell_relics", [""])  # refused with an empty stash
 	var lighthouse_refused := false  # a refused lighthouse buy falls through to the builds
 	var build_first := table.build_first
-	if fronts_ready(sim, build_first):
+	if fronts_ready(sim, strat, build_first):
 		day_barricades(sim)
 	var topped := not flare  # LT-57: the oil reserve comes after the build_first towers
 	while true:
-		if not topped and fronts_ready(sim, build_first):
+		if not topped and fronts_ready(sim, strat, build_first):
 			topped = true
 			while sim.board_snapshot().oil < bot_oil_target(sim) \
 					and sim.issue("buy_oil", []) == SimCommand.CommandResult.OK:
 				pass  # refused: no oil block, full, or too poor
 		if upgrades and lighthouse and not lighthouse_refused \
-				and fronts_ready(sim, build_first) and lighthouse_next(sim, strat):
+				and fronts_ready(sim, strat, build_first) and lighthouse_next(sim, strat):
 			if sim.issue("upgrade_lighthouse", []) != SimCommand.CommandResult.OK:
 				lighthouse_refused = true
 			continue
-		if upgrades and fronts_ready(sim, build_first):
+		if upgrades and fronts_ready(sim, strat, build_first):
 			var up := next_upgrade(sim, strat)
 			if not up.is_empty():
 				if sim.issue("upgrade", [up[0], up[1]]) != SimCommand.CommandResult.OK:
@@ -119,7 +121,7 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 				break
 			continue
 		var cell := Vector2i(-1, -1)
-		var short := short_side(sim, build_first)
+		var short := short_side(sim, strat, build_first)
 		if short != "":
 			cell = Placement.best_cell_on(cfg, sim, id, side_cache, side_routes(sim, short))
 		if cell.x < 0:  # one side in the window, none short, or no cell reaches the short side
@@ -202,6 +204,9 @@ func side_routes(sim: SimDriver, side: String) -> Array:
 ## LT-205: the real towers (not posts, as tower_count) that cover `side`: those standing on
 ## it (MapDef.side_of) and those whose exposure (current range) to side_routes(side) is at
 ## least 1 / COVER_SHARE_DIV of the best buildable cell's for the same range, and > 0.
+## Known limit (LT-205 review F2): the threshold is the best buildable cell's exposure,
+## occupied cells included (best_exposure), not the best free cell's as LT-197 worded it: it
+## stays fixed as the side fills, so an off-side tower never counts more as cells run out.
 func side_cover(sim: SimDriver, side: String) -> int:
 	var routes := side_routes(sim, side)
 	var m := cfg.map
@@ -210,6 +215,9 @@ func side_cover(sim: SimDriver, side: String) -> int:
 	for t in sim.board_snapshot().towers:
 		if t.post:
 			continue
+		# Known limit (LT-205 review F3): a tower standing on the side counts even when it misses
+		# the side's routes of the window (e.g. it guards sea_1 and the next sea wave uses only
+		# sea_2), so a second entry of the same side gets no build of its own.
 		if m.side_of(t.cell) == want:
 			n += 1
 			continue
@@ -240,23 +248,66 @@ func best_exposure(routes: Array, rng: float, min_rng: float) -> int:
 	return best
 
 
-## LT-205: the first side (window order) with fewer than `k` covering towers, when the
-## look-ahead window holds both sides; "" otherwise (one-front map, a one-side window, or both
-## sides covered).
-func short_side(sim: SimDriver, k: int) -> String:
+## LT-205: the first side (window order) with fewer than `k` covering towers and at least one
+## free cell in cover_cells (a build there would add cover), when the look-ahead window holds
+## both sides; "" otherwise (one-front map, a one-side window, or every side covered or
+## uncoverable). An uncoverable side (no such free cell left) is skipped, so it neither blocks
+## the purchases (fronts_ready) nor hides a later short side.
+func short_side(sim: SimDriver, strat: String, k: int) -> String:
 	var sides := window_sides(sim)
 	if sides.size() < 2:
 		return ""
 	for sd: String in sides:
-		if side_cover(sim, sd) < k:
+		if side_cover(sim, sd) < k and _has_free_cover_cell(sim, sd, strat):
 			return sd
 	return ""
 
 
 ## LT-205: whether the bot may buy barricades, oil, the lighthouse and upgrades: tower_count
-## >= `k` and, when the window holds both sides, no side short of `k` covering towers.
-func fronts_ready(sim: SimDriver, k: int) -> bool:
-	return tower_count(sim) >= k and short_side(sim, k) == ""
+## >= `k` and, when the window holds both sides, no side short (short_side).
+func fronts_ready(sim: SimDriver, strat: String, k: int) -> bool:
+	return tower_count(sim) >= k and short_side(sim, strat, k) == ""
+
+
+## LT-205: the buildable cells (free or not) where an L1 tower of one of `strat`'s build ids
+## (prefix, cycle, fallback) would count for `side` in side_cover and reach its routes: exposure
+## to side_routes(side) > 0, and standing on the side or exposure >= 1 / COVER_SHARE_DIV of
+## best_exposure. Cached by [side, routes, ids].
+func cover_cells(sim: SimDriver, side: String, strat: String) -> Array:
+	var r := table.row(strat)
+	var ids: Array = []
+	for id: String in r.prefix + r.cycle + ([r.fallback] if r.fallback != "" else []):
+		if id not in ids:
+			ids.append(id)
+	var routes := side_routes(sim, side)
+	var key := [side, routes, ids]
+	if _cover_cells.has(key):
+		return _cover_cells[key]
+	var m := cfg.map
+	var want := -1 if side == MapDef.FRONTS[0] else 1
+	var out: Array = []
+	for c in m.grid.cells():
+		if not m.is_buildable(c):
+			continue
+		for id: String in ids:
+			var lv: TowerDef.Level = cfg.towers[id].levels[0]
+			var e := 0
+			for rt: Array in routes:
+				e += Placement.exposure(m.grid, c, rt[1], lv.range_cells, lv.min_range)
+			if e > 0 and (m.side_of(c) == want \
+					or e * COVER_SHARE_DIV >= best_exposure(routes, lv.range_cells, lv.min_range)):
+				out.append(c)
+				break
+	_cover_cells[key] = out
+	return out
+
+
+func _has_free_cover_cell(sim: SimDriver, side: String, strat: String) -> bool:
+	var snap := sim.board_snapshot()
+	for c: Vector2i in cover_cells(sim, side, strat):
+		if snap.tower_at(c) == null:
+			return true
+	return false
 
 
 ## Live enemies (reals and fakes, as a player sees them) on the map: the snapshot holds the
