@@ -1,0 +1,7 @@
+{
+  "description": "LT-197 S5: two-front map with sink_pct 60 -> 100 (same seed 1)",
+  "files": {
+    "map.json": "two_front_s1_sink100.map.json",
+    "waves.json": "two_front_s1_sink100.waves.json"
+  }
+}
