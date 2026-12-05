@@ -1,0 +1,12 @@
+{
+  "description": "LT-197: lt196_two_front with starting_gold 300 -> 1200 (gold calibration)",
+  "files": {
+    "map.json": "two_front_s1.map.json",
+    "waves.json": "two_front_s1.waves.json"
+  },
+  "patch": {
+    "economy.json": {
+      "starting_gold": 1200
+    }
+  }
+}

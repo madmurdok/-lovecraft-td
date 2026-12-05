@@ -1,0 +1,7 @@
+{
+  "description": "LT-197 S5: rift spawns per site doubled (--rift-per 4 -> 2)",
+  "files": {
+    "map.json": "two_front_s1.map.json",
+    "waves.json": "two_front_s1_rp2.waves.json"
+  }
+}

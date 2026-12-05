@@ -1,0 +1,18 @@
+{
+  "description": "LT-197 S5: lt196_two_front with rift near 12 -> 6",
+  "files": {
+    "map.json": "two_front_s1.map.json",
+    "waves.json": "two_front_s1.waves.json"
+  },
+  "patch": {
+    "waves.json": {
+      "waves": {
+        "side=land": {
+          "rift": {
+            "near": 6
+          }
+        }
+      }
+    }
+  }
+}
