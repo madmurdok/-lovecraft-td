@@ -2,9 +2,9 @@ extends RefCounted
 ## LT-101: the bot's strategies as data. Loads and validates tools/bot/strategies.json: the
 ## shared tunables (`build_first`, `flare_min_live`; optional `crew_reserve`, `post_min_live`,
 ## LT-32; optional `ticks_per_wave`, `post_tower`, LT-139; optional `barricade_max`,
-## `barricade_min_cover`, LT-182) and one row per strategy (build order as
-## `prefix` + `cycle`, L3 `branches`, cap guard `cap_floor` with its `on_blocked` policy,
-## `buy_sanity`). Read by tools/bot/bot_strategies.gd (the interpreter), tools/bot_runs.gd
+## `barricade_min_cover`, LT-182; optional `front_lookahead`, LT-204) and one row per strategy
+## (build order as `prefix` + `cycle`, L3 `branches`, cap guard `cap_floor` with its
+## `on_blocked` policy, `buy_sanity`). Read by tools/bot/bot_strategies.gd (the interpreter), tools/bot_runs.gd
 ## (the strategy list), tests/golden_runs.gd and tools/balance/balance.py (by json.load).
 ## Rows are normalized (every key present) and read-only. See
 ## docs/design/LT-101-bot-strategies-data.md §3.
@@ -21,8 +21,10 @@ const TUNABLE_KEYS := ["build_first", "flare_min_live"]
 ## LT-182 §2: `barricade_max` (live barricades the bot keeps; 0, the default, never builds,
 ## repairs or removes one) and `barricade_min_cover` (acting towers that must cover a cell
 ## before the bot barricades it).
+## LT-204 §1.2: `front_lookahead` (waves a build is scored against on a two-front map, weights
+## 2^(K-1) .. 1; 1 = the next wave only; one-front maps ignore it); at least 1.
 const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4, "ticks_per_wave": 10800,
-	"barricade_max": 0, "barricade_min_cover": 2}
+	"barricade_max": 0, "barricade_min_cover": 2, "front_lookahead": 3}
 ## LT-139: optional tower-id tunables -> their default. `post_tower`: the tower whose best free
 ## cell a night post takes (a post fights as a rifleman); was a literal in bot_strategies.gd.
 const OPTIONAL_TOWER_TUNABLES := {"post_tower": "rifleman"}
@@ -52,6 +54,8 @@ var post_tower := "rifleman"
 var barricade_max := 0
 ## LT-182 §2: acting real towers in range of a cell before the bot barricades it.
 var barricade_min_cover := 2
+## LT-204 §1.2: waves a day build looks ahead on a two-front map (Placement.best_cell); >= 1.
+var front_lookahead := 3
 
 
 ## Parses and validates `text` (validation 1-5 of the design); `errors` lists every problem.
@@ -161,6 +165,8 @@ func _read_tunables(v: Variant) -> void:
 			set(k, int(v[k]))
 	if ticks_per_wave < 1:
 		errors.append("tunables.ticks_per_wave: must be an integer >= 1")
+	if front_lookahead < 1:
+		errors.append("tunables.front_lookahead: must be an integer >= 1")
 	for k: String in OPTIONAL_TOWER_TUNABLES:
 		if not v.has(k):
 			set(k, OPTIONAL_TOWER_TUNABLES[k])

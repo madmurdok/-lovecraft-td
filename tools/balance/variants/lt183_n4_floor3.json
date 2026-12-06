@@ -1,0 +1,26 @@
+{
+  "description": "LT-183: deep_ones 4, floor_cells 3 (6 /2)",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w2.waves.json"
+  },
+  "bot": {
+    "tunables": {
+      "barricade_max": 3
+    }
+  },
+  "patch": {
+    "waves.json": {
+      "waves": {
+        "1": {
+          "flood": {
+            "deep_ones": 4
+          }
+        }
+      }
+    },
+    "barricades.json": {
+      "floor_cells": 3
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "description": "LT-196: generated two-front map (seed 1), side table auto (LT-168 §2.3), rift §3.1 block on land waves, hybrids = round(n/4) per wave",
+  "files": { "map.json": "two_front_s1.map.json", "waves.json": "two_front_s1.waves.json" }
+}

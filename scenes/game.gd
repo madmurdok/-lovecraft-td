@@ -190,7 +190,7 @@ func _add_board_3d() -> void:
 	var v := BoardView.play_rect()
 	v.end.x = minf(v.end.x, SidePanel.panel_rect().position.x)
 	board.camera.visible_rect = v
-	board.camera.fit()
+	board.fit_front()  # LT-194: the first day opens on wave 1's side, no ease
 	board_3d = Board3D.new(board.view, board.ground_root)
 	board_3d.scale_override = debug.board_scale
 	board_3d.map_source = func() -> MapDef: return snapshot.map if snapshot != null else null
@@ -300,6 +300,8 @@ func _consume_events() -> int:
 			close_panels()
 		if ev.type == SimEvent.Type.BUILD_STARTED or ev.type == SimEvent.Type.WAVE_STARTED:
 			side_panel.sync_visible()
+		if ev.type == SimEvent.Type.BUILD_STARTED:  # LT-194 Q5: after V, ease to a new side
+			board.follow_front()
 		if ev.type == SimEvent.Type.RELICS_CHANGED and ev.data.get("reason", "") == "kill" \
 				and _is_rare_relic(ev.data.get("kind", "")):
 			star_stones_found += 1

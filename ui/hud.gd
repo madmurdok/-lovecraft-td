@@ -15,6 +15,9 @@ var gold_label: Label  ## "Money: $240" (LT-27 §2: money is "gold" internally)
 var relics_label: Label  ## LT-27 §4: "Relics: 12 (≈ $96)", per-kind tooltip; tokens land here
 var hp_label: Label
 var phase_label: Label
+## LT-194 §3: "◀ Land front" / "Sea front ▶", the active front of a two-front map; a press
+## eases the board back to it. Hidden on a one-front map.
+var front_button: Button
 var call_wave_button: Button  ## "Light the lamp (luck ×1.62)": ends the day early
 var sell_relics_button: Button  ## LT-27 §1.4: sells the whole stash, by day only
 var crew_button: Button  ## LT-32 §4: "Crew: 6" (reserve total) in the footer, opens the crew view; crew on only
@@ -145,6 +148,8 @@ func _ready() -> void:
 	phase_label = _label(status, "PhaseLabel")
 	phase_label.custom_minimum_size = Vector2(176, 0)  # day text; no jump at dusk
 	hp_label = _label(status, "HpLabel")
+	front_button = _button(bar, "FrontButton", ctx.show_front)
+	front_button.visible = false
 	luck_label = _label(bar, "LuckLabel")
 	luck_label.add_theme_color_override("font_color", COLOR_LUCK)
 	luck_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -215,7 +220,7 @@ func _ready() -> void:
 	if jitter != null:
 		for c: CanvasItem in [gold_label, relics_label, hp_label, phase_label,
 				luck_label, call_wave_button, sell_relics_button, speed_button, pause_button,
-				sanity_bar, buyout_button]:
+				sanity_bar, buyout_button, front_button]:
 			c.material = jitter
 
 
@@ -306,6 +311,10 @@ func _refresh_phase() -> void:
 	refresh_count += 1
 	var s := ctx.snapshot
 	phase_label.text = phase_text(s)
+	var side := ctx.front_side()
+	front_button.text = front_text(side)
+	front_button.visible = front_button.text != ""
+	front_button.tooltip_text = "Show the %s side" % ("land" if side < 0 else "sea")
 	call_wave_button.disabled = ctx.reader.can_call_wave() != SimCommand.CommandResult.OK
 	call_wave_button.text = "Light the lamp" if call_wave_button.disabled \
 		else "Light the lamp (luck %s)" % luck_text(ctx.reader.early_night_luck())
@@ -453,6 +462,17 @@ static func phase_text(s: SimSnapshot) -> String:
 			return "Night %d of %d" % [s.wave_index, s.waves_total]
 		SimEnums.Phase.DONE:
 			return "Dawn. All nights survived"
+	return ""
+
+
+## LT-194 §3: the front button's text for the active side (UiContext.front_side): "◀ Land
+## front" (-1, land, west = screen left), "Sea front ▶" (1, sea); "" otherwise (one-front map).
+static func front_text(side: int) -> String:
+	match side:
+		-1:
+			return "◀ Land front"
+		1:
+			return "Sea front ▶"
 	return ""
 
 

@@ -1,0 +1,7 @@
+{
+  "description": "LT-197 S5: lt196_two_front with side table L L S L S S L S S S (first sea wave is wave 3)",
+  "files": {
+    "map.json": "two_front_s1.map.json",
+    "waves.json": "two_front_s1_late.waves.json"
+  }
+}

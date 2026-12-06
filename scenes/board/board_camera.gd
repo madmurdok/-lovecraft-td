@@ -15,12 +15,20 @@ extends RefCounted
 ## view.clamp_target. A screen pan d at a point `at` moves the target by the ground delta
 ## unproject(at - d) - unproject(at), so the ground under the cursor follows a drag and keys,
 ## edge and wheel keep their px speeds at V's centre. Flat mode never zooms.
+## LT-194 §2 (b2, two-front map): zoom 1 fits `fit_rect` (the active side plus the spine
+## column, FrontView.fit_rect) instead of the whole map; pan bounds stay the whole map, so
+## the player can pan over the other side. follow() moves to a new side's fit over
+## DAWN_EASE_SECONDS (Board.follow_front at BUILD_STARTED, only when the side changes; the
+## HUD's front button forces it). Zoom goes down to zoom_min (the whole map fits V: the
+## overview); a wheel notch or key snaps zoom 1 <-> zoom_min, a pinch stays continuous.
+## One-front maps keep an empty fit_rect and zoom_min 1: unchanged.
 
 const KEY_SPEED := 640.0  ## px/s while an arrow or WASD key is held
 const EDGE_SPEED := 480.0  ## px/s while the cursor dwells in an edge strip
 const EDGE_PX := 16.0  ## edge strip width inside V
 const EDGE_DWELL := 0.3  ## seconds in a strip before it pans (crossing it does not)
 const EASE_SECONDS := 0.25  ## owner Q5
+const DAWN_EASE_SECONDS := 0.8  ## LT-194 D2: the ease to a new side's fit (follow)
 const WHEEL_CELLS := 1.0  ## one wheel notch pans one cell
 const REVEAL_CELLS := 0.5  ## auto-reveal brings this far around the point into V
 const ZOOM_MAX := 2.5  ## LT-128 §4: zoom in [1, ZOOM_MAX], distance = d_fit / zoom
@@ -48,6 +56,12 @@ var zoom := 1.0  ## LT-128 (b2): the zoom the camera is at or easing to
 var d_fit := 0.0  ## LT-128 (b2): the zoom-1 distance for V (fit)
 var _ease_d_from := 0.0  ## b2: the distance the ease starts from
 var _ease_d_to := 0.0  ## b2: the distance it ends at
+var _ease_secs := EASE_SECONDS  ## b2: the running ease's length (LT-194: follow is longer)
+## LT-194 §2.1 (b2): the zoom-1 fit rect (cells); empty = the whole map (one-front).
+var fit_rect := Rect2()
+var zoom_min := 1.0  ## LT-194 §2.3 (b2): d_fit / d_whole, < 1 when fit_rect is narrower
+var _fit_target := Vector2.ZERO  ## LT-194 (b2): the target centring fit_rect in V (_refit)
+var _on_fit := false  ## LT-194 (b2): true after fit() / follow(), false after a pan or zoom
 
 
 func _init(p_view: BoardView) -> void:
@@ -68,8 +82,13 @@ func set_visible_rect(v: Rect2) -> void:
 	visible_rect = v
 	if b2():
 		var goal_t := _goal_target()
+		var at_min := zoom < 1.0 and zoom <= zoom_min  # LT-194: the overview stays one
 		_refit()
+		if at_min or zoom < zoom_min:
+			zoom = zoom_min
 		var d := d_fit / zoom
+		if _on_fit:  # LT-194: keep the side centred in the new V
+			goal_t = _fit_target
 		_ease_b2(_clamp_at(goal_t, d), d)
 		return
 	var from := view.pan
@@ -90,6 +109,7 @@ func pan_by(d: Vector2, at := Vector2.INF) -> void:
 	if b2():
 		var dist := _ease_d_to if _easing else view.proj.distance
 		_easing = false
+		_on_fit = false
 		view.set_target(_clamp_at(_moved_target(d, at, dist), dist), dist)
 		return
 	_easing = false
@@ -102,25 +122,61 @@ func b2() -> bool:
 
 
 ## LT-128 §4 (b2): zoom 1 at once: the fit distance for V and the clamped (fit) target.
-## Board calls it when the map changes; Game at boot.
+## Board calls it when the map changes; Game at boot. LT-194: the target centres fit_rect
+## (Board.fit_front sets it first); on a one-front map that is the whole map, as before.
 func fit() -> void:
 	if not b2():
 		return
 	_easing = false
 	zoom = 1.0
 	_refit()
-	view.set_target(_clamp_at(view.proj.target, d_fit), d_fit)
+	view.set_target(_clamp_at(_fit_target, d_fit), d_fit)
+	_on_fit = true
+
+
+## LT-194 §2.2 (b2 only): fits the rect `r` (cells; empty = the whole map) at zoom 1, eased
+## over DAWN_EASE_SECONDS when `ease`, else at once. When `r` is the current fit_rect and not
+## `force`, nothing happens (owner Q1: the same side keeps the player's pan and zoom); so a
+## one-front map (both empty) never moves at dawn.
+func follow(r: Rect2, ease: bool, force := false) -> void:
+	if not b2():
+		return
+	if r == fit_rect and not force:
+		return
+	fit_rect = r
+	zoom = 1.0
+	_refit()
+	var t := _clamp_at(_fit_target, d_fit)
+	if ease:
+		_ease_b2(t, d_fit, DAWN_EASE_SECONDS)
+	else:
+		_easing = false
+		view.set_target(t, d_fit)
+	_on_fit = true
+
+
+## LT-194 (b2): the rect zoom 1 fits: fit_rect when it has an area, else the whole map.
+func _fit_bounds() -> Rect2:
+	return fit_rect if fit_rect.has_area() else view.grid.bounds()
 
 
 ## LT-128 §4 (b2): multiplies the zoom by `factor` (clamped to [1, ZOOM_MAX]) towards the
 ## screen point `at`: the ground under it stays under it. Eased over EASE_SECONDS unless
 ## `ease` is false (a pinch). No-op in flat mode.
+## LT-194 §2.3: the lower bound is zoom_min (1 on a one-front map). A notch or key (`ease`)
+## out from zoom <= 1 snaps to zoom_min (the overview), in from zoom < 1 snaps to 1; a pinch
+## stays continuous in [zoom_min, ZOOM_MAX].
 func zoom_by(factor: float, at: Vector2, ease := true) -> void:
 	if not b2():
 		return
-	var z := clampf(zoom * factor, 1.0, ZOOM_MAX)
+	var z := clampf(zoom * factor, zoom_min, ZOOM_MAX)
+	if ease and factor < 1.0 and zoom <= 1.0:
+		z = zoom_min
+	elif ease and factor > 1.0 and zoom < 1.0:
+		z = 1.0
 	if z == zoom:
 		return
+	_on_fit = false
 	var p := view.proj
 	var keep_t := p.target
 	var keep_d := p.distance
@@ -146,12 +202,20 @@ func _goal_target() -> Vector2:
 
 
 ## b2: d_fit for V (BoardProjection.fit); the target and distance are restored.
+## LT-194: fits _fit_bounds() (fit_rect or the whole map) and keeps the target that centres
+## it (_fit_target); zoom_min is d_fit over the whole map's fit distance (1 when the same).
 func _refit() -> void:
 	var p := view.proj
 	var keep_t := p.target
 	var keep_d := p.distance
-	p.fit(view.grid.bounds(), visible_rect, view.top_h())  # LT-163: the raised edge too
+	var top := view.top_h()  # LT-163: the raised edge too
+	p.fit(_fit_bounds(), visible_rect, top)
 	d_fit = p.distance
+	_fit_target = p.target
+	zoom_min = 1.0
+	if fit_rect.has_area():
+		p.fit(view.grid.bounds(), visible_rect, top)
+		zoom_min = minf(1.0, d_fit / p.distance)
 	p.target = keep_t
 	p.distance = keep_d
 
@@ -179,13 +243,15 @@ func _moved_target(d: Vector2, at: Vector2, dist: float) -> Vector2:
 	return t
 
 
-## b2: eases from the current target and distance to (`t`, `d`); none when already there.
-func _ease_b2(t: Vector2, d: float) -> void:
+## b2: eases from the current target and distance to (`t`, `d`) over `secs` (LT-194: the
+## dawn follow is longer); none when already there.
+func _ease_b2(t: Vector2, d: float, secs := EASE_SECONDS) -> void:
 	var p := view.proj
 	if t == p.target and d == p.distance:
 		_easing = false
 		return
 	_easing = true
+	_ease_secs = secs
 	_ease_from = p.target
 	_ease_to = t
 	_ease_d_from = p.distance
@@ -307,7 +373,7 @@ func tick(delta: float, mouse_pos: Vector2, edge_ok := true) -> void:
 			if target != view.pan or not _easing:
 				pan_by(d)  # a pan that moves (or no ease to keep) cancels the ease
 	if _easing and b2():
-		_ease_t = minf(_ease_t + delta / EASE_SECONDS, 1.0)
+		_ease_t = minf(_ease_t + delta / _ease_secs, 1.0)
 		var e := smoothstep(0.0, 1.0, _ease_t)
 		if _ease_t >= 1.0:
 			_easing = false

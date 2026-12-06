@@ -1,0 +1,23 @@
+{
+  "description": "LT-183: flood volume x2 (40)",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w2.waves.json"
+  },
+  "bot": {
+    "tunables": {
+      "barricade_max": 3
+    }
+  },
+  "patch": {
+    "waves.json": {
+      "waves": {
+        "1": {
+          "flood": {
+            "volume": 40
+          }
+        }
+      }
+    }
+  }
+}

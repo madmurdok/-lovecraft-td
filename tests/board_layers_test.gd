@@ -317,7 +317,9 @@ func test_a_bare_board_has_its_own_selection_and_redraws_on_it() -> void:
 
 
 ## LT-128 §1: GroundRoot (the Board's first child) holds the ground: MapLayer, FloodLayer
-## (LT-180), RouteLayer (LT-174), PhantomLayer and the three GroundLayers, then the Game's Lighting; the upright layers follow it.
+## (LT-180), RouteLayer (LT-174), GroundRiftLayer (LT-194), PhantomLayer and the three
+## GroundLayers, then the Game's Lighting; the upright layers follow it (LT-194: RiftLayer
+## first, so creatures stand in front of its badges).
 func test_board_creates_the_five_layers_in_draw_order() -> void:
 	await _start_game()
 	var b := _game.board
@@ -325,13 +327,14 @@ func test_board_creates_the_five_layers_in_draw_order() -> void:
 	for c in b.get_children():
 		if c is CanvasItem:
 			names.append(String(c.name))
-	assert_array(names).is_equal(["GroundRoot", "EntityLayer", "FxLayer", "OverlayLayer"])
+	assert_array(names).is_equal(["GroundRoot", "RiftLayer", "EntityLayer", "FxLayer",
+		"OverlayLayer"])
 	var ground: Array[String] = []
 	for c in b.ground_root.get_children():
 		ground.append(String(c.name))
 	# (the Game adds its Lighting after them, on top of the ground)
-	assert_array(ground).is_equal(["MapLayer", "FloodLayer", "RouteLayer", "PhantomLayer",
-		"GroundEntityLayer", "GroundFxLayer", "GroundOverlay", "Lighting"])
+	assert_array(ground).is_equal(["MapLayer", "FloodLayer", "RouteLayer", "GroundRiftLayer",
+		"PhantomLayer", "GroundEntityLayer", "GroundFxLayer", "GroundOverlay", "Lighting"])
 	assert_bool(b.ground_root.show_behind_parent).is_true()
 	assert_bool(b.phantom_layer is PhantomLayer and b.entity_layer is EntityLayer).is_true()
 	assert_bool(b.fx_layer is FxLayer and b.overlay_layer is OverlayLayer).is_true()
@@ -339,9 +342,10 @@ func test_board_creates_the_five_layers_in_draw_order() -> void:
 	assert_object(b.ground_fx_layer.src).is_same(b.fx_layer)
 	assert_object(b.ground_overlay.src).is_same(b.overlay_layer)
 	assert_int(b.ground_root.get_index()).is_equal(0)
-	assert_int(b.entity_layer.get_index()).is_equal(1)
-	assert_int(b.fx_layer.get_index()).is_equal(2)
-	assert_int(b.overlay_layer.get_index()).is_equal(3)
+	assert_int(b.rift_layer.get_index()).is_equal(1)
+	assert_int(b.entity_layer.get_index()).is_equal(2)
+	assert_int(b.fx_layer.get_index()).is_equal(3)
+	assert_int(b.overlay_layer.get_index()).is_equal(4)
 
 
 func test_every_layer_knows_its_board_and_view() -> void:

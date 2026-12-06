@@ -23,6 +23,9 @@ const STATIC_OK: PackedStringArray = [
 	"hud:^\\.$",
 	"hud:^Bar(/(GapLeft|GapRight|Purse|SanityBar|Status))?$",
 	"hud:^(Background|Footer)$",
+	# LT-194: the side button shows only on a two-front map; the golden game has one front,
+	# so it stays hidden. Its text and visibility are pinned by board_two_front_test (B9).
+	"hud:^Bar/FrontButton$",
 	"lighthouse:^(\\.|CancelButton)$",
 	"picker:^(\\.|Rows|Rows/Body|Separator)$",
 	"picker:^Rows/Body/Tower_\\w+/Cells(/Gap|/DpsGap|/RngGap)?$",  # LT-66: DpsGap, RngGap

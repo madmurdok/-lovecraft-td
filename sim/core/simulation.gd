@@ -736,6 +736,26 @@ func planned_routes() -> Array[Dictionary]:
 	return out
 
 
+## LT-204 §1.3: the routes wave `state.route_next.wave + ahead` would use, one
+## {"id": String, "cells": Array[Vector2i]} each, in route_ids order (RouteSystem.group_routes
+## and used_ids, the rule plan_next and planned_routes share), cells copied from
+## state.route_next.cells (today's field and barricade weight). Empty when that wave is < 1 or
+## past waves.json. upcoming_routes(0) == planned_routes(). Pure: no draw, no event, no write.
+func upcoming_routes(ahead: int) -> Array[Dictionary]:
+	var plan := state.route_next
+	var wave := plan.wave + ahead
+	var out: Array[Dictionary] = []
+	if config.waves == null or wave < 1 or wave > config.waves.waves.size():
+		return out
+	var probe := RoutePlan.new()
+	probe.group_routes = RouteSystem.group_routes(config, wave)
+	for id in RouteSystem.used_ids(probe, config.map.route_ids):
+		var cells: Array[Vector2i] = []
+		cells.assign(plan.cells.get(id, []))
+		out.append({"id": id, "cells": cells})
+	return out
+
+
 ## LT-109 §2.8 (bot scoring): the cells of every route the next wave's groups use
 ## (_planned_ids), each cell once, in route_ids order, then walking order. On a v1 map:
 ## map.path.

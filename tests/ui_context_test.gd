@@ -29,6 +29,8 @@ const READER_QUERIES_LT177: Array[String] = [
 	"barricades_on", "barricade_cost", "barricade_cap", "repair_cost_of", "remove_refund_of",
 	"can_build_barricade", "can_repair_barricade", "can_remove_barricade",
 ]
+## LT-204: the forward the bot's two-front look-ahead (SimDriver) added.
+const READER_QUERIES_LT204: Array[String] = ["upcoming_routes"]
 
 var _vp: SubViewport
 var _game: Game
@@ -147,6 +149,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	want.append_array(READER_QUERIES_LT138)
 	want.append_array(READER_QUERIES_LT174)
 	want.append_array(READER_QUERIES_LT177)
+	want.append_array(READER_QUERIES_LT204)
 	want.append("_init")
 	want.append("@config_getter")  # the `config` property getter
 	names.sort()
@@ -159,6 +162,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	assert_int(READER_QUERIES_LT138.size()).is_equal(7)
 	assert_int(READER_QUERIES_LT174.size()).is_equal(1)
 	assert_int(READER_QUERIES_LT177.size()).is_equal(8)
+	assert_int(READER_QUERIES_LT204.size()).is_equal(1)
 
 
 ## Each body is the one-line forward `return _ask.call(&"<same name>", [<its own parameters>])`
@@ -179,7 +183,7 @@ func test_sim_reader_bodies_are_one_line_forwards() -> void:
 		var next := lines[i + 2] if i + 2 < lines.size() else ""
 		assert_str(next.strip_edges()).override_failure_message(m.get_string(1) + " body").is_empty()
 		checked += 1
-	assert_int(checked).is_equal(53)
+	assert_int(checked).is_equal(54)
 
 
 func test_sim_reader_answers_equal_the_simulations_on_a_running_game() -> void:
