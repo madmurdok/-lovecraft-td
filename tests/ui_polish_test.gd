@@ -225,14 +225,15 @@ func test_the_tower_letter_sits_on_a_dark_plate_inside_its_tile() -> void:
 
 
 ## LT-108 §6 item 7: tower_anchors(centre) puts each mark where _draw_tower put it before
-## LT-108, from the square tile inset by 6 (r = cell_rect(c).grow(-6), a 28 px plate).
+## LT-108, from the square tile inset by 6 round the anchor (r = the tile centred on it,
+## grown by -6: a 28 px plate). LT-203: pure offsets from an arbitrary anchor `a` (the
+## camera decides where a cell's anchor is on screen, not this layout).
 func test_tower_anchors_are_the_pre_lt108_square_offsets_from_the_cell_centre() -> void:
-	var view := BoardView.new()
-	view.grid = SquareGrid.new(7, 5)
-	for c: Vector2i in [Vector2i(0, 0), Vector2i(3, 2), Vector2i(6, 4)]:
-		var tile := view.cells_to_px(1.0)
-		var r := Rect2(Vector2(c) * tile, Vector2(tile, tile)).grow(-TILE_INSET)
-		var at := EntityLayer.tower_anchors(view.cell_centre(c))
+	var tile := BoardView.new().cells_to_px(1.0)
+	for a: Vector2 in [Vector2(20, 20), Vector2(140, 100), Vector2(-13.5, 377.25)]:
+		var c := a  # (the failure messages name the anchor)
+		var r := Rect2(a - Vector2(tile, tile) * 0.5, Vector2(tile, tile)).grow(-TILE_INSET)
+		var at := EntityLayer.tower_anchors(a)
 		assert_array(at.keys()).contains_exactly_in_any_order(
 			["plate", "glyph", "mark", "pip", "branch"])
 		assert_object(at["plate"]).override_failure_message(str(c)) \

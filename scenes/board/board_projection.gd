@@ -127,7 +127,7 @@ func fit(bounds: Rect2, rect: Rect2, top := 0.0) -> void:
 ## LT-128 §4 pan bounds: the target `t` clamped, at the current distance, for the map
 ## `bounds` (cells), the visible rect `v` (base units) and `margin` cells of sea slack. Pure
 ## (the target is restored). The camera has no yaw, so a screen row of V sees one ground z
-## and a target move slides the footprint rigidly; per axis, as the flat clamp:
+## and a target move slides the footprint rigidly; per axis:
 ## - z: when the map's depth fits V's rows it is centred (its far and near rows centred on
 ##   V's centre row); otherwise the ground under V's top/bottom stays within the map grown
 ##   by `margin`;

@@ -1,8 +1,8 @@
 class_name Board3D
 extends Node3D
 ## LT-128 §1, §7 (b2): the ground in 3D. BoardViewport (a 2D-only SubViewport) holds the
-## board's GroundRoot (map, phantom, ground layers, Lighting) in board px exactly as in flat
-## mode; its texture lies on BoardPlane, seen by a Camera3D that copies view.proj each frame.
+## board's GroundRoot (map, phantom, ground layers, Lighting) in board px at CELL scale; its
+## texture lies on BoardPlane, seen by a Camera3D that copies view.proj each frame.
 ## SeaPlane, a large flat-colour plane just under the board, covers the screen past the
 ## board's edge. The upright layer (Board) draws on the root canvas over this 3D view.
 ## Placement is absolute: a Node3D does not inherit its Node2D parent's transform.
@@ -37,9 +37,10 @@ var _map: MapDef  ## the map and look the terrace was last built for
 var _look: CellLook
 
 
-## The §7 SubViewport scale: pixel parity with the flat board at the root stretch `stretch`
-## (s = stretch * sqrt(map area / logical area), logical = map + SUB_MARGIN round it), so
-## the SubViewport never shades more pixels than the flat board; capped at `web_cap` on web.
+## The §7 SubViewport scale: pixel parity with the CELL-scale board at the root stretch
+## `stretch` (s = stretch * sqrt(map area / logical area), logical = map + SUB_MARGIN round
+## it), so the SubViewport never shades more pixels than the CELL-scale board; capped at
+## `web_cap` on web.
 ## `override` > 0 wins (debug).
 static func scale_policy(stretch: float, map_cells: Vector2, is_web: bool,
 		override := -1.0, web_cap := WEB_SCALE) -> float:

@@ -1,14 +1,13 @@
 class_name BoardB2GameTest
 extends GdUnitTestSuite
-## LT-128 (docs/design/LT-128-b2-view.md) b2 through a running Game (`--view=b2`, headless):
+## LT-128 (docs/design/LT-128-b2-view.md) b2 through a running Game (headless; LT-203: the
+## only view, no flag):
 ## the shipped camera (BoardProjection.DEFAULT_TILT / DEFAULT_FOV) reaches Board3D's Camera3D,
 ## §7 the live SubViewport px never exceed the flat board's, §5 / I2 the three-step pick
 ## (enemy body round EntityLayer.body_anchor, tower letter plate, ray-plane ground cell),
 ## §3.2 FigureLight's beam term is the beam texture's value (one formula), S11 F2 the HP bar
 ## is a local offset under the figure transform, S11 F3 the shader warm-up also runs on the
 ## ground layer under b2. No pixels: geometry, picks and draw routing only.
-
-const B2 := ["--view=b2"]
 
 var _vp: SubViewport
 var _game: Game
@@ -28,7 +27,7 @@ func after_test() -> void:
 	_game = null
 
 
-func _start_game(args: Array = B2, size := GameFixture.DEFAULT_SIZE,
+func _start_game(args: Array = [], size := GameFixture.DEFAULT_SIZE,
 		override_2d := Vector2i.ZERO) -> void:
 	_vp = GameFixture.make_viewport(self, size, override_2d)
 	_game = GameFixture.make_game(_vp, _config, 7, PackedStringArray(args))
@@ -78,7 +77,7 @@ func test_a_b2_game_runs_the_default_camera_and_board3d_copies_it() -> void:
 
 func test_tilt_and_fov_args_override_the_default_camera() -> void:
 	# LT-167: --tilt/--fov (debug build) reach the projection and, through Board3D, the Camera3D.
-	await _start_game(["--view=b2", "--tilt=50", "--fov=40"])
+	await _start_game(["--tilt=50", "--fov=40"])
 	var proj := _game.board.view.proj
 	assert_float(proj.tilt_deg).is_equal(50.0)
 	assert_float(proj.fov_deg).is_equal(40.0)
@@ -87,10 +86,15 @@ func test_tilt_and_fov_args_override_the_default_camera() -> void:
 	assert_float(_game.board_3d.camera.transform.origin.distance_to(xf.origin)).is_less(1e-4)
 
 
-func test_a_desktop_game_without_a_view_flag_is_flat() -> void:
-	await _start_game([])
-	assert_object(_game.board.view.proj).is_null()
-	assert_object(_game.board_3d).is_null()
+func test_a_desktop_game_is_b2_without_args_and_with_a_stray_view_flag() -> void:
+	# LT-203: b2 is the only view; `--view=flat` is ignored like any unknown arg (debug build).
+	for args: Array in [[], ["--view=flat"]]:
+		await _start_game(args)
+		assert_object(_game.board_3d).override_failure_message("args %s" % [args]).is_not_null()
+		assert_bool(_game.board.ground_root.get_parent() == _game.board_3d.viewport) \
+			.override_failure_message("args %s" % [args]).is_true()
+		_vp.queue_free()
+		await get_tree().process_frame
 
 
 # --- §7 the live SubViewport ------------------------------------------------------------------
@@ -98,7 +102,7 @@ func test_a_desktop_game_without_a_view_flag_is_flat() -> void:
 func test_the_live_board_subviewport_has_no_more_px_than_the_flat_board() -> void:
 	for sizes: Array in [[GameFixture.DEFAULT_SIZE, Vector2i.ZERO],
 			[Vector2i(1600, 900), GameFixture.DEFAULT_SIZE]]:
-		await _start_game(B2, sizes[0], sizes[1])
+		await _start_game([], sizes[0], sizes[1])
 		var b3 := _game.board_3d
 		var st := b3.root_stretch()
 		var view := _game.board.view
@@ -353,17 +357,26 @@ class WarmSpy extends FxLayer:
 		warmed.append(_warm_ci)
 
 
+## The spy is added under the Board (the Game's canvas, like the real FxLayer), so its own
+## viewport is the Game's and the ground canvas lies in Board3D's SubViewport: the real
+## condition FxLayer.draw_ground warms up on.
 func _warm_spy() -> WarmSpy:
 	var spy := WarmSpy.new()
 	spy.board = _game.board
 	spy.view = _game.board.view
-	return auto_free(spy)
+	_game.board.add_child(spy)
+	return spy
 
 
 func test_under_b2_the_ground_pass_warms_up_on_the_ground_canvas_until_the_draws_ran() -> void:
 	await _start_game()
 	var spy := _warm_spy()
 	var ground := _game.board.ground_fx_layer
+	assert_bool(spy.get_viewport() == _vp).is_true()
+	assert_bool(ground.get_viewport() == _game.board_3d.viewport).is_true()
+	# a canvas in the spy's own viewport is warmed by the upright pass: no ground warm-up
+	spy.draw_ground(_game.board.fx_layer)
+	assert_array(spy.warmed).is_empty()
 	spy.draw_ground(ground)
 	assert_array(spy.warmed).is_equal([ground])
 	spy._draw()
@@ -374,15 +387,6 @@ func test_under_b2_the_ground_pass_warms_up_on_the_ground_canvas_until_the_draws
 	spy.draw_ground(ground)
 	spy._draw()
 	assert_int(spy.warmed.size()).is_equal(2)  # all three draws ran: no more warm-up
-
-
-func test_in_the_flat_view_only_the_upright_pass_warms_up() -> void:
-	await _start_game([])
-	var spy := _warm_spy()
-	spy.draw_ground(_game.board.ground_fx_layer)
-	assert_array(spy.warmed).is_empty()
-	spy._draw()
-	assert_array(spy.warmed).is_equal([null])
 
 
 # --- LT-165: cell_to_screen lands on the surface (the raised top), not at y = 0 ---------------
@@ -428,13 +432,6 @@ func test_b2_cell_to_screen_of_a_ground_cell_is_the_y0_projection() -> void:
 	var p := view.grid.centre(c)
 	assert_vector(view.cell_to_screen(p)) \
 		.is_equal_approx(view.origin() + view.project(p), Vector2(0.01, 0.01))
-
-
-func test_flat_cell_to_screen_is_origin_plus_project() -> void:
-	await _start_game([])
-	var view := _game.board.view
-	for p: Vector2 in [Vector2(3.5, 2.5), Vector2.ZERO, _land_point()]:
-		assert_vector(view.cell_to_screen(p)).is_equal(view.origin() + view.project(p))
 
 
 func test_b2_cell_at_screen_of_a_raised_cells_surface_point_is_that_cell() -> void:

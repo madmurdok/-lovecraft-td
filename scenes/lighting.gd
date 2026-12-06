@@ -1,7 +1,7 @@
 class_name Lighting
 extends Node2D
-## LT-8 baseline lighting, drawn in board space (LT-128: child of the Board's GroundRoot, at
-## the board origin in the flat view, so its fog lies under the upright figures): a CanvasModulate
+## LT-8 baseline lighting, drawn in board space (LT-128: child of the Board's GroundRoot, in
+## the board SubViewport, so its fog lies under the upright figures): a CanvasModulate
 ## darkens the world canvas (the UI CanvasLayer is not affected), a rotating lighthouse
 ## beam and glow, one small light per tower, and a sea fog shader over water cells.
 ## Visual only: reads `game.snapshot` (LT-85), never changes the sim. Nothing here depends on the
@@ -70,9 +70,8 @@ var _unlit_left := UNLIT_FRAMES
 var _warm_left := WARM_FRAMES
 
 
-## `world` is the node whose canvas gets darkened (the Game; under b2 the BoardViewport);
-## the lights live here. When `world` is not the Game (b2), FigureDarkness darkens the
-## Game's canvas (the upright figures) by the same ambient.
+## `world` is the node whose canvas gets darkened (the BoardViewport); the lights live here.
+## FigureDarkness darkens the Game's canvas (the upright figures) by the same ambient.
 func setup(p_game: Game, world: Node) -> void:
 	game = p_game
 	modulate_node = CanvasModulate.new()
@@ -80,11 +79,10 @@ func setup(p_game: Game, world: Node) -> void:
 	night = night_target(game.snapshot.phase)
 	modulate_node.color = ambient(night)
 	world.add_child(modulate_node)
-	if world != p_game:
-		figure_darkness = CanvasModulate.new()
-		figure_darkness.name = "FigureDarkness"
-		figure_darkness.color = modulate_node.color
-		p_game.add_child(figure_darkness)
+	figure_darkness = CanvasModulate.new()
+	figure_darkness.name = "FigureDarkness"
+	figure_darkness.color = modulate_node.color
+	p_game.add_child(figure_darkness)
 
 
 ## LT-27 §4: 1 during a wave (night), 0 otherwise (day: BUILD, DONE, NONE).
@@ -181,10 +179,9 @@ func ease_night(delta: float) -> void:
 func _apply_night() -> void:
 	var amb := ambient(night)
 	modulate_node.color = amb
-	if figure_darkness != null:  # LT-128 §3.2: the upright figures' ambient
-		figure_darkness.color = amb
-	if game.board_3d != null:  # LT-128 §1: the sea past the board, as the darkened water
-		game.board_3d.sea_material.albedo_color = BoardPalette.COLOR_WATER * amb
+	figure_darkness.color = amb  # LT-128 §3.2: the upright figures' ambient
+	# LT-128 §1: the sea past the board, as the darkened water
+	game.board_3d.sea_material.albedo_color = BoardPalette.COLOR_WATER * amb
 	for b: PointLight2D in beams:
 		b.energy = BEAM_ENERGY * night
 		b.visible = night > 0.0

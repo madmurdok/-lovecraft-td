@@ -4,8 +4,8 @@ extends GdUnitTestSuite
 ## against a real Camera3D and BoardView's b2 roles (project, unproject, figure_scale, depth)
 ## on square and hex maps, §4 the pan clamp (zoom 1 has no pan, every corner reachable at
 ## ZOOM_MAX, the view never leaves the map), §7 / §14 Q2 the SubViewport scale (pixel parity
-## cap, web min(parity, WEB_SCALE)), §8 I1 the arc as a real height, and S11 F6 the default
-## view (web b2, desktop flat). The camera is the spec's default (BoardProjection.DEFAULT_TILT
+## cap, web min(parity, WEB_SCALE)), §8 I1 the arc as a real height, and LT-203 the one view
+## (no view flag; a bare BoardView has the default camera). The camera is the spec's default (BoardProjection.DEFAULT_TILT
 ## / DEFAULT_FOV) plus one other setting, so no case passes on one lucky angle. The oracle for
 ## screen positions is Camera3D.unproject_position, never BoardProjection itself.
 
@@ -167,7 +167,7 @@ func test_a_point_above_the_board_is_off_board() -> void:
 
 # --- §2 / §3.1 figure_scale and depth --------------------------------------------------------
 
-func test_figure_scale_is_the_camera_length_of_one_cell_across_and_one_when_flat() -> void:
+func test_figure_scale_is_the_camera_length_of_one_cell_across() -> void:
 	var view := _b2_view(SquareGrid.new(24, 14))
 	var cam := _camera_for(view.proj)
 	var cell := view.cells_to_px(1.0)
@@ -176,9 +176,6 @@ func test_figure_scale_is_the_camera_length_of_one_cell_across_and_one_when_flat
 			_cam_screen(cam, p + Vector2(0.5, 0))) / cell
 		assert_float(view.figure_scale(p)).is_equal_approx(want, 1e-4)
 	assert_float(view.figure_scale(Vector2(12, 0))).is_less(view.figure_scale(Vector2(12, 14)))
-	var flat := BoardView.new()
-	flat.grid = view.grid
-	assert_float(flat.figure_scale(Vector2(12, 0))).is_equal(1.0)
 
 
 func test_depth_is_minus_the_camera_distance_so_the_near_row_is_drawn_last() -> void:
@@ -361,35 +358,33 @@ func test_the_arc_peak_is_a_height_in_cells_foreshortened_at_its_depth() -> void
 		assert_float(peak.distance_to(flat_lift)).is_greater(1.0)
 
 
-func test_at_identity_the_arc_is_a_pure_screen_up_bulge_of_its_height() -> void:
-	var view := BoardView.new()
-	view.grid = SquareGrid.new(24, 14)
-	var fx := _fx(view)
-	var from := Vector2(5, 10)
-	var to := Vector2(5, 3)  # a vertical throw: no sideways bend
-	for k: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
-		var p := fx.arc_point(from, to, 1.0, k)
-		var g := view.project(from.lerp(to, k))
-		assert_float(p.x).is_equal_approx(g.x, 1e-4)
-		assert_float(g.y - p.y).is_equal_approx(view.cells_to_px(4.0 * k * (1.0 - k)), 1e-4)
+# --- LT-203: one view, no view flag ------------------------------------------------------------
 
-
-# --- S11 F6 / owner Q2: the default view ----------------------------------------------------
-
-func test_without_a_view_flag_the_web_runs_b2_and_the_desktop_runs_flat() -> void:
-	var none := PackedStringArray()
+func test_debug_args_have_no_view_and_a_view_flag_changes_nothing() -> void:
+	var names: Array[String] = []
+	for prop: Dictionary in DebugArgs.new().get_property_list():
+		names.append(prop["name"])
+	assert_array(names).not_contains(["view"])
 	for debug_build: bool in [true, false]:
-		assert_str(DebugArgs.parse(none, debug_build, true).view).is_equal(DebugArgs.VIEW_B2)
-		assert_str(DebugArgs.parse(none, debug_build, false).view).is_equal(DebugArgs.VIEW_FLAT)
+		var plain := DebugArgs.parse(PackedStringArray(["--tilt=50"]), debug_build)
+		var flagged := DebugArgs.parse(PackedStringArray(["--view=flat", "--tilt=50"]),
+			debug_build)
+		for prop: Dictionary in DebugArgs.new().get_property_list():
+			if prop["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				assert_that(flagged.get(prop["name"])).override_failure_message(
+					"%s (debug %s)" % [prop["name"], debug_build]) \
+					.is_equal(plain.get(prop["name"]))
+	# the camera args are still read in a debug build only
+	assert_float(DebugArgs.parse(PackedStringArray(["--tilt=50"]), true).tilt).is_equal(50.0)
+	assert_float(DebugArgs.parse(PackedStringArray(["--tilt=50"]), false).tilt).is_equal(-1.0)
 
 
-func test_a_debug_view_flag_overrides_the_default_and_a_release_build_ignores_it() -> void:
-	var to_flat := PackedStringArray(["--view=flat"])
-	var to_b2 := PackedStringArray(["--view", "b2"])
-	assert_str(DebugArgs.parse(to_flat, true, true).view).is_equal(DebugArgs.VIEW_FLAT)
-	assert_str(DebugArgs.parse(to_b2, true, false).view).is_equal(DebugArgs.VIEW_B2)
-	assert_str(DebugArgs.parse(to_flat, false, true).view).is_equal(DebugArgs.VIEW_B2)
-	assert_str(DebugArgs.parse(to_b2, false, false).view).is_equal(DebugArgs.VIEW_FLAT)
-	var bogus := PackedStringArray(["--view=iso"])
-	assert_str(DebugArgs.parse(bogus, true, true).view).is_equal(DebugArgs.VIEW_B2)
-	assert_str(DebugArgs.parse(bogus, true, false).view).is_equal(DebugArgs.VIEW_FLAT)
+func test_a_bare_view_has_the_default_camera() -> void:
+	var view := BoardView.new()
+	assert_object(view.proj).is_not_null()
+	assert_vector(view.proj.target).is_equal(Vector2.ZERO)
+	assert_float(view.proj.distance).is_equal(20.0)
+	assert_vector(view.proj.viewport_size).is_equal(Vector2(1200, 675))
+	assert_float(view.proj.tilt_deg).is_equal(BoardProjection.DEFAULT_TILT)
+	assert_float(view.proj.fov_deg).is_equal(BoardProjection.DEFAULT_FOV)
+	assert_vector(view.origin()).is_equal(Vector2(0, BoardView.HUD_H))

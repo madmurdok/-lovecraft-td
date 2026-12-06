@@ -1,7 +1,7 @@
 class_name LightingTest
 extends GdUnitTestSuite
-## LT-8: the lighting layer follows sim state (one light per tower, darkness under the
-## Game, HUD outside it) and never changes the sim.
+## LT-8: the lighting layer follows sim state (one light per tower, darkness in the board
+## SubViewport plus the figure darkness on the Game, HUD outside it) and never changes the sim.
 
 var _vp: SubViewport
 var _game: Game
@@ -39,10 +39,29 @@ func _buildable_cells(n: int) -> Array[Vector2i]:
 
 func test_darkness_dims_world_canvas_but_not_the_ui_layer() -> void:
 	var dark := _game.lighting.modulate_node
-	assert_object(dark.get_parent()).is_same(_game)
+	# LT-128 §1 / LT-203: the darkness is the board SubViewport's; FigureDarkness darkens the
+	# Game's canvas (the upright figures) by the same ambient
+	assert_object(dark.get_parent()).is_same(_game.board_3d.viewport)
+	var figs := _game.lighting.figure_darkness
+	assert_object(figs).is_not_null()
+	assert_object(figs.get_parent()).is_same(_game)
+	assert_that(figs.color).is_equal(dark.color)
 	assert_float(dark.color.v).is_less(1.0)
 	assert_float(dark.color.v).is_greater(0.0)  # never total darkness
 	assert_bool(_game.hud.get_parent() is CanvasLayer).is_true()
+
+
+func test_every_night_step_darkens_both_canvases_and_the_sea_past_the_board() -> void:
+	# LT-128 §1, §3.2 / LT-203: the figure darkness and Board3D's sea follow the ambient
+	var l := _game.lighting
+	for n: float in [1.0, 0.5, 0.0]:
+		l.night = n
+		l._apply_night()
+		var amb := Lighting.ambient(n)
+		assert_that(l.modulate_node.color).is_equal(amb)
+		assert_that(l.figure_darkness.color).is_equal(amb)
+		assert_that(_game.board_3d.sea_material.albedo_color) \
+			.override_failure_message("night %s" % n).is_equal(BoardPalette.COLOR_WATER * amb)
 
 
 func test_one_light_per_tower_added_and_removed_with_it() -> void:

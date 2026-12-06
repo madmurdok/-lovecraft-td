@@ -358,13 +358,15 @@ func _draw_effects() -> void:
 ## fx (death mark, dissolve, leak, wave, beam, banish, blast; every view.ring) take
 ## view.ground only, and the ground halves of the mixed effects (astray ring, shell impact,
 ## charge shadow and radius, lift landing ring). It runs after EntityLayer._draw in a frame
-## (Board._draw). LT-128 (S11 F3): under b2 it first runs the warm-up on `ci`, inside
-## WARMUP_RECT of the ground (under the WarmLight in the SubViewport); the flat view keeps
-## the one warm-up in _draw.
+## (Board._draw). LT-128 (S11 F3): it first runs the warm-up on `ci`, inside WARMUP_RECT of
+## the ground (under the WarmLight in the SubViewport), when `ci` is in another viewport
+## than this layer (a Game's Board3D); a Board without one shares this canvas, so the one
+## warm-up in _draw covers it.
 func draw_ground(ci: CanvasItem) -> void:
 	if not has_sim():
 		return
-	if view.proj != null and not (_line_drawn and _polyline_drawn and _polygon_drawn):
+	if ci.get_viewport() != get_viewport() \
+			and not (_line_drawn and _polyline_drawn and _polygon_drawn):
 		_warm_ci = ci
 		_draw_warmup()
 		_warm_ci = null
@@ -412,7 +414,7 @@ func _elapsed(fx: Dictionary) -> float:
 ## view.project, so it foreshortens with the view and never bends sideways.
 ## LT-163 (LT-149 §4.4): it starts and ends on the surfaces under `from` and `to` (the lift
 ## is over the straight line between them), not on the surface under each point, so it does
-## not jump at a coast. Flat mode: both are 0, as before.
+## not jump at a coast. A view without its map: both are 0.
 func arc_point(from: Vector2, to: Vector2, h_peak: float, k: float) -> Vector2:
 	var base := lerpf(view.surface_h(from), view.surface_h(to), k)
 	return view.project(from.lerp(to, k), base + h_peak * 4.0 * k * (1.0 - k))
