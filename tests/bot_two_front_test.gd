@@ -904,3 +904,100 @@ func test_best_cell_on_has_its_own_cache_and_breaks_ties_row_major() -> void:
 	st.act(drv, STRAT, 0, {})
 	assert_bool(st.score_cache.is_empty()).is_true()
 	assert_bool(st.side_cache.has(RIFLE)).is_true()
+
+
+# --- LT-206: a short side's build lands on a cell that counts as cover ------------------------
+
+const OFF := Vector2i(5, 5)  ## land side, sea exposure 2 (best 7): not a sea cover cell
+const COVER := Vector2i(8, 2)  ## sea side, sea exposure 7 (the best): the one sea cover cell
+const SIGNS_ON_SEA: Array[Vector2i] = [Vector2i(9, 2), Vector2i(10, 2)]
+
+## Sea is short (five land riflemen, two elder signs on the sea side count 2 of 5). The two
+## elder signs shadow COVER (cast term -2, weight 3: 7 - 6 = 1) but not OFF (2 + 0), so the
+## unrestricted best cell on the sea routes is OFF, which is no sea cover; COVER is the only
+## sea cover cell. Returns the sim; the strategy is made by the caller.
+func _short_sea_board(extra_open := []) -> Simulation:
+	var open: Array = LAND6.slice(0, 5) + SIGNS_ON_SEA + [OFF, COVER] + extra_open
+	var sim := _sim(_side_cfg(_rows(open), LSS))
+	for i in 5:
+		_put(sim, RIFLE, LAND6[i])
+	for c in SIGNS_ON_SEA:
+		_put(sim, SIGN, c)
+	return sim
+
+
+## LT-206 (1): the short side's build stands on a cover cell even when an off-side cell below
+## the cover share scores higher (the unrestricted pick, asserted as the precondition).
+func test_a_short_side_build_lands_on_a_cover_cell_not_a_higher_scoring_off_side_cell() -> void:
+	var sim := _short_sea_board()
+	var cfg := sim.config
+	var drv := SimDriver.for_sim(sim)
+	var st := _strat(cfg, _table())
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("sea")
+	var sea := st.side_routes(drv, "sea")
+	var cover := st.cover_set(drv, "sea", RIFLE)
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, sea)).is_equal(OFF)  # blind otherwise
+	assert_bool(cover.has(OFF)).is_false()
+	assert_bool(cover.has(COVER)).is_true()
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(8)
+	assert_that(sim.state.towers[7].cell).is_equal(COVER)
+	assert_int(st.side_cover(drv, "sea")).is_equal(3)  # two signs and the new rifleman
+
+
+## LT-206 (2): a non-empty `only` limits best_cell_on's candidates to its cells (a lower
+## scoring one wins; a taken one is skipped); an empty one means every cell.
+func test_best_cell_on_picks_only_among_the_given_cells() -> void:
+	var sim := _short_sea_board([Vector2i(4, 4)])
+	var cfg := sim.config
+	var drv := SimDriver.for_sim(sim)
+	var st := _strat(cfg, _table())
+	var sea := st.side_routes(drv, "sea")
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, sea, {})).is_equal(OFF)
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, sea, {Vector2i(4, 4): true})) \
+		.is_equal(Vector2i(4, 4))
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, sea, {COVER: true, OFF: true})) \
+		.is_equal(OFF)
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, sea,
+		{Vector2i(9, 2): true, Vector2i(0, 2): true})).is_equal(Vector2i(-1, -1))  # both taken
+
+
+## LT-206 (3): cover_set follows the tower type's own range: (10,5) is within the harpooner's
+## range 4 of the sea route and at least half the best exposure, but out of the rifleman's 3.
+func test_cover_set_follows_the_tower_types_own_range() -> void:
+	var cfg := _side_cfg(_rows(LAND6 + [Vector2i(10, 5)]), LSS)
+	var drv := SimDriver.for_sim(_sim(cfg))
+	var st := _strat(cfg, _table())
+	assert_bool(st.cover_set(drv, "sea", "harpooner").has(Vector2i(10, 5))).is_true()
+	assert_bool(st.cover_set(drv, "sea", RIFLE).has(Vector2i(10, 5))).is_false()
+	assert_bool(st.cover_set(drv, "sea", RIFLE).is_empty()).is_true()
+	# asked in the other order too: the cache is keyed by the tower type
+	var st2 := _strat(cfg, _table())
+	assert_bool(st2.cover_set(drv, "sea", RIFLE).has(Vector2i(10, 5))).is_false()
+	assert_bool(st2.cover_set(drv, "sea", "harpooner").has(Vector2i(10, 5))).is_true()
+
+
+## LT-206 (4): the rifleman's only cover cell is taken (the sea stays short through the
+## harpooner's free cover cell (10,5)): best_cell_on gives (-1, -1) and the build still happens,
+## on the normal best_cell spot (not skipped).
+func test_no_free_cover_cell_falls_back_to_the_normal_best_cell() -> void:
+	var sim := _short_sea_board([Vector2i(10, 5)])
+	var cfg := sim.config
+	var drv := SimDriver.for_sim(sim)
+	_put(sim, RIFLE, COVER)
+	var st := _strat(cfg, _table())
+	assert_str(st.short_side(drv, STRAT, 5)).is_equal("sea")  # 2 signs and 1 rifleman
+	var cover := st.cover_set(drv, "sea", RIFLE)
+	assert_bool(cover.has(COVER)).is_true()  # a cover cell exists, none is free
+	assert_that(Placement.best_cell_on(cfg, drv, RIFLE, {}, st.side_routes(drv, "sea"), cover)) \
+		.is_equal(Vector2i(-1, -1))
+	var want := Placement.best_cell(cfg, drv, RIFLE, {}, 3)
+	assert_int(want.x).is_greater_equal(0)
+	sim.state.gold = sim.build_price(RIFLE)
+	sim.drain_events()
+	var before := sim.state.towers.size()
+	st.act(drv, STRAT, 0, {})
+	assert_int(sim.state.towers.size()).is_equal(before + 1)
+	assert_that(sim.state.towers[before].cell).is_equal(want)
