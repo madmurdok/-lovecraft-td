@@ -1,0 +1,12 @@
+{
+  "description": "LT-184: v2 small s1, wave 2 flood at the owner pick (V20 N6 at 8s); the baseline of the wave 3/5/6 arms",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w2pick.waves.json"
+  },
+  "bot": {
+    "tunables": {
+      "barricade_max": 3
+    }
+  }
+}
