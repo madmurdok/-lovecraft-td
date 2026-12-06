@@ -5,7 +5,7 @@ extends ConfigTestBase
 ## next wave's SimReader.planned_routes() at dawn (entry ... L each), hides at night with the
 ## same routes object through the wave, and re-reads the next wave's plan at the next dawn; a
 ## v1 game never has routes. Under b2 a ROCK cell's surface point is lifted by ROCK_H and picks
-## that cell; the flat view keeps it at 0.
+## that cell.
 ##
 ## Fixture: res://data with map.json replaced by a v2 map (two entries, rock blocks, islands)
 ## and wave 2's first group routed to "entry_2", so wave 2's plan differs from wave 1's.
@@ -169,13 +169,12 @@ func test_v1_game_never_has_routes_by_day_or_night() -> void:
 	assert_bool(rl.shows()).is_false()
 
 
-# --- v2 under b2 / flat: rock in a running game ------------------------------------------------
+# --- v2 under b2: rock in a running game ------------------------------------------------
 
 func test_b2_v2_game_lifts_rock_to_rock_h_and_a_rock_top_picks_its_cell() -> void:
-	await _start(_v2_config(), ["--view=b2"])
+	await _start(_v2_config())
 	var view := _game.board.view
 	var m: MapDef = _game.snapshot.map
-	assert_object(view.proj).is_not_null()
 	assert_float(view.top_h()).is_equal(TerraceBuilder.ROCK_H)
 	var rocks := 0
 	for c in m.grid.cells():
@@ -189,14 +188,3 @@ func test_b2_v2_game_lifts_rock_to_rock_h_and_a_rock_top_picks_its_cell() -> voi
 		assert_vector(Vector2(view.cell_at_screen(view.cell_to_screen(p)))) \
 			.override_failure_message("rock %s" % c).is_equal(Vector2(c))
 	assert_int(rocks).is_greater(0)
-
-
-func test_flat_v2_game_keeps_rock_on_the_ground() -> void:
-	await _start(_v2_config())
-	var view := _game.board.view
-	var m: MapDef = _game.snapshot.map
-	assert_object(view.proj).is_null()
-	assert_float(view.top_h()).is_equal(0.0)
-	for c in m.grid.cells():
-		if m.kind_at(c) == MapDef.Kind.ROCK:
-			assert_float(view.cell_h(c)).is_equal(0.0)

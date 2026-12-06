@@ -327,25 +327,25 @@ func test_board_creates_the_five_layers_in_draw_order() -> void:
 	for c in b.get_children():
 		if c is CanvasItem:
 			names.append(String(c.name))
-	assert_array(names).is_equal(["GroundRoot", "RiftLayer", "EntityLayer", "FxLayer",
-		"OverlayLayer"])
+	# LT-128 §1 / LT-203: Board3D takes GroundRoot into its SubViewport; the Board keeps the
+	# four upright layers
+	assert_array(names).is_equal(["RiftLayer", "EntityLayer", "FxLayer", "OverlayLayer"])
+	assert_bool(b.ground_root.get_parent() == _game.board_3d.viewport).is_true()
 	var ground: Array[String] = []
 	for c in b.ground_root.get_children():
 		ground.append(String(c.name))
 	# (the Game adds its Lighting after them, on top of the ground)
 	assert_array(ground).is_equal(["MapLayer", "FloodLayer", "RouteLayer", "GroundRiftLayer",
 		"PhantomLayer", "GroundEntityLayer", "GroundFxLayer", "GroundOverlay", "Lighting"])
-	assert_bool(b.ground_root.show_behind_parent).is_true()
+	assert_bool(b.ground_root.show_behind_parent).is_false()  # Board3D: its own viewport
 	assert_bool(b.phantom_layer is PhantomLayer and b.entity_layer is EntityLayer).is_true()
 	assert_bool(b.fx_layer is FxLayer and b.overlay_layer is OverlayLayer).is_true()
 	assert_object(b.ground_entity_layer.src).is_same(b.entity_layer)
 	assert_object(b.ground_fx_layer.src).is_same(b.fx_layer)
 	assert_object(b.ground_overlay.src).is_same(b.overlay_layer)
-	assert_int(b.ground_root.get_index()).is_equal(0)
-	assert_int(b.rift_layer.get_index()).is_equal(1)
-	assert_int(b.entity_layer.get_index()).is_equal(2)
-	assert_int(b.fx_layer.get_index()).is_equal(3)
-	assert_int(b.overlay_layer.get_index()).is_equal(4)
+	assert_bool(b.rift_layer.get_index() < b.entity_layer.get_index()).is_true()
+	assert_bool(b.entity_layer.get_index() < b.fx_layer.get_index()).is_true()
+	assert_bool(b.fx_layer.get_index() < b.overlay_layer.get_index()).is_true()
 
 
 func test_every_layer_knows_its_board_and_view() -> void:

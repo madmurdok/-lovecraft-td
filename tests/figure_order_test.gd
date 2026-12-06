@@ -3,9 +3,9 @@ extends GdUnitTestSuite
 ## LT-126 (LT-64 §1.3): EntityLayer draws towers, enemies and allies in ONE list sorted by
 ## [BoardView.depth, kind TOWER < ENEMY < ALLY, snapshot index] (LT-128: the summon leash
 ## ring is ground now, drawn in draw_ground, not in this pass).
-## At identity depth is 0 everywhere, so the kind and the snapshot order alone give today's
-## top-down order; with a depth that varies, a nearer figure is drawn after a farther one
-## whatever its kind. The figure order is pinned on figure_before (pure) and on
+## At equal depth (StillView: depth 0 everywhere) the kind and the snapshot order alone give
+## the order; with a depth that varies, a nearer figure is drawn after a farther one whatever
+## its kind. The spy views keep figure_scale 1, so no transform is set outside a draw. The figure order is pinned on figure_before (pure) and on
 ## _draw_figures through a running Game with a spy layer that logs instead of drawing.
 
 const RIFLE := "rifleman"
@@ -28,9 +28,9 @@ class SpyFigures:
 		order.append("A%d" % a.id)
 
 
-## A view whose depth is the ground x (a stand-in for an angled camera).
+## A view whose depth is the ground x (a stand-in for an angled camera), figures at scale 1.
 class DepthByX:
-	extends BoardView
+	extends StillView
 
 	func depth(p_cells: Vector2) -> float:
 		return p_cells.x
@@ -153,8 +153,8 @@ func _figure_board(v: BoardView) -> FigureBoard:
 	return b
 
 
-func test_at_identity_the_figures_are_drawn_by_kind_then_snapshot_order() -> void:
-	var b := await _figure_board(BoardView.new())
+func test_at_equal_depth_the_figures_are_drawn_by_kind_then_snapshot_order() -> void:
+	var b := await _figure_board(StillView.new())
 	var s := _game.snapshot
 	assert_int(s.enemies.size()).is_greater_equal(2)
 	assert_int(s.allies.size()).is_greater_equal(1)

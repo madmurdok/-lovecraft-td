@@ -111,12 +111,15 @@ func test_copy_rect_is_recomputed_after_a_size_change() -> void:
 	assert_vector(copy.rect.size).is_equal_approx(want.size, Vector2(1e-3, 1e-3))
 
 
-## LT-66 §9.16: the pass and its copy rect are the fixed play rect, so a pan moves neither.
-func test_copy_rect_equals_the_play_rect_at_a_non_zero_pan() -> void:
+## LT-66 §9.16: the pass and its copy rect are the fixed play rect, so a pan (LT-203: a moved
+## camera) moves neither.
+func test_copy_rect_equals_the_play_rect_with_a_moved_camera() -> void:
 	await _start(BASE, Vector2i.ZERO)
 	var fx := _game.sanity_fx
-	_game.board.view.set_pan(Vector2(-40, 0))
-	assert_vector(_game.board.view.pan).is_equal(Vector2(-40, 0))
+	var view := _game.board.view
+	var moved := view.proj.target + Vector2(3, 1)
+	view.set_target(moved, view.proj.distance * 0.5)
+	assert_vector(view.proj.target).is_equal(moved)
 	fx._update_copy_rect()
 	assert_vector(fx.board_rect().position).is_equal(BoardView.play_rect().position)
 	assert_vector(fx.board_rect().size).is_equal(BoardView.play_rect().size)

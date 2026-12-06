@@ -45,7 +45,6 @@ extends FloodTestBase
 const EPS := 1e-4
 const DT := 0.05
 const MAX_STEPS := 400
-const B2 := ["--view=b2"]
 const SETTLE := 40  ## frames of DT: past every ease (0.8 s = 16 frames)
 
 var _vp: SubViewport
@@ -181,7 +180,7 @@ func _cfg(sides: Array) -> GameConfig:
 		edit(dir, MAP, func(root: Dictionary) -> void: root["two_front"] = true), 30.0)
 
 
-func _start(config: GameConfig, args: Array = B2) -> void:
+func _start(config: GameConfig, args: Array = []) -> void:
 	_vp = GameFixture.make_viewport(self)
 	_game = GameFixture.make_game(_vp, config, GameFixture.DEFAULT_SEED, PackedStringArray(args))
 	await get_tree().process_frame

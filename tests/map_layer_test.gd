@@ -153,7 +153,8 @@ func test_map_layer_is_the_boards_first_child_behind_it_with_the_same_light_mask
 	var board := _game.board
 	var layer := board.map_layer
 	assert_object(layer).is_not_null()
-	assert_object(board.get_child(0)).is_same(board.ground_root)
+	# LT-128 §1 / LT-203: GroundRoot lives in Board3D's SubViewport; MapLayer is its first child
+	assert_bool(board.ground_root.get_parent() == _game.board_3d.viewport).is_true()
 	assert_object(board.ground_root.get_child(0)).is_same(layer)
 	assert_bool(layer.show_behind_parent).is_true()
 	assert_int(layer.light_mask).is_equal(1)
