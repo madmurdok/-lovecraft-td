@@ -1,11 +1,11 @@
 class_name BoardViewTest
 extends GdUnitTestSuite
-## LT-35 (LT-65 §3.3, G2): BoardView, the screen <-> cell layer. Pinned from the spec with
-## hand-computed numbers on a 7x5 grid (not square, so an x/y swap shows): picking at the
-## board's edges, the HUD strip, the cell <-> screen inverse, world_rect, cell_polygon, linearity,
-## the board origin, light and relic-token positions, a standalone MapLayer, and picking
-## through the running Game. The pixel numbers below (40 per cell, origin (0, 48)) are the
-## spec's, written out on purpose: the view's own constants are not used to compute them.
+## LT-35 (LT-65 §3.3, G2): BoardView, the screen <-> cell layer, on a 7x5 grid (not square, so
+## an x/y swap shows): picking at the board's edges, the cell <-> screen inverse, world_rect,
+## cell_polygon, linearity, the board origin, light and relic-token positions, a standalone
+## MapLayer, and picking through the running Game. Ground-role numbers (40 px per cell,
+## origin (0, 48)) are the spec's, written out on purpose. LT-203: b2 is the only view, so
+## screen points come from the camera (cell_to_screen, figure_anchor), never hand-computed.
 
 const W := 7
 const H := 5
@@ -60,54 +60,60 @@ func _buildable_cell() -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## The screen point of `cell`'s centre in the running game (through the camera).
 func _screen_of(cell: Vector2i) -> Vector2:
-	return Vector2(cell.x * TILE + TILE / 2.0, TOP + cell.y * TILE + TILE / 2.0)
+	var view := _game.board.view
+	return view.cell_to_screen(view.grid.centre(cell))
+
+
+## A screen point inside the camera's V (2 px in) that lies a quarter cell off the map, or
+## Vector2.INF when the camera shows no sea.
+func _off_board_point(board: Board) -> Vector2:
+	var view := board.view
+	var v := board.camera.visible_rect.grow(-2.0)
+	var b := view.grid.bounds()
+	for k: float in [0.5, 0.25, 0.75, 0.1, 0.9]:
+		for g: Vector2 in [Vector2(b.position.x - 0.25, lerpf(b.position.y, b.end.y, k)),
+				Vector2(b.end.x + 0.25, lerpf(b.position.y, b.end.y, k)),
+				Vector2(lerpf(b.position.x, b.end.x, k), b.position.y - 0.25),
+				Vector2(lerpf(b.position.x, b.end.x, k), b.end.y + 0.25)]:
+			var s := view.cell_to_screen(g)
+			if v.has_point(s) and view.cell_at_screen(s) == BoardView.OFF_BOARD:
+				return s
+	return Vector2.INF
 
 
 # --- 1. picking: edges, HUD strip, off board ----------------------------------------------
 
-func test_the_four_corner_cells_are_picked_at_their_centres() -> void:
-	assert_vector(_view.cell_at_screen(Vector2(20, TOP + 20))).is_equal(Vector2i(0, 0))
-	assert_vector(_view.cell_at_screen(Vector2(W * TILE - 20, TOP + 20))).is_equal(Vector2i(W - 1, 0))
-	assert_vector(_view.cell_at_screen(Vector2(20, TOP + H * TILE - 20))).is_equal(Vector2i(0, H - 1))
-	assert_vector(_view.cell_at_screen(Vector2(W * TILE - 20, TOP + H * TILE - 20))) \
-		.is_equal(Vector2i(W - 1, H - 1))
-
-
-func test_a_point_just_inside_each_outer_edge_is_on_the_board() -> void:
-	assert_vector(_view.cell_at_screen(Vector2(0.0, TOP))).is_equal(Vector2i(0, 0))
-	assert_vector(_view.cell_at_screen(Vector2(W * TILE - 0.01, TOP + 100))).is_equal(Vector2i(W - 1, 2))
-	assert_vector(_view.cell_at_screen(Vector2(100, TOP + H * TILE - 0.01))).is_equal(Vector2i(2, H - 1))
-	assert_vector(_view.cell_at_screen(Vector2(0.0, TOP + 100))).is_equal(Vector2i(0, 2))
-
-
-func test_a_point_just_outside_each_outer_edge_is_off_board() -> void:
+func test_a_point_just_inside_each_outer_edge_is_on_the_board_and_just_outside_is_off() -> void:
 	var off := BoardView.OFF_BOARD
-	assert_vector(_view.cell_at_screen(Vector2(-0.01, TOP + 100))).is_equal(off)  # left
-	assert_vector(_view.cell_at_screen(Vector2(W * TILE, TOP + 100))).is_equal(off)  # right
-	assert_vector(_view.cell_at_screen(Vector2(100, TOP - 0.01))).is_equal(off)  # top
-	assert_vector(_view.cell_at_screen(Vector2(100, TOP + H * TILE))).is_equal(off)  # bottom
-	assert_vector(_view.cell_at_screen(Vector2(-1, TOP - 1))).is_equal(off)  # corner
-	assert_vector(_view.cell_at_screen(Vector2(5000, 5000))).is_equal(off)
-
-
-func test_the_hud_strip_is_off_board_across_its_whole_height_and_width() -> void:
-	for y in [0.0, 1.0, 24.0, TOP - 0.5]:
-		for x in [0.0, 100.0, 279.0, 600.0]:
-			assert_vector(_view.cell_at_screen(Vector2(x, y))).override_failure_message(
-				"(%s, %s)" % [x, y]).is_equal(BoardView.OFF_BOARD)
+	var e := 0.01
+	# [ground point just inside, its cell, ground point just outside] for each edge
+	var cases := [[Vector2(e, 2.5), Vector2i(0, 2), Vector2(-e, 2.5)],
+		[Vector2(W - e, 2.5), Vector2i(W - 1, 2), Vector2(W + e, 2.5)],
+		[Vector2(2.5, e), Vector2i(2, 0), Vector2(2.5, -e)],
+		[Vector2(2.5, H - e), Vector2i(2, H - 1), Vector2(2.5, H + e)]]
+	for c: Array in cases:
+		assert_vector(_view.cell_at_screen(_view.cell_to_screen(c[0]))) \
+			.override_failure_message("inside %s" % c[0]).is_equal(c[1])
+		assert_vector(_view.cell_at_screen(_view.cell_to_screen(c[2]))) \
+			.override_failure_message("outside %s" % c[2]).is_equal(off)
+	assert_vector(_view.cell_at_screen(_view.cell_to_screen(Vector2(-e, -e)))).is_equal(off)
 
 
 func test_a_tile_edge_belongs_to_the_next_cell() -> void:
-	# floor, not round: x = 40k is cell k; 40k - 0.01 is cell k-1; the same on y.
+	# floor, not round: ground x just past k is cell k; k - 0.01 is cell k-1; the same on y
+	# (x = k exactly is not used: the screen round trip may land a hair either side).
 	for k in range(1, W):
-		assert_int(_view.cell_at_screen(Vector2(k * TILE, TOP + 10)).x).is_equal(k)
-		assert_int(_view.cell_at_screen(Vector2(k * TILE - 0.01, TOP + 10)).x).is_equal(k - 1)
-		assert_int(_view.cell_at_screen(Vector2(k * TILE + 19.99, TOP + 10)).x).is_equal(k)
-		assert_int(_view.cell_at_screen(Vector2(k * TILE - 19.99, TOP + 10)).x).is_equal(k - 1)
+		for dx: Array in [[0.001, k], [-0.01, k - 1], [0.49, k], [-0.49, k - 1]]:
+			var s := _view.cell_to_screen(Vector2(k + dx[0], 0.25))
+			assert_int(_view.cell_at_screen(s).x).override_failure_message(
+				"x %s" % (k + dx[0])).is_equal(dx[1])
 	for k in range(1, H):
-		assert_int(_view.cell_at_screen(Vector2(10, TOP + k * TILE)).y).is_equal(k)
-		assert_int(_view.cell_at_screen(Vector2(10, TOP + k * TILE - 0.01)).y).is_equal(k - 1)
+		assert_int(_view.cell_at_screen(_view.cell_to_screen(Vector2(0.25, k + 0.001))).y) \
+			.is_equal(k)
+		assert_int(_view.cell_at_screen(_view.cell_to_screen(Vector2(0.25, k - 0.01))).y) \
+			.is_equal(k - 1)
 
 
 func test_without_a_grid_every_point_is_off_board() -> void:
@@ -121,7 +127,6 @@ func test_cell_at_screen_inverts_cell_to_screen_over_every_cell() -> void:
 	assert_int(_view.grid.cells().size()).is_equal(W * H)
 	for c in _view.grid.cells():
 		var p := _view.cell_to_screen(_view.grid.centre(c))
-		assert_vector(p).is_equal(_screen_of(c))
 		assert_vector(_view.cell_at_screen(p)).override_failure_message(str(c)).is_equal(c)
 
 
@@ -131,36 +136,46 @@ func test_the_inverse_holds_over_the_configured_map_and_all_four_tile_corners() 
 	v.grid = m.grid
 	for c in m.grid.cells():
 		assert_vector(v.cell_at_screen(v.cell_to_screen(m.grid.centre(c)))).is_equal(c)
-		var tl := Vector2(c.x * TILE, TOP + c.y * TILE)
-		assert_vector(v.cell_at_screen(tl)).override_failure_message("tl %s" % c).is_equal(c)
-		assert_vector(v.cell_at_screen(tl + Vector2(39.99, 39.99))) \
+		var tl := Vector2(c) + Vector2(1e-3, 1e-3)
+		assert_vector(v.cell_at_screen(v.cell_to_screen(tl))).override_failure_message(
+			"tl %s" % c).is_equal(c)
+		assert_vector(v.cell_at_screen(v.cell_to_screen(Vector2(c) + Vector2(0.999, 0.999)))) \
 			.override_failure_message("br %s" % c).is_equal(c)
 
 
 # --- 3. world_rect --------------------------------------------------------------------------------
 
-func test_world_rect_is_the_grid_size_in_pixels_anchored_at_the_origin() -> void:
-	assert_object(_view.world_rect()).is_equal(Rect2(0, TOP, W * TILE, H * TILE))
-	assert_object(BoardView.world_rect_for(_view.grid)).is_equal(_view.world_rect())
+func test_world_rect_is_the_screen_bbox_of_the_map_corners_and_the_origin_is_fixed() -> void:
+	var lo := Vector2.INF
+	var hi := -Vector2.INF
+	for g: Vector2 in [Vector2.ZERO, Vector2(W, 0), Vector2(0, H), Vector2(W, H)]:
+		var sp := _view.cell_to_screen(g)
+		lo = lo.min(sp)
+		hi = hi.max(sp)
+	var r := _view.world_rect()
+	assert_vector(r.position).is_equal_approx(lo, Vector2(1e-3, 1e-3))
+	assert_vector(r.end).is_equal_approx(hi, Vector2(1e-3, 1e-3))
 	assert_vector(_view.origin()).is_equal(Vector2(0, TOP))
+	_view.set_target(Vector2(3, 1), 9.0)  # a moved camera moves the map, not the origin
+	assert_vector(_view.origin()).is_equal(Vector2(0, TOP))
+	assert_bool(_view.world_rect().is_equal_approx(r)).is_false()
 
 
-func test_world_rect_of_the_configured_map_and_its_layout_anchors() -> void:
-	var m := _config.map
-	var want := Rect2(0, TOP, m.width * TILE, m.height * TILE)
-	assert_object(BoardView.world_rect_for(m.grid)).is_equal(want)
+func test_the_side_panel_starts_below_the_hud_bar() -> void:
 	assert_float(SidePanel.panel_rect().position.y).is_equal(TOP)  # LT-66: below the HUD bar
 
 
 func test_world_rect_is_the_same_in_a_1200x675_and_a_1920x1080_viewport() -> void:
-	var m := _config.map
-	var want := Rect2(0, TOP, m.width * TILE, m.height * TILE)
+	var want := Rect2()
 	for size: Vector2i in [Vector2i(1200, 675), Vector2i(1920, 1080)]:
 		await _start_game(size)
-		assert_object(_game.board.view.world_rect()).override_failure_message(str(size)) \
-			.is_equal(want)
+		var r := _game.board.view.world_rect()  # base units: the fitted map's projected bbox
+		if want == Rect2():
+			want = r
+			assert_bool(_game.board.camera.visible_rect.grow(0.5).encloses(r)).is_true()
+		assert_bool(r.is_equal_approx(want)).override_failure_message(
+			"%s: %s vs %s" % [size, r, want]).is_true()
 		# LT-66 §6.1: the HUD lays out on the fixed play frame, not on the (pannable) map
-		assert_object(_game.hud.board_rect()).is_equal(Rect2(0, TOP, 1200, want.size.y))
 		assert_object(_game.hud.board_rect()).is_equal(BoardView.play_rect())
 		var bg: Control = _game.hud.get_node("Background")
 		assert_float(bg.size.y).is_equal(TOP)  # the HUD bar is the strip above the board
@@ -293,7 +308,7 @@ func test_hex_tiles_are_hexagons_that_tile_without_overlap() -> void:
 func test_an_inset_hex_tile_keeps_its_apothem_minus_the_inset() -> void:
 	var hex := _hex_view()
 	for c in hex.grid.cells():
-		var centre := hex.cell_centre(c)
+		var centre := hex.ground(hex.grid.centre(c))  # board-plane px, like cell_polygon
 		for d in INSETS:
 			var poly := hex.cell_polygon(c, d)
 			for i in poly.size():
@@ -317,10 +332,9 @@ func test_cell_to_world_is_linear_so_offsets_and_directions_scale() -> void:
 	assert_vector(_view.cell_to_world(Vector2(0, 1))).is_equal(Vector2(0, TILE))
 
 
-func test_screen_is_world_plus_the_origin_and_lengths_round_trip() -> void:
+func test_screen_is_the_origin_plus_project_and_lengths_round_trip() -> void:
 	var p := Vector2(2.5, 1.5)
-	assert_vector(_view.cell_to_screen(p)).is_equal(Vector2(100, TOP + 60))
-	assert_vector(_view.cell_to_screen(p)).is_equal(_view.origin() + _view.cell_to_world(p))
+	assert_vector(_view.cell_to_screen(p)).is_equal(_view.origin() + _view.project(p))
 	assert_float(_view.cells_to_px(1.0)).is_equal(TILE)
 	assert_float(_view.cells_to_px(2.5)).is_equal(100.0)
 	assert_float(_view.px_to_cells(100.0)).is_equal(2.5)
@@ -354,9 +368,10 @@ func test_tower_lights_and_the_lighthouse_glow_sit_at_cell_centres_in_world() ->
 
 func test_relic_tokens_start_on_screen_coordinates() -> void:
 	await _start_game()
-	assert_vector(_game.relic_tokens.board_to_layer(Vector2(3.5, 2.5))) \
-		.is_equal(Vector2(140, TOP + 100))
-	assert_vector(_game.relic_tokens.board_to_layer(Vector2.ZERO)).is_equal(Vector2(0, TOP))
+	var view := _game.board.view
+	for p: Vector2 in [Vector2(3.5, 2.5), Vector2.ZERO]:
+		var at := _game.relic_tokens.board_to_layer(p)
+		assert_vector(at).is_equal(view.cell_to_screen(p))  # on the surface (the map's heights)
 
 
 func test_a_standalone_map_layer_draws_with_its_own_view() -> void:
@@ -411,30 +426,40 @@ func test_board_signals_follow_the_view_cell_and_off_board() -> void:
 	_game.board.cell_clicked.connect(func(c: Vector2i) -> void: cells.append(c))
 	_game.board.outside_clicked.connect(func() -> void: outside[0] += 1)
 	var m := _game.sim.state.map
-	# LT-66 §1: the day overlay lies over the right columns; the last cell left of it.
-	var last := Vector2i(mini(m.width, int(SidePanel.panel_rect().position.x / TILE)) - 1,
-		m.height - 1)
-	await _click(_screen_of(Vector2i(0, 0)))
+	var v := _game.board.camera.visible_rect
+	# two cells inside V (LT-66 §1: the day overlay is not V): the first and the last in V
+	var in_v: Array[Vector2i] = []
+	for c in m.grid.cells():
+		if v.grow(-4.0).has_point(_screen_of(c)) \
+				and _game.board.tower_at_screen(_screen_of(c)) == BoardView.OFF_BOARD:
+			in_v.append(c)
+	assert_int(in_v.size()).is_greater(1)
+	var first: Vector2i = in_v[0]
+	var last: Vector2i = in_v[-1]
+	await _click(_screen_of(first))
 	await _click(_screen_of(last))
-	assert_array(cells).is_equal([Vector2i(0, 0), last])
+	assert_array(cells).is_equal([first, last])
 	assert_int(outside[0]).is_equal(0)
-	# One pixel below the board's bottom edge, off the right edge: off board.
-	await _click(Vector2(100, TOP + m.height * TILE + 1.0))
+	# a quarter cell off the map's edge, inside V: off board
+	var off := _off_board_point(_game.board)
+	assert_bool(off != Vector2.INF).override_failure_message("no sea in V").is_true()
+	await _click(off)
 	assert_int(outside[0]).is_equal(1)
 	assert_array(cells).has_size(2)
-	# The first pixel row of the board, and the last one above it (HUD strip side panel free).
-	await _click(Vector2(100, TOP + 0.5))
-	assert_array(cells).has_size(3)
-	assert_vector(cells[2]).is_equal(Vector2i(2, 0))
+	# the far row, just inside the map's far edge
+	var row0 := _game.board.view.cell_to_screen(Vector2(first.x + 0.5, 0.05))
+	if v.has_point(row0):
+		await _click(row0)
+		assert_array(cells).has_size(3)
+		assert_vector(cells[2]).is_equal(Vector2i(first.x, 0))
 
 
-# --- 7. LT-126 (LT-64 §1.3): the named roles at identity -----------------------------------------
+# --- 7. LT-126 (LT-64 §1.3): the named roles -----------------------------------------------------
 # Spy views subclass BoardView: GDScript dispatches the view's own calls (ring -> ground,
 # cell_to_screen -> project) to the override, so a spy shows which role a function goes
 # through. Numbers are written out from the spec (40 px per cell, origin (0, 48)).
 
-const SHIFT := Vector2(1000, -300)  ## a non-identity project: the upright frame moved
-const PAN := Vector2(30, 10)
+const SHIFT := Vector2(1000, -300)  ## a moved project: the upright frame moved
 
 
 ## project moved by SHIFT (a camera body under b2 would change it; ground must not follow).
@@ -476,61 +501,9 @@ class RingHost:
 		view.ring(self, Vector2(2.5, 1.5), 1.75, Color.RED, 2.0, 16, 0.25, 1.5)
 
 
-func _pan_screen(p_cells: Vector2, pan: Vector2) -> Vector2:
-	return Vector2(0, TOP) + pan + p_cells * TILE
+# 7.2 ring: the draw_arc of today (centre via ground, radius in px), whatever the camera.
 
-
-# 7.1 project / unproject / cell_to_screen: the pan is added once and removed once.
-
-func test_project_and_ground_are_the_cell_scale_at_identity_and_the_lift_is_screen_up() -> void:
-	for p: Vector2 in [Vector2.ZERO, Vector2(2.5, 1.5), Vector2(-1.25, 3.75), Vector2(6.9, -0.1)]:
-		assert_vector(_view.ground(p)).is_equal(p * TILE)
-		assert_vector(_view.project(p)).is_equal(p * TILE)
-		assert_vector(_view.project(p, 0.4)).is_equal_approx(
-			p * TILE + Vector2(0, -0.4 * TILE), Vector2(1e-4, 1e-4))
-		assert_vector(_view.project(p, -0.3)).is_equal_approx(
-			p * TILE + Vector2(0, 0.3 * TILE), Vector2(1e-4, 1e-4))
-		assert_float(_view.depth(p)).is_equal(0.0)
-
-
-func test_unproject_inverts_cell_to_screen_with_the_pan_added_once() -> void:
-	_view.set_pan(PAN)
-	for p: Vector2 in [Vector2(0.5, 0.5), Vector2(2.5, 1.5), Vector2(6.25, 4.75), Vector2(-1, 7)]:
-		var s := _view.cell_to_screen(p)
-		assert_vector(s).override_failure_message(str(p)).is_equal(_pan_screen(p, PAN))
-		assert_vector(_view.unproject(s)).is_equal_approx(p, Vector2(1e-5, 1e-5))
-		assert_vector(_view.unproject(_pan_screen(p, PAN))).is_equal_approx(p, Vector2(1e-5, 1e-5))
-
-
-func test_cell_picking_under_a_pan_follows_the_moved_board() -> void:
-	_view.set_pan(PAN)
-	for c in _view.grid.cells():
-		var s := _pan_screen(_view.grid.centre(c), PAN)
-		assert_vector(_view.cell_at_screen(s)).override_failure_message(str(c)).is_equal(c)
-	# The unpanned centre of (0, 0) now lies left of / above the moved board: off it.
-	assert_vector(_view.cell_at_screen(Vector2(20, TOP + 5))).is_equal(BoardView.OFF_BOARD)
-	assert_vector(_view.cell_at_screen(_pan_screen(Vector2(-0.01, 2.5), PAN))) \
-		.is_equal(BoardView.OFF_BOARD)
-	assert_vector(_view.cell_at_screen(_pan_screen(Vector2(W + 0.01, 2.5), PAN))) \
-		.is_equal(BoardView.OFF_BOARD)
-
-
-func test_a_non_identity_project_reaches_the_screen_through_one_origin_and_one_pan() -> void:
-	var v := ShiftedView.new()
-	v.grid = SquareGrid.new(W, H)
-	v.set_pan(PAN)
-	var p := Vector2(2.5, 1.5)
-	assert_vector(v.cell_to_screen(p)).is_equal(_pan_screen(p, PAN) + SHIFT)
-	assert_vector(v.cell_centre(Vector2i(2, 1))).is_equal(p * TILE + SHIFT)
-	# The pan bounds are the projected map's bbox, moved by the origin and the pan once.
-	assert_that(v.world_rect()).is_equal(Rect2(Vector2(0, TOP) + PAN + SHIFT, Vector2(W, H) * TILE))
-	assert_that(v.project_rect(Rect2(1, 2, 3, 4))).is_equal(
-		Rect2(Vector2(40, 80) + SHIFT, Vector2(120, 160)))
-
-
-# 7.2 ring: at identity the draw_arc of today (centre via ground, radius in px).
-
-func test_ring_at_identity_centres_on_ground_and_scales_the_radius_by_the_cell() -> void:
+func test_ring_centres_on_ground_and_scales_the_radius_by_the_cell() -> void:
 	var v := RecordingView.new()
 	v.grid = SquareGrid.new(W, H)
 	var host := RingHost.new()
@@ -564,10 +537,10 @@ func test_ring_passes_points_start_end_colour_and_width_through_to_draw_arc() ->
 		"ci.draw_arc(ground(centre_cells), cells_to_px(r_cells), start, end, points, color, width)")
 
 
-# 7.3 ground: p * cell, never the pan, never project.
+# 7.3 ground: p * cell, never the camera, never project.
 
-func test_ground_and_ground_rect_are_the_plain_cell_scale_whatever_the_pan() -> void:
-	_view.set_pan(PAN)
+func test_ground_and_ground_rect_are_the_plain_cell_scale_whatever_the_camera() -> void:
+	_view.set_target(Vector2(3, 1), 9.0)
 	for p: Vector2 in [Vector2(2.5, 1.5), Vector2(-1.25, 3.75), Vector2(0.1, -7.5)]:
 		assert_vector(_view.ground(p)).is_equal(p * _view.cells_to_px(1.0))
 		assert_vector(_view.ground(p)).is_equal(p * TILE)
@@ -575,7 +548,7 @@ func test_ground_and_ground_rect_are_the_plain_cell_scale_whatever_the_pan() -> 
 	assert_that(_view.ground_rect(Rect2(0, 0, W, H))).is_equal(Rect2(0, 0, W * TILE, H * TILE))
 
 
-func test_ground_sites_do_not_follow_a_non_identity_project() -> void:
+func test_ground_sites_do_not_follow_a_moved_project() -> void:
 	var v := ShiftedView.new()
 	v.grid = SquareGrid.new(W, H)
 	var c := Vector2i(3, 2)
@@ -587,7 +560,7 @@ func test_ground_sites_do_not_follow_a_non_identity_project() -> void:
 		[Vector2(120, 80), Vector2(160, 80), Vector2(160, 120), Vector2(120, 120)])
 
 
-# 7.4 upright-first picking through the running Game, under a pan.
+# 7.4 upright-first picking through the running Game, under a moved camera.
 
 func _night() -> void:
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
@@ -595,33 +568,42 @@ func _night() -> void:
 	_game.advance(0.0)
 
 
-func test_a_click_on_an_enemy_body_over_the_next_cell_picks_the_enemy_else_the_ground_cell() \
-		-> void:
+func test_a_click_on_an_enemy_body_picks_the_enemy_else_the_ground_cell_or_outside() -> void:
 	await _start_game()
 	_night()
+	await get_tree().process_frame
 	var board := _game.board
-	board.view.set_pan(PAN)
+	var view := board.view
+	var cam := board.camera
+	while cam.easing():  # the night V (overlay hidden): finish its ease first
+		cam.tick(0.1, Vector2(-100, -100), false)
+	var v := cam.visible_rect
+	cam.zoom_by(2.0, v.get_center(), false)
+	cam.pan_by(Vector2(1.0e5, 0))  # to the left end: the sea past the map's left edge shows
 	var picks: Array = []
 	board.enemy_clicked.connect(func(id: int) -> void: picks.append(["enemy", id]))
 	board.cell_clicked.connect(func(c: Vector2i) -> void: picks.append(["cell", c]))
 	board.outside_clicked.connect(func() -> void: picks.append(["outside"]))
 	var id := _game.sim.spawn_enemy("cultist")
 	GameFixture.sync(_game)
+	var at := view.unproject(v.get_center()) + Vector2(0.4, 0)  # a ground point in V
+	var body := view.origin() + board.entity_layer.figure_anchor(at, false)
+	var under: Vector2i = view.cell_at_screen(body)
+	assert_bool(view.grid.contains(under)).is_true()  # the ground cell the body hides
 	board.last_pos.clear()
-	var at := Vector2(4.9, 3.5)  # in cell (4, 3), its body reaches over into (5, 3)
 	board.last_pos[id] = at
-	var on_body := at + Vector2(0.35, 0)  # in (5, 3), 0.35 cells from the body's centre
-	assert_vector(board.view.cell_at_screen(_pan_screen(on_body, PAN))).is_equal(Vector2i(5, 3))
-	await _click(_pan_screen(on_body, PAN))
-	assert_vector(board.view.pan).is_equal(PAN)
+	await _click(body)
 	board.last_pos.clear()  # the frame after the click redrew last_pos from the sim
 	board.last_pos[id] = at
-	var off_body := at + Vector2(0.7, 0)  # same cell (5, 3), outside every body
-	await _click(_pan_screen(off_body, PAN))
-	assert_vector(board.view.pan).is_equal(PAN)
+	# a ground cell two cells right of the body: outside every reach
+	var far := at + Vector2(2.0, 0)
+	var far_cell := view.grid.cell_at(far)
+	var far_at := view.cell_to_screen(view.grid.centre(far_cell))
+	assert_bool(v.has_point(far_at)).is_true()
+	await _click(far_at)
 	board.last_pos.clear()
 	board.last_pos[id] = at
-	var outside := Vector2(-0.5, 3.5)  # left of the panned board's edge, on screen
-	assert_float(_pan_screen(outside, PAN).x).is_greater(0.0)
-	await _click(_pan_screen(outside, PAN))
-	assert_array(picks).is_equal([["enemy", id], ["cell", Vector2i(5, 3)], ["outside"]])
+	var outside := _off_board_point(board)
+	assert_bool(outside != Vector2.INF).override_failure_message("no sea in V").is_true()
+	await _click(outside)
+	assert_array(picks).is_equal([["enemy", id], ["cell", far_cell], ["outside"]])

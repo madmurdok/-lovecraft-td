@@ -112,8 +112,7 @@ func _run_into_wave() -> void:
 func test_panel_rect_is_the_overlay_at_the_right_edge_below_the_hud() -> void:
 	await _start_game()
 	var r := SidePanel.panel_rect()
-	var board := _game.board.view.world_rect()
-	assert_float(r.position.y).is_equal(board.position.y)
+	assert_float(r.position.y).is_equal(BoardView.play_rect().position.y)  # LT-203: the frame
 	assert_float(r.end.x).is_equal(1200.0)
 	assert_float(r.end.y).is_equal(675.0)
 	assert_that(r).is_equal(Rect2(896, 48, 304, 627))
@@ -637,7 +636,7 @@ func test_hud_bar_spans_the_full_width_above_the_board() -> void:
 	assert_float(hud.get_global_rect().size.x).is_equal(1200.0)
 	var bg: Control = hud.get_node("Background")
 	assert_that(bg.get_global_rect()).is_equal(
-		Rect2(0, 0, 1200, _game.board.view.world_rect().position.y))
+		Rect2(0, 0, 1200, BoardView.play_rect().position.y))
 
 
 func test_a_range_ring_crossing_the_top_edge_is_drawn_under_the_hud() -> void:
@@ -651,9 +650,10 @@ func test_a_range_ring_crossing_the_top_edge_is_drawn_under_the_hud() -> void:
 	# A ring around a top-row tower reaches above the board: that strip is HUD background.
 	var t := await _open_tower(RIFLE)
 	var v := _game.board.view
-	var top := v.world_rect().position.y
-	var ring_top := top + v.cells_to_px(t.cell.y + 0.5 - _game.selection.range_cells)
-	var cx := v.world_rect().position.x + v.cells_to_px(t.cell.x + 0.5)
+	var top := BoardView.play_rect().position.y
+	var at := v.cell_to_screen(Vector2(t.cell.x + 0.5, t.cell.y + 0.5 - _game.selection.range_cells))
+	var ring_top := at.y
+	var cx := at.x
 	var bg: Control = hud.get_node("Background")
 	if ring_top < top:
 		assert_bool(bg.get_global_rect().has_point(Vector2(cx, maxf(ring_top, 0.0) + 1.0))).is_true()
@@ -701,7 +701,7 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 	if footer == null or not footer.is_inside_tree():
 		return
 	var m := _game.sim.state.map
-	var bottom := _game.board.view.world_rect().end.y
+	var bottom := BoardView.play_rect().end.y  # LT-203: the frame, not the fitted map
 	assert_float(bottom).is_less(675.0)
 	assert_that(footer.get_global_rect()).is_equal(Rect2(0, bottom, 1200, 675 - bottom))
 	assert_that(footer.color).is_equal(UiStyle.COLOR_BG)
@@ -734,8 +734,8 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 	await _click_cell(cell)
 	assert_bool(_game.tower_panel.visible).is_true()
 	var v := _game.board.view
-	var ring_bottom := v.world_rect().position.y \
-		+ v.cells_to_px(cell.y + 0.5 + _game.selection.range_cells)
-	var cx := v.world_rect().position.x + v.cells_to_px(cell.x + 0.5)
+	var at := v.cell_to_screen(Vector2(cell.x + 0.5, cell.y + 0.5 + _game.selection.range_cells))
+	var ring_bottom := at.y
+	var cx := at.x
 	assert_float(ring_bottom).is_greater(bottom)
 	assert_bool(footer.get_global_rect().has_point(Vector2(cx, minf(ring_bottom, 647.0)))).is_true()

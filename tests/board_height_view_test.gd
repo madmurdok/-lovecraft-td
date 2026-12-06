@@ -6,7 +6,7 @@ extends GdUnitTestSuite
 ## the top, on the wall, in the strip hidden behind the island, and past that strip), the
 ## anchors (on_surface, figure_anchor, tower_anchor via cell_centre) move with the height, a
 ## flyer holds flight_h across coasts, arcs start and end on their surfaces, fit bounds the
-## raised far edge, and flat mode (no proj, or no map) keeps every height 0.
+## raised far edge, and a view without its map keeps every height 0.
 
 const ROWS: Array = [
 	"S#####L",
@@ -181,27 +181,7 @@ func test_the_camera_fits_the_map_with_its_top_height() -> void:
 	assert_float(cam.d_fit).is_greater(ref0.distance)
 
 
-# --- flat mode -----------------------------------------------------------------------------
-
-func test_without_a_projection_every_height_is_zero_and_picking_is_flat() -> void:
-	var v := BoardView.new()
-	v.grid = _map.grid
-	v.map = _map
-	var land := Vector2(3.5, 3.5)
-	assert_float(v.cell_h(ISLAND)).is_equal(0.0)
-	assert_float(v.surface_h(land)).is_equal(0.0)
-	assert_float(v.top_h()).is_equal(0.0)
-	assert_float(v.flight_h()).is_equal(0.0)
-	assert_vector(v.on_surface(land)).is_equal(v.project(land))
-	assert_vector(v.on_surface(land, 0.5)).is_equal(v.project(land, 0.5))
-	var layer := EntityLayer.new()
-	auto_free(layer)
-	layer.view = v
-	assert_vector(layer.figure_anchor(land, true)).is_equal(v.project(land))
-	assert_vector(Vector2(v.cell_at_screen(v.origin() + v.project(land)))) \
-		.is_equal(Vector2(ISLAND))
-	assert_vector(Vector2(v.cell_at_screen(Vector2(-5, -5)))).is_equal(Vector2(BoardView.OFF_BOARD))
-
+# --- no map ------------------------------------------------------------------------------------
 
 func test_with_a_projection_but_no_map_every_height_is_zero() -> void:
 	var v := _b2()

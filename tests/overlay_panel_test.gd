@@ -10,7 +10,8 @@ extends GdUnitTestSuite
 ## on a leak and a dissolve too; a click on the overlay over a buildable cell never reaches the
 ## board (LT-124, §9.5, §9.9). Already pinned elsewhere: the rect (side_panel_test, §9.9),
 ## SanityFx's rect at a pan (sanity_fx_screen_test, §9.16), G6c/G7 (architecture_guard_test).
-## Clicks are real mouse events in a 1200x675 SubViewport.
+## Clicks are real mouse events in a 1200x675 SubViewport. LT-203 (b2 only): a pan moves the
+## camera target; zoom 1 fits the map left of the overlay, so the pan tests zoom in first.
 
 const RIFLE := "rifleman"
 
@@ -66,12 +67,28 @@ func _screen(cells: Vector2) -> Vector2:
 ## A buildable cell left of the overlay that no tower stands on, row `y`, from the right.
 func _free_cell(y := 3) -> Vector2i:
 	var m := _game.sim.state.map
+	var v := BoardView.play_rect()
+	v.end.x = SidePanel.panel_rect().position.x
 	for x in range(m.width - 1, -1, -1):
 		var c := Vector2i(x, y)
 		if m.is_buildable(c) and not _game.sim.state.tower_at.has(c) \
-				and _game.board.view.cells_to_px(x + 1.0) < SidePanel.panel_rect().position.x:
+				and v.grow(-8.0).has_point(_screen(m.grid.centre(c))):
 			return c
 	return Vector2i(-1, -1)
+
+
+## The enemy pick reach (screen px) of a body drawn at ground point `at` (Board.enemy_at_screen).
+func _reach(at: Vector2) -> float:
+	var view := _game.board.view
+	return maxf(view.cells_to_px(Board.PICK_RADIUS) * view.figure_scale(at), Board.PICK_FLOOR_PX)
+
+
+## Zooms the camera in at once (so it has travel) and finishes any running ease.
+func _zoom_in() -> void:
+	var cam := _game.board.camera
+	while cam.easing():
+		cam.tick(0.1, Vector2(-100, -100), false)
+	cam.zoom_by(2.0, cam.visible_rect.get_center(), false)
 
 
 func _build_tower(y := 3) -> SimTower:
@@ -203,11 +220,12 @@ func test_a_click_within_the_pick_radius_opens_the_monster_card_beating_the_towe
 	var t := _build_tower()
 	_night()
 	var centre := _game.sim.state.map.grid.centre(t.cell)
-	var at := centre + Vector2(0, -0.4)
+	var at := centre + Vector2(-0.4, 0)
 	var id := _enemy(at)
-	var near := at + Vector2(0, Board.PICK_RADIUS * 0.6)  # same tile as the tower
-	assert_vector(Vector2(_game.board.view.cell_at_screen(_screen(near)))).is_equal(Vector2(t.cell))
-	await _click(_screen(near))
+	var body := _game.board.view.origin() + _game.board.entity_layer.figure_anchor(at, false)
+	var near := body + Vector2(_reach(at) * 0.6, 0)  # towards the tower, inside the reach
+	assert_vector(Vector2(_game.board.view.cell_at_screen(near))).is_equal(Vector2(t.cell))
+	await _click(near)
 	assert_bool(_game.monster_card.visible).is_true()
 	assert_int(_game.monster_card.enemy_id).is_equal(id)
 	assert_bool(_game.tower_panel.visible).is_false()
@@ -219,11 +237,12 @@ func test_a_click_just_outside_the_pick_radius_on_the_same_tile_opens_the_tower_
 	await _start()
 	var t := _build_tower()
 	_night()
-	var at := _game.sim.state.map.grid.centre(t.cell) + Vector2(0, -0.4)
+	var at := _game.sim.state.map.grid.centre(t.cell) + Vector2(-0.4, 0)
 	var id := _enemy(at)
-	var far := at + Vector2(0, Board.PICK_RADIUS + 0.1)  # 0.6 cells: still on the tile
-	assert_vector(Vector2(_game.board.view.cell_at_screen(_screen(far)))).is_equal(Vector2(t.cell))
-	await _click(_screen(far))
+	var body := _game.board.view.origin() + _game.board.entity_layer.figure_anchor(at, false)
+	var far := body + Vector2(_reach(at) + 2.0, 0)  # just past the reach, still on the tile
+	assert_vector(Vector2(_game.board.view.cell_at_screen(far))).is_equal(Vector2(t.cell))
+	await _click(far)
 	assert_bool(_game.tower_panel.visible).is_true()
 	assert_bool(_game.monster_card.visible).is_false()
 	assert_int(_game.monster_card.enemy_id).is_equal(0)
@@ -335,16 +354,16 @@ func _cell_under_overlay() -> Array:
 
 
 ## §9.9: a real left click inside the overlay over a buildable cell stays on the overlay: no
-## build list, no selection, no tower. The map is panned to its far end first: at pan 0 no
-## buildable cell lies under the overlay, at the far end one reaches ~4 px into its margin
-## strip (the map ends left of mid-panel at every pan). Then the same point with the overlay
-## hidden opens that cell's build list, so the point does reach the board without it.
+## build list, no selection, no tower. LT-203: zoom 1 fits the map left of the overlay, so
+## the camera zooms in first; then buildable cells lie under the overlay's margin strip. Then
+## the same point with the overlay hidden opens that cell's build list, so the point does
+## reach the board without it.
 func test_a_click_on_the_overlay_over_a_buildable_cell_never_reaches_the_board() -> void:
 	await _start()
 	assert_bool(_game.side_panel.visible).is_true()
 	var cam := _game.board.camera
 	cam.set_visible_rect(_game.side_panel.board_visible_rect())
-	cam.pan_by(Vector2(1.0e6, 0))  # the far end: the map shifted right, under the overlay
+	_zoom_in()  # the map's right part now lies under the overlay
 	var towers := _game.sim.state.towers.size()
 	var gold := _game.sim.state.gold
 	var hit := _cell_under_overlay()
@@ -371,42 +390,67 @@ func test_a_click_on_the_overlay_over_a_buildable_cell_never_reaches_the_board()
 func test_a_monster_under_the_overlay_pans_into_sight_when_its_card_opens() -> void:
 	await _start()
 	_night()
-	var v := BoardView.play_rect()
-	v.end.x = SidePanel.panel_rect().position.x
-	var at := Vector2(_game.board.view.px_to_cells(v.end.x) + 1.0, 3.5)  # a cell beyond the overlay's edge
+	await get_tree().process_frame
+	_zoom_in()
+	var view := _game.board.view
+	var cam := _game.board.camera
+	var night_v := cam.visible_rect
+	var day_end := SidePanel.panel_rect().position.x
+	# a cell centre seen at night whose whole reveal box lies under the overlay (day V's end)
+	var at := Vector2.INF
+	for c in _game.sim.state.map.grid.cells():
+		var p := _game.sim.state.map.grid.centre(c)
+		var sp := _screen(p)
+		if night_v.grow(-24.0).has_point(sp) \
+				and sp.x - view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(p) > day_end:
+			at = p
+			break
+	assert_bool(at != Vector2.INF).override_failure_message("no cell under the overlay").is_true()
 	var id := _enemy(at)
-	assert_float(_screen(at).x).is_greater(v.end.x)
+	var r := view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(at)
+	assert_float(_screen(at).x + r).is_greater(day_end)
 	assert_bool(_game.side_panel.visible).is_false()  # night: the click reaches the board
+	var before := view.proj.target
 	await _click(_screen(at))
 	assert_int(_game.monster_card.enemy_id).is_equal(id)
-	var r := _game.board.view.cells_to_px(BoardCamera.REVEAL_CELLS)
-	assert_float(_game.board.view.pan.x).is_less(0.0)
-	assert_float(_screen(at).x + r).is_equal_approx(v.end.x, 1e-3)
-	assert_bool(_game.board.camera.easing()).is_false()
+	assert_float(cam.visible_rect.end.x).is_equal(day_end)
+	assert_bool(cam.easing()).is_false()  # the reveal pans at once (it ends the V ease)
+	assert_float(view.proj.target.x).is_greater(before.x)
+	r = view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(at)
+	# inside the day V (not "least": the V change also grows the distance; the least-pan rule
+	# is pinned in board_camera_test)
+	assert_float(_screen(at).x + r).is_less_equal(day_end + 0.5)
 
 
-func test_a_cell_panned_under_the_overlay_pans_into_sight_when_clicked() -> void:
+func test_a_cell_under_the_overlay_pans_into_sight_when_clicked() -> void:
 	await _start()
 	var cam := _game.board.camera
 	cam.set_visible_rect(_game.side_panel.board_visible_rect())
-	cam.pan_by(Vector2(1.0e6, 0))  # the far end: the map shifted right
+	_zoom_in()
+	var view := _game.board.view
 	var m := _game.sim.state.map
-	var shifted := Vector2i(-1, -1)
-	for x in range(m.width - 1, -1, -1):  # a buildable cell whose box crosses the overlay edge
-		var c := Vector2i(x, 3)
-		var hi := _game.board.view.cell_to_screen(m.grid.centre(c)).x \
-			+ _game.board.view.cells_to_px(BoardCamera.REVEAL_CELLS)
-		if m.is_buildable(c) and hi > cam.visible_rect.end.x and hi - 40.0 < cam.visible_rect.end.x:
-			shifted = c
-			break
+	var v := cam.visible_rect
+	var shifted := _free_cell()
 	assert_int(shifted.x).is_greater(-1)
-	var before := _game.board.view.pan.x
+	# pan so that its reveal box crosses V's right edge: its centre comes to half a box left
+	# of the edge (the ground at the centre moves with the pan)
+	var p0 := m.grid.centre(shifted)
+	var sp := _screen(p0)
+	var r := view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(p0)
+	var d := Vector2(v.end.x - r * 0.5 - sp.x, 0)
+	cam.pan_by(d, sp + d)
+	sp = _screen(p0)
+	r = view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(p0)
+	assert_float(sp.x + r).override_failure_message("box not across the edge").is_greater(v.end.x)
+	assert_float(sp.x).is_less(v.end.x - 4.0)
+	assert_bool(_game.board.tower_at_screen(sp) == BoardView.OFF_BOARD).is_true()
+	var before := view.proj.target
 	await _click(_screen(m.grid.centre(shifted)))
 	assert_vector(Vector2(_game.picker.cell)).is_equal(Vector2(shifted))
-	assert_float(_game.board.view.pan.x).is_less(before)
-	var hi_after := _game.board.view.cell_to_screen(m.grid.centre(shifted)).x \
-		+ _game.board.view.cells_to_px(BoardCamera.REVEAL_CELLS)
-	assert_float(hi_after).is_equal_approx(cam.visible_rect.end.x, 1e-3)
+	assert_float(view.proj.target.x).is_greater(before.x)
+	var p := m.grid.centre(shifted)
+	var hi_after := _screen(p).x + view.cells_to_px(BoardCamera.REVEAL_CELLS) * view.figure_scale(p)
+	assert_float(hi_after).is_equal_approx(v.end.x, 0.5)
 
 
 # --- 14 (wiring): the overlay's visibility drives the camera's rect -------------------------
@@ -418,15 +462,20 @@ func test_dusk_hides_the_overlay_and_starts_the_ease_that_a_tick_finishes() -> v
 	_game.side_panel.sync_visible()
 	assert_that(cam.visible_rect).is_equal(_game.side_panel.board_visible_rect())
 	assert_float(cam.visible_rect.end.x).is_equal(SidePanel.panel_rect().position.x)
-	cam.pan_by(Vector2(-1.0e6, 0))
-	assert_float(_game.board.view.pan.x).is_less(0.0)
+	var view := _game.board.view
+	_zoom_in()
+	cam.pan_by(Vector2(-1.0e6, 0))  # to the right end of the day range
+	var day_d := view.proj.distance
 	_night()
 	assert_that(cam.visible_rect).is_equal(BoardView.play_rect())
 	assert_bool(cam.easing()).is_true()
 	cam.tick(BoardCamera.EASE_SECONDS, cam.visible_rect.get_center(), false)
-	assert_float(_game.board.view.pan.x).is_equal(0.0)
 	assert_bool(cam.easing()).is_false()
-	assert_vector(_game.board.position).is_equal(_game.board.view.origin())
+	assert_float(view.proj.distance).is_equal_approx(cam.d_fit / cam.zoom, 1e-6)
+	assert_float(absf(view.proj.distance - day_d)).is_greater(1e-3)
+	assert_vector(view.clamp_target(view.proj.target, cam.visible_rect)) \
+		.is_equal_approx(view.proj.target, Vector2(1e-4, 1e-4))
+	assert_vector(_game.board.position).is_equal(view.origin())
 	# a view opening at night shows the overlay and narrows V again
 	_game.tower_panel.open_for(t.id)
 	assert_bool(_game.side_panel.visible).is_true()
@@ -488,9 +537,9 @@ func test_the_sandbox_label_ends_left_of_the_overlay() -> void:
 	assert_bool(l.position.x + l.size.x <= SidePanel.panel_rect().position.x).is_true()
 
 
-# --- R2: a relic token follows the pan --------------------------------------------------------
+# --- R2: a relic token follows the camera ------------------------------------------------------
 
-func test_a_relic_token_follows_the_pan_during_its_hang() -> void:
+func test_a_relic_token_follows_the_camera_during_its_hang() -> void:
 	await _start()
 	var tokens := _game.relic_tokens
 	var at := Vector2(6.5, 3.5)
@@ -503,7 +552,12 @@ func test_a_relic_token_follows_the_pan_during_its_hang() -> void:
 	assert_float(tokens.progress(tok)).is_less(0.05)  # inside the hang
 	var p0: Vector2 = tokens.pose(tok)[0]
 	assert_vector(p0).is_equal_approx(_screen(at), Vector2(7.0, 7.0))  # the pop lifts it < 6 px
+	_zoom_in()
+	var s0 := _screen(at)
+	p0 = tokens.pose(tok)[0]
 	cam.pan_by(Vector2(-40, 0))
+	var s1 := _screen(at)
+	assert_float(absf(s1.x - s0.x)).is_greater(10.0)
 	var p1: Vector2 = tokens.pose(tok)[0]
-	assert_float(p1.x - p0.x).is_equal_approx(_game.board.view.pan.x, 1e-3)
+	assert_vector(p1 - p0).is_equal_approx(s1 - s0, Vector2(1e-3, 1e-3))
 	assert_vector(p1).is_equal_approx(_screen(at), Vector2(7.0, 7.0))

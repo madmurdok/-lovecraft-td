@@ -6,7 +6,6 @@ extends GdUnitTestSuite
 ## at flight_h, a ground target on its surface. No pixels: geometry and effect dicts.
 
 const EPS := Vector2(1e-3, 1e-3)
-const B2 := ["--view=b2"]
 
 var _vp: SubViewport
 var _game: Game
@@ -18,7 +17,7 @@ func before_test() -> void:
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	_config = r.config
 	_vp = GameFixture.make_viewport(self)
-	_game = GameFixture.make_game(_vp, _config, 7, PackedStringArray(B2))
+	_game = GameFixture.make_game(_vp, _config, 7, PackedStringArray())
 	await get_tree().process_frame
 	_game.sim.state.gold = 10000
 
