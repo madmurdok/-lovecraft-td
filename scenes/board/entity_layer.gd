@@ -106,19 +106,19 @@ const BARRICADE_BAR_CELLS := 0.62  ## HP bar width; it sits above the stakes
 
 ## LT-126 (LT-64 §1.3): the kinds of the one depth-sorted figure pass, in their tie order:
 ## at equal depth towers are drawn first, then enemies, then allies (the top-down order, so
-## the identity view draws what it drew before). LT-128: the summon leash ring left this
+## equal depths keep the old draw order). LT-128: the summon leash ring left this
 ## pass for the ground (draw_ground). LT-177: barricades last (appended, so the older tie
 ## order is unchanged).
 enum Fig { TOWER, ENEMY, ALLY, BARRICADE }
 
 var _flicker := 0.0  ## board.flicker_strength() for this draw's enemies (_draw_figures)
 var _madness := 0.0  ## the sanity madness grade for this draw's enemies (_draw_figures)
-## LT-128 §3.2 (b2): the CPU light gain of the figure being drawn (_lit); flat mode and day
-## leave _tint false, so every colour is drawn as given.
+## LT-128 §3.2 (b2): the CPU light gain of the figure being drawn (_lit); day (and a board
+## without a Game Lighting) leaves _tint false, so every colour is drawn as given.
 var figure_light := FigureLight.new()
 var _tint := false
 var _gain := Color.WHITE
-## LT-128 §3.1: the figure being drawn: its scale k (1 at identity) and anchor, which its
+## LT-128 §3.1: the figure being drawn: its scale k (view.figure_scale) and anchor, which its
 ## text (_figure_text) and 3D-placed parts read; set per figure in _draw_figures.
 var _fig_k := 1.0
 var _fig_a := Vector2.ZERO
@@ -160,7 +160,7 @@ func draw_ground(ci: CanvasItem) -> void:
 
 ## LT-128 I2: where an upright body standing at ground point `p` (cells) is drawn, in board
 ## px (project's frame). Board.enemy_at_screen picks round the same point (+ origin()).
-## LT-163 (LT-149 §4.4): on the surface under p (view.on_surface); project(p) in flat mode.
+## LT-163 (LT-149 §4.4): on the surface under p (view.on_surface).
 func body_anchor(p: Vector2) -> Vector2:
 	return view.on_surface(p)
 
@@ -215,10 +215,10 @@ func _draw_figures(s: SimSnapshot) -> void:
 		figs.append([view.depth(b.centre), Fig.BARRICADE, i, b])
 	figs.sort_custom(figure_before)
 	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
-	_tint = view.proj != null and game.lighting != null and figure_light.prepare(game.lighting)
+	_tint = game.lighting != null and figure_light.prepare(game.lighting)
 	for f in figs:
-		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (b2 only: 1
-		# at identity, where no transform is set). Text is not scaled (_figure_text).
+		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (no transform
+		# is set at scale 1). Text is not scaled (_figure_text).
 		var cell_fig: bool = f[1] == Fig.TOWER or f[1] == Fig.BARRICADE
 		var p: Vector2 = f[3].centre if cell_fig else f[4]
 		if _tint:
@@ -255,7 +255,7 @@ static func _flies(f: Array) -> bool:
 
 
 ## LT-128 §3.1: the font size of `size` px text on a figure drawn at scale `k`: `size` at
-## identity, else maxi(9, roundi(size * k)), so the glyph is rasterised at its drawn size.
+## scale 1, else maxi(9, roundi(size * k)), so the glyph is rasterised at its drawn size.
 static func figure_font_size(size: int, k: float) -> int:
 	return size if k == 1.0 else maxi(9, roundi(size * k))
 

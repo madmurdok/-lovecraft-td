@@ -36,7 +36,7 @@ var sandbox: bool:
 		debug.sandbox = v
 
 var board: Board
-var board_3d: Board3D  ## LT-128: the b2 ground in 3D; null in the flat view
+var board_3d: Board3D  ## LT-128: the ground in 3D (b2, the only view since LT-203)
 ## LT-84: the board overlay's selection; the panels write it, the board redraws on change.
 var selection := SelectionModel.new()
 var lighting: Lighting  ## LT-8: darkness, beam, tower lights, sea fog (visual only)
@@ -100,13 +100,12 @@ func _ready() -> void:
 	board.cell_clicked.connect(_on_cell_clicked)
 	board.outside_clicked.connect(close_panels)
 	board.enemy_clicked.connect(_on_enemy_clicked)
-	if debug.view == DebugArgs.VIEW_B2:
-		_add_board_3d()
+	_add_board_3d()
 	lighting = Lighting.new()
 	lighting.name = "Lighting"
-	# LT-128 §1, §3.2: under b2 the darkness is the board SubViewport's; Lighting adds
-	# FigureDarkness on this canvas for the upright figures
-	lighting.setup(self, board_3d.viewport if board_3d != null else self)
+	# LT-128 §1, §3.2: the darkness is the board SubViewport's; Lighting adds FigureDarkness
+	# on this canvas for the upright figures
+	lighting.setup(self, board_3d.viewport)
 	board.ground_root.add_child(lighting)  # LT-128 §1: lights and fog lie on the ground
 	sanity_fx = SanityFx.new()
 	sanity_fx.name = "SanityFx"
@@ -176,17 +175,16 @@ func views(role: ViewRole) -> Array:
 	return _views.get(role, []).duplicate()
 
 
-## LT-128 §2 (b2): the projection with the debug tilt/fov, the camera's §4 fit (zoom 1) for
-## V as the day starts (the play rect left of the side panel, so SidePanel.sync_visible
-## needs no ease), then Board3D, which takes over board.ground_root.
+## LT-128 §2 (b2): the view's projection set to the debug tilt/fov, the camera's §4 fit
+## (zoom 1) for V as the day starts (the play rect left of the side panel, so
+## SidePanel.sync_visible needs no ease), then Board3D, which takes over board.ground_root.
 func _add_board_3d() -> void:
-	var proj := BoardProjection.new()
+	var proj := board.view.proj
 	proj.viewport_size = BoardProjection.base_size()
 	if debug.tilt >= 0.0:
 		proj.tilt_deg = debug.tilt
 	if debug.fov > 0.0:
 		proj.fov_deg = debug.fov
-	board.view.proj = proj
 	var v := BoardView.play_rect()
 	v.end.x = minf(v.end.x, SidePanel.panel_rect().position.x)
 	board.camera.visible_rect = v
