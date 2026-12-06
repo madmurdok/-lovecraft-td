@@ -33,6 +33,7 @@ var barricades_skip := {}
 var side_cache := {}
 var _best_exposure := {}
 var _cover_cells := {}  ## cover_cells' cache, key [side, routes, build ids]
+var _cover_sets := {}  ## cover_set's cache, key [side, routes, def id]
 
 ## LT-205: a tower covers a side it does not stand on when its exposure to that side's routes
 ## is at least 1 / COVER_SHARE_DIV of the best buildable cell's (same range). 2: half. The
@@ -123,8 +124,13 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 		var cell := Vector2i(-1, -1)
 		var short := short_side(sim, strat, build_first)
 		if short != "":
-			cell = Placement.best_cell_on(cfg, sim, id, side_cache, side_routes(sim, short))
-		if cell.x < 0:  # one side in the window, none short, or no cell reaches the short side
+			# LT-206: only cells where this tower would count as the short side's cover.
+			var only := cover_set(sim, short, id)
+			if not only.is_empty():
+				cell = Placement.best_cell_on(cfg, sim, id, side_cache, side_routes(sim, short), only)
+		# One side in the window, none short, or no free cell where `id` would cover the short
+		# side (LT-206: then the build goes where it scores best, as before LT-205).
+		if cell.x < 0:
 			cell = Placement.best_cell(cfg, sim, id, score_cache, table.front_lookahead)
 		var in_sign := cfg.towers[id].kind == "mundane" and Placement.in_shadow_radius(sim, cell)
 		if cell.x < 0 or sim.issue("build", [id, cell]) != SimCommand.CommandResult.OK:
@@ -283,22 +289,41 @@ func cover_cells(sim: SimDriver, side: String, strat: String) -> Array:
 	var key := [side, routes, ids]
 	if _cover_cells.has(key):
 		return _cover_cells[key]
-	var m := cfg.map
-	var want := -1 if side == MapDef.FRONTS[0] else 1
+	var sets: Array = []
+	for id: String in ids:
+		sets.append(cover_set(sim, side, id))
 	var out: Array = []
-	for c in m.grid.cells():
-		if not m.is_buildable(c):
-			continue
-		for id: String in ids:
-			var lv: TowerDef.Level = cfg.towers[id].levels[0]
-			var e := 0
-			for rt: Array in routes:
-				e += Placement.exposure(m.grid, c, rt[1], lv.range_cells, lv.min_range)
-			if e > 0 and (m.side_of(c) == want \
-					or e * COVER_SHARE_DIV >= best_exposure(routes, lv.range_cells, lv.min_range)):
+	for c in cfg.map.grid.cells():
+		for st: Dictionary in sets:
+			if st.has(c):
 				out.append(c)
 				break
 	_cover_cells[key] = out
+	return out
+
+
+## LT-206: the buildable cells (free or not), cell -> true, where an L1 tower `id` would count
+## for `side` in side_cover and reach its routes (cover_cells' rule for one def id). Cached by
+## [side, routes, id].
+func cover_set(sim: SimDriver, side: String, id: String) -> Dictionary:
+	var routes := side_routes(sim, side)
+	var key := [side, routes, id]
+	if _cover_sets.has(key):
+		return _cover_sets[key]
+	var m := cfg.map
+	var want := -1 if side == MapDef.FRONTS[0] else 1
+	var lv: TowerDef.Level = cfg.towers[id].levels[0]
+	var best := best_exposure(routes, lv.range_cells, lv.min_range)
+	var out := {}
+	for c in m.grid.cells():
+		if not m.is_buildable(c):
+			continue
+		var e := 0
+		for rt: Array in routes:
+			e += Placement.exposure(m.grid, c, rt[1], lv.range_cells, lv.min_range)
+		if e > 0 and (m.side_of(c) == want or e * COVER_SHARE_DIV >= best):
+			out[c] = true
+	_cover_sets[key] = out
 	return out
 
 
