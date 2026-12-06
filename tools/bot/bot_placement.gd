@@ -73,15 +73,20 @@ static func _best_cell_ahead(cfg: GameConfig, sim: SimDriver, id: String,
 ## over `routes` plus CAST_WEIGHT * cast_term, ties to the cached order, as best_cell's
 ## one-wave rule. `cache` is the caller's own (keyed ["side", routes]), not the shared
 ## score_cache, so the two do not empty each other.
+## LT-206: a non-empty `only` (cell -> true) restricts the candidates to those cells (the
+## short side's cover cells for `id`, BotStrategies.cover_set), so the build counts as cover;
+## (-1, -1) when none of them is free. Empty: every cell, as before.
 static func best_cell_on(cfg: GameConfig, sim: SimDriver, id: String, cache: Dictionary,
-		routes: Array) -> Vector2i:
-	return _best_cell_terms(cfg, sim, id, cache, ["side", routes], [[1, routes]], CAST_WEIGHT)
+		routes: Array, only := {}) -> Vector2i:
+	return _best_cell_terms(cfg, sim, id, cache, ["side", routes], [[1, routes]], CAST_WEIGHT, only)
 
 
 ## The scoring shared by _best_cell_ahead and best_cell_on: `terms` [[weight, routes], ...];
 ## `cache` is emptied when its ROUTE_CELLS_KEY entry differs from `key`. Integers only.
+## A non-empty `only` skips every cell not in it (the cache keeps all cells).
 static func _best_cell_terms(cfg: GameConfig, sim: SimDriver, id: String,
-		score_cache: Dictionary, key: Array, terms: Array, cast_weight: int) -> Vector2i:
+		score_cache: Dictionary, key: Array, terms: Array, cast_weight: int,
+		only := {}) -> Vector2i:
 	if not score_cache.has(ROUTE_CELLS_KEY) or score_cache[ROUTE_CELLS_KEY] != key:
 		score_cache.clear()
 		score_cache[ROUTE_CELLS_KEY] = key
@@ -106,7 +111,7 @@ static func _best_cell_terms(cfg: GameConfig, sim: SimDriver, id: String,
 	var best_score := -1000000
 	var snap := sim.board_snapshot()
 	for e in score_cache[id]:
-		if snap.tower_at(e[1]) != null:
+		if snap.tower_at(e[1]) != null or (not only.is_empty() and not only.has(e[1])):
 			continue
 		var sc: int = e[0] + cast_weight * cast_term(cfg, sim, id, e[1])
 		if sc > best_score:  # strict: ties keep the cached order (path score, row-major)
