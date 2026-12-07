@@ -199,11 +199,12 @@ static func resolve_sides(arg: String, waves: Dictionary) -> PackedStringArray:
 	return out
 
 
-## LT-168 §2.3's mechanical side table: "sea" for a wave with a deep_one group, else "land".
+## LT-168 §2.3's mechanical side table: "sea" for a wave with a deep_one group or a
+## `flood` block (the loader needs side "sea" for a flood), else "land".
 static func auto_sides(waves: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	for w: Variant in waves["waves"]:
-		var sea := false
+		var sea := w is Dictionary and w.has("flood")
 		if w is Dictionary and w.get("groups") is Array:
 			for g: Variant in w["groups"]:
 				if g is Dictionary and g.get("type") == "deep_one":
