@@ -65,8 +65,7 @@ func fix(over := {}) -> Dictionary:
 func bconfig(rows: Array, barricades: Variant = FIX, v2 := false, waves: Variant = null) \
 		-> GameConfig:
 	var r := load_edited(func(dir: String) -> void:
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			own_map(root, rows, {"version": 2} if v2 else {}))
+		own_map_in(dir, rows, {"version": 2} if v2 else {})
 		edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = 100000)
 		dark_beam(dir)
 		if waves != null:

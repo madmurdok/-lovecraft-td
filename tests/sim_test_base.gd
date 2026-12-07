@@ -40,8 +40,7 @@ func make_config(rows: Array, hp := -1, enemy_edits := {}) -> GameConfig:
 
 func _apply_edits(dir: String, rows: Array, hp: int, enemy_edits: Dictionary) -> void:
 	if not rows.is_empty():
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			own_map(root, rows))
+		own_map_in(dir, rows)
 	if hp >= 0:
 		edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = hp)
 	if not lit_beam:

@@ -149,8 +149,7 @@ func test_a_speed_mult_that_rounds_to_zero_still_moves_one_unit_per_tick() -> vo
 func _mconfig(waves: Array) -> GameConfig:
 	var r := load_edited(func(dir: String) -> void:
 		write_file(dir, "waves.json", JSON.stringify({"build_phase_seconds": 1, "waves": waves}))
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			own_map(root, ROWS)))
+		own_map_in(dir, ROWS))
 	assert_bool(r.ok).override_failure_message("config rejected:\n%s" % "\n".join(r.errors)) \
 		.is_true()
 	return r.config

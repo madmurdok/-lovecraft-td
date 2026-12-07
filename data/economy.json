@@ -1,5 +1,5 @@
 {
-  "starting_gold": 300,
+  "starting_gold": 600,
   "wave_bonus": { "base": 50, "per_wave": 10 },
   "sell_refund_ratio": 0.7,
   "same_day_refund_ratio": 1.0,

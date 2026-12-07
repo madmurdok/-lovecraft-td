@@ -5,8 +5,8 @@ extends SimTestBase
 
 
 func _load_map(rows: Array, width := -1, height := -1) -> ConfigLoadResult:
-	return load_json_edit(MAP, func(root: Dictionary) -> void:
-		own_map(root, rows, {"width": width if width >= 0 else String(rows[0]).length(),
+	return load_edited(func(dir: String) -> void:
+		own_map_in(dir, rows, {"width": width if width >= 0 else String(rows[0]).length(),
 			"height": height if height >= 0 else rows.size()}))
 
 
@@ -168,8 +168,8 @@ func test_grid_key_absent_loads_as_square() -> void:
 
 
 func test_grid_key_square_loads() -> void:
-	var r := load_json_edit(MAP, func(root: Dictionary) -> void:
-		own_map(root, ["S#..", ".#..", ".##L"], {"grid": "square"}))
+	var r := load_edited(func(dir: String) -> void:
+		own_map_in(dir, ["S#..", ".#..", ".##L"], {"grid": "square"}))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	assert_str(r.config.map.grid.kind()).is_equal("square")
 

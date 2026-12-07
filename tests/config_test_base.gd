@@ -53,6 +53,18 @@ func own_map(root: Dictionary, rows: Array, extra := {}) -> void:
 	root.merge(extra, true)
 
 
+## `own_map` for the copy in `dir`, plus: a test map has one front, so the copy's waves lose
+## the shipped `side` and `rift` keys (LT-198 T1). A test that wants a side writes it after.
+func own_map_in(dir: String, rows: Array, extra := {}) -> void:
+	edit(dir, "map.json", func(root: Dictionary) -> void: own_map(root, rows, extra))
+	if FileAccess.file_exists(dir.path_join("waves.json")):
+		edit(dir, "waves.json", func(root: Dictionary) -> void:
+			for w: Variant in root.get("waves", []):
+				if w is Dictionary:
+					w.erase("side")
+					w.erase("rift"))
+
+
 ## Replaces exactly one occurrence of `old` in the file text.
 func replace_text(dir: String, file: String, old: String, new: String) -> void:
 	var text := read_file(dir, file)
