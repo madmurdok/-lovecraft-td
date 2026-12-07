@@ -276,3 +276,15 @@ route" helper writes it inside its own suite file.
 Out of scope, follow-up for LT-198: 37 suites that pass today iterate
 `for y in height: for x in width` (offset) cells and work on hex only because some of
 those cells happen to be buildable; list: `grep -rlE "for y in (range\()?[a-z_.]*\.height" tests`.
+
+## 6. Owner decisions (2026-12-07)
+
+- Q2 / B1 routes: "Раскидать по 3 входам, как в лабе (Recommended)" -> shipped waves get the
+  lab's `route` keys (entry_1..3, as in `tools/balance/maps/small_s1*.waves.json`).
+- B1 occult bot: "Новая задача в бэклог (Recommended)" -> backlog task (bot does not spend
+  when one route carries the whole wave).
+- Q1 old-format tests: "Удалить их" -> delete the tests whose subject is the v1 map format
+  (no `V1Map` fixture); group A only rewrites the real-map tests to v2.
+- Q3 lab files: "Пересобрать файлы лаборатории" -> the exporter test reproduces lab files
+  regenerated from the new waves; no frozen waves fixture.
+- B2 exporter auto-side: fixed in LT-184 (a wave with `flood` is sea).
