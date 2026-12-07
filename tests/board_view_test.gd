@@ -173,7 +173,16 @@ func test_world_rect_is_the_same_in_a_1200x675_and_a_1920x1080_viewport() -> voi
 		var r := _game.board.view.world_rect()  # base units: the fitted map's projected bbox
 		if want == Rect2():
 			want = r
-			assert_bool(_game.board.camera.visible_rect.grow(0.5).encloses(r)).is_true()
+			# Zoom 1 fits the active side on a two-front map (LT-194 FrontView.fit_rect), the
+			# whole map on a one-front one: that fitted rect is what V must enclose.
+			var cam := _game.board.camera
+			var m := _game.snapshot.map
+			var fit := FrontView.fit_rect(m, _game.ui_context.front_side())
+			if fit == Rect2():
+				fit = m.grid.bounds()
+			var bb := cam.view.proj.screen_bbox(fit, cam.view.top_h())
+			assert_bool(cam.visible_rect.grow(0.5).encloses(bb)).override_failure_message(
+				"fit %s bbox %s not inside V %s" % [fit, bb, cam.visible_rect]).is_true()
 		assert_bool(r.is_equal_approx(want)).override_failure_message(
 			"%s: %s vs %s" % [size, r, want]).is_true()
 		# LT-66 §6.1: the HUD lays out on the fixed play frame, not on the (pannable) map

@@ -92,6 +92,23 @@ func _buildable(y := -1) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## LT-198: the first free buildable cell of row `y` (in `grid.cells()` order) whose centre is
+## on screen in the play area left of the overlay and picks back to that cell; zoom 1 on the
+## two-front map fits one front, so a cell of the other front is off screen.
+func _on_screen_buildable(y: int) -> Vector2i:
+	var m := _game.sim.state.map
+	var v := _game.board.view
+	var area := BoardView.play_rect()
+	area.end.x = SidePanel.panel_rect().position.x
+	for c in m.grid.cells():
+		if c.y != y or not m.is_buildable(c) or _game.sim.state.tower_at.has(c):
+			continue
+		var p := v.cell_to_screen(m.grid.centre(c))
+		if area.grow(-8.0).has_point(p) and v.cell_at_screen(p) == c:
+			return c
+	return BoardView.OFF_BOARD
+
+
 func _open(cell: Vector2i) -> void:
 	await _click(_cell_centre(cell))
 	assert_bool(_game.picker.visible).override_failure_message("picker at %s" % cell).is_true()
@@ -111,15 +128,18 @@ func test_picker_sits_inside_the_overlay_rect() -> void:
 	await _start_game()
 	var map := _game.sim.state.map
 	var panel := SidePanel.panel_rect()
+	var tried := 0
 	for y in map.height:
-		var cell := _buildable(y)
-		if cell.x < 0:
+		var cell := _on_screen_buildable(y)
+		if cell == BoardView.OFF_BOARD:
 			continue
+		tried += 1
 		await _open(cell)
 		var r := _game.picker.get_global_rect()
 		var tag := "cell %s picker %s panel %s board %s" % [cell, r, panel, _board()]
 		assert_bool(panel.encloses(r)).override_failure_message(tag).is_true()
 		_game.picker.close()
+	assert_int(tried).override_failure_message("rows tried").is_greater_equal(5)
 
 
 # --- hover: frame, ring, card (§3, Q5) -----------------------------------------------------

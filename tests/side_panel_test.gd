@@ -60,12 +60,23 @@ func _click_cell(cell: Vector2i) -> void:
 	await _click(_game.board.view.cell_to_screen(_game.sim.state.map.grid.centre(cell)))
 
 
+## The first free buildable cell (`grid.cells()` order) a click can reach: on screen (LT-198:
+## zoom 1 on the two-front map fits one front, so the other front's cells are off screen).
 func _buildable_cell() -> Vector2i:
 	var m := _game.sim.state.map
 	for c in m.grid.cells():
-		if m.is_buildable(c) and not _game.sim.state.tower_at.has(c):
+		if m.is_buildable(c) and not _game.sim.state.tower_at.has(c) and _on_screen(c):
 			return c
 	return Vector2i(-1, -1)
+
+
+## `c`'s centre is in the play area left of the overlay and picks back to `c`.
+func _on_screen(c: Vector2i) -> bool:
+	var v := _game.board.view
+	var area := BoardView.play_rect()
+	area.end.x = SidePanel.panel_rect().position.x
+	var p := v.cell_to_screen(_game.sim.state.map.grid.centre(c))
+	return area.grow(-8.0).has_point(p) and v.cell_at_screen(p) == c
 
 
 ## LT-184: a water cell of the map (the shipped hex map has its water on the right edge)
@@ -723,23 +734,9 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 	assert_float(footer.color.a).is_equal(1.0)
 	assert_int(footer.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
 	assert_bool(footer.is_visible_in_tree()).is_true()
-	# A ring around a tower on the lowest buildable row reaches below the board, into the footer.
+	# A ring around a tower low on the board reaches below the board, into the footer.
 	_game.sim.state.gold = 10000
-	# LT-184: the lowest one is the buildable cell with the largest centre y (any grid); of a
-	# row's cells, the one nearest the middle of the frame (the tilted camera puts the
-	# bottom-left corner of the hex map off screen).
-	var mid := BoardView.play_rect().get_center().x
-	var off_mid := func(c: Vector2i) -> float:
-		return absf(_game.board.view.cell_to_screen(m.grid.centre(c)).x - mid)
-	var cell := BoardView.OFF_BOARD
-	for c in m.grid.cells():
-		if not m.is_buildable(c):
-			continue
-		if cell == BoardView.OFF_BOARD or m.grid.centre(c).y > m.grid.centre(cell).y \
-				or (is_equal_approx(m.grid.centre(c).y, m.grid.centre(cell).y)
-					and off_mid.call(c) < off_mid.call(cell)):
-			cell = c
-	# The widest ring config has: an L3 branch (rifleman "a" today, 5 cells).
+	# The widest ring config has: an L3 branch (rifleman "a" today).
 	var best_def := ""
 	var best_branch := ""
 	for id: String in _config.towers:
@@ -749,6 +746,25 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 					> _config.towers[best_def].branches[best_branch].range_cells:
 				best_def = id
 				best_branch = b
+	var reach: float = _config.towers[best_def].branches[best_branch].range_cells
+	# LT-198: of the cells a click reaches (zoom 1 on the two-front map fits one front, and the
+	# tilted camera drops the map's bottom rows below the frame), the one whose ring's bottom
+	# point lies lowest on screen with its x over the footer left of the overlay. (LT-184 took
+	# the lowest map row; on the wide map that row is on screen only at the frame's left edge,
+	# where the ring's bottom point falls left of the window.)
+	var xs := Vector2(8.0, SidePanel.panel_rect().position.x - 8.0)
+	var ring_at := func(c: Vector2i) -> Vector2:
+		return _game.board.view.cell_to_screen(m.grid.centre(c) + Vector2(0.0, reach))
+	var cell := BoardView.OFF_BOARD
+	for c in m.grid.cells():
+		if not m.is_buildable(c) or not _on_screen(c):
+			continue
+		var p: Vector2 = ring_at.call(c)
+		if p.x < xs.x or p.x > xs.y:
+			continue
+		if cell == BoardView.OFF_BOARD or p.y > (ring_at.call(cell) as Vector2).y:
+			cell = c
+	assert_vector(Vector2(cell)).is_not_equal(Vector2(BoardView.OFF_BOARD))
 	assert_int(_game.commands.build(best_def, cell)).is_equal(SimCommand.CommandResult.OK)
 	var t := _game.sim.tower_by_id(_game.sim.state.tower_at[cell])
 	assert_int(_game.commands.upgrade(t.id, "")).is_equal(SimCommand.CommandResult.OK)
@@ -759,6 +775,8 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 	var at := v.cell_to_screen(m.grid.centre(cell) + Vector2(0.0, _game.selection.range_cells))
 	var ring_bottom := at.y
 	var cx := at.x
+	print("LT198 footer: cell %s range %s ring bottom %s board bottom %s" % [cell,
+		_game.selection.range_cells, ring_bottom, bottom])
 	assert_float(ring_bottom).is_greater(bottom)
 	assert_bool(footer.get_global_rect().has_point(Vector2(cx, minf(ring_bottom, 647.0)))) \
 		.override_failure_message("footer %s, cell %s, ring bottom (%s, %s)" % [
