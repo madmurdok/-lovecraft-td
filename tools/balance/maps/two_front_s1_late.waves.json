@@ -36,18 +36,6 @@
      "type": "cultist",
      "count": 12,
      "interval": 2.2
-    },
-    {
-     "type": "deep_one",
-     "count": 1,
-     "interval": 0,
-     "delay": 8
-    },
-    {
-     "type": "deep_one",
-     "count": 1,
-     "interval": 0,
-     "delay": 24
     }
    ],
    "side": "land",
@@ -60,7 +48,7 @@
     "spawns": [
      {
       "type": "hybrid",
-      "count": 4
+      "count": 3
      }
     ]
    }
@@ -68,17 +56,17 @@
   {
    "groups": [
     {
-     "type": "deep_one",
-     "count": 3,
-     "interval": 7
-    },
-    {
      "type": "hybrid",
      "count": 6,
      "interval": 3,
      "delay": 3
     }
    ],
+   "flood": {
+    "volume": 20,
+    "deep_ones": 5,
+    "at_s": 8
+   },
    "side": "sea"
   },
   {
@@ -144,6 +132,11 @@
     }
    ],
    "hp_mult": 0.7,
+   "flood": {
+    "volume": 20,
+    "deep_ones": 12,
+    "at_s": 8
+   },
    "side": "sea"
   },
   {
@@ -238,8 +231,8 @@
   {
    "groups": [
     {
-     "type": "shoggoth",
-     "count": 1,
+     "type": "hybrid",
+     "count": 15,
      "interval": 0
     },
     {
@@ -255,12 +248,6 @@
      "delay": 10
     },
     {
-     "type": "deep_one",
-     "count": 6,
-     "interval": 10,
-     "delay": 20
-    },
-    {
      "type": "night_gaunt",
      "count": 10,
      "interval": 5,
@@ -273,9 +260,9 @@
   {
    "groups": [
     {
-     "type": "shoggoth",
-     "count": 2,
-     "interval": 30
+     "type": "hybrid",
+     "count": 30,
+     "interval": 2
     },
     {
      "type": "cultist",

@@ -25,6 +25,7 @@ var _saved_default: Table
 var _objs: Array[Object] = []
 var _bot_script: GDScript
 var _main_script: GDScript
+var _one_cfg: GameConfig
 
 
 func before_test() -> void:
@@ -67,6 +68,18 @@ func _fresh() -> GameConfig:
 	var r := ConfigLoader.load_dir("res://data")
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return r.config
+
+
+## LT-198: res://data on the one-front lab map (one_front_in, route-less waves), loaded once
+## per suite: build_first counts towers in all there, not per front as on the shipped
+## two-front map (LT-205).
+func _one() -> GameConfig:
+	if _one_cfg == null:
+		var r := load_edited(func(dir: String) -> void: one_front_in(dir))
+		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+		assert_bool(r.config.map.two_front).is_false()
+		_one_cfg = r.config
+	return _one_cfg
 
 
 func _sim(gold := 0, cfg: GameConfig = null) -> Simulation:
@@ -485,11 +498,12 @@ func test_build_first_from_the_table_decides_when_upgrades_start() -> void:
 	var oil := cfg.economy.oil
 	var topup := maxi(0, cfg.economy.flare.cost_oil - oil.start) * oil.price
 	var gold: int = 2 * cfg.towers[RIFLE].cost + cfg.towers[RIFLE].levels[1].upgrade_cost + topup
-	var two := _sim(gold)
-	_strat(_parse(rows, {"build_first": 2, "flare_min_live": 4}), null, false).act(SimDriver.for_sim(two), "r", 0, {})
+	var one := _one()  # LT-198: build_first in all, not per front
+	var two := _sim(gold, one)
+	_strat(_parse(rows, {"build_first": 2, "flare_min_live": 4}), one, false).act(SimDriver.for_sim(two), "r", 0, {})
 	assert_array(two.state.towers.map(func(x: SimTower) -> int: return x.level)).is_equal([1, 0])
-	var many := _sim(gold)
-	_strat(_parse(rows, {"build_first": 50, "flare_min_live": 4}), null, false).act(SimDriver.for_sim(many), "r", 0, {})
+	var many := _sim(gold, one)
+	_strat(_parse(rows, {"build_first": 50, "flare_min_live": 4}), one, false).act(SimDriver.for_sim(many), "r", 0, {})
 	assert_int(many.state.towers.size()).is_greater_equal(2)
 	for x: SimTower in many.state.towers:
 		assert_int(x.level).is_equal(0)
@@ -618,6 +632,9 @@ func test_bot_strategies_flag_plays_the_file_and_its_tunables() -> void:
 	DirAccess.remove_absolute(path)
 	assert_int(b.get("_test_exit")).override_failure_message(str(b.get("_test_errors"))).is_equal(0)
 	assert_array(b.get("_test_played")).is_equal(["mundane", "probe"])
+	# LT-198: the behaviour part plays the one-front map (build_first in all, not per front).
+	var one := _one()
+	b.set("_cfg", one)
 	var st: Strategies = b.call("_policy")
 	assert_object(st.table).is_not_same(shipped)
 	assert_int(st.table.build_first).is_equal(2)
@@ -627,7 +644,7 @@ func test_bot_strategies_flag_plays_the_file_and_its_tunables() -> void:
 	var oil := cfg.economy.oil
 	var topup := maxi(0, cfg.economy.flare.cost_oil - oil.start) * oil.price
 	var gold: int = 2 * cfg.towers[RIFLE].cost + cfg.towers[RIFLE].levels[1].upgrade_cost + topup
-	var sim := _sim(gold)
+	var sim := _sim(gold, one)
 	st.act(SimDriver.for_sim(sim), "probe", 0, {})
 	assert_array(sim.state.towers.map(func(x: SimTower) -> int: return x.level)).is_equal([1, 0])
 	# Without the flag the same harness plays the shipped table (build_first 5): no upgrade, and
@@ -635,9 +652,10 @@ func test_bot_strategies_flag_plays_the_file_and_its_tunables() -> void:
 	var plain := _run_main(shipped, ["--seeds=1", "--strategies=mundane"])
 	assert_int(plain.get("_test_exit")).is_equal(0)
 	plain.set("_lighthouse", false)
+	plain.set("_cfg", one)
 	var st0: Strategies = plain.call("_policy")
 	assert_object(st0.table).is_same(shipped)
-	var sim0 := _sim(gold)
+	var sim0 := _sim(gold, one)
 	st0.act(SimDriver.for_sim(sim0), "mundane", 0, {})
 	for x: SimTower in sim0.state.towers:
 		assert_int(x.level).is_equal(0)

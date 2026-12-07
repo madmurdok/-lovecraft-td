@@ -1,0 +1,1 @@
+LT-198: `small_s1.waves.json` and every `two_front_s1*.waves.json` were re-exported with `tools/mapgen/export_map.gd` (same arguments) from the two-front `data/waves.json` of 0.24.0, with groups off their enemy's front swapped for equal-HP hybrids, so their numbers no longer match the LT-196/LT-197 reports.

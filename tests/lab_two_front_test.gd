@@ -54,8 +54,12 @@ func _map_config(map_stem: String, waves_stem := "") -> GameConfig:
 	return r.config
 
 
+## LT-198: the shipped data is the two-front map two_front_s1 (map.json byte-identical to the
+## lab's), so the two-front config is res://data itself.
 func _two_front() -> GameConfig:
-	return _map_config("two_front_s1")
+	var cfg := real_config()
+	assert_bool(cfg.map.two_front).is_true()
+	return cfg
 
 
 ## centre_of over fixed towers: CENTRE -> 1, FAR -> 0, anything else -> -1.
@@ -185,11 +189,10 @@ func test_other_events_add_no_front_key() -> void:
 
 
 ## _rift_base: the (unhalved) spawns total of a 1-based wave's rift in the config, read here
-## from the shipped waves file; 0 for a sea wave and out of range.
+## from the shipped waves file (res://data/waves.json); 0 for a sea wave and out of range.
 func test_rift_base_sums_the_config_spawns_of_the_wave() -> void:
 	var b := _bot(_two_front())
-	var raw: Dictionary = JSON.parse_string(
-		FileAccess.get_file_as_string(MAPS + "two_front_s1.waves.json"))
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/waves.json"))
 	var waves: Array = raw["waves"]
 	var land := 0
 	for i in waves.size():
@@ -274,7 +277,7 @@ func test_tower_centre_reads_the_snapshot() -> void:
 # --- 7/8: the gate -----------------------------------------------------------------------------------
 
 ## On a two-front map every RUN has the six keys as ints: all 0 before anything happens, and
-## after wave 1 (land, with a rift) its sites and the config's base of wave 1.
+## after wave 1 (land, with a rift) its sites and the config's base of the waves begun.
 func test_two_front_run_has_the_six_keys() -> void:
 	var cfg := _two_front()
 	var short: Dictionary = _bot(cfg, 30).call("_play", STRAT, 1000)
@@ -286,31 +289,41 @@ func test_two_front_run_has_the_six_keys() -> void:
 	var w1_base := 0
 	for s in cfg.waves.waves[0].rift.spawns:
 		w1_base += s.count
-	# Long enough for wave 1's rift to open (build phase + at_s + open_s), not wave 4's.
+	# Long enough for wave 1's rift to open (build phase + at_s + open_s).
 	var cap := SimTime.TICK_RATE * (int(cfg.waves.build_phase_seconds) + 60)
 	var run: Dictionary = _bot(cfg, cap).call("_play", STRAT, 1000)
 	for key: String in Bot.FRONT_KEYS:
 		assert_int(typeof(run[key])).override_failure_message(key).is_equal(TYPE_INT)
 	assert_int(run["rift_sites"]).is_greater(0)
 	assert_int(run["rift_lit"]).is_between(0, run["rift_sites"])
-	assert_int(run["rift_base"]).is_equal(w1_base)
+	# LT-198: on the shipped waves wave 2 is land too, and the bot may reach it inside the cap,
+	# so the base is the config's sum over the waves begun: through waves_survived (+1 when the
+	# current wave's rift has opened), never less than wave 1's.
+	var begun: int = run["waves_survived"]
+	var sums := [0]
+	for w in cfg.waves.waves:
+		var base := 0
+		if w.rift != null:
+			for s in w.rift.spawns:
+				base += s.count
+		sums.append(sums[-1] + base)
+	assert_int(run["rift_base"]).is_greater_equal(w1_base)
+	assert_array([sums[begun], sums[mini(begun + 1, sums.size() - 1)]]) \
+		.override_failure_message("rift_base %d, waves_survived %d, sums %s" % [run["rift_base"],
+			begun, sums]).contains([run["rift_base"]])
 	assert_int(run["centre_kills"]).is_between(0, run["tower_kills"])
 
 
-## v1 data and the one-front v2 map (lt182) add none of the six keys; their key sets are equal
-## and the two-front run's is theirs plus exactly the six.
+## The one-front v2 map (lt182) adds none of the six keys, and the two-front run's key set is
+## its set plus exactly the six. (LT-198: the v1 data arm is gone; the shipped data is
+## two-front and the v1 map format no longer ships.)
 func test_one_front_runs_have_no_front_key() -> void:
-	var v1: Dictionary = _bot(real_config()).call("_play", STRAT, 1000)
 	var one: Dictionary = _bot(_map_config("small_s1")).call("_play", STRAT, 1000)
 	var two: Dictionary = _bot(_two_front()).call("_play", STRAT, 1000)
 	for key: String in Bot.FRONT_KEYS:
-		assert_bool(v1.has(key)).override_failure_message("v1 " + key).is_false()
 		assert_bool(one.has(key)).override_failure_message("lt182 " + key).is_false()
-	var k1 := v1.keys()
+	var k1 := one.keys()
 	k1.sort()
-	var k2 := one.keys()
-	k2.sort()
-	assert_array(k2).is_equal(k1)
 	var want := k1 + Bot.FRONT_KEYS
 	want.sort()
 	var got := two.keys()
