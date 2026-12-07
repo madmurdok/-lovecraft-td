@@ -196,3 +196,8 @@ for a check: `-- --mute`. The full suite runs once at batch end.
 Out of scope (follow-up, as LT-184 §5): the offset-cell loops (`for y in height: for x in
 width`) in suites that still pass; picker_overlay lines 218-219 is one of them, untouched by
 its failing test.
+
+## 7. Owner decisions (2026-12-07)
+
+- Q1 lab files: "Пересобрать все" - regenerate every `tools/balance/maps/two_front_s1*.waves.json` (and `small_s1.waves.json`) under the fronts rule (shoggoth land only, Deep One sea only: move the shoggoth/Deep One groups to a valid side or remove them, saying which in the commit), so every lab variant loads again. The exporter test checks the regenerated files; the "all from the sea" variant is rebuilt valid, not dropped. Their numbers no longer match the LT-196/197 reports; say so in a one-line note next to them.
+- Q2 HUD: "Починить в LT-198 (Recommended)" - group C fixes P1 in `ui/hud.gd`, control: revert it, ui_polish fails.
