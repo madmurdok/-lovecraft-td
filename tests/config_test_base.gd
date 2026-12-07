@@ -64,21 +64,19 @@ func replace_text(dir: String, file: String, old: String, new: String) -> void:
 ## Loads a fresh copy of the data after `fn.call(dir)` edited it.
 func load_edited(fn: Callable) -> ConfigLoadResult:
 	var dir := make_dir()
-	fn.call(dir)
 	_strip_shipped_routes(dir)
+	fn.call(dir)
 	return ConfigLoader.load_dir(dir)
 
 
-## The shipped waves.json names `entry_N` routes that only the shipped (v2) map has. A test
-## map that is not v2 (its single route is "main") keeps the shipped waves without them.
+## The shipped waves.json names `entry_N` routes (the lab's spread over the shipped map's
+## three entries). A test map is its own, so its copy of the waves starts route-less; a
+## test that wants a route writes it in `fn`.
 func _strip_shipped_routes(dir: String) -> void:
-	var map: Variant = JSON.parse_string(read_file(dir, "map.json"))
-	if not map is Dictionary or map.get("version") == 2:
-		return
 	edit(dir, "waves.json", func(root: Dictionary) -> void:
 		for w: Variant in root.get("waves", []):
 			for g: Variant in w.get("groups", []):
-				if g is Dictionary and str(g.get("route", "")).begins_with("entry_"):
+				if g is Dictionary:
 					g.erase("route"))
 
 
