@@ -42,17 +42,32 @@ func _hex_map() -> MapDef:
 	return m
 
 
+## LT-184: the shipped map is hex now, so the square case is the v1 map that shipped until
+## then (24x14, one hand-drawn path), parsed here as a square map of its own.
+const V1_ROWS := [
+	"~~~~~~~~~~~~~~~~~~~~~~~~",
+	"S#####~~~~~~~~~~~~~~~~~~",
+	".....#.......~~~~~~~~~~~",
+	".....#................~~",
+	".....#............####~~",
+	".....########.....#..#~~",
+	"............#.....#..#~~",
+	"~~~~........#.....#..#~~",
+	"~~~~........#.....#..#~~",
+	"~~~~........#######..#~~",
+	"~~~~~~~~~~~~~~~~~~~~~L~~",
+	"~~~~~~~~~~~~~~~~~~~~~~~~",
+	"~~~~~~~~~~~~~~~~~~~~~~~~",
+	"~~~~~~~~~~~~~~~~~~~~~~~~",
+]
+
+
 func _square_map() -> MapDef:
-	var c := MapDef.new()
-	var m := _config.map
-	c.width = m.width
-	c.height = m.height
-	c.grid = m.grid
-	c.spawn = m.spawn
-	c.lighthouse = m.lighthouse
-	c.path = m.path.duplicate()
-	c._kinds = m._kinds.duplicate()
-	return c
+	var errors: Array[String] = []
+	var m := MapDef.parse_root({"width": 24, "height": 14, "rows": V1_ROWS}, errors)
+	assert_array(errors).is_empty()
+	assert_str(m.grid.kind()).is_equal("square")
+	return m
 
 
 func _area(p: PackedVector2Array) -> float:

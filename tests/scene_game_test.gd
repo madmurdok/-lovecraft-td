@@ -53,11 +53,25 @@ func _click_cell(cell: Vector2i) -> void:
 
 func _buildable_cell() -> Vector2i:
 	var m := _game.sim.state.map
-	for y in m.height:
-		for x in m.width:
-			if m.is_buildable(Vector2i(x, y)):
-				return Vector2i(x, y)
+	for c in m.grid.cells():
+		if m.is_buildable(c):
+			return c
 	return Vector2i(-1, -1)
+
+
+## LT-184: a water cell of the map (the shipped hex map has its water on the right edge)
+## whose centre is on screen, left of the overlay, and picks back to that cell.
+func _water_cell() -> Vector2i:
+	var m := _game.sim.state.map
+	var v := _game.board.view
+	var area := BoardView.play_rect()
+	area.end.x = SidePanel.panel_rect().position.x
+	for c in m.grid.cells():
+		var p := v.cell_to_screen(m.grid.centre(c))
+		if m.kind_at(c) == MapDef.Kind.WATER and area.grow(-8.0).has_point(p) \
+				and v.cell_at_screen(p) == c:
+			return c
+	return BoardView.OFF_BOARD
 
 
 func _cost(def_id: String) -> int:
@@ -143,7 +157,8 @@ func test_clicking_water_closes_open_panels_and_opens_nothing() -> void:
 	await _start_game()
 	await _click_cell(_buildable_cell())
 	assert_bool(_game.picker.visible).is_true()
-	var water := Vector2i(0, 0)
+	var water := _water_cell()
+	assert_vector(Vector2(water)).is_not_equal(Vector2(BoardView.OFF_BOARD))
 	assert_bool(_game.sim.state.map.is_buildable(water)).is_false()
 	await _click_cell(water)
 	assert_bool(_game.picker.visible).is_false()
