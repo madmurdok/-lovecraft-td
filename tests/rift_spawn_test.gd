@@ -61,7 +61,11 @@ func _land(rift_block := {}, extra := {}) -> Dictionary:
 
 func _cfg(waves: Array, barricades := BARR_OFF_FLOOR_2) -> GameConfig:
 	return fcfg(RiftRulesTest.LONG, waves, barricades, func(dir: String) -> void:
-		edit(dir, MAP, func(root: Dictionary) -> void: root["two_front"] = true))
+		edit(dir, MAP, func(root: Dictionary) -> void: root["two_front"] = true)
+		# A rift on a land wave may spawn a deep_one here (a pack type for the tests); the
+		# shipped deep_one is sea-only, and the fronts rule is two_front_waves' subject.
+		edit(dir, ENEMIES, func(root: Dictionary) -> void:
+			root["enemies"]["deep_one"].erase("fronts")))
 
 
 ## Wave 1: a rift of all five POOL sites with types hitting 6, 5 and 1 per site.

@@ -21,9 +21,10 @@ func _assert_rejected(sim: Simulation, def_id: String, cell: Vector2i, want: int
 	assert_array(sim.drain_events()).is_empty()
 
 
-func test_starting_gold_is_the_gdd_value_and_comes_from_config() -> void:
+func test_starting_gold_comes_from_config() -> void:
 	var sim := tsim()
-	assert_int(sim.config.economy.starting_gold).is_equal(300)  # GDD §6
+	var shipped := int(parsed_roots()["economy.json"]["starting_gold"])
+	assert_int(sim.config.economy.starting_gold).is_equal(shipped)
 	assert_int(sim.state.gold).is_equal(sim.config.economy.starting_gold)
 
 

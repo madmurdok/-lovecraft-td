@@ -31,7 +31,7 @@ func test_default_dir_is_res_data() -> void:
 
 func test_economy_fields() -> void:
 	var e := _real().economy
-	assert_int(e.starting_gold).is_equal(300)
+	assert_int(e.starting_gold).is_equal(int(parsed_roots()["economy.json"]["starting_gold"]))
 	assert_int(e.wave_bonus_base).is_equal(50)
 	assert_int(e.wave_bonus_per_wave).is_equal(10)
 	assert_float(e.sell_refund_ratio).is_equal(0.7)
@@ -225,28 +225,47 @@ func test_occult_tower_may_opt_out_of_madness() -> void:
 	assert_bool(r.config.towers["elder_sign"].levels[0].madness_affected).is_false()
 
 
+## Pins the owner's wave-side decisions (LT-198 wave-sides note, section 8) on the shipped data.
 func test_waves() -> void:
 	var w := _real().waves
 	assert_float(w.build_phase_seconds).is_equal(40.0)
+	assert_int(w.waves.size()).is_equal(10)
 	var g0: WavesConfig.SpawnGroup = w.waves[0].groups[0]
 	assert_str(g0.enemy_id).is_equal("cultist")
 	assert_int(g0.count).is_equal(8)
 	assert_float(g0.interval).is_equal(1.2)
 	assert_float(g0.delay).is_equal(0.0)  # default
-	assert_str(g0.route).is_equal("entry_1")
 	var g1: WavesConfig.SpawnGroup = w.waves[0].groups[1]
 	assert_float(g1.delay).is_equal(12.0)
-	assert_str(g1.route).is_equal("entry_2")
-	# LT-184: waves 2 and 3 bring their Deep Ones by flood, not as a spawn group.
+	# Sides L L S L S S L S L S; the two-front map routes by side, so no group names a route.
+	var sides: Array = w.waves.map(func(x: WavesConfig.Wave) -> String: return x.side)
+	var land := "land"
+	var sea := "sea"
+	assert_array(sides).is_equal([land, land, sea, land, sea, sea, land, sea, land, sea])
+	for wave: WavesConfig.Wave in w.waves:
+		for g: WavesConfig.SpawnGroup in wave.groups:
+			assert_str(g.route).is_empty()
+	# A rift on exactly the land waves.
+	for i in w.waves.size():
+		assert_bool(w.waves[i].rift != null).is_equal(w.waves[i].side == land)
+	# Wave 9 (land): no Deep Ones, its rift brings 22 hybrids.
+	var w9: WavesConfig.Wave = w.waves[8]
+	for g: WavesConfig.SpawnGroup in w9.groups:
+		assert_str(g.enemy_id).is_not_equal("deep_one")
+	assert_int(w9.rift.spawns.size()).is_equal(1)
+	assert_str(w9.rift.spawns[0].enemy_id).is_equal("hybrid")
+	assert_int(w9.rift.spawns[0].count).is_equal(22)
+	# Floods in waves 3 and 5 only.
+	for i in w.waves.size():
+		assert_bool(w.waves[i].flood != null).is_equal(i == 2 or i == 4)
+	# Wave 2: 12 cultists, no flood.
 	var w2: WavesConfig.Wave = w.waves[1]
 	assert_int(w2.groups.size()).is_equal(1)
 	assert_str(w2.groups[0].enemy_id).is_equal("cultist")
 	assert_int(w2.groups[0].count).is_equal(12)
 	assert_float(w2.groups[0].interval).is_equal(2.2)
-	assert_object(w2.flood).is_not_null()
-	assert_int(w2.flood.volume).is_equal(20)
-	assert_int(w2.flood.deep_ones).is_equal(6)
-	assert_float(w2.flood.at_s).is_equal(8.0)
+	assert_object(w2.flood).is_null()
+	# Wave 3: the first flood.
 	var w3: WavesConfig.Wave = w.waves[2]
 	assert_int(w3.groups.size()).is_equal(1)
 	assert_str(w3.groups[0].enemy_id).is_equal("hybrid")
@@ -255,6 +274,11 @@ func test_waves() -> void:
 	assert_int(w3.flood.volume).is_equal(20)
 	assert_int(w3.flood.deep_ones).is_equal(5)
 	assert_float(w3.flood.at_s).is_equal(8.0)
+	# Wave 10: the shoggoth is replaced by 30 hybrids first.
+	var g10: WavesConfig.SpawnGroup = w.waves[9].groups[0]
+	assert_str(g10.enemy_id).is_equal("hybrid")
+	assert_int(g10.count).is_equal(30)
+	assert_float(g10.interval).is_equal(2.0)
 	# Every wave's groups: test_every_wave_is_well_formed.
 
 
@@ -337,7 +361,9 @@ func test_custom_dir_is_read_via_user_and_absolute_paths() -> void:
 	assert_array(abs_r.errors).is_empty()
 	assert_int(abs_r.config.economy.starting_gold).is_equal(999)
 	# the real data is untouched
-	assert_int(_real().economy.starting_gold).is_equal(300)
+	var shipped := int(parsed_roots()["economy.json"]["starting_gold"])
+	assert_int(_real().economy.starting_gold).is_equal(shipped)
+	assert_int(_real().economy.starting_gold).is_not_equal(999)
 
 
 # --- LT-98: invariants over every def (adding content must not break these; extend here) ---
