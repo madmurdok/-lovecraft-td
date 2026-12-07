@@ -204,7 +204,7 @@ static func resolve_sides(arg: String, waves: Dictionary) -> PackedStringArray:
 static func auto_sides(waves: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	for w: Variant in waves["waves"]:
-		var sea := w is Dictionary and w.has("flood")
+		var sea: bool = w is Dictionary and w.has("flood")
 		if w is Dictionary and w.get("groups") is Array:
 			for g: Variant in w["groups"]:
 				if g is Dictionary and g.get("type") == "deep_one":
