@@ -282,3 +282,11 @@ armoured, and each that reaches the lighthouse takes 1 of its 20 HP, so 30 hybri
   before; the ending may feel easier.
 - *20 hybrids (two thirds).* Benefit: a middle point. Risk: a nudge the lab cannot check
   either.
+
+## 8. Owner decisions (2026-12-07)
+
+- Q1 map: "Карта с двумя фронтами (Recommended)" - ship two_front_s1 (seed 1) in `data/map.json`.
+- Q2 wave 2: "Убрать затопление (Recommended)" - delete wave 2's flood; the exported default rift stays (3 hybrids).
+- Q3 wave 9: "Суша, +3 из разломов (Recommended)" - side table L L S L S S L S L S; Deep One group removed, wave 9 rift 19 -> 22.
+- Q4 wave 10: "30 гибридов (Recommended)" - shoggoth group becomes `{"type": "hybrid", "count": 30, "interval": 2}`.
+- Starting gold 600 stays provisional until the lab (§6.1) confirms it; the owner picks the shipped number.
