@@ -1,7 +1,9 @@
 # LT-210: The spit map (oval headland, heights, flood as a sea level, saved maps)
 
 Design note (LT-210/S1), docs only. Branch `docs/LT-210-spit-map-design` from `release-0.25.0`
-(cb1a178). Status: **ready for owner review**; questions in §12. No production code changes here.
+(cb1a178). Status: **ready for owner review**; questions in §12, owner decisions in §15. No
+production code changes here. Revised 2026-12-07 for the owner's map rules (§15 D2): a 4-cell
+lighthouse, one path per side, two rings of rock for day-built rooms (§5).
 
 Owner vision (2026-12-07, after seeing the shipped `two_front_s1` map): the lighthouse stands on
 a rocky spit reaching into the sea. West: paths between rocks lead to the town of Innsmouth (the
@@ -42,9 +44,10 @@ LT-128 (b2 view), LT-153 (brushwork). Parallel notes: LT-211 (rooms), LT-217 (li
 
 ### 1.1 Shape
 
-The sketch below is computed from the §1.1-§3.1 formulas (no jitter) (L fixed at (28, 8);
-digits = ground level, §3; `^` spine; `G` gates; `r`/`o` reserved footprint cells; `#` the
-two approach cells). The channel/island mesh is not drawn: it is generated inside this outline.
+The sketch below is computed from the §1.1-§3.1 formulas (no jitter): digits = ground level
+(§3); `^` spine; `L` the 4 lighthouse cells; `=` the rock band (rooms only, §5); `#` the two
+paths through the band. The channel/island mesh is not drawn: it is generated inside this
+outline.
 
 ```
    000000000011111111112222222222333333333344444444445555555
@@ -54,13 +57,13 @@ two approach cells). The channel/island mesh is not drawn: it is generated insid
  2 4444444444444444444444444444^44443333322~~~~~~~~~~~~~~~~~
  3  4444444444444444444444444444^4444333332222211~~~~~~~~~~~~
  4 4444444444444444444444444444^44443333322222111110~~~~~~~~
- 5  4444444444444444444444444444^4444333332222211111000~~~~~~
- 6 444444444444444444444444444oo4444333332222211111000000~~~
- 7  44444444444444444444444444orr4444333332222211111000000~~
- 8 44444444444444444444444444#GLG#443333322222111110000000~~
- 9  44444444444444444444444444orr44443333322222111110000000~~
-10 444444444444444444444444444oo44443333322222111110000000~~
-11  4444444444444444444444444444^444433333222221111100000~~~~
+ 5  444444444444444444444444444===444333332222211111000~~~~~~
+ 6 444444444444444444444444444====44333332222211111000000~~~
+ 7  44444444444444444444444444==L==44333332222211111000000~~~
+ 8 44444444444444444444444444##LL##43333322222111110000000~~
+ 9  44444444444444444444444444==L==443333322222111110000000~~
+10 444444444444444444444444444====443333322222111110000000~~
+11  444444444444444444444444444===44433333222221111100000~~~~
 12 4444444444444444444444444444^44443333322222111110000~~~~~
 13  4444444444444444444444444444^44443333322222111110~~~~~~~~
 14 4444444444444444444444444444^4444333332222211~~~~~~~~~~~~
@@ -68,7 +71,6 @@ two approach cells). The channel/island mesh is not drawn: it is generated insid
 16 ~~~~~~4444444444444444444444^44~~~~~~~~~~~~~~~~~~~~~~~~~~
 17  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ```
-
 - **Size**: stays 57 x 18 (LT-168 Q1); the oval holds 748 land cells against 844 today (-11%)
   before drowning (§1.4). See Q5 for a larger board.
 - **Outline**: an ellipse centred west of L, cut by the west edge. Centre `(cx, cy) = (18, 8.5)`,
@@ -76,25 +78,26 @@ two approach cells). The channel/island mesh is not drawn: it is generated insid
   (hex centres). A cell is land when `((x + odd/2 - cx) / a)^2 + ((y - cy) / b)^2 <= 1` after
   the §1.2 jitter. The west edge (column 0) is land on rows 2-15 (14 rows: Innsmouth); north and
   south coasts are sea everywhere; the tip ends near column 55.
-- **Lighthouse**: fixed at text **(28, 8)** (centre column, the even row nearest the middle), no
-  longer drawn. A fixed L makes the footprint cells (§5) the same on every map.
+- **Lighthouse**: 4 fixed cells, a diamond (§5): (28, 7), (28, 8), (29, 8), (28, 9), no longer
+  drawn. Fixed cells make the footprint (§5) the same on every map.
 - **Spine** (LT-168 §1.1): column 28 stays non-walkable, so the land and sea networks still meet
-  only at L. Change: the four spine cells next to L (rows 6, 7, 9, 10) are BUILDABLE footprint
-  cells instead of ROCK (§5); BUILDABLE is not walkable, so the separation holds.
+  only at the lighthouse. Around the lighthouse the spine is part of the rock band (§5), also
+  non-walkable, so the separation holds.
 
 ### 1.2 Generator steps (preset `spit()` in `MapGenParams`)
 
 LT-168 §1.4 with these changes, in draw order:
 
-1. Grid all ISLAND; spine ROCK; L at the fixed cell; footprint (§5) written (gates PATH, reserved
-   cells BUILDABLE). No L-row draw.
+1. Grid all ISLAND; spine ROCK; the 4 lighthouse cells, the rock band (ROCK) and the two band
+   paths (PATH) written from the fixed footprint (§5). No L-row draw.
 2. **Oval** replaces the east sea band and `_coast`: per text row `y` one east-end jitter
    `randi_range(-oval_jitter, oval_jitter)` (default 1, added to `a` for that row), then per text
    column `x >= 1` one north and one south jitter (added to `b`); cells outside become SEA.
    All draws unconditional (one per row, two per column), so the RNG sequence does not depend
    on the shape keys.
 3-6. Seeds, regions, mesh, jetties, fit, keep per side, thin, prune: unchanged code on the land.
-   `_jetties` starts from the two gates instead of L (the jetty must leave L through a gate).
+   `_jetties` starts from the outer path cells (26, 8) and (31, 8) instead of L: the band is
+   ROCK, so the only way the mesh can reach the lighthouse is through those two paths.
 7. Terminals: land entries as today (column 0, not next to SEA). Sea entries: a mesh cell next
    to SEA with `x >= Lx + sea_entry_from` (default 14: the descending tip, so no sea entry sits
    on the north/south coast beside the lighthouse), banded over rows as today.
@@ -102,8 +105,8 @@ LT-168 §1.4 with these changes, in draw order:
 11. **Heights** (§3) replace `_sink`: ground levels are computed; every ISLAND component whose
    cells are all at level 0 becomes SEA (the tip frays into drowned rocks, the old "sinking chain"
    without a random draw).
-12. `_c7` with `c7_l_cover = 0` on this preset (the footprint, not ROCK, surrounds L), then the
-   checks of §6.
+12. `_c7` with `c7_l_cover = 0` on this preset (the band already surrounds the lighthouse), then
+   the checks of §6.
 
 The output is a **candidate**, not a game map (§2): the owner tunes and approves it.
 
@@ -176,18 +179,20 @@ edit cannot leave a stale copy.
 | `version` | 3 | |
 | `width`, `height`, `grid` | int, int, `"hex"` | as v2 |
 | `two_front` | bool | as v2 |
-| `rows` | `height` strings | terrain kinds as v2: `.` `#` `~` `^` `S` `L` |
+| `rows` | `height` strings | terrain kinds as v2: `.` `#` `~` `^` `S`, and `L` on all 4 lighthouse cells |
 | `heights` | `height` strings of digits `0-9` | ground level per cell (§3); `~` cells must be `0` |
-| `footprint` | object | `{"gates": [[x, y], ...], "reserved": [[x, y], ...]}` text coords, §5 |
+| `footprint` | object | `{"lighthouse": [4 cells], "paths": [[x, y], ...], "band": [[x, y], ...]}` text coords, §5 (written out so a reader sees it; the loader checks it against the fixed rule) |
 | `rift_cells` | array of `[x, y]`, optional | hand-placed rift candidates; absent = today's band rule (LT-192) |
 | `islands` | absent | island ids are derived (§9.1), not stored |
 
 - Loader (`MapDef.parse`): v1/v2 parse as today; v3 needs `heights` (same size as `rows`, digits,
-  `~` at 0, `max - min <= 9`), and `footprint` (gates are PATH neighbours of L, reserved cells are
-  BUILDABLE, within 2 of L). `rift_cells` must be land PATH cells on the land side.
-- `MapDef.height_at(c) -> int` (0 on v1/v2), `MapDef.max_height()`, `MapDef.reserved_cells()`,
-  `MapDef.gates()`. Routes still come from the field (LT-172); `rift_cells` replaces the band only
-  when present.
+  `~` at 0, `max - min <= 9`), and `footprint` equal to the §5 rule (4 `L` cells in the diamond,
+  band = every cell within 2 of them minus the paths, all `^`; one path cell pair per side, `#`).
+  `rift_cells` must be land PATH cells on the land side, outside the band.
+- `MapDef.height_at(c) -> int` (0 on v1/v2), `MapDef.max_height()`, `MapDef.lighthouse_cells()`
+  (1 cell on v1/v2), `MapDef.lighthouse_centre()` (a board point), `MapDef.band_cells()`,
+  `MapDef.band_paths()`. Routes still come from the field (LT-172), now with 4 goal cells (§5.3);
+  `rift_cells` replaces the rift band only when present.
 - Waves keep living in `data/waves.json` (one file per game, not per map). A map whose waves need
   different numbers is a lab variant first; if the owner later ships several maps, a
   `maps/<name>/waves.json` override is the natural extension (not proposed now).
@@ -237,7 +242,7 @@ change (heights of islands away from routes, art) needs no lab run.
 
 - Each cell has an integer **ground level** 0..`TOP` (default `TOP = 4`). It is the level of the
   passage floor; an ISLAND or ROCK cell stands its usual terrace above its ground (§3.3).
-- **West of the spine, the spine, L and the footprint: `TOP`** (the Innsmouth headland is a
+- **West of the spine, the spine, the lighthouse and the rock band: `TOP`** (the Innsmouth headland is a
   plateau; its north/south coasts are cliffs).
 - **East of the spine: a ramp along x.** `level(x) = TOP` for `x <= Lx + ramp_flat` (default 4),
   then one level lower every `ramp_step` columns (default 5): with the defaults, columns 29-32 are
@@ -297,8 +302,10 @@ A wave's flood block names a **sea level** instead of a volume:
   flooded (LT-18 §6.1). The old `water_extra` cost has no meaning without a volume and is not used
   by level floods.
 - **Pockets**: capacity is a volume idea; level floods ignore it.
-- **Floor and the footprint**: unchanged floor (6 route cells), so gates, ring and the cells next
-  to L never flood. Reserved cells are BUILDABLE and never flood anyway.
+- **Floor and the rock band** (decided, no question): the band is ROCK, which never floods
+  (LT-18 Q5 (a)); the two path cells per side are inside the floor (6 route cells from the
+  lighthouse) and never flood either. So no water ever enters the band. The floor is measured
+  from the 4 lighthouse cells (§5.3).
 - **Backward compatibility**: `volume` stays valid (old maps, golden fixtures, flood tests).
   A block has exactly one of `volume` / `level`; `level` needs a v3 map with heights and `1 <=
   level <= max_height() - 1` (load errors otherwise).
@@ -323,7 +330,7 @@ measures and the owner picks (§8).
   barricade "dam" effect shows live as the sheet stops at it.
 - **Wave card / HUD**: "Flood: the sea rises N steps" instead of no number (one string).
 - **Tide gauge** (optional art): a post with notches 1..`TOP` on the east flank near the east
-  gate, the forecast notch lit. Presentation only.
+  path, the forecast notch lit. Presentation only.
 
 ### 4.4 The look during the wave (b2 3D view)
 
@@ -340,67 +347,104 @@ measures and the owner picks (§8).
 
 ## 5. Lighthouse footprint and anchors (final cell list)
 
-Shared default (common brief): the radius-1 ring reserved, off-route, unflooded; radius-2 west
-half optional. **Finding** (also LT-211's): an enemy must stand on a ring cell to reach L (hex:
-L's only neighbours are the ring), so the whole ring cannot be off-route. Proposal: two **gates**
-are the only ring cells enemies use; everything else around L is reserved.
+**Cell shape for LT-217 (and LT-211): the lighthouse is the 4-cell diamond (28, 7), (28, 8),
+(29, 8), (28, 9)** (text x, y; odd-r rows). Board centre of the building: (28.5, 8) in text
+columns, i.e. the shared corner of (28, 8) and (29, 8) halfway between (28, 7) and (28, 9). The
+diamond's long axis runs north-south (two cells tall at the tips, two wide in the middle row).
 
-L = text **(28, 8)** (axial (24, 8)). Ring (distance 1) and the distance-2 cells:
+Owner rule (§15 D2): the lighthouse takes 4 cells; one path reaches it from each side; the
+2 nearest rings of hexes around it are rock where only day-built rooms can stand. This replaces
+the common brief's default (radius-1 ring reserved, radius-2 west half optional) and the
+"two gates" proposal of the first draft.
 
-| cell (text x, y) | ring | role | kind | height | enemies | flood |
-|---|---|---|---|---|---|---|
-| (27, 8) | 1 | **West gate**: last cell of every land route | PATH | TOP | yes | never (floor) |
-| (29, 8) | 1 | **East gate**: last cell of every sea route | PATH | TOP | yes | never (floor) |
-| (28, 7) | 1 | **N1**, reserved (spine, LT-211's north room) | BUILDABLE | TOP | no | never |
-| (28, 9) | 1 | **S1**, reserved (spine, LT-211's south room) | BUILDABLE | TOP | no | never |
-| (27, 7) | 1 | **NW1**, reserved (rooms first) | BUILDABLE | TOP | no | never |
-| (27, 9) | 1 | **SW1**, reserved (rooms first) | BUILDABLE | TOP | no | never |
-| (28, 6) | 2 | **N2**, reserved, optional (spine) | BUILDABLE | TOP | no | never |
-| (28, 10) | 2 | **S2**, reserved, optional (spine) | BUILDABLE | TOP | no | never |
-| (27, 6) | 2 | **NW2**, reserved, optional (landward) | BUILDABLE | TOP | no | never |
-| (26, 7) | 2 | **W2n**, reserved, optional (landward) | BUILDABLE | TOP | no | never |
-| (26, 9) | 2 | **W2s**, reserved, optional (landward) | BUILDABLE | TOP | no | never |
-| (27, 10) | 2 | **SW2**, reserved, optional (landward) | BUILDABLE | TOP | no | never |
-| (26, 8) | 2 | west approach: the only way into the west gate | PATH | TOP | yes | never |
-| (30, 8) | 2 | east approach (one of the east gate's ways in) | PATH | TOP | yes | never |
-| (29, 6), (29, 7), (29, 9), (29, 10) | 2 | ordinary sea-side terrain (not reserved) | generated | TOP | maybe | never (floor) |
+### 5.1 The cells
 
-- **Enemies reach L only through the two gates.** The west gate's other neighbours are reserved,
-  so every land route ends `(26, 8) -> (27, 8) -> L`; sea routes end `... -> (29, 8) -> L` and may
-  enter the east gate from (30, 8), (29, 7) or (29, 9).
-- **Spine N/S of L stays buildable for rooms** (LT-211's N1/S1, N2/S2), as LT-211 asked. The rest
-  of column 28 stays ROCK; BUILDABLE is not walkable, so "the networks meet only at L" holds.
-- Reserved = 4 ring cells + 6 distance-2 cells. Whether a tower may stand on a reserved cell
-  while no room uses it is LT-211's call (this note only keeps them free of routes, floods and
-  blocking terrain). The bot and the chokepoint metric treat them as not buildable for towers
-  until LT-211 says otherwise.
-- LT-217 owns the 3D anchor points; the anchors face N1, S1, NW1, SW1 (ring) and N2, S2 (outer).
-  The gates face due west and due east; a room drawn on the building's west/east face would sit
-  over a road.
-- Stored in the map file (`footprint`, §2.3), checked on load, the same on every map (L fixed).
+```
+ 5  ===          x: 27 28 29          (odd rows drawn shifted half a cell right)
+ 6 ====             27 28 29 30
+ 7  ==L==           26 27 28 29 30
+ 8 ##LL##           26 27 28 29 30 31
+ 9  ==L==           26 27 28 29 30
+10 ====             27 28 29 30
+11  ===             27 28 29
+```
+
+| group | cells (text x, y) | count | kind | height | towers | rooms | enemies | flood |
+|---|---|---|---|---|---|---|---|---|
+| lighthouse | (28, 7), (28, 8), (29, 8), (28, 9) | 4 | `L` | TOP | no | inside (LT-211) | arrive here | never |
+| west path | (26, 8) -> (27, 8) | 2 | PATH | TOP | no | no | every land route | never (floor) |
+| east path | (31, 8) -> (30, 8) | 2 | PATH | TOP | no | no | every sea route | never (floor) |
+| band ring 1 | (28, 6), (29, 6), (27, 7), (29, 7), (27, 9), (29, 9), (28, 10), (29, 10) | 8 | ROCK | TOP | no | yes, by day | no | never |
+| band ring 2 | (27, 5), (28, 5), (29, 5), (27, 6), (30, 6), (26, 7), (30, 7), (26, 9), (30, 9), (27, 10), (30, 10), (27, 11), (28, 11), (29, 11) | 14 | ROCK | TOP | no | yes, by day | no | never |
+
+Ring 1 = the 10 cells at hex distance 1 from the building, ring 2 = the 16 at distance 2; the 4
+path cells are taken out of them (2 per ring), leaving **22 room cells**.
+
+### 5.2 Rules (generator constraint and load-time validation)
+
+- **R1 shape**: exactly the 4 cells above are `L`; the anchor `map.lighthouse` (kept for v1/v2 code
+  paths) is (28, 8).
+- **R2 band**: every cell within hex distance 2 of a lighthouse cell, except the 4 path cells, is
+  ROCK at height TOP. Nothing else may be written there (no channel, island, water, entry).
+- **R3 one path per side**: (27, 8) and (26, 8) are PATH; (30, 8) and (31, 8) are PATH. They are
+  the only walkable cells within distance 2 of the lighthouse, so every land route ends
+  `(26, 8) -> (27, 8) -> (28, 8)` and every sea route `(31, 8) -> (30, 8) -> (29, 8)`.
+- **R4 sides**: "each side" read as the two fronts: west (land) and east (sea). The north and
+  south of the band touch only ROCK and land, never a route. If the owner meant four sides
+  (north and south paths too), see Q4.
+- **R5 rooms only**: band cells hold rooms built by day (LT-211 owns which room goes where); a
+  tower command on a band cell is refused (it is ROCK already, so today's rule refuses it).
+- Checked by the generator (step 1 writes it, C12 re-checks it after every step that writes
+  terrain) and by `MapDef.parse` / `check_map` on every saved map.
+
+### 5.3 What a 4-cell lighthouse changes in the sim
+
+`map.lighthouse` is one cell today, read in 36 places in 19 files (route fields, floor, rifts,
+light, barricades, the view). Proposal (task T4):
+
+- **Route fields have 4 goal cells** (`WalkField.over` takes a goal set): an enemy arrives when it
+  steps into any lighthouse cell. On this map that is (28, 8) from the west, (29, 8) from the east.
+  The floor and the rift band are route costs, so they are measured from the building with no
+  further change.
+- **Distances "from the lighthouse"** (beam reach, light, centre metrics) use
+  `lighthouse_centre()` (28.5, 8); the beam's reach is re-checked in the lab (half a cell east).
+- v1/v2 maps have one lighthouse cell, so the goal set has one element and golden runs stay
+  byte-identical.
+
+### 5.4 Anchors (for LT-217)
+
+The building's outer edges face the 8 band ring-1 cells; LT-217 places room attachment points on
+the faces toward them (north: (28, 6), (29, 6); south: (28, 10), (29, 10); north-west (27, 7),
+south-west (27, 9), north-east (29, 7), south-east (29, 9)). The west face of (28, 8) and the east
+face of (29, 8) are doors onto the paths: no room there.
 
 ## 6. Routes and the chokepoint metric
 
-- **Routes**: one reverse field from L, as today; the fixed gates make every land route share its
-  last 2 cells and every sea route its last 1-2. Route lengths: land ~28 columns as today; sea
+- **Routes**: one reverse field from the 4 lighthouse cells (§5.3); the band makes every land
+  route end with (26, 8), (27, 8) and every sea route with (31, 8), (30, 8): one shared last
+  stretch per side, which is the natural final chokepoint. Route lengths: land ~28 columns as today; sea
   routes start at `x >= 42` (the tip) instead of ~54, so they are shorter (C4 `lmin = 20` may
   reject more seeds; the generator measure task reports the reject rate per check).
-- **C1-C9**: unchanged in rule; the reserved cells are excluded from the buildable counts (K of
-  C1, exposure, centre overlap) so the metric does not count room cells as tower cells.
+- **C1-C9**: unchanged in rule. The band is ROCK, so it is already out of the buildable counts
+  (K of C1, exposure, centre overlap). Expect the centre overlap (tower cells near both trunks) to
+  fall sharply: the nearest tower cells are now 3 steps from the building.
 - **C10 flood room (new)**: for each level `1..TOP-1`, the flooded set (no barricades) on the
   sea side is not empty and its nearest cell is at route cost `>= floor_cells + c10_margin`
   (default 2) from L; reported per level with its count.
 - **C11 slope (new)**: neighbour ground levels differ by at most 1 on walkable cells; every SEA
-  cell is level 0; west of the spine, the spine and the footprint are at `TOP`.
-- **C12 footprint (new)**: gates are PATH, reserved cells BUILDABLE, no route uses a reserved
-  cell, the west approach (26, 8) is PATH.
+  cell is level 0; west of the spine, the spine, the lighthouse and the band are at `TOP`.
+- **C12 footprint (new)**: rules R1-R3 of §5.2 (4 `L` cells, band all ROCK, exactly the 4 path
+  cells walkable within 2 of the lighthouse, each side's routes ending through its pair).
 - Report (`mapgen_report.gd`, `check_map.gd`): the flood table and C10-C12 lines; the viewer draws
   levels as contour shading and the footprint.
 
 ## 7. Bot
 
-- `bot_placement.gd`: skip reserved cells (until LT-211 rules otherwise). No other change: the
-  bot ignores floods today and the look-ahead over sides (LT-204) is map-independent.
+- `bot_placement.gd`: no change for the band (ROCK is never a tower candidate). Its scores read
+  distances to the lighthouse cell; with 4 cells they use the goal set / centre (T4). The bot
+  ignores floods today and the look-ahead over sides (LT-204) is map-independent.
+- LT-211 decisions (the run starts with 4 towers, the day has no timer) touch the bot and lab
+  setup, not the map; the lab arms of §8 run with whatever LT-211 ships at that time.
 - Rifts: unchanged (band from the dawn field; `rift_cells` when the map has them).
 
 ## 8. Balance lab re-measure
@@ -433,8 +477,8 @@ the contract.
 
 ### 9.1 Island outlines (generator / check_map output)
 
-- **Island** = a connected component of BUILDABLE cells (by touch, as `_land_components`),
-  reserved cells excluded. **Id** = `isl_<x>_<y>`, the text coords of its lowest-`grid.index`
+- **Island** = a connected component of BUILDABLE cells (by touch, as `_land_components`); the
+  rock band is ROCK, so it is never part of an island (it gets its own look from LT-217/LT-211). **Id** = `isl_<x>_<y>`, the text coords of its lowest-`grid.index`
   cell: stable while that island keeps that cell.
 - `map_art/islands.svg`: one `<path id="isl_x_y" data-hash="<sha1 of the sorted cell list>"
   data-level="<ground level>">` per island, the union outline of its `CellLook` polygons, in board
@@ -472,7 +516,8 @@ shipped-map references, not a run):
 
 | suite | why it moves | when |
 |---|---|---|
-| `map_def_test` | v3 keys, footprint checks, `height_at`; shipped-map pins | T2 / promote |
+| `map_def_test` | v3 keys, footprint checks, `height_at`, 4 lighthouse cells; shipped-map pins | T2 / T4 / promote |
+| suites that read `map.lighthouse` as one cell (route, light, rift, barricade, board, `lighthouse_panel`) | goal set and centre; on v1/v2 fixtures nothing moves | T4 |
 | `config_valid_test` (14 shipped refs) | shipped `waves.json` floods become `level` | promote |
 | `flood_rules_test`, `flood_sim_test`, `flood_test_base`, `flood_config_test` | new level rule and its errors (old `volume` tests stay) | T3 |
 | `flood_layer_test` | water fill moves to the 3D surface | V2 |
@@ -532,16 +577,18 @@ extra water. With a sea level there is no "amount" of water.
 - *Barricades do not affect water.* Benefit: floods stay as strong as designed. Risk: barricades
   lose their flood role from LT-176.
 
-**Q4. The space around the lighthouse.** Enemies must step onto one of the 6 cells touching the
-lighthouse to attack it, so not all 6 can be free for rooms.
-- *2 road "gates" (west for land, east for sea), 4 touching cells + 6 cells one step further
-  reserved for rooms (Recommended).* Includes the cells straight north and south of the
-  lighthouse that the rooms note asked for. Benefit: rooms have up to 10 cells that never see an
-  enemy or water; every map has the same layout. Risk: enemies always arrive from due west and due
-  east, so the last stretch to the lighthouse is predictable; 10 cells near the centre are not
-  available for towers (if the rooms note forbids towers there).
-- *Same gates, reserve only the 4 touching cells.* Benefit: 6 more strong tower cells next to the
-  lighthouse. Risk: less room for rooms; later rooms cannot grow outward.
+**Q4. "One path to the lighthouse from each side": two sides or four?** You decided the
+lighthouse takes 4 cells, with two rings of rock around it for rooms and one path from each side.
+The map has two fronts: land enemies come from the west, sea enemies from the east, and the
+north and south of the lighthouse are rocky land with no enemy entrances.
+- *Two paths, west and east (Recommended).* Each path is 2 cells through the rock (e.g. land
+  enemies always arrive by (26, 8) -> (27, 8)). Benefit: 22 rock cells left for rooms; each front
+  has one clear last chokepoint to defend. Risk: the final approach is the same every night, so
+  it can feel predictable.
+- *Four paths: also north and south.* Benefit: enemies could arrive from four directions. Risk:
+  the north and south have no enemy entrances, so those paths would need new roads from the
+  fronts around the lighthouse (longer, more crossing routes), and the rock for rooms drops to
+  18 cells.
 
 **Q5. Map size.** The oval loses about 11% of land against today's rectangle (748 vs 844 cells,
 before the eastern tip drowns), so fewer tower spots.
@@ -566,16 +613,21 @@ Change (file: function, current lines):
   `sea_entry_from`, `height_top`, `ramp_flat`, `ramp_step`, `c10_margin`), `KEYS`, new `spit()`
   next to `two_front()` (104-109).
 - `sim/mapgen/map_generator.gd`: `attempt` (89-155: branch steps 1, 2, 11, 12), `_spine`
-  (192-207: fixed L + footprint), `_coast` (210-225: replaced by `_oval` on `spit`), `_jetties`
-  (231-271: start at gates), `_terminals_two` (275-352: `sea_entry_from`), `_sink` (385-407:
-  replaced by `_heights` on `spit`), `_c7` (158-188: skip reserved cells).
+  (192-207: fixed 4-cell lighthouse + band + paths), `_coast` (210-225: replaced by `_oval` on
+  `spit`), `_jetties` (231-271: start at the outer path cells), `_terminals_two` (275-352: `sea_entry_from`), `_sink` (385-407:
+  replaced by `_heights` on `spit`), `_c7` (158-188: `c7_l_cover` 0 on `spit`).
 - `sim/mapgen/gen_map.gd`: `levels` array, `to_map_dict` (120-128: v3 keys), `canonical` (157-161:
   heights appended only when the preset has them, so old digests stay), `from_rows` (58-84).
 - `sim/mapgen/chokepoint_metric.gd`: `evaluate` (56-147: C10-C12), `disc`/`exposure` (243-292:
-  reserved cells not buildable).
+  centre from `lighthouse_centre`).
 - `sim/defs/map_def.gd`: `FIELDS`, `MAX_VERSION` (28-31), `parse` (73-100), `_read_rows`
-  (102-150), `_check_spine` (207-220: footprint cells allowed), new `height_at`, `max_height`,
-  `gates`, `reserved_cells`.
+  (102-150: several `L`), `_check_spine` (207-220: band), `_derive_path` (239-288: goal set), new
+  `height_at`, `max_height`, `lighthouse_cells`, `lighthouse_centre`, `band_cells`, `band_paths`.
+- `sim/grid/walk_field.gd`: `over` (24: a goal set instead of one goal); its callers in
+  `route_field.gd`, `field_route_provider.gd`, `barricade_system.gd`, `flood_system.gd`,
+  `rift_rules.gd`. Distance-from-L sites (`light_system.gd`, `scenes/lighting.gd`,
+  `figure_light.gd`, `fx_layer.gd`, `overlay_layer.gd`, `ui/lighthouse_panel.gd`, `scenes/board.gd`,
+  `scenes/game.gd`, `tools/bot_runs.gd`): read `lighthouse_centre()` / `lighthouse_cells()`.
 - `sim/defs/waves_config.gd`: class `Flood` (from line 87: `level` xor `volume`, range check against the
   map in `sim/config.gd`).
 - `sim/rules/flood_rules.gd`: new `level_mask(map, mask, level, barricades, dam_levels)`;
@@ -591,7 +643,7 @@ Change (file: function, current lines):
   off, tide line on.
 - `tools/mapgen/export_map.gd`: `_main` (38-148: `spit` preset, writes `map_art/islands.svg`);
   new `tools/mapgen/check_map.gd`, `tools/mapgen/promote_map.gd`; `tools/proto/map_viewer.gd`
-  `--map` mode; `tools/bot/bot_placement.gd` (skip reserved); `tools/balance/balance.py`
+  `--map` mode; `tools/bot/bot_placement.gd` (lighthouse goal set); `tools/balance/balance.py`
   (`files` from `maps/`).
 
 Read for context: `map_generator.gd:_land_components` (1881-1903), `_spawn_edge` (410-424),
@@ -600,15 +652,16 @@ Read for context: `map_generator.gd:_land_components` (1881-1903), `_spawn_edge`
 
 ## 14. Implementation tasks (one kind of work each, one exit criterion each)
 
-Order: S0 -> T1 -> T2 -> (T3, V1) -> M1 -> A (owner approves a map) -> P -> L -> V2/V3 -> X.
+Order: S0 -> T1 -> T2 -> (T3, T4, V1) -> M1 -> A (owner approves a map) -> P -> L -> V2/V3 -> X.
 
 | id | kind | task | exit criterion |
 |---|---|---|---|
 | S0 | code | Saved-map library: `maps/`, move `two_front_s1`/`small_s1` in, `current.txt`, `promote_map.gd`, `balance.py` `files` from `maps/` | `promote_map --name two_front_s1` leaves `data/map.json` byte-identical and a test pins it to `maps/current.txt`'s file |
-| T1 | code | Generator `spit` preset: oval, fixed L + footprint, gate jetties, sea entries on the tip, `_heights`, drowning by level, C10-C12 | 20 seeds generate within the attempt cap; every output passes C11/C12; old presets' digests unchanged |
-| T2 | code | Map format v3 (`heights`, `footprint`, `rift_cells`) in `MapDef` + `GenMap.to_map_dict`, `check_map.gd` | `check_map` exits 0 on a T1 candidate and 1 on each of 5 hand-broken copies (bad height, cliff, gate not PATH, route through a reserved cell, flood in the floor) |
+| T1 | code | Generator `spit` preset: oval, fixed 4-cell lighthouse + rock band + 2 paths, jetties from the paths, sea entries on the tip, `_heights`, drowning by level, C10-C12 | 20 seeds generate within the attempt cap; every output passes C11/C12; old presets' digests unchanged |
+| T2 | code | Map format v3 (`heights`, `footprint`, `rift_cells`) in `MapDef` + `GenMap.to_map_dict`, `check_map.gd` | `check_map` exits 0 on a T1 candidate and 1 on each of 5 hand-broken copies (bad height, cliff, a band cell made PATH, a third path into the band, a lighthouse cell moved) |
+| T4 | code | 4-cell lighthouse in the sim: goal-set route fields, `lighthouse_centre` at the distance sites, several `L` in v3 maps | on a fixture with the §5 diamond, land enemies arrive at (28, 8) and sea enemies at (29, 8), and the golden replay/trace stay byte-identical |
 | T3 | code | Flood `level` block, level mask, barricade dam, snapshot `flood_level` | a level-2 flood on a fixture map floods exactly the hand-listed cells, and a barricade on a level-1 lane keeps the cells behind it dry |
-| T3t | tests | Tests for T1-T3 with 6-8 controls (drop the slope clamp; drop the gate start; ignore heights in the mask; dam off; wrong `canonical` for old presets; `level` accepted on a v2 map) | every control fails its named test in a throwaway worktree |
+| T3t | tests | Tests for T1-T3 with 6-8 controls (drop the slope clamp; jetties from L instead of the paths; ignore heights in the mask; dam off; wrong `canonical` for old presets; `level` accepted on a v2 map) | every control fails its named test in a throwaway worktree |
 | V1 | code | Heights in the b2 view: `height_at`, per-map LEVELS, walls on passage steps, camera fit | picking hits the right cell on all levels (test) and the LT-128 §6 far-row tap check passes at top 0.62 (screenshot `-- --mute` in `docs/design/LT-210/`) |
 | V2 | code | `WaterSurface` rising sea + tide line + HUD "sea rises N" | in a `-- --mute` run of a level-2 wave, screenshots at forecast, mid-rise and peak show water over exactly the forecast cells |
 | V3 | code | Island outlines SVG (`map_art/islands.svg`) + optional painted tops with hash fallback | with a dummy `island_<id>.png` the island top shows it; after editing that island the procedural look returns and `check_map` warns |
@@ -618,3 +671,16 @@ Order: S0 -> T1 -> T2 -> (T3, V1) -> M1 -> A (owner approves a map) -> P -> L ->
 | L | lab | Arms A0-A6 (§8), proposal of gold and flood levels | a results note with the A0-A6 table and a gold/level proposal; the owner picks |
 | X | art | Innsmouth backdrop strip west of column 0 | visible in a `-- --mute` screenshot at zoom 1 without covering any cell |
 | BRU | brushwork (other project) | Island tile mode per §9.3 | given `islands.svg`, writes `island_<id>.png` + `.json` that V3 accepts |
+
+## 15. Owner decisions
+
+- **D1 (2026-12-07), saved maps**, verbatim: "Мы будем делать готовые карты и тюнинговать и
+  сохранять их, для игры используем только готовые карты." -> §2, §9.
+- **D2 (2026-12-07, answered on the LT-211 rooms note), map rules**, verbatim: "Надо сделать
+  правила для карты. Маяк будет большой и занимать сразу 4 клети, с каждой стороны должна быть по
+  одной тропинке к маяку. Вокруг маяка - ближайшие 2 ряда гексов - это скалы, на которых можно
+  строить только строения днем для апгрейда". -> §5 (4-cell diamond, one path per side, 22 rock
+  cells for rooms), §1.2, §2.3, §6 (C12), §13, §14 (T4); Q4 asks only whether "each side" means
+  two or four.
+- Related, from LT-211 (not map rules): the run starts with 4 towers; the day has no timer. Only
+  the lab setup (§7, §8) is touched.
