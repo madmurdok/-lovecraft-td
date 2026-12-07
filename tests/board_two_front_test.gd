@@ -454,14 +454,14 @@ func test_dawn_on_the_same_side_keeps_the_players_zoom_and_pan() -> void:
 # --- B9: the HUD front button ------------------------------------------------------------------
 
 func test_front_text_per_side() -> void:
-	assert_str(Hud.front_text(-1)).is_equal("◀ Land front")
-	assert_str(Hud.front_text(1)).is_equal("Sea front ▶")
+	assert_str(Hud.front_text(-1)).is_equal("Land")
+	assert_str(Hud.front_text(1)).is_equal("Sea")
 	assert_str(Hud.front_text(0)).is_equal("")
 
 
 func test_front_button_is_hidden_on_a_one_front_map() -> void:
-	var r := ConfigLoader.load_dir("res://data")
-	assert_bool(r.ok).is_true()
+	var r := load_edited(one_front_in)
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	await _start(r.config)
 	assert_int(_game.ui_context.front_side()).is_equal(0)
 	assert_bool(_game.hud.front_button.visible).is_false()
@@ -474,13 +474,13 @@ func test_front_button_follows_the_active_side_and_flips_at_dawn() -> void:
 	var b := _game.hud.front_button
 	assert_int(_game.ui_context.front_side()).is_equal(-1)
 	assert_bool(b.visible).is_true()
-	assert_str(b.text).is_equal("◀ Land front")
+	assert_str(b.text).is_equal("Land")
 	_night()  # wave 1 (land) runs
-	assert_str(b.text).is_equal("◀ Land front")
+	assert_str(b.text).is_equal("Land")
 	_to_dawn()  # the day before wave 2 (sea)
 	assert_int(_game.ui_context.front_side()).is_equal(1)
 	assert_bool(b.visible).is_true()
-	assert_str(b.text).is_equal("Sea front ▶")
+	assert_str(b.text).is_equal("Sea")
 
 
 func test_front_button_press_eases_back_to_the_side_at_zoom_one() -> void:

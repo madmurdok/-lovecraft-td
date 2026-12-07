@@ -37,6 +37,7 @@ const LT139_KEYS := ["events", "event_deltas", "event_flags"]
 
 var _bot_script: GDScript
 var _bots: Array[Object] = []
+var _one_cfg: GameConfig
 
 
 func after_test() -> void:
@@ -52,8 +53,21 @@ func _beam_lit(bot: Object, sim: Simulation, t: SimTower) -> bool:
 	return bot.call("_beam_lit", d, d.snapshot().tower(t.id))
 
 
-## A bot harness instance whose constructor does nothing; `_cfg` is the real config.
-func _bot(upgrades := true, lighthouse := true, flare := true) -> Object:
+## LT-198: res://data on the one-front lab map (one_front_in, route-less waves), loaded once
+## per suite. For tests whose subject is the one-front build order: on the shipped two-front
+## map build_first counts per front (LT-205) and the RUN line adds the front keys.
+func _one() -> GameConfig:
+	if _one_cfg == null:
+		var r := load_edited(func(dir: String) -> void: one_front_in(dir))
+		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+		assert_bool(r.config.map.two_front).is_false()
+		_one_cfg = r.config
+	return _one_cfg
+
+
+## A bot harness instance whose constructor does nothing; `_cfg` is `cfg` (default the real
+## config).
+func _bot(upgrades := true, lighthouse := true, flare := true, cfg: GameConfig = null) -> Object:
 	if _bot_script == null:
 		var src := FileAccess.get_file_as_string(BOT_PATH)
 		assert_bool(src.contains("func _init() -> void:")).is_true()
@@ -62,7 +76,7 @@ func _bot(upgrades := true, lighthouse := true, flare := true) -> Object:
 		assert_int(_bot_script.reload()).is_equal(OK)
 	var b: Object = _bot_script.new()
 	_bots.append(b)
-	b.set("_cfg", real_config())
+	b.set("_cfg", cfg if cfg != null else real_config())
 	b.set("_upgrades", upgrades)
 	b.set("_lighthouse", lighthouse)
 	b.set("_flare", flare)
@@ -362,9 +376,9 @@ func test_no_upgrade_before_five_towers() -> void:
 
 func test_after_five_towers_the_cheapest_upgrade_is_bought() -> void:
 	var up := real_config().towers[RIFLE].levels[1].upgrade_cost
-	var sim := _sim(_mundane_builds(5) + up + _oil_topup())
+	var sim := _sim(_mundane_builds(5) + up + _oil_topup(), _one())
 	var built := {}
-	var idx: int = _strat().act(SimDriver.for_sim(sim), "mundane", 0, built)
+	var idx: int = _strat(true, true, true, _one()).act(SimDriver.for_sim(sim), "mundane", 0, built)
 	assert_int(idx).is_equal(5)
 	assert_array(_levels(sim)).is_equal([1, 0, 0, 0, 0])
 	assert_int(sim.state.gold).is_greater_equal(0)
@@ -391,20 +405,21 @@ func test_a_refused_upgrade_mid_wave_ends_the_round_without_building() -> void:
 
 
 func test_upgrades_off_keeps_building_and_never_upgrades() -> void:
-	var sim := _sim(_mundane_builds(7))
+	var sim := _sim(_mundane_builds(7), _one())
 	sim.state.gold += _oil_topup()
-	_strat(false).act(SimDriver.for_sim(sim), "mundane", 0, {})
+	_strat(false, true, true, _one()).act(SimDriver.for_sim(sim), "mundane", 0, {})
 	assert_array(_levels(sim)).is_equal([0, 0, 0, 0, 0, 0, 0])
 
 
 func test_run_lines_carry_upgrade_keys_only_with_upgrades_on() -> void:
 	# LT-30: --upgrades=0 --lighthouse=0 --flare=0 still prints the LT-30 keys, all zero.
-	var off: Dictionary = _bot(false, false, false).call("_play", "mundane", 1000)
+	# LT-198: on the one-front map (the front keys are lab_two_front's subject).
+	var off: Dictionary = _bot(false, false, false, _one()).call("_play", "mundane", 1000)
 	assert_array(off.keys()).is_equal(BASELINE_KEYS + LT23_KEYS + LT27_KEYS + LT30_KEYS
 		+ LT139_KEYS)
 	assert_array([off["lighthouse_level"], off["flares"], off["oil_bought"], off["oil_gold"]]) \
 		.is_equal([0, 0, 0, 0])
-	var on: Dictionary = _bot(true).call("_play", "mundane", 1000)
+	var on: Dictionary = _bot(true, true, true, _one()).call("_play", "mundane", 1000)
 	assert_array(on.keys()).is_equal(BASELINE_KEYS + LT23_KEYS + LT27_KEYS + LT30_KEYS
 		+ LT139_KEYS + ["upgrades", "upgrade_gold"])
 	var oil := real_config().economy.oil
@@ -420,7 +435,7 @@ func test_run_lines_carry_upgrade_keys_only_with_upgrades_on() -> void:
 		assert_bool(k in allowed).override_failure_message(k).is_true()
 	assert_int(on["upgrade_gold"]).is_greater_equal(0)
 	# Same strategy and seed twice: the same RUN line.
-	var again: Dictionary = _bot(true).call("_play", "mundane", 1000)
+	var again: Dictionary = _bot(true, true, true, _one()).call("_play", "mundane", 1000)
 	assert_str(JSON.stringify(again)).is_equal(JSON.stringify(on))
 
 
@@ -608,9 +623,10 @@ func test_day_tops_the_oil_up_after_the_first_towers() -> void:
 	var target: int = real_config().economy.flare.cost_oil  # LT-57: one flare's oil
 	assert_int(target).is_equal(12)  # LT-71: 8 -> 12
 	var first := Table.default().build_first
-	var sim := _sim(1000)
+	var one := _one()  # LT-198: build_first towers in all, not per front
+	var sim := _sim(1000, one)
 	var start := sim.state.oil
-	_strat().act(SimDriver.for_sim(sim), "mundane", 0, {})
+	_strat(true, true, true, one).act(SimDriver.for_sim(sim), "mundane", 0, {})
 	assert_int(sim.state.oil).is_equal(target)
 	var names: Array = sim.state.command_log.map(func(c: Array) -> String: return c[1])
 	var n := target - start
@@ -622,15 +638,15 @@ func test_day_tops_the_oil_up_after_the_first_towers() -> void:
 	assert_int(n).is_greater(0)
 	assert_array(names.slice(0, first + n)).is_equal(want)
 	# Too poor for the whole top-up: buys what it can, then stops.
-	var poor := _sim(0)
+	var poor := _sim(0, one)
 	for i in first:
 		_place(poor, RIFLE)
 	poor.state.gold = real_config().economy.oil.price + 5
-	_strat().act(SimDriver.for_sim(poor), "mundane", first, {})
+	_strat(true, true, true, one).act(SimDriver.for_sim(poor), "mundane", first, {})
 	assert_int(poor.state.oil).is_equal(start + 1)
 	# Below build_first towers: no oil.
-	var few := _sim(real_config().towers[RIFLE].cost)
-	_strat().act(SimDriver.for_sim(few), "mundane", 0, {})
+	var few := _sim(real_config().towers[RIFLE].cost, one)
+	_strat(true, true, true, one).act(SimDriver.for_sim(few), "mundane", 0, {})
 	assert_int(few.state.oil).is_equal(start)
 
 
@@ -722,8 +738,8 @@ func test_night_fires_the_flare_at_four_live_enemies() -> void:
 
 ## Five L3 Marksmen: mundane has no tower upgrade left (LT-29: L2 riflemen now buy the
 ## Marksman, cheaper than a lighthouse level).
-func _five_l3_rifles(gold: int) -> Simulation:
-	var sim := _sim(gold)
+func _five_l3_rifles(gold: int, cfg: GameConfig = null) -> Simulation:
+	var sim := _sim(gold, cfg)
 	for i in 5:
 		_place(sim, RIFLE, 2, "a")
 	sim.state.oil = real_config().economy.flare.cost_oil  # no oil top-up in the way
@@ -733,15 +749,15 @@ func _five_l3_rifles(gold: int) -> Simulation:
 func test_bot_buys_lighthouse_levels_when_no_tower_upgrade_is_cheaper() -> void:
 	var levels := real_config().economy.beam.levels
 	var both := levels[1].upgrade_cost + levels[2].upgrade_cost
-	var sim := _five_l3_rifles(both)
-	_strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
+	var sim := _five_l3_rifles(both, _one())  # LT-198: five towers in all, not per front
+	_strat(true, true, true, _one()).act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.state.lighthouse_level).is_equal(2)
 	var names: Array = sim.state.command_log.map(func(c: Array) -> String: return c[1])
 	assert_int(names.count("upgrade_lighthouse")).is_equal(2)
 	# --lighthouse=0 and --upgrades=0 never buy it.
 	for flags: Array in [[true, false], [false, true]]:
-		var off := _five_l3_rifles(both)
-		_strat(flags[0], flags[1]).act(SimDriver.for_sim(off), "mundane", 5, {})
+		var off := _five_l3_rifles(both, _one())
+		_strat(flags[0], flags[1], true, _one()).act(SimDriver.for_sim(off), "mundane", 5, {})
 		assert_int(off.state.lighthouse_level).override_failure_message(str(flags)).is_equal(0)
 		assert_bool(off.state.command_log.any(func(c: Array) -> bool:
 			return c[1] == "upgrade_lighthouse")).is_false()
@@ -838,9 +854,11 @@ class CountingSim extends Simulation:
 		return super()
 
 
-## _five_l3_rifles on a CountingSim: no tower upgrade left, so the lighthouse is next.
-func _counting_five_l3(gold: int) -> CountingSim:
-	var cfg := real_config()
+## _five_l3_rifles on a CountingSim over `cfg` (default the real config): no tower upgrade
+## left, so the lighthouse is next.
+func _counting_five_l3(gold: int, cfg: GameConfig = null) -> CountingSim:
+	if cfg == null:
+		cfg = real_config()
 	var sim := CountingSim.new(cfg, 1000)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
 	sim.step()
@@ -850,7 +868,8 @@ func _counting_five_l3(gold: int) -> CountingSim:
 	for i in 5:
 		_place(sim, RIFLE, 2, "a")
 	sim.state.oil = real_config().economy.flare.cost_oil  # no oil top-up in the way
-	assert_bool(_strat().lighthouse_next(SimDriver.for_sim(sim), "mundane")).is_true()
+	assert_bool(_strat(true, true, true, cfg).lighthouse_next(SimDriver.for_sim(sim), "mundane")) \
+		.is_true()
 	return sim
 
 
@@ -869,16 +888,17 @@ func test_a_refused_lighthouse_buy_falls_through_to_the_days_build() -> void:
 
 
 func test_a_refused_lighthouse_buy_is_not_retried_the_same_day() -> void:
-	var sim := _counting_five_l3(real_config().economy.beam.levels[1].upgrade_cost - 1)
-	_strat().act(SimDriver.for_sim(sim), "mundane", 5, {})
+	var sim := _counting_five_l3(real_config().economy.beam.levels[1].upgrade_cost - 1, _one())
+	_strat(true, true, true, _one()).act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.lighthouse_calls).is_equal(1)
 	assert_int(sim.state.lighthouse_level).is_equal(0)
 
 
 func test_the_lighthouse_is_tried_again_the_next_day() -> void:
 	var lh_cost: int = real_config().economy.beam.levels[1].upgrade_cost
-	var sim := _counting_five_l3(0)  # day 1: refused, nothing affordable, the wave is called
-	var b := _strat()
+	# LT-198: one-front map, so the five towers are build_first in all (not per front).
+	var sim := _counting_five_l3(0, _one())  # day 1: refused, nothing affordable, the wave is called
+	var b := _strat(true, true, true, _one())
 	b.act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.lighthouse_calls).is_equal(1)
 	assert_int(sim.state.phase).is_equal(SimEnums.Phase.WAVE)

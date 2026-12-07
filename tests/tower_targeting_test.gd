@@ -234,11 +234,12 @@ func test_towers_do_not_fire_after_the_outcome() -> void:
 # --- determinism -------------------------------------------------------------
 
 func _scenario(run_seed: int) -> Array[String]:
-	var sim := Simulation.new(real_config(), run_seed)
+	# The suite's own map (the shipped one is two-front, with its own spawn cells).
+	var sim := Simulation.new(tconfig(), run_seed)
 	sim.set_spawner(ScriptedSpawner.new([[1, "cultist"], [20, "deep_one"], [45, "hybrid"],
 		[80, "cultist"], [120, "deep_one"]]))
-	sim.build_tower("rifleman", Vector2i(11, 6))
-	sim.build_tower("harpooner", Vector2i(12, 4))
+	sim.build_tower("rifleman", TOWER)
+	sim.build_tower("harpooner", TOWER + Vector2i(-2, 0))
 	var out: Array[String] = []
 	for t in 900:
 		sim.step()

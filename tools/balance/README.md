@@ -117,9 +117,12 @@ patch edits the replaced file). Use it for a different map and the waves that go
 `--preset two_front` writes a waves file the two-front map loads: no group `route` (the sim
 round-robins over the side's routes), a `side` per wave and a `rift` block on every land wave.
 
-- `--sides auto|land|sea|<csv>`: `auto` (default) = `sea` for a wave with a `deep_one` group,
-  else `land` (4 land / 6 sea on today's data); `land`/`sea` = every wave; a csv names one per
-  wave.
+- `--sides auto|land|sea|<csv>`: `auto` (default) = `sea` for a wave with a `deep_one` group
+  or a `flood` block, else `land` (5 land / 5 sea on today's data); `land`/`sea` = every wave;
+  a csv names one per wave.
+- Enemy fronts (LT-198): a group whose enemy's `fronts` lacks its wave's side (a shoggoth at
+  sea, a Deep One on land) is written as hybrids of about the same HP (`round(count * hp /
+  hybrid hp)`, at least 1), one printed line per swap, so the file loads.
 - `--rift <json>` overrides keys of the block `{"count": 3, "near": 12, "spread": 4, "at_s": 10,
   "open_s": 8}` (LT-168 §3.1). Spawns scale per wave: `round(n / d)` hybrids (halves up, at
   least 1), n = the wave's group creatures, d = `--rift-per` (default 4). A `--rift` with
@@ -127,7 +130,7 @@ round-robins over the side's routes), a `side` per wave and a `rift` block on ev
 - `--params <json>`: generator parameter overrides (`MapGenParams.from_dict`), e.g.
   `{"sink_pct": 100}`; `--name <stem>`: output stem (default `<preset>_s<N>`).
 - `--sides`, `--rift`, `--rift-per` on a one-front preset, an unknown key or a csv of the wrong
-  length: exit 2. One-front output is unchanged.
+  length: exit 2. One-front output drops each wave's `side` and `rift` (LT-198).
 
 Shipped (map seed 1, the first seed that exports and loads): `lt196_two_front` (`--sides auto`)
 and `lt196_two_front_allsea` (`--sides sea --name two_front_s1_allsea`, same map: the all-sea

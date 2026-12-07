@@ -29,21 +29,25 @@ const TWO := [
 const RIFLE := "rifleman"
 
 
-## data/waves.json with every group's route alternating entry_1 / entry_2 within its wave.
+## data/waves.json with every group's route alternating entry_1 / entry_2 within its wave,
+## without the shipped `side` and `rift` (LT-198: TWO is a one-front map).
 func _two_route_waves() -> Dictionary:
 	var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/waves.json"))
 	for wave: Dictionary in w["waves"]:
+		wave.erase("side")
+		wave.erase("rift")
 		var groups: Array = wave["groups"]
 		for gi in groups.size():
 			groups[gi]["route"] = "entry_%d" % (gi % 2 + 1)
 	return w
 
 
-## One-route sim with a WaveDirector, in its first BUILD: the shipped map with route-less
-## waves (load_edited strips the shipped `route` keys; LT-184), so every group walks the
-## default route and the next wave plans exactly one.
+## One-route sim with a WaveDirector, in its first BUILD: the one-front lab map with route-less
+## waves (one_front_in; load_edited strips the shipped `route` keys), so every group walks the
+## default route and the next wave plans exactly one (LT-198: the shipped two-front map plans
+## one route per front).
 func _one_route_sim() -> Simulation:
-	var r := load_edited(func(_dir: String) -> void: pass)
+	var r := load_edited(func(dir: String) -> void: one_front_in(dir))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return directed(Simulation.new(r.config, 1000))
 
