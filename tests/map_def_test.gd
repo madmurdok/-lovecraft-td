@@ -6,9 +6,8 @@ extends SimTestBase
 
 func _load_map(rows: Array, width := -1, height := -1) -> ConfigLoadResult:
 	return load_json_edit(MAP, func(root: Dictionary) -> void:
-		root["width"] = width if width >= 0 else String(rows[0]).length()
-		root["height"] = height if height >= 0 else rows.size()
-		root["rows"] = rows)
+		own_map(root, rows, {"width": width if width >= 0 else String(rows[0]).length(),
+			"height": height if height >= 0 else rows.size()}))
 
 
 func _assert_map_rejected(rows: Array, path: String, fragment: String) -> void:

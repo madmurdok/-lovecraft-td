@@ -45,6 +45,14 @@ func edit(dir: String, file: String, fn: Callable) -> void:
 	write_file(dir, file, JSON.stringify(data, "  "))
 
 
+## A test map owns every key of map.json: clears `root` (the shipped map's version, grid,
+## two_front ...) and writes `rows` with their width/height, plus `extra` keys.
+func own_map(root: Dictionary, rows: Array, extra := {}) -> void:
+	root.clear()
+	root.merge({"width": String(rows[0]).length(), "height": rows.size(), "rows": rows})
+	root.merge(extra, true)
+
+
 ## Replaces exactly one occurrence of `old` in the file text.
 func replace_text(dir: String, file: String, old: String, new: String) -> void:
 	var text := read_file(dir, file)

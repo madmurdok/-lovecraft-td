@@ -47,10 +47,7 @@ func after_test() -> void:
 func _v2_config() -> GameConfig:
 	var r := load_edited(func(dir: String) -> void:
 		edit(dir, "map.json", func(root: Dictionary) -> void:
-			root["version"] = 2
-			root["width"] = String(V2_ROWS[0]).length()
-			root["height"] = V2_ROWS.size()
-			root["rows"] = V2_ROWS)
+			own_map(root, V2_ROWS, {"version": 2}))
 		edit(dir, "waves.json", func(root: Dictionary) -> void:
 			root["waves"][1]["groups"][0]["route"] = "entry_2"))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()

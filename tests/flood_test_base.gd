@@ -120,8 +120,7 @@ func fload(rows: Array, waves: Array, barricades := {}, fn := Callable(),
 		build_s := 1.0) -> ConfigLoadResult:
 	return load_edited(func(dir: String) -> void:
 		edit(dir, MAP, func(root: Dictionary) -> void:
-			root.merge({"version": 2, "width": String(rows[0]).length(),
-				"height": rows.size(), "rows": rows}, true))
+			own_map(root, rows, {"version": 2}))
 		edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = 100000)
 		dark_beam(dir)
 		write_file(dir, "waves.json", JSON.stringify(
