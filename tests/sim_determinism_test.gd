@@ -10,22 +10,44 @@ const SCRIPT := [
 	[90, "deep_one"], [120, "cultist"], [150, "deep_one"], [200, "shoggoth"], [240, "deep_one"],
 	[300, "deep_one"],
 ]
-## Buildable cell west of the path's first southward run (map.json row 3: ".....#").
-const CIRCLE_CELL := Vector2i(4, 3)
+
+## LT-184: the buildable cell with the most cells of the default route (route_ids[0], the one
+## ScriptedSpawner enemies walk) within the circle's branch-"a" range; first in grid order on
+## a tie. Read from the loaded map, so a new shipped map moves it.
+func _circle_cell() -> Vector2i:
+	var cfg := real_config()
+	var m := cfg.map
+	var reach: float = cfg.towers["summoning_circle"].branches["a"].range_cells
+	var route := m.route_provider().cells(m.route_ids[0], PackedInt64Array())
+	var best := Vector2i(-1, -1)
+	var best_n := 0
+	for c in m.grid.cells():
+		if not m.is_buildable(c):
+			continue
+		var n := 0
+		for r in route:
+			if m.grid.distance(c, r) <= reach:
+				n += 1
+		if n > best_n:
+			best_n = n
+			best = c
+	assert_int(best_n).is_greater(0)
+	return best
 
 
 ## Runs the scripted mixed wave with periodic damage to the lowest-id live enemy and
 ## returns every event plus a snapshot of the final state, as strings. With `circle` a Pure
-## Summoning Circle (LT-52) stands beside the path's first bend, so allies are summoned,
-## hold, trade damage and expire during the run.
+## Summoning Circle (LT-52) stands where it covers most of the route (_circle_cell), so
+## allies are summoned, hold, trade damage and expire during the run.
 func _scenario(run_seed: int, circle := false) -> Array[String]:
 	var sim := Simulation.new(real_config(), run_seed)
 	sim.set_spawner(ScriptedSpawner.new(SCRIPT))
 	if circle:
 		sim.state.gold = 100000
 		var ok := SimCommand.CommandResult.OK
-		assert_int(sim.build_tower("summoning_circle", CIRCLE_CELL)).is_equal(ok)
-		var id: int = sim.state.tower_at[CIRCLE_CELL]
+		var cell := _circle_cell()
+		assert_int(sim.build_tower("summoning_circle", cell)).is_equal(ok)
+		var id: int = sim.state.tower_at[cell]
 		assert_int(sim.upgrade_tower(id)).is_equal(ok)
 		assert_int(sim.upgrade_tower(id, "a")).is_equal(ok)
 	var out: Array[String] = []
