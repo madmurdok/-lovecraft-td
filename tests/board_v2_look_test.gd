@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 ## the rock -> island wall, BoardView.cell_h / top_h under b2, a pick on a rock
 ## top picks that rock); rock seams; the tile colours (v2 CHANNEL as shoal, ROCK grey, ISLAND
 ## the land colour, a v1 PATH unchanged); the start inset on every v2 entry and on the spawn
-## only on v1 (data/map.json and a hex v1 fixture keep the v1 colour rule).
+## only on v1 (a hex v1 fixture keeps the v1 colour rule).
 ## No frames, no timers: plain calls only.
 ##
 ## Controls (revert production code, never the test; each named test must fail):
@@ -19,7 +19,7 @@ extends GdUnitTestSuite
 ## - board.gd MapLayer.build_tris: starts stay [m.spawn] on v2:
 ##   test_v2_draws_a_start_inset_on_every_entry.
 ## - board.gd MapLayer.fill_color: PATH always COLOR_CHANNEL (a v1 path gets the channel
-##   colour): test_fill_colour_per_kind_and_version and both v1 ..._one_spawn_inset tests.
+##   colour): test_fill_colour_per_kind_and_version and the v1 hex ..._one_spawn_inset test.
 
 const EPS := 1e-5
 const B := MapDef.Kind.BUILDABLE
@@ -249,21 +249,6 @@ func test_v2_draws_a_start_inset_on_every_entry() -> void:
 	assert_array(_cells_marked(layer, m, Board.COLOR_START)) \
 		.contains_exactly_in_any_order(m.entries)
 	assert_array(_cells_marked(layer, m, Board.COLOR_LIGHTHOUSE)).is_equal([m.lighthouse])
-
-
-func test_v1_real_map_keeps_the_v1_colours_and_the_one_spawn_inset() -> void:
-	var r := ConfigLoader.load_dir("res://data")
-	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
-	var m: MapDef = r.config.map
-	assert_int(m.version).is_equal(1)
-	var layer := _layer(m)
-	_assert_fills(layer, m)
-	assert_array(_cells_marked(layer, m, Board.COLOR_START)).is_equal([m.spawn])
-	assert_array(_cells_marked(layer, m, Board.COLOR_LIGHTHOUSE)).is_equal([m.lighthouse])
-	# a v1 map has no rock and draws no v2 look
-	assert_array(_cells_of(m, R)).is_empty()
-	for col in layer.tris.colors:
-		assert_bool(col == BoardPalette.COLOR_CHANNEL or col == BoardPalette.COLOR_ROCK).is_false()
 
 
 func test_v1_hex_map_keeps_the_v1_colours_and_the_one_spawn_inset() -> void:

@@ -9,7 +9,7 @@ extends TowerTestBase
 ##
 ## Behaviour -> tests (section 4.3 numbers):
 ##   1  golden replay / trace unchanged: golden_replay_test, golden_trace_test (run, not edited).
-##   2  test_v1_map_has_the_one_main_route, test_fixed_provider_*
+##   2  test_fixed_provider_*
 ##   3  test_waves_route_*
 ##   4  test_group_alt_walks_alt, test_enemies_of_one_route_share_one_sim_route,
 ##      test_flyer_flies_straight_from_its_route_start_to_the_lighthouse
@@ -98,15 +98,8 @@ func _of_route(sim: Simulation, id: String) -> Array[SimEnemy]:
 
 # --- 2: MapDef routes, the provider ----------------------------------------------------------
 
-func test_v1_map_has_the_one_main_route() -> void:
-	var m := real_config().map
-	assert_array(Array(m.route_ids)).is_equal([MAIN])
-	assert_array(m.routes.keys()).is_equal([MAIN])
-	assert_array(m.routes[MAIN]).is_equal(m.path)
-
-
 func test_fixed_provider_returns_the_path_for_any_extra_cost_and_nothing_for_unknown_ids() -> void:
-	var m := real_config().map
+	var m := make_config(ROWS, LH_HP, SLOW).map  # the fixture's v1 map: one route, "main"
 	var p := m.route_provider()
 	assert_array(Array(p.ids())).is_equal([MAIN])
 	var costs: Array[PackedInt64Array] = [PackedInt64Array(),
@@ -128,15 +121,17 @@ func test_fixed_provider_serves_every_authored_route() -> void:
 # --- 3: waves.json "route" -------------------------------------------------------------------
 
 func test_waves_route_absent_is_the_empty_string() -> void:
-	for w in real_config().waves.waves:
-		for g in w.groups:
-			assert_str(g.route).is_empty()
+	var r := load_json_edit(W, func(d: Dictionary) -> void:
+		d["waves"][0]["groups"][0].erase("route"))
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+	assert_str(r.config.waves.waves[0].groups[0].route).is_empty()
 
 
 func test_waves_route_known_id_loads() -> void:
-	var r := _with_route(MAIN)
+	var id: String = real_config().map.route_ids[0]
+	var r := _with_route(id)
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
-	assert_str(r.config.waves.waves[0].groups[0].route).is_equal(MAIN)
+	assert_str(r.config.waves.waves[0].groups[0].route).is_equal(id)
 
 
 func test_waves_route_unknown_id_is_a_config_error() -> void:
@@ -148,9 +143,17 @@ func test_waves_route_any_is_a_config_error() -> void:
 
 
 func test_waves_route_error_names_the_wave_and_group() -> void:
+	# the first shipped wave with two groups or more, so neither index is 0
+	var w := -1
+	var waves: Array = real_config().waves.waves
+	for i in waves.size():
+		if i > 0 and waves[i].groups.size() >= 2:
+			w = i
+			break
+	assert_int(w).is_greater(0)
 	var r := load_json_edit(W, func(d: Dictionary) -> void:
-		d["waves"][2]["groups"][1]["route"] = "nope")
-	assert_rejected(r, W, "waves[2].groups[1].route", "nope")
+		d["waves"][w]["groups"][1]["route"] = "nope")
+	assert_rejected(r, W, "waves[%d].groups[1].route" % w, "nope")
 
 
 # --- 4: spawn on a route ---------------------------------------------------------------------
