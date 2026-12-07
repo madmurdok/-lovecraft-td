@@ -45,6 +45,14 @@ func edit(dir: String, file: String, fn: Callable) -> void:
 	write_file(dir, file, JSON.stringify(data, "  "))
 
 
+## A test map owns every key of map.json: clears `root` (the shipped map's version, grid,
+## two_front ...) and writes `rows` with their width/height, plus `extra` keys.
+func own_map(root: Dictionary, rows: Array, extra := {}) -> void:
+	root.clear()
+	root.merge({"width": String(rows[0]).length(), "height": rows.size(), "rows": rows})
+	root.merge(extra, true)
+
+
 ## Replaces exactly one occurrence of `old` in the file text.
 func replace_text(dir: String, file: String, old: String, new: String) -> void:
 	var text := read_file(dir, file)
@@ -56,8 +64,20 @@ func replace_text(dir: String, file: String, old: String, new: String) -> void:
 ## Loads a fresh copy of the data after `fn.call(dir)` edited it.
 func load_edited(fn: Callable) -> ConfigLoadResult:
 	var dir := make_dir()
+	_strip_shipped_routes(dir)
 	fn.call(dir)
 	return ConfigLoader.load_dir(dir)
+
+
+## The shipped waves.json names `entry_N` routes (the lab's spread over the shipped map's
+## three entries). A test map is its own, so its copy of the waves starts route-less; a
+## test that wants a route writes it in `fn`.
+func _strip_shipped_routes(dir: String) -> void:
+	edit(dir, "waves.json", func(root: Dictionary) -> void:
+		for w: Variant in root.get("waves", []):
+			for g: Variant in w.get("groups", []):
+				if g is Dictionary:
+					g.erase("route"))
 
 
 ## Load with one JSON file edited through `fn(root)`.

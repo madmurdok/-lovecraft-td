@@ -114,14 +114,14 @@ func _sim(gold := 0, cfg: GameConfig = null) -> Simulation:
 	return sim
 
 
+## Free buildable cells in the grid's own order (LT-184: grid.cells(), not an offset
+## x/y loop, which walks a skewed set on hex).
 func _cells(sim: Simulation) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var m := sim.state.map
-	for y in m.height:
-		for x in m.width:
-			var c := Vector2i(x, y)
-			if m.is_buildable(c) and not sim.state.tower_at.has(c):
-				out.append(c)
+	for c in m.grid.cells():
+		if m.is_buildable(c) and not sim.state.tower_at.has(c):
+			out.append(c)
 	return out
 
 
@@ -779,12 +779,16 @@ func test_battery_builds_the_coast_battery_and_buys_branch_a() -> void:
 
 
 ## Path cells of `cfg`'s map whose distance from `c` is within [lo, hi].
-func _window_score(cfg: GameConfig, c: Vector2i, lo: float, hi: float) -> int:
+## LT-184 (LT-182 §1 spec): cells of each next-wave planned route with lo <= grid.distance
+## <= hi, summed over the routes (a v2 map has no map.path).
+func _window_score(sim: Simulation, c: Vector2i, lo: float, hi: float) -> int:
+	var grid := sim.config.map.grid
 	var n := 0
-	for p: Vector2i in cfg.map.path:
-		var d := Vector2(c - p).length()
-		if d >= lo and d <= hi:
-			n += 1
+	for r: Dictionary in sim.planned_routes():
+		for p: Vector2i in r["cells"]:
+			var d := grid.distance(c, p)
+			if d >= lo and d <= hi:
+				n += 1
 	return n
 
 
@@ -800,8 +804,8 @@ func test_best_cell_scores_only_path_cells_outside_the_dead_zone() -> void:
 	var best_disc := 0
 	var ring_tops: Array[Vector2i] = []
 	for c: Vector2i in _cells(sim):
-		var s := _window_score(cfg, c, l1.min_range, l1.range_cells)
-		best_disc = maxi(best_disc, _window_score(cfg, c, 0.0, l1.range_cells))
+		var s := _window_score(sim, c, l1.min_range, l1.range_cells)
+		best_disc = maxi(best_disc, _window_score(sim, c, 0.0, l1.range_cells))
 		if s > best_ring:
 			best_ring = s
 			ring_tops = [c]
@@ -812,7 +816,7 @@ func test_best_cell_scores_only_path_cells_outside_the_dead_zone() -> void:
 	# Precondition: no ring-best cell is also a disc-best cell, so a scorer that ignores
 	# the dead zone picks elsewhere.
 	for c in ring_tops:
-		assert_int(_window_score(cfg, c, 0.0, l1.range_cells)).is_less(best_disc)
+		assert_int(_window_score(sim, c, 0.0, l1.range_cells)).is_less(best_disc)
 
 
 # --- LT-30 S10: a refused lighthouse buy falls through to the day's builds -----------------
@@ -884,8 +888,11 @@ func test_the_lighthouse_is_tried_again_the_next_day() -> void:
 		steps += 1
 	assert_int(sim.state.phase).is_equal(SimEnums.Phase.BUILD)
 	assert_int(sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
-	sim.state.gold = lh_cost  # day 2: the same bot affords the level
-	sim.state.oil = real_config().economy.flare.cost_oil - 4  # LT-71: the same 4-oil top-up as before
+	# Day 2: the same bot affords the level after its oil top-up (LT-71: 4 oil short of one
+	# flare). LT-184: paid for explicitly; on the old map wave 1's relic sales covered it.
+	var flare_oil := real_config().economy.flare.cost_oil
+	sim.state.oil = flare_oil - 4
+	sim.state.gold = lh_cost + 4 * real_config().economy.oil.price
 	sim.drain_events()
 	b.act(SimDriver.for_sim(sim), "mundane", 5, {})
 	assert_int(sim.state.lighthouse_level).is_equal(1)
@@ -1013,8 +1020,19 @@ func _build_at(sim: Simulation, def_id: String, cell: Vector2i) -> SimTower:
 	return sim.tower_by_id(sim.state.tower_at[cell])
 
 
+## Centre distance on the shipped map's grid (LT-184: what Placement uses, not Euclid on
+## coordinates, which is wrong on hex).
 func _dist(a: Vector2i, b: Vector2i) -> float:
-	return Vector2(a - b).length()
+	return real_config().map.grid.distance(a, b)
+
+
+## Whether an L1 `caster_id` (searchlight / elder sign) at `at` covers `cell`'s centre: the
+## sim's own rule (LightRules.covers), so a cell at the radius's float edge (hex centres;
+## LT-184) is judged as cast_term judges it.
+func _covers(caster_id: String, at: Vector2i, cell: Vector2i) -> bool:
+	var cfg := real_config()
+	var g := cfg.map.grid
+	return LightRules.covers(g, at, cfg.towers[caster_id].levels[0].range_cells, g.centre(cell))
 
 
 ## Two free buildable cells one cell apart (inside every tower's range).
@@ -1097,22 +1115,31 @@ func test_cast_term_is_zero_without_casts_flags() -> void:
 
 func test_an_elder_sign_avoids_the_cell_covering_a_rifleman_and_a_searchlight_seeks_it() -> void:
 	var weight: int = Placement.CAST_WEIGHT
-	# Sign: the top-scored cell has a rifleman next to it, so the pick moves off it; with
-	# casts_* removed from the config the pick stays on the top cell (today's placement).
+	# Sign: riflemen inside the sign's radius around the top-scored cell push the pick off it;
+	# with casts_* removed from the config the pick stays on the top cell (today's placement).
+	# LT-184: each rifleman costs the top cell CAST_WEIGHT, and on the shipped map one does not
+	# beat its lead (measured: 14 vs 12 / 10), so riflemen are added until the pick moves.
 	var sim := _sim(0)
 	var b := _strat()
 	var top: Vector2i = Placement.best_cell(b.cfg, SimDriver.for_sim(sim), SIGN, b.score_cache)
-	var near: Vector2i = _cells(sim).filter(func(c: Vector2i) -> bool:
-		return c != top and _dist(c, top) <= 2.0)[0]
-	_build_at(sim, RIFLE, near)
-	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SIGN, top)).is_equal(-1)
+	var rifles: Array[Vector2i] = []
+	for c in _cells(sim):
+		if c == top or not _covers(SIGN, top, c):
+			continue
+		_build_at(sim, RIFLE, c)
+		rifles.append(c)
+		if Placement.best_cell(b.cfg, SimDriver.for_sim(sim), SIGN, b.score_cache) != top:
+			break
+	assert_int(rifles.size()).is_greater(0)
+	assert_int(Placement.cast_term(b.cfg, SimDriver.for_sim(sim), SIGN, top)).is_equal(-rifles.size())
 	assert_bool(Placement.best_cell(b.cfg, SimDriver.for_sim(sim), SIGN, b.score_cache) != top).is_true()
 	var cfg := _no_casts()
 	var plain := _bot_on(cfg)
 	var sim2 := _sim(0, cfg)
 	var top2: Vector2i = Placement.best_cell(plain.cfg, SimDriver.for_sim(sim2), SIGN, plain.score_cache)
-	_build_at(sim2, RIFLE, _cells(sim2).filter(func(c: Vector2i) -> bool:
-		return c != top2 and _dist(c, top2) <= 2.0)[0])
+	assert_that(top2).is_equal(top)
+	for c in rifles:
+		_build_at(sim2, RIFLE, c)
 	assert_that(Placement.best_cell(plain.cfg, SimDriver.for_sim(sim2), SIGN, plain.score_cache)).is_equal(top2)
 	# Searchlight: find a rifleman spot r and a cell c2 within the lamp's range 3 of r whose
 	# path score beats the top cell's by less than the cast weight, with the top out of r's
@@ -1124,11 +1151,11 @@ func test_an_elder_sign_avoids_the_cell_covering_a_rifleman_and_a_searchlight_se
 	var top_score: int = cache[0][0]
 	var found := false
 	for r in _cells(sim3):
-		if r == top3 or _dist(r, top3) <= 3.0:
+		if r == top3 or _covers(SL, top3, r):
 			continue
 		for e: Array in cache:
 			var c2: Vector2i = e[1]
-			if c2 != r and _dist(c2, r) <= 3.0 and e[0] + weight > top_score:
+			if c2 != r and _covers(SL, c2, r) and e[0] + weight > top_score:
 				_build_at(sim3, RIFLE, r)
 				assert_int(Placement.cast_term(b3.cfg, SimDriver.for_sim(sim3), SL, c2)).is_equal(1)
 				assert_that(Placement.best_cell(b3.cfg, SimDriver.for_sim(sim3), SL, b3.score_cache)).is_not_equal(top3)

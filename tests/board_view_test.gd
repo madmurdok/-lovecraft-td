@@ -53,10 +53,9 @@ func _click(pos: Vector2) -> void:
 
 func _buildable_cell() -> Vector2i:
 	var m := _game.sim.state.map
-	for y in m.height:
-		for x in m.width:
-			if m.is_buildable(Vector2i(x, y)):
-				return Vector2i(x, y)
+	for c in m.grid.cells():
+		if m.is_buildable(c):
+			return c
 	return Vector2i(-1, -1)
 
 
@@ -130,17 +129,19 @@ func test_cell_at_screen_inverts_cell_to_screen_over_every_cell() -> void:
 		assert_vector(_view.cell_at_screen(p)).override_failure_message(str(c)).is_equal(c)
 
 
-func test_the_inverse_holds_over_the_configured_map_and_all_four_tile_corners() -> void:
+## LT-184: the corners are the grid's own polygon (square or hex): the centre and a point 90%
+## of the way from the centre to each corner pick the cell.
+func test_the_inverse_holds_over_the_configured_map_and_all_tile_corners() -> void:
 	var m := _config.map
 	var v := BoardView.new()
 	v.grid = m.grid
 	for c in m.grid.cells():
-		assert_vector(v.cell_at_screen(v.cell_to_screen(m.grid.centre(c)))).is_equal(c)
-		var tl := Vector2(c) + Vector2(1e-3, 1e-3)
-		assert_vector(v.cell_at_screen(v.cell_to_screen(tl))).override_failure_message(
-			"tl %s" % c).is_equal(c)
-		assert_vector(v.cell_at_screen(v.cell_to_screen(Vector2(c) + Vector2(0.999, 0.999)))) \
-			.override_failure_message("br %s" % c).is_equal(c)
+		var centre := m.grid.centre(c)
+		assert_vector(v.cell_at_screen(v.cell_to_screen(centre))).is_equal(c)
+		for corner in m.grid.polygon(c):
+			var p := centre.lerp(corner, 0.9)
+			assert_vector(v.cell_at_screen(v.cell_to_screen(p))).override_failure_message(
+				"corner %s of %s" % [corner, c]).is_equal(c)
 
 
 # --- 3. world_rect --------------------------------------------------------------------------------
@@ -359,11 +360,11 @@ func test_tower_lights_and_the_lighthouse_glow_sit_at_cell_centres_in_world() ->
 	assert_int(_game.commands.build(RIFLE, c)).is_equal(SimCommand.CommandResult.OK)
 	await get_tree().process_frame
 	var t := _game.sim.tower_by_id(_game.sim.state.tower_at[c])
+	var grid := _game.sim.state.map.grid
 	assert_vector(_game.lighting._tower_lights[t.id].position).is_equal(
-		Vector2(c.x * TILE + 20.0, c.y * TILE + 20.0))  # world: no origin
+		grid.centre(c) * TILE)  # world: no origin, 40 px per cell
 	var lh := _game.sim.state.map.lighthouse
-	assert_vector(_game.lighting.glow.position).is_equal(
-		Vector2(lh.x * TILE + 20.0, lh.y * TILE + 20.0))
+	assert_vector(_game.lighting.glow.position).is_equal(grid.centre(lh) * TILE)
 
 
 func test_relic_tokens_start_on_screen_coordinates() -> void:
@@ -386,9 +387,20 @@ func test_a_standalone_map_layer_draws_with_its_own_view() -> void:
 	await get_tree().process_frame
 	assert_int(draws[0]).is_equal(1)
 	assert_object(layer.view.grid).is_same(_config.map.grid)
+	# LT-184: the shipped map is hex, its tile a jittered 12-gon (CellLook), so no literal
+	# polygon: the lighthouse tile sits on its cell centre at the 40 px plain cell scale.
 	var m := _config.map
-	assert_object(layer.view.cell_polygon(m.lighthouse)).is_equal(
-		_corners(Rect2(m.lighthouse.x * TILE, m.lighthouse.y * TILE, TILE, TILE)))
+	var poly := layer.view.cell_polygon(m.lighthouse)
+	assert_int(poly.size()).is_greater_equal(6)
+	var at := m.grid.centre(m.lighthouse) * TILE
+	var mean := Vector2.ZERO
+	for p in poly:
+		mean += p / poly.size()
+		assert_float(p.distance_to(at)).override_failure_message(str(p)).is_between(
+			0.3 * TILE, 0.75 * TILE)
+	# The jittered corners' mean is off the centre by a few px (measured 2.4), still inside L.
+	assert_vector(Vector2(m.grid.cell_at(mean / TILE))).override_failure_message(
+		"mean %s, centre %s" % [mean, at]).is_equal(Vector2(m.lighthouse))
 
 
 # --- 7. picking through the view in the game ----------------------------------------------------

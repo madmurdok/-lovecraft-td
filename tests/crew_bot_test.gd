@@ -192,6 +192,10 @@ func test_crew_reserve_zero_run_lines_equal_crew_off() -> void:
 ## shadow tower ticks count real towers only (posts excluded, 44e7b65).
 func test_a_crew_reserve_hires_deploys_and_posts_stay_out_of_tower_metrics() -> void:
 	var cfg := _fresh()
+	# LT-184: on the shipped map the mundane bot loses in wave 3-4 (measured seed 1000: 1 hire,
+	# no post); the subject is the crew metrics, not balance, so the lighthouse holds (measured
+	# with 100000 HP: 4 hires, 4 posts, 187 post shots).
+	cfg.economy.lighthouse_hp = 100000
 	var b := _bot(cfg, _table({"crew_reserve": 2 * cfg.crew.post.crew}))
 	var seen := {"real_lit": 0, "real_shadow": 0, "post_lit": 0, "post_shadow": 0,
 		"post_ticks": 0, "post_shots": 0}

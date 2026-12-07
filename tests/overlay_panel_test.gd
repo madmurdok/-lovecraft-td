@@ -64,13 +64,31 @@ func _screen(cells: Vector2) -> Vector2:
 	return _game.board.view.cell_to_screen(cells)
 
 
+## LT-184: a water cell of the map (the shipped hex map has its water on the right edge)
+## whose centre is on screen, left of the overlay, and picks back to that cell.
+func _water_cell() -> Vector2i:
+	var m := _game.sim.state.map
+	var v := _game.board.view
+	var area := BoardView.play_rect()
+	area.end.x = SidePanel.panel_rect().position.x
+	for c in m.grid.cells():
+		var p := v.cell_to_screen(m.grid.centre(c))
+		if m.kind_at(c) == MapDef.Kind.WATER and area.grow(-8.0).has_point(p) \
+				and v.cell_at_screen(p) == c:
+			return c
+	return BoardView.OFF_BOARD
+
+
 ## A buildable cell left of the overlay that no tower stands on, row `y`, from the right.
 func _free_cell(y := 3) -> Vector2i:
 	var m := _game.sim.state.map
 	var v := BoardView.play_rect()
 	v.end.x = SidePanel.panel_rect().position.x
-	for x in range(m.width - 1, -1, -1):
-		var c := Vector2i(x, y)
+	var row: Array[Vector2i] = []
+	for c in m.grid.cells():
+		if c.y == y:
+			row.push_front(c)  # LT-184: the row's cells from the right, on any grid
+	for c in row:
 		if m.is_buildable(c) and not _game.sim.state.tower_at.has(c) \
 				and v.grow(-8.0).has_point(_screen(m.grid.centre(c))):
 			return c
@@ -147,7 +165,8 @@ func test_night_a_click_on_a_tower_opens_the_overlay_esc_hides_it_and_water_hide
 	assert_bool(_game.side_panel.visible).is_false()
 	await _click(_screen(_game.sim.state.map.grid.centre(t.cell)))
 	assert_bool(_game.side_panel.visible).is_true()
-	var water := Vector2i(0, 0)
+	var water := _water_cell()
+	assert_vector(Vector2(water)).is_not_equal(Vector2(BoardView.OFF_BOARD))
 	assert_bool(_game.sim.state.map.is_buildable(water)).is_false()
 	await _click(_screen(_game.sim.state.map.grid.centre(water)))
 	assert_bool(_no_view()).is_true()
@@ -163,7 +182,7 @@ func test_day_esc_and_a_water_click_close_the_view_and_the_overlay_stays_with_th
 		if how == "esc":
 			await _escape()
 		else:
-			await _click(_screen(_game.sim.state.map.grid.centre(Vector2i(0, 0))))
+			await _click(_screen(_game.sim.state.map.grid.centre(_water_cell())))
 		assert_bool(_game.tower_panel.visible).override_failure_message(how).is_false()
 		assert_bool(_game.side_panel.visible).override_failure_message(how).is_true()
 		assert_bool(_game.side_panel.idle_label.visible).override_failure_message(how).is_true()
@@ -339,17 +358,21 @@ func _cell_under_overlay() -> Array:
 	var r := SidePanel.panel_rect()
 	var m := _game.sim.state.map
 	var v := _game.board.view
-	for y in m.height:
-		for x in m.width:
-			var c := Vector2i(x, y)
-			if not m.is_buildable(c) or _game.sim.state.tower_at.has(c):
-				continue
-			var lo := maxf(v.cell_to_screen(Vector2(x, y)).x, r.position.x)
-			var hi := minf(v.cell_to_screen(Vector2(x + 1, y)).x, r.position.x + SidePanel.MARGIN)
-			var p := Vector2((lo + hi) / 2.0, _screen(m.grid.centre(c)).y)
-			if hi - lo >= 2.0 and p.y > r.position.y + SidePanel.MARGIN \
-					and p.y < r.end.y - SidePanel.MARGIN and v.cell_at_screen(p) == c:
-				return [c, p]
+	for c in m.grid.cells():
+		if not m.is_buildable(c) or _game.sim.state.tower_at.has(c):
+			continue
+		# LT-184: the tile's screen x-extent is its polygon's (square or hex), at the centre's y.
+		var x0 := INF
+		var x1 := -INF
+		for corner in m.grid.polygon(c):
+			x0 = minf(x0, v.cell_to_screen(corner).x)
+			x1 = maxf(x1, v.cell_to_screen(corner).x)
+		var lo := maxf(x0, r.position.x)
+		var hi := minf(x1, r.position.x + SidePanel.MARGIN)
+		var p := Vector2((lo + hi) / 2.0, _screen(m.grid.centre(c)).y)
+		if hi - lo >= 2.0 and p.y > r.position.y + SidePanel.MARGIN \
+				and p.y < r.end.y - SidePanel.MARGIN and v.cell_at_screen(p) == c:
+			return [c, p]
 	return [BoardView.OFF_BOARD, Vector2.ZERO]
 
 
@@ -367,8 +390,9 @@ func test_a_click_on_the_overlay_over_a_buildable_cell_never_reaches_the_board()
 	var towers := _game.sim.state.towers.size()
 	var gold := _game.sim.state.gold
 	var hit := _cell_under_overlay()
-	assert_int((hit[0] as Vector2i).x).override_failure_message(
-		"no buildable cell under the overlay's margin strip").is_greater(-1)
+	assert_vector(Vector2(hit[0])).override_failure_message(
+		"no buildable cell under the overlay's margin strip").is_not_equal(
+		Vector2(BoardView.OFF_BOARD))
 	assert_bool(SidePanel.panel_rect().has_point(hit[1])).is_true()
 	await _click(hit[1])
 	assert_bool(_game.picker.visible).is_false()

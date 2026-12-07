@@ -25,39 +25,29 @@
      "count": 12,
      "interval": 2.2,
      "route": "entry_1"
-    },
-    {
-     "type": "deep_one",
-     "count": 1,
-     "interval": 0,
-     "delay": 8,
-     "route": "entry_2"
-    },
-    {
-     "type": "deep_one",
-     "count": 1,
-     "interval": 0,
-     "delay": 24,
-     "route": "entry_3"
     }
-   ]
+   ],
+   "flood": {
+    "volume": 20,
+    "deep_ones": 6,
+    "at_s": 8
+   }
   },
   {
    "groups": [
-    {
-     "type": "deep_one",
-     "count": 3,
-     "interval": 7,
-     "route": "entry_1"
-    },
     {
      "type": "hybrid",
      "count": 6,
      "interval": 3,
      "delay": 3,
-     "route": "entry_2"
+     "route": "entry_1"
     }
-   ]
+   ],
+   "flood": {
+    "volume": 20,
+    "deep_ones": 5,
+    "at_s": 8
+   }
   },
   {
    "groups": [
@@ -114,7 +104,12 @@
      "route": "entry_2"
     }
    ],
-   "hp_mult": 0.7
+   "hp_mult": 0.7,
+   "flood": {
+    "volume": 20,
+    "deep_ones": 12,
+    "at_s": 8
+   }
   },
   {
    "groups": [

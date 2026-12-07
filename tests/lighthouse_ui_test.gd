@@ -101,11 +101,13 @@ func test_flare_keeps_the_cone_and_burns_a_whole_board_light() -> void:
 
 
 ## LT-69/S2: the flare light's bright core (FLARE_CORE of its radius) reaches every board
-## corner, wherever the lighthouse stands.
+## corner, wherever the lighthouse stands. LT-184: on any grid the board's corners are the
+## outermost tile corners, so every tile corner is checked, from the lighthouse cell's centre.
 func test_flare_cover_reaches_every_board_corner() -> void:
 	var m := _game.sim.state.map
+	var cells := m.grid.cells()
 	var maps: Array[MapDef] = [m]
-	for cell: Vector2i in [Vector2i(0, 0), Vector2i(m.width - 1, m.height - 1), Vector2i(3, 2)]:
+	for cell: Vector2i in [cells[0], cells[cells.size() - 1], cells[cells.size() / 2]]:
 		var alt := MapDef.new()
 		alt.width = m.width
 		alt.height = m.height
@@ -114,11 +116,13 @@ func test_flare_cover_reaches_every_board_corner() -> void:
 		maps.append(alt)
 	for map in maps:
 		var core := Lighting.flare_cover_cells(map) * LightLook.FLARE_CORE
-		var c := Vector2(map.lighthouse) + Vector2(0.5, 0.5)
-		for corner: Vector2 in [Vector2.ZERO, Vector2(map.width, 0), Vector2(0, map.height),
-				Vector2(map.width, map.height)]:
-			assert_float(c.distance_to(corner)).override_failure_message(
-				"lighthouse %s corner %s" % [map.lighthouse, corner]).is_less_equal(core + 1e-6)
+		var c := map.grid.centre(map.lighthouse)
+		var far := 0.0
+		for cell in cells:
+			for corner in map.grid.polygon(cell):
+				far = maxf(far, c.distance_to(corner))
+		assert_float(far).override_failure_message(
+			"lighthouse %s" % map.lighthouse).is_less_equal(core + 1e-6)
 
 
 # --- lighthouse panel --------------------------------------------------------------------------

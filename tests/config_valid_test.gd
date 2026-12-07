@@ -233,9 +233,28 @@ func test_waves() -> void:
 	assert_int(g0.count).is_equal(8)
 	assert_float(g0.interval).is_equal(1.2)
 	assert_float(g0.delay).is_equal(0.0)  # default
-	var g1: WavesConfig.SpawnGroup = w.waves[1].groups[1]
-	assert_str(g1.enemy_id).is_equal("deep_one")
-	assert_float(g1.delay).is_equal(8.0)
+	assert_str(g0.route).is_equal("entry_1")
+	var g1: WavesConfig.SpawnGroup = w.waves[0].groups[1]
+	assert_float(g1.delay).is_equal(12.0)
+	assert_str(g1.route).is_equal("entry_2")
+	# LT-184: waves 2 and 3 bring their Deep Ones by flood, not as a spawn group.
+	var w2: WavesConfig.Wave = w.waves[1]
+	assert_int(w2.groups.size()).is_equal(1)
+	assert_str(w2.groups[0].enemy_id).is_equal("cultist")
+	assert_int(w2.groups[0].count).is_equal(12)
+	assert_float(w2.groups[0].interval).is_equal(2.2)
+	assert_object(w2.flood).is_not_null()
+	assert_int(w2.flood.volume).is_equal(20)
+	assert_int(w2.flood.deep_ones).is_equal(6)
+	assert_float(w2.flood.at_s).is_equal(8.0)
+	var w3: WavesConfig.Wave = w.waves[2]
+	assert_int(w3.groups.size()).is_equal(1)
+	assert_str(w3.groups[0].enemy_id).is_equal("hybrid")
+	assert_int(w3.groups[0].count).is_equal(6)
+	assert_object(w3.flood).is_not_null()
+	assert_int(w3.flood.volume).is_equal(20)
+	assert_int(w3.flood.deep_ones).is_equal(5)
+	assert_float(w3.flood.at_s).is_equal(8.0)
 	# Every wave's groups: test_every_wave_is_well_formed.
 
 

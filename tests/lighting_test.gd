@@ -30,10 +30,9 @@ func after_test() -> void:
 func _buildable_cells(n: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var m := _game.sim.state.map
-	for y in m.height:
-		for x in m.width:
-			if out.size() < n and m.is_buildable(Vector2i(x, y)):
-				out.append(Vector2i(x, y))
+	for c in m.grid.cells():
+		if out.size() < n and m.is_buildable(c):
+			out.append(c)
 	return out
 
 
@@ -74,7 +73,7 @@ func test_one_light_per_tower_added_and_removed_with_it() -> void:
 	var t := _game.sim.tower_by_id(_game.sim.state.tower_at[cells[0]])
 	var light := _game.lighting._tower_lights[t.id]
 	assert_vector(light.position).is_equal(
-		_game.board.view.cell_to_world(Vector2(cells[0]) + Vector2(0.5, 0.5)))
+		_game.board.view.cell_to_world(_game.board.view.grid.centre(cells[0])))
 	_game.commands.sell(t.id)
 	await get_tree().process_frame
 	assert_int(_game.lighting._tower_lights.size()).is_equal(1)

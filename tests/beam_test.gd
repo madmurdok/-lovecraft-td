@@ -27,9 +27,7 @@ func before() -> void:
 func _econ(fn: Callable) -> GameConfig:
 	var r := load_edited(func(dir: String) -> void:
 		edit(dir, MAP, func(root: Dictionary) -> void:
-			root["width"] = ROWS[0].length()
-			root["height"] = ROWS.size()
-			root["rows"] = ROWS)
+			own_map(root, ROWS))
 		edit(dir, ECON, func(root: Dictionary) -> void: fn.call(root["lighthouse"])))
 	assert_bool(r.ok).override_failure_message("config rejected:\n%s" % "\n".join(r.errors)) \
 		.is_true()

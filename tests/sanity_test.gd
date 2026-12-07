@@ -29,9 +29,7 @@ func _state_changes(events: Array[SimEvent]) -> Array[SimEvent]:
 func _radius_sim(radius: float, enemy_edits := {}) -> Simulation:
 	var r := load_edited(func(dir: String) -> void:
 		edit(dir, MAP, func(root: Dictionary) -> void:
-			root["width"] = ROWS[0].length()
-			root["height"] = ROWS.size()
-			root["rows"] = ROWS)
+			own_map(root, ROWS))
 		edit(dir, "sanity.json", func(root: Dictionary) -> void:
 			root["horror_radius_cells"] = radius)
 		for id: String in enemy_edits:

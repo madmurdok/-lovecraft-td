@@ -1,0 +1,24 @@
+{
+  "description": "LT-184: w2 pick + wave 6 flood V10 N3",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w6.waves.json"
+  },
+  "bot": {
+    "tunables": {
+      "barricade_max": 3
+    }
+  },
+  "patch": {
+    "waves.json": {
+      "waves": {
+        "5": {
+          "flood": {
+            "volume": 10,
+            "deep_ones": 3
+          }
+        }
+      }
+    }
+  }
+}

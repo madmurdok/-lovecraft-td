@@ -1,7 +1,8 @@
 class_name SquareGridTest
 extends TowerTestBase
 ## LT-77 (docs/design/LT-77-grid-topology.md §1, §6 behaviours 1-7, 9, 10): SquareGrid on
-## hand-checked cases, route numbers pinned from release-0.5.0, and the tower centre.
+## hand-checked cases and the tower centre. (The release-0.5.0 route numbers pinned the old v1
+## shipped map; dropped in LT-184 when data/map.json became the v2 hex map.)
 
 var _grid := SquareGrid.new(5, 4)
 
@@ -103,44 +104,6 @@ func test_cells_are_row_major_and_index_inverts_them() -> void:
 func test_bounds_is_the_world_rect_and_kind_is_square() -> void:
 	assert_object(_grid.bounds()).is_equal(Rect2(0.0, 0.0, 5.0, 4.0))
 	assert_str(_grid.kind()).is_equal("square")
-
-
-# --- 9: route numbers, computed on release-0.5.0 before LT-77 ---------------------------
-
-func test_ground_route_matches_the_release_0_5_0_numbers() -> void:
-	var m := real_config().map
-	var route := SimRoute.from_cells(m.grid, m.path)
-	assert_int(route.length).is_equal(1200000)
-	var pins := {
-		0: Vector2(0.5, 1.5),
-		1: Vector2(0.50003331899643, 1.5),
-		250: Vector2(0.50833332538605, 1.5),
-		1000: Vector2(0.53333336114883, 1.5),
-		600000: Vector2(12.5, 9.5),
-		1199999: Vector2(21.5, 10.4999666213989),
-		1200000: Vector2(21.5, 10.5),
-		1200100: Vector2(21.5, 10.5),  # clamped to the route
-	}
-	for d: int in pins:
-		assert_object(route.position_at(d)).override_failure_message("distance %d" % d) \
-			.is_equal(pins[d])
-
-
-func test_flyer_route_matches_the_release_0_5_0_numbers() -> void:
-	var m := real_config().map
-	var route := SimRoute.straight(m.grid, m.spawn, m.lighthouse)  # diagonal S -> L
-	assert_int(route.length).is_equal(685420)
-	var pins := {
-		0: Vector2(0.5, 1.5),
-		1: Vector2(0.50003063678741, 1.50001311302185),
-		777: Vector2(0.52380585670471, 1.5102025270462),
-		342710: Vector2(11.0, 6.0),
-		685419: Vector2(21.4999694824219, 10.4999866485596),
-		685420: Vector2(21.5, 10.5),
-	}
-	for d: int in pins:
-		assert_object(route.position_at(d)).override_failure_message("distance %d" % d) \
-			.is_equal(pins[d])
 
 
 # --- 10: tower centre ------------------------------------------------------------------
