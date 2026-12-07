@@ -278,11 +278,8 @@ func test_v1_entries_are_the_spawn_and_version_is_1() -> void:
 
 func test_v1_rejects_rock() -> void:
 	_assert_map_rejected(["S#^L"], "rows[0]", "unknown character \"^\" at column 2")
-	var r := load_json_edit(MAP, func(root: Dictionary) -> void:
-		root["version"] = 1
-		root["width"] = 4
-		root["height"] = 1
-		root["rows"] = ["S#^L"])
+	var r := load_edited(func(dir: String) -> void:
+		own_map_in(dir, ["S#^L"], {"version": 1}))
 	assert_rejected(r, MAP, "rows[0]", "unknown character \"^\" at column 2")
 
 
@@ -340,8 +337,8 @@ func test_v2_entries_follow_ascending_grid_index() -> void:
 
 
 func test_v2_map_loads_through_the_config_loader() -> void:
-	var r := load_json_edit(MAP, func(root: Dictionary) -> void:
-		root.merge(_v2_root(["S#.^", "~#~.", "S##L"]), true))
+	var r := load_edited(func(dir: String) -> void:
+		own_map_in(dir, ["S#.^", "~#~.", "S##L"], {"version": 2}))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	assert_int(r.config.map.version).is_equal(2)
 
@@ -421,8 +418,7 @@ func test_rejects_invalid_version_through_the_config_loader() -> void:
 
 func _load_v2_with_group_route(route: String) -> ConfigLoadResult:
 	return load_edited(func(dir: String) -> void:
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			root.merge(_v2_root(["S#.^", "~#~.", "S##L"]), true))
+		own_map_in(dir, ["S#.^", "~#~.", "S##L"], {"version": 2})
 		edit(dir, "waves.json", func(d: Dictionary) -> void:
 			d["waves"][0]["groups"][0]["route"] = route))
 

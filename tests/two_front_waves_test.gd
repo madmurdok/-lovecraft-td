@@ -293,8 +293,9 @@ func test_side_parses_and_absent_side_is_empty() -> void:
 	var cfg := _tcfg([_side_wave("land", _hybrids(1)), _side_wave("sea", _hybrids(1))])
 	assert_str(cfg.waves.waves[0].side).is_equal("land")
 	assert_str(cfg.waves.waves[1].side).is_equal("sea")
-	var plain := load_edited(func(_dir: String) -> void: pass)
-	assert_bool(plain.ok).is_true()
+	# A side-less wave on a one-front test map (the shipped data is two-front and names sides).
+	var plain := fload(ONE, [wave(_hybrids(1))], BARR_OFF_FLOOR_2)
+	assert_array(plain.errors).is_empty()
 	assert_str(plain.config.waves.waves[0].side).is_equal("")
 
 
@@ -380,8 +381,10 @@ func test_x2_missing_side_is_the_only_error_of_its_wave() -> void:
 
 
 func test_x3_side_on_the_v1_map() -> void:
-	assert_rejected(load_json_edit(W, func(d: Dictionary) -> void:
-		d["waves"][0]["side"] = "land"), W, "waves[0].side", X3_MSG)
+	var r := load_edited(func(dir: String) -> void:
+		own_map_in(dir, ["S#..", ".#..", ".##L"], {"version": 1})
+		edit(dir, W, func(d: Dictionary) -> void: d["waves"][0]["side"] = "land"))
+	assert_rejected(r, W, "waves[0].side", X3_MSG)
 
 
 func test_x3_side_on_a_one_front_v2_map_is_the_only_error() -> void:
