@@ -36,29 +36,17 @@
      "type": "cultist",
      "count": 12,
      "interval": 2.2
-    },
-    {
-     "type": "deep_one",
-     "count": 1,
-     "interval": 0,
-     "delay": 8
-    },
-    {
-     "type": "deep_one",
-     "count": 1,
-     "interval": 0,
-     "delay": 24
     }
    ],
+   "flood": {
+    "volume": 20,
+    "deep_ones": 6,
+    "at_s": 8
+   },
    "side": "sea"
   },
   {
    "groups": [
-    {
-     "type": "deep_one",
-     "count": 3,
-     "interval": 7
-    },
     {
      "type": "hybrid",
      "count": 6,
@@ -66,6 +54,11 @@
      "delay": 3
     }
    ],
+   "flood": {
+    "volume": 20,
+    "deep_ones": 5,
+    "at_s": 8
+   },
    "side": "sea"
   },
   {
@@ -131,20 +124,12 @@
     }
    ],
    "hp_mult": 0.7,
-   "side": "land",
-   "rift": {
-    "count": 3,
-    "near": 12,
-    "spread": 4,
-    "at_s": 10,
-    "open_s": 8,
-    "spawns": [
-     {
-      "type": "hybrid",
-      "count": 9
-     }
-    ]
-   }
+   "flood": {
+    "volume": 20,
+    "deep_ones": 12,
+    "at_s": 8
+   },
+   "side": "sea"
   },
   {
    "groups": [

@@ -6,7 +6,7 @@ extends FloodTestBase
 ##
 ## Behaviour (LT-179/S2 list) -> tests:
 ##   1  test_run_without_a_flood_block_draws_and_emits_nothing,
-##      test_real_data_run_has_no_flood
+##      test_real_data_wave_2_floods_as_configured (LT-184: the shipped data floods)
 ##   10 test_floor_comes_from_barricades_json_even_disabled_else_six
 ##   14 test_peak_spawns_single_deep_ones_on_drawn_band_cells,
 ##      test_band_pool_refills_when_the_deep_ones_outnumber_its_cells,
@@ -388,8 +388,36 @@ func test_run_without_a_flood_block_draws_and_emits_nothing() -> void:
 	assert_float(sim.snapshot().flood_progress).is_equal(0.0)
 
 
-func test_real_data_run_has_no_flood() -> void:
-	var sim := fsim(real_config())
-	var ev := _two_waves(sim)
-	assert_array(flood_events(ev)).is_empty()
-	assert_bool(undrawn(sim, SimRng.Stream.FLOOD)).is_true()
+## LT-184: the shipped data floods; wave 1 has no flood block, wave 2 rises, peaks and
+## recedes on the ticks of its own block (read from the loaded config), with its Deep Ones.
+func test_real_data_wave_2_floods_as_configured() -> void:
+	var cfg := real_config()
+	assert_object(cfg.waves.waves[0].flood).is_null()
+	var fd: WavesConfig.Flood = cfg.waves.waves[1].flood
+	assert_object(fd).is_not_null()
+	var sim := fsim(cfg)
+	assert_int(sim.call_wave()).is_equal(OK)
+	var ev1 := run(sim, 60)
+	assert_int(sim.debug_end_night()).is_equal(OK)
+	ev1.append_array(run(sim, 3))
+	assert_array(flood_events(ev1)).is_empty()
+	assert_int(sim.call_wave()).is_equal(OK)
+	var w0 := sim.state.tick + 1  # a called wave's tick 0 is the next tick
+	var a := w0 + SimTime.ticks(fd.at_s)
+	var p := a + SimTime.ticks(fd.rise_s)
+	var f := p + SimTime.ticks(fd.fall_s)
+	var ev := run_to(sim, f + 5)
+	var fl := flood_events(ev)
+	assert_array(fl.map(func(e: SimEvent) -> int: return e.type)) \
+		.is_equal([T.FLOOD_RISING, T.FLOOD_PEAK, T.FLOOD_RECEDED])
+	assert_array(ticks_of(fl)).is_equal([a, p, f])
+	for e in fl:
+		assert_int(e.data["wave"]).is_equal(2)
+	var risen: Array = fl[0].data["cells"]
+	assert_int(risen.size()).is_between(1, fd.volume)
+	assert_int(fl[1].data["deep_ones"]).is_equal(fd.deep_ones)
+	assert_bool(fl[2].data["cut"]).is_false()
+	var deep := spawned_of(ev, "deep_one")
+	assert_int(deep.size()).is_equal(fd.deep_ones)
+	for e in deep:
+		assert_int(e.tick).is_equal(p)

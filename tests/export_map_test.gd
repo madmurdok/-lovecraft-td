@@ -160,6 +160,17 @@ func test_auto_sides_sea_only_with_a_deep_one_group() -> void:
 	assert_array(Array(Export.auto_sides(waves))).is_equal(["land", "sea", "land", "sea", "land"])
 
 
+## LT-184 (bug B2): a wave with a `flood` block is "sea" even without a deep_one group (the
+## loader rejects a flood on a land wave); the shipped waves export to a file that loads.
+func test_auto_sides_a_flood_wave_is_sea() -> void:
+	var waves := {"waves": [
+		{"groups": [{"type": "cultist", "count": 3}], "flood": {"volume": 20, "deep_ones": 6}},
+		{"groups": [{"type": "cultist", "count": 3}]},
+		{"groups": [], "flood": {"volume": 5, "deep_ones": 0}},
+	]}
+	assert_array(Array(Export.auto_sides(waves))).is_equal(["sea", "land", "sea"])
+
+
 ## --sides values: auto, land, sea (every wave), a csv (one item per wave, spaces stripped);
 ## a csv of the wrong length or with a bad item gives an empty array.
 func test_resolve_sides_values_and_bad_csv() -> void:
@@ -259,6 +270,12 @@ func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
 	assert_bool(FileAccess.get_file_as_bytes(dir.path_join("two_front_s1_allsea.map.json")) \
 		== FileAccess.get_file_as_bytes(MAPS + "two_front_s1.map.json")).is_true()
 	var data: Array = _parse(FileAccess.get_file_as_string("res://data/waves.json"))["waves"]
+	var land_want := 0  # LT-184: a wave with a deep_one group or a flood block is sea
+	for w: Dictionary in data:
+		if not _is_sea(w):
+			land_want += 1
+	assert_int(land_want).is_greater(0)
+	assert_int(land_want).is_less(data.size())
 	for stem: String in ["two_front_s1", "two_front_s1_allsea"]:
 		var r := load_edited(func(d: String) -> void:
 			write_file(d, "map.json", FileAccess.get_file_as_string(dir.path_join("two_front_s1.map.json")))
@@ -270,16 +287,30 @@ func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
 		var land := 0
 		for i in waves.size():
 			var w: Dictionary = waves[i]
-			assert_array(w["groups"]).is_equal(data[i]["groups"])
-			var sea: bool = stem.ends_with("allsea") \
-				or data[i]["groups"].any(func(g: Dictionary) -> bool: return g["type"] == "deep_one")
+			assert_array(w["groups"]).is_equal(_routeless(data[i]["groups"]))
+			assert_bool(w.has("flood")).is_equal(data[i].has("flood"))
+			var sea: bool = stem.ends_with("allsea") or _is_sea(data[i])
 			assert_str(w["side"]).is_equal("sea" if sea else "land")
 			assert_bool(w.has("rift")).is_equal(not sea)
 			if not sea:
 				land += 1
 				assert_array(w["rift"]["spawns"]).is_equal([{"type": Export.RIFT_TYPE,
 					"count": Export.rift_hybrids(_group_sum(w), Export.RIFT_PER)}])
-		assert_int(land).is_equal(0 if stem.ends_with("allsea") else 4)
+		assert_int(land).is_equal(0 if stem.ends_with("allsea") else land_want)
+
+
+## The auto side rule, written out: sea for a deep_one group or a flood block.
+func _is_sea(w: Dictionary) -> bool:
+	return w.has("flood") \
+		or w["groups"].any(func(g: Dictionary) -> bool: return g["type"] == "deep_one")
+
+
+## `groups` without their "route" keys (a two-front export drops them).
+func _routeless(groups: Array) -> Array:
+	var out: Array = groups.duplicate(true)
+	for g: Dictionary in out:
+		g.erase("route")
+	return out
 
 
 ## --rift keys override the block and keep the scaled spawns; --rift-per changes d; --rift
