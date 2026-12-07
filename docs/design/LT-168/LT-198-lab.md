@@ -52,3 +52,7 @@ user/real was 1.3 for the first runs, i.e. the runs mostly waited on the CPU; re
 ## Window check (`-- --mute`, sandbox, seed 1, shipped data)
 
 The game loads `two_front_s1` from `data/` (10 towers, 5 enemies, 10 waves). Night 1 shows the top bar "Land front" with a left arrow and the camera on the lighthouse's land side, three numbered rift markers ("1") on the land route. Night 3 shows "Sea front" with a right arrow, the camera moved to the other side, and the flood's blue cells on the sea shore with the Deep One path. Screenshot: `/private/tmp/claude-502/-Users-Valentin-Taiurskii-Projects-ClaudeProjects-lovecraft-td/cb74aae5-8cb1-4c69-af2c-77484fa34060/scratchpad/LT-198/s7/window_night3_sea.png` (night 1 in the same folder under `shots/`). The look used a throwaway scene, deleted afterwards.
+
+## Owner pick (2026-12-07)
+
+"1000 (Recommended)": `data/economy.json` `starting_gold` 1000 (interpolated ~6.1 waves between the 900 and 1200 runs; not run directly).
