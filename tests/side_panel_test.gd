@@ -62,11 +62,25 @@ func _click_cell(cell: Vector2i) -> void:
 
 func _buildable_cell() -> Vector2i:
 	var m := _game.sim.state.map
-	for y in m.height:
-		for x in m.width:
-			if m.is_buildable(Vector2i(x, y)) and not _game.sim.state.tower_at.has(Vector2i(x, y)):
-				return Vector2i(x, y)
+	for c in m.grid.cells():
+		if m.is_buildable(c) and not _game.sim.state.tower_at.has(c):
+			return c
 	return Vector2i(-1, -1)
+
+
+## LT-184: a water cell of the map (the shipped hex map has its water on the right edge)
+## whose centre is on screen, left of the overlay, and picks back to that cell.
+func _water_cell() -> Vector2i:
+	var m := _game.sim.state.map
+	var v := _game.board.view
+	var area := BoardView.play_rect()
+	area.end.x = SidePanel.panel_rect().position.x
+	for c in m.grid.cells():
+		var p := v.cell_to_screen(m.grid.centre(c))
+		if m.kind_at(c) == MapDef.Kind.WATER and area.grow(-8.0).has_point(p) \
+				and v.cell_at_screen(p) == c:
+			return c
+	return BoardView.OFF_BOARD
 
 
 ## Builds `def_id` with plenty of gold, raises it through `path` (branches per upgrade),
@@ -171,7 +185,8 @@ func test_cancel_water_sell_and_a_vanished_tower_return_to_idle() -> void:
 	_assert_view(true, false, false)
 	await _click_cell(t.cell)
 	_assert_view(false, false, true)
-	var water := Vector2i(0, 0)
+	var water := _water_cell()
+	assert_vector(Vector2(water)).is_not_equal(Vector2(BoardView.OFF_BOARD))
 	assert_bool(_game.sim.state.map.is_buildable(water)).is_false()
 	await _click_cell(water)
 	_assert_view(true, false, false)
@@ -651,7 +666,7 @@ func test_a_range_ring_crossing_the_top_edge_is_drawn_under_the_hud() -> void:
 	var t := await _open_tower(RIFLE)
 	var v := _game.board.view
 	var top := BoardView.play_rect().position.y
-	var at := v.cell_to_screen(Vector2(t.cell.x + 0.5, t.cell.y + 0.5 - _game.selection.range_cells))
+	var at := v.cell_to_screen(v.grid.centre(t.cell) - Vector2(0.0, _game.selection.range_cells))
 	var ring_top := at.y
 	var cx := at.x
 	var bg: Control = hud.get_node("Background")
@@ -710,13 +725,20 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 	assert_bool(footer.is_visible_in_tree()).is_true()
 	# A ring around a tower on the lowest buildable row reaches below the board, into the footer.
 	_game.sim.state.gold = 10000
-	var cell := Vector2i(-1, -1)
-	for y in range(m.height - 1, -1, -1):
-		for x in m.width:
-			if cell.x < 0 and m.is_buildable(Vector2i(x, y)):
-				cell = Vector2i(x, y)
-		if cell.x >= 0:
-			break
+	# LT-184: the lowest one is the buildable cell with the largest centre y (any grid); of a
+	# row's cells, the one nearest the middle of the frame (the tilted camera puts the
+	# bottom-left corner of the hex map off screen).
+	var mid := BoardView.play_rect().get_center().x
+	var off_mid := func(c: Vector2i) -> float:
+		return absf(_game.board.view.cell_to_screen(m.grid.centre(c)).x - mid)
+	var cell := BoardView.OFF_BOARD
+	for c in m.grid.cells():
+		if not m.is_buildable(c):
+			continue
+		if cell == BoardView.OFF_BOARD or m.grid.centre(c).y > m.grid.centre(cell).y \
+				or (is_equal_approx(m.grid.centre(c).y, m.grid.centre(cell).y)
+					and off_mid.call(c) < off_mid.call(cell)):
+			cell = c
 	# The widest ring config has: an L3 branch (rifleman "a" today, 5 cells).
 	var best_def := ""
 	var best_branch := ""
@@ -734,8 +756,10 @@ func test_the_footer_covers_the_strip_below_the_board() -> void:
 	await _click_cell(cell)
 	assert_bool(_game.tower_panel.visible).is_true()
 	var v := _game.board.view
-	var at := v.cell_to_screen(Vector2(cell.x + 0.5, cell.y + 0.5 + _game.selection.range_cells))
+	var at := v.cell_to_screen(m.grid.centre(cell) + Vector2(0.0, _game.selection.range_cells))
 	var ring_bottom := at.y
 	var cx := at.x
 	assert_float(ring_bottom).is_greater(bottom)
-	assert_bool(footer.get_global_rect().has_point(Vector2(cx, minf(ring_bottom, 647.0)))).is_true()
+	assert_bool(footer.get_global_rect().has_point(Vector2(cx, minf(ring_bottom, 647.0)))) \
+		.override_failure_message("footer %s, cell %s, ring bottom (%s, %s)" % [
+			footer.get_global_rect(), cell, cx, ring_bottom]).is_true()
