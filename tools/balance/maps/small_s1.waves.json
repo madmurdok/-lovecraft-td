@@ -26,12 +26,7 @@
      "interval": 2.2,
      "route": "entry_1"
     }
-   ],
-   "flood": {
-    "volume": 20,
-    "deep_ones": 6,
-    "at_s": 8
-   }
+   ]
   },
   {
    "groups": [
@@ -217,18 +212,11 @@
      "route": "entry_3"
     },
     {
-     "type": "deep_one",
-     "count": 6,
-     "interval": 10,
-     "delay": 20,
-     "route": "entry_1"
-    },
-    {
      "type": "night_gaunt",
      "count": 10,
      "interval": 5,
      "delay": 15,
-     "route": "entry_2"
+     "route": "entry_1"
     }
    ],
    "hp_mult": 1.92
@@ -236,9 +224,9 @@
   {
    "groups": [
     {
-     "type": "shoggoth",
-     "count": 2,
-     "interval": 30,
+     "type": "hybrid",
+     "count": 30,
+     "interval": 2,
      "route": "entry_1"
     },
     {
