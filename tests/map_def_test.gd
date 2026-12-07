@@ -14,55 +14,80 @@ func _assert_map_rejected(rows: Array, path: String, fragment: String) -> void:
 	assert_rejected(_load_map(rows), MAP, path, fragment)
 
 
-# --- the real map -----------------------------------------------------------
+# --- the real map (LT-184: the shipped v2 hex map, read from data/map.json) -------------
+
+func _real_rows() -> Array:
+	return _real_map_root()["rows"]
+
+
+## Cells whose text character in the shipped rows is `ch`.
+func _real_cells_of(m: MapDef, ch: String) -> Array[Vector2i]:
+	var rows := _real_rows()
+	var out: Array[Vector2i] = []
+	for c in m.grid.cells():
+		var t := m.grid.text_of(c)
+		if String(rows[t.y])[t.x] == ch:
+			out.append(c)
+	return out
+
 
 func test_real_map_loads() -> void:
+	var root := _real_map_root()
 	var m := real_config().map
-	assert_int(m.width).is_equal(24)
-	assert_int(m.height).is_equal(14)
-	assert_int(m.path.size()).is_equal(41)
-	assert_that(m.path[0]).is_equal(m.spawn)
-	assert_that(m.path[-1]).is_equal(m.lighthouse)
-	assert_that(m.spawn).is_equal(Vector2i(0, 1))
-	assert_that(m.lighthouse).is_equal(Vector2i(21, 10))
+	assert_int(m.version).is_equal(2)
+	assert_str(m.grid.kind()).is_equal("hex")
+	assert_int(m.width).is_equal(int(root["width"]))
+	assert_int(m.height).is_equal(int(root["height"]))
+	var starts := _real_cells_of(m, "S")
+	assert_int(starts.size()).is_greater(0)
+	assert_array(m.entries).contains_exactly_in_any_order(starts)
+	assert_array(_real_cells_of(m, "L")).is_equal([m.lighthouse])
+	assert_int(m.route_provider().ids().size()).is_equal(m.entries.size())
 
 
-func test_real_map_path_is_a_simple_4_connected_walk() -> void:
+func test_real_map_every_entry_walks_to_l() -> void:
 	var m := real_config().map
-	var seen := {}
-	for i in m.path.size():
-		var c: Vector2i = m.path[i]
-		assert_bool(seen.has(c)).is_false()
-		seen[c] = true
-		assert_int(m.kind_at(c)).is_equal(MapDef.Kind.PATH)
-		if i > 0:
-			var d: Vector2i = c - m.path[i - 1]
-			assert_int(absi(d.x) + absi(d.y)).is_equal(1)
-	# Every path cell of the grid is on the walk (no orphans).
-	var path_cells := 0
-	for y in m.height:
-		for x in m.width:
-			if m.kind_at(Vector2i(x, y)) == MapDef.Kind.PATH:
-				path_cells += 1
-	assert_int(path_cells).is_equal(m.path.size())
+	var p := m.route_provider()
+	var starts: Array[Vector2i] = []
+	for id in p.ids():
+		var cells := p.cells(id, PackedInt64Array())
+		assert_array(cells).override_failure_message(id).is_not_empty()
+		if cells.is_empty():
+			continue
+		starts.append(cells[0])
+		assert_that(cells[-1]).override_failure_message(id).is_equal(m.lighthouse)
+		var seen := {}
+		for i in cells.size():
+			var c: Vector2i = cells[i]
+			assert_bool(seen.has(c)).override_failure_message("%s: %s twice" % [id, c]).is_false()
+			seen[c] = true
+			assert_int(m.kind_at(c)).is_equal(MapDef.Kind.PATH)
+			if i > 0:
+				assert_bool(m.grid.neighbours(cells[i - 1]).has(c)) \
+					.override_failure_message("%s step %d" % [id, i]).is_true()
+	assert_array(starts).contains_exactly_in_any_order(m.entries)
 
 
 func test_real_map_buildable_cells() -> void:
 	var m := real_config().map
-	assert_bool(m.is_buildable(m.lighthouse)).is_false()
-	assert_bool(m.is_buildable(m.spawn)).is_false()
-	for c in m.path:
-		assert_bool(m.is_buildable(c)).is_false()
-	assert_bool(m.is_buildable(Vector2i(0, 2))).is_true()  # "." row 2
-	assert_bool(m.is_buildable(Vector2i(0, 0))).is_false()  # "~"
-	assert_bool(m.is_buildable(Vector2i(-1, 2))).is_false()  # out of bounds
-	assert_int(m.kind_at(Vector2i(24, 0))).is_equal(MapDef.Kind.WATER)
+	var rows := _real_rows()
 	var buildable := 0
-	for y in m.height:
-		for x in m.width:
-			if m.is_buildable(Vector2i(x, y)):
-				buildable += 1
-	assert_int(buildable).is_between(100, 140)  # GDD target ~120
+	for c in m.grid.cells():
+		var t := m.grid.text_of(c)
+		var want := String(rows[t.y])[t.x] == "."
+		assert_bool(m.is_buildable(c)).override_failure_message(str(c)).is_equal(want)
+		if want:
+			buildable += 1
+	assert_int(buildable).is_equal(_real_cells_of(m, ".").size())
+	assert_int(buildable).is_greater(0)
+	var p := m.route_provider()
+	for id in p.ids():
+		for c in p.cells(id, PackedInt64Array()):
+			assert_bool(m.is_buildable(c)).is_false()
+	assert_bool(m.is_buildable(m.lighthouse)).is_false()
+	for c in m.entries:
+		assert_bool(m.is_buildable(c)).is_false()
+	assert_bool(m.is_buildable(Vector2i(-100, -100))).is_false()  # out of bounds
 
 
 func test_custom_map_derives_path_in_walking_order() -> void:
@@ -135,13 +160,16 @@ func test_rejects_isolated_s() -> void:
 # --- the "grid" key (LT-77 §6 behaviour 8) -----------------------------------------------
 
 func test_grid_key_absent_loads_as_square() -> void:
-	var m := real_config().map
+	var r := _load_map(["S#..", ".#..", ".##L"])
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+	var m := r.config.map
 	assert_str(m.grid.kind()).is_equal("square")
 	assert_int(m.grid.cell_count()).is_equal(m.width * m.height)
 
 
 func test_grid_key_square_loads() -> void:
-	var r := load_json_edit(MAP, func(root: Dictionary) -> void: root["grid"] = "square")
+	var r := load_json_edit(MAP, func(root: Dictionary) -> void:
+		own_map(root, ["S#..", ".#..", ".##L"], {"grid": "square"}))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	assert_str(r.config.map.grid.kind()).is_equal("square")
 
@@ -196,49 +224,11 @@ func test_a_hex_orphan_path_cell_is_named_by_its_text_column() -> void:
 
 # --- MapDef v2 (LT-171: LT-168 §6.1 I2, LT-18 §2 / §10) ----------------------------------------
 
-## LT-171: data/map.json as parsed before map v2 (8bef883, release-0.18.0), dumped from that
-## commit's MapDef: the S ... L walk and kind_at per text row (0 BUILDABLE, 1 PATH, 2 WATER).
-const V1_PATH: Array[Vector2i] = [
-	Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1),
-	Vector2i(5, 1), Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5),
-	Vector2i(6, 5), Vector2i(7, 5), Vector2i(8, 5), Vector2i(9, 5), Vector2i(10, 5),
-	Vector2i(11, 5), Vector2i(12, 5), Vector2i(12, 6), Vector2i(12, 7), Vector2i(12, 8),
-	Vector2i(12, 9), Vector2i(13, 9), Vector2i(14, 9), Vector2i(15, 9), Vector2i(16, 9),
-	Vector2i(17, 9), Vector2i(18, 9), Vector2i(18, 8), Vector2i(18, 7), Vector2i(18, 6),
-	Vector2i(18, 5), Vector2i(18, 4), Vector2i(19, 4), Vector2i(20, 4), Vector2i(21, 4),
-	Vector2i(21, 5), Vector2i(21, 6), Vector2i(21, 7), Vector2i(21, 8), Vector2i(21, 9),
-	Vector2i(21, 10)]
-const V1_KIND_ROWS: Array[String] = [
-	"222222222222222222222222",
-	"111111222222222222222222",
-	"000001000000022222222222",
-	"000001000000000000000022",
-	"000001000000000000111122",
-	"000001111111100000100122",
-	"000000000000100000100122",
-	"222200000000100000100122",
-	"222200000000100000100122",
-	"222200000000111111100122",
-	"222222222222222222222122",
-	"222222222222222222222222",
-	"222222222222222222222222",
-	"222222222222222222222222"]
-## sha256 of var_to_str of _v1_state(map) at 8bef883 (same dump).
-const V1_STATE_SHA := "59a4a78b38a4986d8e6f2e3c495c023116a8d9684184fa7cf6bb10457e73bb1d"
-
-
 ## LT-171: a square grid whose index runs column by column, so ascending index differs from
 ## the text reading order (square and hex index both follow reading order).
 class ColumnMajorGrid extends SquareGrid:
 	func index(cell: Vector2i) -> int:
 		return cell.x * _h + cell.y
-
-
-## The state a v1 map had before map v2, in the order of the 8bef883 dump.
-func _v1_state(m: MapDef) -> Array:
-	var p := m.route_provider()
-	return [m.width, m.height, m.spawn, m.lighthouse, m.path, m.routes, m.route_ids,
-		m.grid.kind(), m._kinds, p.ids(), p.cells(MapDef.DEFAULT_ROUTE, PackedInt64Array())]
 
 
 func _real_map_root() -> Dictionary:
@@ -274,47 +264,13 @@ func _assert_v2_errors(rows: Array, expected: Array) -> void:
 	assert_array(r.errors).contains_exactly_in_any_order(expected)
 
 
-# behaviour 1: a map without `version` parses exactly as before map v2
-
-func test_v1_real_map_state_is_unchanged_from_before_map_v2() -> void:
-	var m := real_config().map
-	assert_array(m.path).is_equal(V1_PATH)
-	assert_array(_kind_rows(m)).is_equal(V1_KIND_ROWS)
-	assert_dict(m.routes).is_equal({MapDef.DEFAULT_ROUTE: V1_PATH})
-	assert_array(Array(m.route_ids)).is_equal([MapDef.DEFAULT_ROUTE])
-	assert_str(var_to_str(_v1_state(m)).sha256_text()).is_equal(V1_STATE_SHA)
-
-
-# behaviour 2: "version": 1 is the same as no version
-
-func test_v1_explicit_version_1_parses_like_absent() -> void:
-	var root := _real_map_root()
-	assert_bool(root.has("version")).is_false()
-	var r := ConfigReader.new("map.json")
-	var absent := _parse(root, r)
-	root["version"] = 1
-	var explicit := _parse(root, r)
-	assert_array(r.errors).is_empty()
-	assert_str(var_to_str(_v1_state(explicit))).is_equal(var_to_str(_v1_state(absent)))
-	assert_str(var_to_str(_v1_state(explicit)).sha256_text()).is_equal(V1_STATE_SHA)
-	assert_int(explicit.version).is_equal(1)
-	assert_array(explicit.entries).is_equal(absent.entries)
-
-
-func test_v1_explicit_version_1_loads_through_the_config_loader() -> void:
-	var r := load_json_edit(MAP, func(root: Dictionary) -> void: root["version"] = 1)
-	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
-	assert_array(r.config.map.path).is_equal(V1_PATH)
-
-
 # behaviour 3: a v1 map's entries are [spawn], version 1
 
 func test_v1_entries_are_the_spawn_and_version_is_1() -> void:
-	var m := real_config().map
-	assert_int(m.version).is_equal(1)
-	assert_array(m.entries).is_equal([m.spawn])
 	var custom := _load_map(["S#..", ".#..", ".##L"])
 	assert_bool(custom.ok).override_failure_message("\n".join(custom.errors)).is_true()
+	assert_int(custom.config.map.version).is_equal(1)
+	assert_array(custom.config.map.entries).is_equal([custom.config.map.spawn])
 	assert_array(custom.config.map.entries).is_equal([Vector2i(0, 0)])
 
 

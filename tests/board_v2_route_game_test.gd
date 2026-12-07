@@ -3,8 +3,9 @@ extends ConfigTestBase
 ## LT-175 (LT-168 §6.1 I6, view pins for I5 / LT-174; LT-18 §11 P2; owner: the route highlight
 ## shows by day only) through a running Game (headless, GameFixture). The RouteLayer shows the
 ## next wave's SimReader.planned_routes() at dawn (entry ... L each), hides at night with the
-## same routes object through the wave, and re-reads the next wave's plan at the next dawn; a
-## v1 game never has routes. Under b2 a ROCK cell's surface point is lifted by ROCK_H and picks
+## same routes object through the wave, and re-reads the next wave's plan at the next dawn.
+## (The v1 "never has routes" game test ran on the old v1 data/map.json; dropped in LT-184.)
+## Under b2 a ROCK cell's surface point is lifted by ROCK_H and picks
 ## that cell.
 ##
 ## Fixture: res://data with map.json replaced by a v2 map (two entries, rock blocks, islands)
@@ -18,7 +19,7 @@ extends ConfigTestBase
 ##   test_b2_v2_game_lifts_rock_to_rock_h_and_a_rock_top_picks_its_cell.
 ## - board.gd Board.on_event: drop route_layer.on_event(ev): the two v2 dawn tests.
 ## - route_layer.gd shows: drop the BUILD-phase condition: the v2 night test.
-## - route_layer.gd on_event: re-query on every event: the v2 night test and the v1 test.
+## - route_layer.gd on_event: re-query on every event: the v2 night test.
 ## - route_layer.gd on_event: re-query only while routes is empty (never re-read at dawn):
 ##   test_v2_next_dawn_re_reads_the_next_waves_plan.
 
@@ -50,12 +51,6 @@ func _v2_config() -> GameConfig:
 			own_map(root, V2_ROWS, {"version": 2}))
 		edit(dir, "waves.json", func(root: Dictionary) -> void:
 			root["waves"][1]["groups"][0]["route"] = "entry_2"))
-	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
-	return r.config
-
-
-func _v1_config() -> GameConfig:
-	var r := ConfigLoader.load_dir("res://data")
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return r.config
 
@@ -146,24 +141,6 @@ func test_v2_next_dawn_re_reads_the_next_waves_plan() -> void:
 	assert_array(rl.routes).is_equal(want)
 	assert_array(_ids(rl.routes)).contains(["entry_2"])
 	assert_bool(rl.shows()).is_true()
-
-
-# --- v1: no route highlight ------------------------------------------------------------------
-
-func test_v1_game_never_has_routes_by_day_or_night() -> void:
-	await _start(_v1_config())
-	var rl := _layer()
-	assert_int(_game.snapshot.map.version).is_equal(1)
-	# the reader has the default route; the layer still shows nothing (no ROUTE_PLANNED on v1)
-	assert_array(_game.reader.planned_routes()).is_equal(_game.sim.planned_routes())
-	assert_array(_game.reader.planned_routes()).is_not_empty()
-	assert_array(rl.routes).is_empty()
-	assert_bool(rl.shows()).is_false()
-	_night()
-	assert_array(rl.routes).is_empty()
-	_to_dawn()
-	assert_array(rl.routes).is_empty()
-	assert_bool(rl.shows()).is_false()
 
 
 # --- v2 under b2: rock in a running game ------------------------------------------------
