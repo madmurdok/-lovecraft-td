@@ -282,6 +282,50 @@ func test_waves() -> void:
 	# Every wave's groups: test_every_wave_is_well_formed.
 
 
+## LT-198 (wave-sides note section 4): wave 10's 30 hybrids carry the HP of the 2 shoggoths
+## they replaced, both from data/enemies.json.
+func test_wave_10_hybrids_keep_the_shoggoths_hp_budget() -> void:
+	var c := _real()
+	var g: WavesConfig.SpawnGroup = c.waves.waves[9].groups[0]
+	assert_str(g.enemy_id).is_equal("hybrid")
+	assert_float(g.count * c.enemies["hybrid"].hp).is_equal(2 * c.enemies["shoggoth"].hp)
+
+
+## LT-198 (wave-sides note section 8): the shipped fronts. Deep Ones sea only, shoggoths land
+## only; every wave carries a side and no group or rift spawn puts an off-front enemy on it.
+func test_shipped_waves_keep_every_enemy_on_its_front() -> void:
+	var c := _real()
+	assert_array(c.enemies["deep_one"].fronts).is_equal(["sea"])
+	assert_array(c.enemies["shoggoth"].fronts).is_equal(["land"])
+	for i in c.waves.waves.size():
+		var wave: WavesConfig.Wave = c.waves.waves[i]
+		assert_array(["land", "sea"]).override_failure_message("waves[%d] side" % i) \
+			.contains([wave.side])
+		var ids: Array[String] = []
+		for g: WavesConfig.SpawnGroup in wave.groups:
+			ids.append(g.enemy_id)
+		if wave.rift != null:
+			for s in wave.rift.spawns:
+				ids.append(s.enemy_id)
+		for id in ids:
+			var fronts: Array = c.enemies[id].fronts
+			assert_bool(fronts.is_empty() or wave.side in fronts) \
+				.override_failure_message("waves[%d] (%s): %s is off its front" % [i, wave.side, id]) \
+				.is_true()
+
+
+## LT-198 (owner Q1, lab pick): data/map.json is the lab's two_front_s1 map, and the shipped
+## starting gold is the lab's 1000.
+func test_shipped_map_is_the_lab_two_front_map_and_gold_is_1000() -> void:
+	var shipped: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map.json"))
+	var lab: Variant = JSON.parse_string(
+		FileAccess.get_file_as_string("res://tools/balance/maps/two_front_s1.map.json"))
+	assert_bool(shipped is Dictionary and lab is Dictionary).is_true()
+	assert_bool(shipped == lab).is_true()
+	assert_bool(_real().map.two_front).is_true()
+	assert_int(_real().economy.starting_gold).is_equal(1000)
+
+
 ## LT-111, LT-72: waves 1-3 carry no hp_mult (absent = 1.0), shipped multipliers stay in bounds;
 ## 10 (the bound) and a fraction load as given, on their own wave only.
 func test_wave_multipliers_default_to_one_and_load_up_to_ten() -> void:
