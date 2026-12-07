@@ -15,8 +15,9 @@ var gold_label: Label  ## "Money: $240" (LT-27 §2: money is "gold" internally)
 var relics_label: Label  ## LT-27 §4: "Relics: 12 (≈ $96)", per-kind tooltip; tokens land here
 var hp_label: Label
 var phase_label: Label
-## LT-194 §3: "◀ Land front" / "Sea front ▶", the active front of a two-front map; a press
-## eases the board back to it. Hidden on a one-front map.
+## LT-194 §3: "Land" / "Sea", the active front of a two-front map; a press eases the board
+## back to it (tooltip "Show the land side"). Hidden on a one-front map. LT-198 P1: one word,
+## no arrow, so the widest bar (buyout + night luck) still fits the 1200 px base width.
 var front_button: Button
 var call_wave_button: Button  ## "Light the lamp (luck ×1.62)": ends the day early
 var sell_relics_button: Button  ## LT-27 §1.4: sells the whole stash, by day only
@@ -465,14 +466,15 @@ static func phase_text(s: SimSnapshot) -> String:
 	return ""
 
 
-## LT-194 §3: the front button's text for the active side (UiContext.front_side): "◀ Land
-## front" (-1, land, west = screen left), "Sea front ▶" (1, sea); "" otherwise (one-front map).
+## LT-194 §3: the front button's text for the active side (UiContext.front_side): "Land" (-1,
+## land, west = screen left), "Sea" (1, sea); "" otherwise (one-front map). LT-198 P1: was
+## "◀ Land front" (110 px), which pushed the widest bar 49 px past the base width.
 static func front_text(side: int) -> String:
 	match side:
 		-1:
-			return "◀ Land front"
+			return "Land"
 		1:
-			return "Sea front ▶"
+			return "Sea"
 	return ""
 
 
