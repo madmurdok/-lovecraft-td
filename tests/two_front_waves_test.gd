@@ -28,7 +28,7 @@ extends FloodTestBase
 ##   11 (S2 16) test_side_errors_come_after_route_and_flood_errors
 ##   12 (S2 17) test_round_robin_*
 ##   13 (S2 18) test_sea_wave_plans_only_sea_routes
-##   14 (S2 19) test_no_side_wave_on_the_v1_map_plans_main, test_no_side_wave_on_a_one_front_v2_map_plans_ids_0
+##   14 (S2 19) test_no_side_wave_on_a_one_front_v2_map_plans_ids_0
 ##   15 (S2 20) test_flyers_in_a_sea_wave_start_at_their_sea_entries
 ##   16 (S2 21) test_fake_in_a_sea_wave_enters_on_the_frozen_first_group_route,
 ##              test_fake_on_a_one_front_map_enters_on_ids_0
@@ -293,8 +293,9 @@ func test_side_parses_and_absent_side_is_empty() -> void:
 	var cfg := _tcfg([_side_wave("land", _hybrids(1)), _side_wave("sea", _hybrids(1))])
 	assert_str(cfg.waves.waves[0].side).is_equal("land")
 	assert_str(cfg.waves.waves[1].side).is_equal("sea")
-	var plain := load_edited(func(_dir: String) -> void: pass)
-	assert_bool(plain.ok).is_true()
+	# A side-less wave on a one-front test map (the shipped data is two-front and names sides).
+	var plain := fload(ONE, [wave(_hybrids(1))], BARR_OFF_FLOOR_2)
+	assert_array(plain.errors).is_empty()
 	assert_str(plain.config.waves.waves[0].side).is_equal("")
 
 
@@ -380,8 +381,10 @@ func test_x2_missing_side_is_the_only_error_of_its_wave() -> void:
 
 
 func test_x3_side_on_the_v1_map() -> void:
-	assert_rejected(load_json_edit(W, func(d: Dictionary) -> void:
-		d["waves"][0]["side"] = "land"), W, "waves[0].side", X3_MSG)
+	var r := load_edited(func(dir: String) -> void:
+		own_map_in(dir, ["S#..", ".#..", ".##L"], {"version": 1})
+		edit(dir, W, func(d: Dictionary) -> void: d["waves"][0]["side"] = "land"))
+	assert_rejected(r, W, "waves[0].side", X3_MSG)
 
 
 func test_x3_side_on_a_one_front_v2_map_is_the_only_error() -> void:
@@ -474,16 +477,6 @@ func test_sea_wave_plans_only_sea_routes() -> void:
 	assert_array(ids).is_equal(["sea_1", "sea_2"])
 	for c: Vector2i in sim.planned_route_cells():
 		assert_int(c.x).override_failure_message(str(c)).is_greater_equal(4)
-
-
-func test_no_side_wave_on_the_v1_map_plans_main() -> void:
-	var r := load_edited(func(_dir: String) -> void: pass)
-	assert_bool(r.ok).is_true()
-	var sim := fsim(r.config)
-	var routes := Array(sim.state.route_next.group_routes)
-	assert_int(routes.size()).is_equal(r.config.waves.waves[0].groups.size())
-	for id: String in routes:
-		assert_str(id).is_equal("main")
 
 
 func test_no_side_wave_on_a_one_front_v2_map_plans_ids_0() -> void:

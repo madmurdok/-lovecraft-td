@@ -15,6 +15,7 @@
     },
     "deep_one": {
       "name": "Deep One",
+      "fronts": ["sea"],
       "hp": 135, "speed": 1.6, "armor": 0, "leak_damage": 1, "contact_dps": 10,
       "drops": { "bone": 749, "amber": 250, "idol": 0, "star_stone": 1 },
       "traits": {
@@ -32,6 +33,7 @@
     },
     "shoggoth": {
       "name": "Shoggoth",
+      "fronts": ["land"],
       "hp": 3600, "speed": 0.5, "armor": 5, "leak_damage": 5, "contact_dps": 50,
       "drops": { "bone": 0, "amber": 0, "idol": 999, "star_stone": 1 },
       "horror_drain": 2.5,

@@ -7,7 +7,7 @@ extends SimTestBase
 ## FIRST neighbour in grid.neighbours() order one step closer (the note's tie rule).
 ##
 ## Behaviour -> tests:
-##   1  test_field_on_a_v1_square_map_is_its_path, test_field_on_a_v1_hex_map_is_its_path
+##   1  test_field_on_a_v1_hex_map_is_its_path
 ##   2  test_v1_map_provider_is_still_the_fixed_one (the _v1_state digest: map_def_test, run)
 ##   3  test_v2_routes_start_at_their_entries_in_grid_index_order,
 ##      test_v2_routes_follow_entries_not_reading_order, test_v2_hex_routes_end_at_l,
@@ -123,14 +123,6 @@ func _assert_walk(m: MapDef, cells: Array[Vector2i], from: Vector2i) -> void:
 
 # --- 1: a v1 map's single walk ---------------------------------------------------------------
 
-func test_field_on_a_v1_square_map_is_its_path() -> void:
-	var m := real_config().map
-	assert_int(m.path.size()).is_greater(2)
-	var p := _field_of(m, m.spawn, MapDef.DEFAULT_ROUTE)
-	assert_array(Array(p.ids())).is_equal([MapDef.DEFAULT_ROUTE])
-	assert_array(p.cells(MapDef.DEFAULT_ROUTE, _none())).is_equal(m.path)
-
-
 func test_field_on_a_v1_hex_map_is_its_path() -> void:
 	for rows: Array in [[".S..", "#..~", "L..."], ["L##..", "..#..", "...#S"]]:
 		var root := {"width": String(rows[0]).length(), "height": rows.size(), "rows": rows,
@@ -147,13 +139,11 @@ func test_field_on_a_v1_hex_map_is_its_path() -> void:
 # --- 2: v1 keeps the fixed provider ----------------------------------------------------------
 
 func test_v1_map_provider_is_still_the_fixed_one() -> void:
-	var real := real_config().map
-	assert_bool(real.route_provider() is FixedRouteProvider).is_true()
-	assert_bool(real.route_provider() is FieldRouteProvider).is_false()
 	var r := ConfigReader.new("map.json")
 	var explicit := MapDef.parse(r, {"version": 1, "width": 4, "height": 1, "rows": ["S##L"]})
 	assert_array(r.errors).is_empty()
 	assert_bool(explicit.route_provider() is FixedRouteProvider).is_true()
+	assert_bool(explicit.route_provider() is FieldRouteProvider).is_false()
 	assert_array(explicit.route_provider().cells(MapDef.DEFAULT_ROUTE, _none())) \
 		.is_equal(explicit.path)
 	assert_bool(_v2(["S##L"]).route_provider() is FieldRouteProvider).is_true()

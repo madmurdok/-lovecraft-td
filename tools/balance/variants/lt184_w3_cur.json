@@ -1,0 +1,12 @@
+{
+  "description": "LT-184: w2 pick + wave 3 flood V20 N3 (entry Deep Ones moved)",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w3.waves.json"
+  },
+  "bot": {
+    "tunables": {
+      "barricade_max": 3
+    }
+  }
+}

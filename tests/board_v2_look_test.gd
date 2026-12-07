@@ -2,16 +2,15 @@ class_name BoardV2LookTest
 extends GdUnitTestSuite
 ## LT-175 (LT-168 §6.1 I6, view pins for I5 / LT-174; LT-168 §4.5; LT-18 §2 cell model): the v2
 ## board without a Game. ROCK stands at TerraceBuilder.ROCK_H (height_of, the terrace tops and
-## the rock -> island wall, BoardView.cell_h / top_h under b2, 0 in flat mode, a pick on a rock
+## the rock -> island wall, BoardView.cell_h / top_h under b2, a pick on a rock
 ## top picks that rock); rock seams; the tile colours (v2 CHANNEL as shoal, ROCK grey, ISLAND
 ## the land colour, a v1 PATH unchanged); the start inset on every v2 entry and on the spawn
-## only on v1 (data/map.json and a hex v1 fixture keep the v1 colour rule).
+## only on v1 (a hex v1 fixture keeps the v1 colour rule).
 ## No frames, no timers: plain calls only.
 ##
 ## Controls (revert production code, never the test; each named test must fail):
 ## - terrace_builder.gd height_of: drop the ROCK -> ROCK_H arm (rock at 0): every ROCK height
-##   test but test_flat_view_keeps_rock_at_zero (test_b2_a_click_on_a_rock_top_picks_that_rock
-##   included).
+##   test (test_b2_a_click_on_a_rock_top_picks_that_rock included).
 ## - cell_look.gd _raised: BUILDABLE only (rock not raised): the rock seams test.
 ## - board.gd MapLayer.fill_color: PATH always Board.COLOR_PATH (no v2 channel colour):
 ##   test_fill_colour_per_kind_and_version and
@@ -20,7 +19,7 @@ extends GdUnitTestSuite
 ## - board.gd MapLayer.build_tris: starts stay [m.spawn] on v2:
 ##   test_v2_draws_a_start_inset_on_every_entry.
 ## - board.gd MapLayer.fill_color: PATH always COLOR_CHANNEL (a v1 path gets the channel
-##   colour): test_fill_colour_per_kind_and_version and both v1 ..._one_spawn_inset tests.
+##   colour): test_fill_colour_per_kind_and_version and the v1 hex ..._one_spawn_inset test.
 
 const EPS := 1e-5
 const B := MapDef.Kind.BUILDABLE
@@ -67,16 +66,8 @@ func _b2(m: MapDef) -> BoardView:
 	var v := BoardView.new()
 	v.grid = m.grid
 	v.map = m
-	v.proj = BoardProjection.new()
 	v.proj.target = Vector2(m.width * 0.5, m.height * 0.5)
 	v.proj.distance = 14.0
-	return v
-
-
-func _flat(m: MapDef) -> BoardView:
-	var v := BoardView.new()
-	v.grid = m.grid
-	v.map = m
 	return v
 
 
@@ -196,16 +187,6 @@ func test_b2_view_gives_rock_its_height_and_the_map_top() -> void:
 	assert_float(v.top_h()).is_equal(TerraceBuilder.ROCK_H)
 
 
-func test_flat_view_keeps_rock_at_zero() -> void:
-	var m := _map("square", V2_ROWS, 2)
-	var v := _flat(m)
-	for c in _cells_of(m, R):
-		assert_float(v.cell_h(c)).is_equal(0.0)
-		var p := m.grid.centre(c)
-		assert_vector(Vector2(v.cell_at_screen(v.origin() + v.project(p)))).is_equal(Vector2(c))
-	assert_float(v.top_h()).is_equal(0.0)
-
-
 ## The point aimed at is the rock top's far corner (the one the view ray runs toward, from the
 ## projection): at ROCK_H it lies inside the rock, but the same ray meets the ground (y = 0)
 ## in another cell. A flat rock (height 0) is never picked at a raised level, so the pick
@@ -268,21 +249,6 @@ func test_v2_draws_a_start_inset_on_every_entry() -> void:
 	assert_array(_cells_marked(layer, m, Board.COLOR_START)) \
 		.contains_exactly_in_any_order(m.entries)
 	assert_array(_cells_marked(layer, m, Board.COLOR_LIGHTHOUSE)).is_equal([m.lighthouse])
-
-
-func test_v1_real_map_keeps_the_v1_colours_and_the_one_spawn_inset() -> void:
-	var r := ConfigLoader.load_dir("res://data")
-	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
-	var m: MapDef = r.config.map
-	assert_int(m.version).is_equal(1)
-	var layer := _layer(m)
-	_assert_fills(layer, m)
-	assert_array(_cells_marked(layer, m, Board.COLOR_START)).is_equal([m.spawn])
-	assert_array(_cells_marked(layer, m, Board.COLOR_LIGHTHOUSE)).is_equal([m.lighthouse])
-	# a v1 map has no rock and draws no v2 look
-	assert_array(_cells_of(m, R)).is_empty()
-	for col in layer.tris.colors:
-		assert_bool(col == BoardPalette.COLOR_CHANNEL or col == BoardPalette.COLOR_ROCK).is_false()
 
 
 func test_v1_hex_map_keeps_the_v1_colours_and_the_one_spawn_inset() -> void:

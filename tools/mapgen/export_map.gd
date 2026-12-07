@@ -12,7 +12,8 @@ extends SceneTree
 ##   <out>/<name>.waves.json the waves file (default res://data/waves.json). One-front map:
 ##                           every group's "route" set to MapDef's route id of entry
 ##                           (gi mod entries), gi the group's index in its wave, so the
-##                           groups of a wave cycle through the entries.
+##                           groups of a wave cycle through the entries; each wave's
+##                           "side" and "rift" are dropped (LT-198 P2).
 ##                           Two-front map (LT-196 §2.1): no group "route" (the sim's round
 ##                           robin over the side's routes), a "side" per wave (--sides: auto,
 ##                           default = "sea" when a group is a deep_one, else "land"; land or sea
@@ -20,10 +21,12 @@ extends SceneTree
 ##                           every land wave: DEFAULT_RIFT with --rift's keys over it, spawns
 ##                           = rift_hybrids(n, --rift-per) hybrids (n = the wave's group
 ##                           creatures, d default RIFT_PER) unless --rift gives "spawns", which
-##                           are then written verbatim.
+##                           are then written verbatim. A group whose enemy has no front
+##                           for its wave's side becomes hybrids of about the same HP
+##                           (fit_fronts, LT-198), one printed line each.
 ## --sides, --rift and --rift-per on a one-front preset, an unknown --rift key, --rift-per
 ## together with --rift "spawns", a --rift-per below 1 or a csv of the wrong length: exit 2.
-## Prints one line: the files, the entries and the attempts. Exit 2 on bad arguments, 1 when the
+## Prints one line (after any fit_fronts lines): the files, the entries and the attempts. Exit 2 on bad arguments, 1 when the
 ## generator hit its attempt cap, MapDef rejects the generated map (no route ids; nothing is
 ## written) or a file cannot be read or written.
 
@@ -115,6 +118,14 @@ func _main() -> int:
 		var sides := resolve_sides(_opt(args, "--sides", "auto"), waves)
 		if sides.is_empty():
 			return 2
+		var enemies = _read_json(ENEMIES_FILE)
+		if not enemies is Dictionary or not enemies.get("enemies") is Dictionary \
+				or not enemies["enemies"].get(FRONT_SUB) is Dictionary:
+			printerr("export_map: %s: no \"enemies\" object with \"%s\"" % [ENEMIES_FILE,
+				FRONT_SUB])
+			return 1
+		for line in fit_fronts(waves, sides, enemies["enemies"]):
+			print("export_map: ", line)
 		set_sides(waves, sides, rift, per)
 	else:
 		cycle_routes(waves, ids)
@@ -153,10 +164,16 @@ static func route_ids(m: GenMap) -> PackedStringArray:
 
 
 ## Sets every group's "route" of `waves` (a parsed waves.json) to ids[gi mod ids.size()], gi
-## the group's index in its wave. Whole-number floats from the JSON parser go back to ints.
+## the group's index in its wave, and drops each wave's "side" and "rift" (LT-198 P2: a
+## one-front map rejects a side, and the base data/waves.json is two-front). Whole-number
+## floats from the JSON parser go back to ints.
 static func cycle_routes(waves: Dictionary, ids: PackedStringArray) -> void:
 	for w in waves["waves"]:
-		if not w is Dictionary or not w.get("groups") is Array:
+		if not w is Dictionary:
+			continue
+		w.erase("side")
+		w.erase("rift")
+		if not w.get("groups") is Array:
 			continue
 		var groups: Array = w["groups"]
 		for gi in groups.size():
@@ -199,16 +216,50 @@ static func resolve_sides(arg: String, waves: Dictionary) -> PackedStringArray:
 	return out
 
 
-## LT-168 §2.3's mechanical side table: "sea" for a wave with a deep_one group, else "land".
+## LT-168 §2.3's mechanical side table: "sea" for a wave with a deep_one group or a
+## `flood` block (the loader needs side "sea" for a flood), else "land".
 static func auto_sides(waves: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	for w: Variant in waves["waves"]:
-		var sea := false
+		var sea: bool = w is Dictionary and w.has("flood")
 		if w is Dictionary and w.get("groups") is Array:
 			for g: Variant in w["groups"]:
 				if g is Dictionary and g.get("type") == "deep_one":
 					sea = true
 		out.append(MapDef.FRONTS[1] if sea else MapDef.FRONTS[0])
+	return out
+
+
+## LT-198 (owner Q1): the enemies file fit_fronts reads ("fronts" and "hp" per type).
+const ENEMIES_FILE := "res://data/enemies.json"
+## LT-198: the type a group off its enemy's fronts becomes (no "fronts": both sides).
+const FRONT_SUB := "hybrid"
+
+
+## LT-198 (owner Q1 "Пересобрать все"): every group of wave i whose enemy has "fronts" without
+## sides[i] (a shoggoth at sea, a Deep One on land) becomes a FRONT_SUB group of about the same
+## total HP: count = round(count * hp / FRONT_SUB's hp), at least 1; its other keys stay (so
+## the export loads). `enemies` is enemies.json's "enemies" object; a type not in it is left
+## alone. Returns one line per replaced group.
+static func fit_fronts(waves: Dictionary, sides: PackedStringArray,
+		enemies: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	var sub_hp := float(enemies[FRONT_SUB]["hp"])
+	var list: Array = waves["waves"]
+	for i in list.size():
+		var groups: Array = list[i].get("groups", []) if list[i] is Dictionary else []
+		for gi in groups.size():
+			var g: Variant = groups[gi]
+			if not g is Dictionary:
+				continue
+			var e: Variant = enemies.get(g.get("type"))
+			if not e is Dictionary or not e.get("fronts") is Array or sides[i] in e["fronts"]:
+				continue
+			var n := maxi(1, roundi(float(g.get("count", 0)) * float(e["hp"]) / sub_hp))
+			out.append("waves[%d].groups[%d]: %s x%d -> %s x%d (no front %s)" % [i, gi,
+				g["type"], int(g.get("count", 0)), FRONT_SUB, n, sides[i]])
+			g["type"] = FRONT_SUB
+			g["count"] = n
 	return out
 
 

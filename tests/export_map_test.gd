@@ -105,7 +105,8 @@ func test_shipped_map_files_load_and_every_entry_reaches_l() -> void:
 	assert_array(ids).is_equal(want)
 
 
-## Re-running the exporter on small seed 1 reproduces the shipped files byte for byte.
+## Re-running the exporter on small seed 1 reproduces the shipped files byte for byte; the
+## one-front waves carry no wave "side" or "rift" though data/waves.json has both (LT-198 P2).
 func test_exporter_reproduces_the_shipped_files() -> void:
 	var dir := _out_dir()
 	var got := _export(["--preset", "small", "--seed", "1", "--out", dir])
@@ -115,6 +116,11 @@ func test_exporter_reproduces_the_shipped_files() -> void:
 		assert_int(want.size()).is_greater(0)
 		assert_bool(FileAccess.get_file_as_bytes(dir.path_join(f)) == want) \
 			.override_failure_message(f + " differs").is_true()
+	var data := _parse(FileAccess.get_file_as_string("res://data/waves.json"))["waves"] as Array
+	assert_bool(data.any(func(w: Dictionary) -> bool: return w.has("side"))).is_true()
+	assert_bool(data.any(func(w: Dictionary) -> bool: return w.has("rift"))).is_true()
+	for w: Dictionary in _waves_at(dir.path_join("small_s1.waves.json")):
+		assert_bool(w.has("side") or w.has("rift")).override_failure_message(str(w)).is_false()
 
 
 ## Bad arguments exit 2 and write nothing.
@@ -158,6 +164,17 @@ func test_auto_sides_sea_only_with_a_deep_one_group() -> void:
 		{"groups": [{"type": "hybrid", "count": 4}]},
 	]}
 	assert_array(Array(Export.auto_sides(waves))).is_equal(["land", "sea", "land", "sea", "land"])
+
+
+## LT-184 (bug B2): a wave with a `flood` block is "sea" even without a deep_one group (the
+## loader rejects a flood on a land wave); the shipped waves export to a file that loads.
+func test_auto_sides_a_flood_wave_is_sea() -> void:
+	var waves := {"waves": [
+		{"groups": [{"type": "cultist", "count": 3}], "flood": {"volume": 20, "deep_ones": 6}},
+		{"groups": [{"type": "cultist", "count": 3}]},
+		{"groups": [], "flood": {"volume": 5, "deep_ones": 0}},
+	]}
+	assert_array(Array(Export.auto_sides(waves))).is_equal(["sea", "land", "sea"])
 
 
 ## --sides values: auto, land, sea (every wave), a csv (one item per wave, spaces stripped);
@@ -259,6 +276,12 @@ func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
 	assert_bool(FileAccess.get_file_as_bytes(dir.path_join("two_front_s1_allsea.map.json")) \
 		== FileAccess.get_file_as_bytes(MAPS + "two_front_s1.map.json")).is_true()
 	var data: Array = _parse(FileAccess.get_file_as_string("res://data/waves.json"))["waves"]
+	var land_want := 0  # LT-184: a wave with a deep_one group or a flood block is sea
+	for w: Dictionary in data:
+		if not _is_sea(w):
+			land_want += 1
+	assert_int(land_want).is_greater(0)
+	assert_int(land_want).is_less(data.size())
 	for stem: String in ["two_front_s1", "two_front_s1_allsea"]:
 		var r := load_edited(func(d: String) -> void:
 			write_file(d, "map.json", FileAccess.get_file_as_string(dir.path_join("two_front_s1.map.json")))
@@ -270,16 +293,103 @@ func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
 		var land := 0
 		for i in waves.size():
 			var w: Dictionary = waves[i]
-			assert_array(w["groups"]).is_equal(data[i]["groups"])
-			var sea: bool = stem.ends_with("allsea") \
-				or data[i]["groups"].any(func(g: Dictionary) -> bool: return g["type"] == "deep_one")
+			var sea: bool = stem.ends_with("allsea") or _is_sea(data[i])
+			assert_array(w["groups"]).is_equal(_fitted(_routeless(data[i]["groups"]),
+				"sea" if sea else "land"))
+			assert_bool(w.has("flood")).is_equal(data[i].has("flood"))
 			assert_str(w["side"]).is_equal("sea" if sea else "land")
 			assert_bool(w.has("rift")).is_equal(not sea)
 			if not sea:
 				land += 1
 				assert_array(w["rift"]["spawns"]).is_equal([{"type": Export.RIFT_TYPE,
 					"count": Export.rift_hybrids(_group_sum(w), Export.RIFT_PER)}])
-		assert_int(land).is_equal(0 if stem.ends_with("allsea") else 4)
+		assert_int(land).is_equal(0 if stem.ends_with("allsea") else land_want)
+
+
+## The auto side rule, written out: sea for a deep_one group or a flood block.
+func _is_sea(w: Dictionary) -> bool:
+	return w.has("flood") \
+		or w["groups"].any(func(g: Dictionary) -> bool: return g["type"] == "deep_one")
+
+
+## LT-198 oracle for fit_fronts, from data/enemies.json: a group whose enemy has "fronts"
+## without `side` becomes hybrids, count round(count * hp / hybrid hp), at least 1.
+func _fitted(groups: Array, side: String) -> Array:
+	var enemies: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://data/enemies.json"))["enemies"]
+	var out: Array = groups.duplicate(true)
+	for g: Dictionary in out:
+		var e: Dictionary = enemies[g["type"]]
+		if e.has("fronts") and not side in e["fronts"]:
+			g["count"] = maxi(1, roundi(g["count"] * e["hp"] / float(enemies["hybrid"]["hp"])))
+			g["type"] = "hybrid"
+	return out
+
+
+## LT-198 (owner Q1): fit_fronts swaps each group off its wave's front for hybrids of about the
+## same HP (a shoggoth 3600 = 15 hybrids of 240; one Deep One of 135 rounds to 1), keeps its
+## other keys, leaves legal and unknown types alone and reports each swap.
+func test_fit_fronts_swaps_off_front_groups_for_equal_hp_hybrids() -> void:
+	var enemies := {"hybrid": {"hp": 240}, "cultist": {"hp": 60},
+		"shoggoth": {"hp": 3600, "fronts": ["land"]}, "deep_one": {"hp": 135, "fronts": ["sea"]}}
+	var waves := {"waves": [
+		{"groups": [{"type": "shoggoth", "count": 2, "delay": 5}, {"type": "deep_one", "count": 3},
+			{"type": "cultist", "count": 4}, {"type": "nosuch", "count": 1}]},
+		{"groups": [{"type": "shoggoth", "count": 1}, {"type": "deep_one", "count": 1}]},
+	]}
+	var lines := Export.fit_fronts(waves, PackedStringArray(["sea", "land"]), enemies)
+	assert_array(waves["waves"][0]["groups"]).is_equal([
+		{"type": "hybrid", "count": 30, "delay": 5}, {"type": "deep_one", "count": 3},
+		{"type": "cultist", "count": 4}, {"type": "nosuch", "count": 1}])
+	assert_array(waves["waves"][1]["groups"]).is_equal([
+		{"type": "shoggoth", "count": 1}, {"type": "hybrid", "count": 1}])
+	assert_int(lines.size()).is_equal(2)
+	assert_str(lines[0]).contains("shoggoth x2 -> hybrid x30")
+	assert_str(lines[1]).contains("deep_one x1 -> hybrid x1")
+
+
+## LT-198 (owner Q1 "Пересобрать все"): every two-front lab waves file is the exporter's output
+## for its LT-196/197 arguments on today's data (byte for byte), and each loads on its map.
+func test_two_front_lab_files_are_the_exporters_output_and_load() -> void:
+	var dir := _out_dir()
+	var arms := {
+		"two_front_s1_late": ["--sides", "land,land,sea,land,sea,sea,land,sea,sea,sea"],
+		"two_front_s1_rp2": ["--rift-per", "2"],
+		"two_front_s1_rp8": ["--rift-per", "8"],
+		"two_front_s1_sink100": ["--params", '{"sink_pct": 100}'],
+		"two_front_s1_sink30": ["--params", '{"sink_pct": 30}'],
+	}
+	for stem: String in arms:
+		var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--name", stem]
+			+ arms[stem])
+		assert_int(got[0]).override_failure_message(stem + "\n" + got[1]).is_equal(0)
+	var files := DirAccess.get_files_at(ProjectSettings.globalize_path(MAPS))
+	for f: String in files:
+		if not f.begins_with("two_front_s1") or not f.ends_with(".waves.json"):
+			continue
+		var stem := f.trim_suffix(".waves.json")
+		var map_stem := stem if files.has(stem + ".map.json") else "two_front_s1"
+		var r := load_edited(func(d: String) -> void:
+			write_file(d, "map.json", FileAccess.get_file_as_string(MAPS + map_stem + ".map.json"))
+			write_file(d, "waves.json", FileAccess.get_file_as_string(MAPS + f)))
+		assert_bool(r.ok).override_failure_message(f + "\n" + "\n".join(r.errors)).is_true()
+		if not arms.has(stem):
+			assert_array(["two_front_s1", "two_front_s1_allsea"]).contains([stem])
+			continue
+		assert_bool(FileAccess.get_file_as_bytes(dir.path_join(f)) \
+			== FileAccess.get_file_as_bytes(MAPS + f)).override_failure_message(f + " differs") \
+			.is_true()
+		assert_bool(FileAccess.get_file_as_bytes(dir.path_join(stem + ".map.json")) \
+			== FileAccess.get_file_as_bytes(MAPS + map_stem + ".map.json")) \
+			.override_failure_message(stem + ".map.json differs").is_true()
+
+
+## `groups` without their "route" keys (a two-front export drops them).
+func _routeless(groups: Array) -> Array:
+	var out: Array = groups.duplicate(true)
+	for g: Dictionary in out:
+		g.erase("route")
+	return out
 
 
 ## --rift keys override the block and keep the scaled spawns; --rift-per changes d; --rift

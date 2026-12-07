@@ -18,10 +18,7 @@ func wconfig(waves: Array, build_seconds := 1, hp := -1) -> GameConfig:
 			packed.append({"groups": groups})
 		write_file(dir, "waves.json", JSON.stringify(
 			{"build_phase_seconds": build_seconds, "waves": packed}))
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			root["width"] = ROWS[0].length()
-			root["height"] = ROWS.size()
-			root["rows"] = ROWS)
+		own_map_in(dir, ROWS)
 		if hp >= 0:
 			edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = hp))
 	assert_bool(r.ok).override_failure_message("config rejected:\n%s" % "\n".join(r.errors)) \

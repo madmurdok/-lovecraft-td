@@ -1,0 +1,4 @@
+{
+  "description": "LT-198 S7: shipped data with starting_gold 600 -> 450 (bisect if M1 overshoots)",
+  "patch": { "economy.json": { "starting_gold": 450 } }
+}

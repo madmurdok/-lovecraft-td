@@ -4,10 +4,8 @@ extends BarricadeTestBase
 ## the ground bed and the upright figure are drawn for every barricade, the figure in the one
 ## depth-sorted pass with Fig.BARRICADE after ALLY on a tie; the HP bar is hp / max_hp of its
 ## width; under b2 a click on a barricade's stakes / HP bar over another cell opens that
-## barricade, and in the flat view the pick box stays inside its own tile. FORK map through a
-## running Game. Frame-driven: run 5x.
+## barricade. FORK map through a running Game. Frame-driven: run 5x.
 
-const B2 := ["--view=b2"]
 const RIFLE_ID := "rifleman"
 
 
@@ -75,7 +73,7 @@ func _click(pos: Vector2) -> void:
 
 
 func _spy_board() -> SpyBoard:
-	var b := SpyBoard.new(BoardView.new())
+	var b := SpyBoard.new(StillView.new())  # depth 0, scale 1: no transform outside a draw
 	b.game = _game
 	_vp.add_child(b)
 	await get_tree().process_frame
@@ -104,7 +102,7 @@ func test_every_barricade_is_drawn_in_the_figure_pass_and_on_the_ground() -> voi
 	var board := await _spy_board()
 	var s := _game.snapshot
 	board.spy._draw_figures(s)
-	# identity view: depth 0 everywhere, so snapshot (id) order; no tower, enemy or ally here
+	# StillView: depth 0 everywhere, so snapshot (id) order; no tower, enemy or ally here
 	# (the ground pass below would draw them outside a draw notification)
 	var want: Array[String] = []
 	for id in ids:
@@ -130,7 +128,7 @@ func test_the_hp_bar_width_is_the_hp_fraction() -> void:
 # --- fix ceb75a3: picking -------------------------------------------------------------------------------------
 
 func test_under_b2_a_click_on_the_stakes_over_another_cell_opens_the_barricade() -> void:
-	await _start(B2)
+	await _start()
 	var board := _game.board
 	var view := board.view
 	view.proj.tilt_deg = 70.0  # steep: the upright stakes and bar reach over the row behind
@@ -162,7 +160,7 @@ func test_under_b2_a_click_on_the_stakes_over_another_cell_opens_the_barricade()
 
 
 func test_under_b2_the_nearer_of_a_tower_and_a_barricade_wins() -> void:
-	await _start(B2)
+	await _start()
 	var board := _game.board
 	var view := board.view
 	view.proj.tilt_deg = 70.0
@@ -187,20 +185,3 @@ func test_under_b2_the_nearer_of_a_tower_and_a_barricade_wins() -> void:
 		"plate %s and box %s do not overlap" % [plate, bbox]).is_true()
 	var p := both.get_center() + view.origin()
 	assert_that(board.tower_at_screen(p)).is_equal(near)
-
-
-func test_in_the_flat_view_the_pick_box_is_inside_its_own_tile() -> void:
-	await _start()
-	var board := _game.board
-	var view := board.view
-	for c: Vector2i in [TRUNK_EDGE, SHORT_MID, LONG_MID]:
-		assert_int(_game.commands.build_barricade(c)).is_equal(R.OK)
-	GameFixture.sync(_game)
-	for c: Vector2i in [TRUNK_EDGE, SHORT_MID, LONG_MID]:
-		var box := board.entity_layer.barricade_box(c)
-		var inset := box.grow(-0.5)
-		for corner: Vector2 in [inset.position, inset.end,
-				Vector2(inset.position.x, inset.end.y), Vector2(inset.end.x, inset.position.y)]:
-			assert_that(view.cell_at_screen(corner + view.origin())) \
-				.override_failure_message("cell %s corner %s" % [c, corner]).is_equal(c)
-		assert_that(board.tower_at_screen(box.get_center() + view.origin())).is_equal(c)

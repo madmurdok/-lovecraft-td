@@ -31,7 +31,7 @@ extends Node2D
 ## input, the signals, event forwarding, the shared render state (alpha, time, last_pos,
 ## flicker) and the palette both entities and effects use; a board redraw queues every
 ## layer. The selection the overlay draws is a SelectionModel owned by the Game.
-## LT-128 §1 (b2 split, flat view): what lies on the ground draws in GroundRoot, the Board's
+## LT-128 §1 (b2 split): what lies on the ground draws in GroundRoot, the Board's
 ## first child (behind it): MapLayer, PhantomLayer, then one GroundLayer per upright layer
 ## (GroundEntityLayer: auras, tower plates, slow marks, leash rings, claw lines;
 ## GroundFxLayer: ground effects; GroundOverlay: selection outline and rings), and the
@@ -92,13 +92,12 @@ var entity_layer: EntityLayer
 var fx_layer: FxLayer
 var overlay_layer: OverlayLayer
 var view := BoardView.new()  ## LT-35: cells <-> pixels; the only holder of the pixel scale
-var camera := BoardCamera.new(view)  ## LT-66 §6.2: input -> view.pan (keys, drag, wheel, edge)
+var camera := BoardCamera.new(view)  ## LT-66 §6.2: input -> the camera (keys, drag, wheel, edge)
 var _mouse_in_window := true  ## LT-66 §6.2: no edge pan while the cursor is outside the window
 
 
 func _ready() -> void:
-	position = view.origin()
-	view.panned.connect(_on_panned)
+	position = view.origin()  # LT-128 §2: fixed; the camera holds the pan
 	ground_root = Node2D.new()
 	ground_root.name = "GroundRoot"
 	ground_root.show_behind_parent = true  # below every upright layer
@@ -153,7 +152,7 @@ func sync_map() -> void:
 		view.grid = game.snapshot.map.grid
 		view.map = game.snapshot.map  # LT-163: cell heights under b2
 		map_layer.set_map(game.snapshot.map)
-		if changed and view.proj != null:  # LT-128 §4: a new map is fitted at zoom 1
+		if changed:  # LT-128 §4: a new map is fitted at zoom 1
 			fit_front()
 
 
@@ -167,8 +166,6 @@ func active_side() -> int:
 ## LT-194 §2.2 (b2): zoom 1 at once on the active side's fit (the whole map on a one-front
 ## map). sync_map calls it on a new map, Game._add_board_3d at boot.
 func fit_front() -> void:
-	if view.proj == null:
-		return
 	camera.fit_rect = FrontView.fit_rect(view.map, active_side())
 	camera.fit()
 
@@ -176,14 +173,7 @@ func fit_front() -> void:
 ## LT-194 §2.2 (b2): eases to the active side's fit when the side changed (Game, at
 ## BUILD_STARTED), or always when `force` (the HUD's front button).
 func follow_front(force := false) -> void:
-	if view.proj == null:
-		return
 	camera.follow(FrontView.fit_rect(view.map, active_side()), true, force)
-
-
-## LT-66 §6.1: the board node follows the pan, so every layer, Lighting and the sea move.
-func _on_panned() -> void:
-	position = view.origin()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -227,8 +217,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## LT-126 (LT-64 §1.3): an upright hit, tried before the ground cell (cell_at_screen, via
 ## unproject): the screen distance in px from `p` to the drawn body, within PICK_RADIUS
 ## cells as px. LT-128 I2: the body is where EntityLayer draws it, entity_layer.body_anchor
-## (board px) plus origin(), so draw and pick cannot drift apart. At the identity view it
-## equals the old ground-point distance in cells times the cell size.
+## (board px) plus origin(), so draw and pick cannot drift apart.
 func enemy_at_screen(p: Vector2) -> int:
 	if game == null or game.snapshot == null:
 		return 0
@@ -242,9 +231,8 @@ func enemy_at_screen(p: Vector2) -> int:
 			continue
 		# LT-163: a flyer is drawn (and picked) at its altitude, a walker on its surface
 		var d := p.distance_squared_to(o + entity_layer.figure_anchor(last_pos[id], e.def.flying))
-		var reach := base_reach
-		if view.proj != null:  # LT-128 §5: the drawn body's size, floored for far rows
-			reach = maxf(base_reach * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
+		# LT-128 §5: the drawn body's size, floored for far rows
+		var reach := maxf(base_reach * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
 		if d > reach * reach or d > best_d or (d == best_d and best != 0 and id > best):
 			continue
 		best = id
@@ -256,7 +244,7 @@ func enemy_at_screen(p: Vector2) -> int:
 ## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn) contains
 ## screen point `p`; the nearest (largest depth, drawn last) wins. OFF_BOARD when none. On a
 ## far row the plate is taller than the cell, so without it a click on the glyph would pick
-## the cell behind. At the identity view the plate lies inside its own cell. LT-177: a
+## the cell behind. LT-177: a
 ## barricade's upright box (EntityLayer.barricade_box, scaled the same way) picks its cell too.
 func tower_at_screen(p: Vector2) -> Vector2i:
 	if game == null or game.snapshot == null or view.grid == null:
@@ -476,15 +464,10 @@ class MapLayer extends Node2D:
 		if map == null:
 			return
 		var m := map
-		# LT-66 §3: a sea backdrop below the tiles, so the strip right of the map (night, the
-		# overlay hidden) and a pan past the map's edge show open sea, not the clear colour. It
-		# spans the map grown by the play rect on every side: any clamped pan stays inside.
-		var play := BoardView.play_rect()
+		# LT-66 §3: a sea backdrop below the tiles, so a pan past the map's edge shows open
+		# sea, not the clear colour. LT-128 §1: only Board3D's margin; SeaPlane is past it.
 		var bounds := m.grid.bounds()
-		var sea := view.ground_rect(bounds).grow_individual(
-			play.size.x, play.size.y, play.size.x, play.size.y)
-		if view.proj != null:  # LT-128 §1: b2 draws only Board3D's margin; SeaPlane is past it
-			sea = view.ground_rect(bounds).grow(view.cells_to_px(Board3D.SUB_MARGIN) + 1.0)
+		var sea := view.ground_rect(bounds).grow(view.cells_to_px(Board3D.SUB_MARGIN) + 1.0)
 		draw_rect(sea, BoardPalette.COLOR_WATER)
 		if tris != null:
 			tris.draw(self)

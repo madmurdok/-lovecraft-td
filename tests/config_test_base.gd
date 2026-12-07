@@ -45,6 +45,36 @@ func edit(dir: String, file: String, fn: Callable) -> void:
 	write_file(dir, file, JSON.stringify(data, "  "))
 
 
+## A test map owns every key of map.json: clears `root` (the shipped map's version, grid,
+## two_front ...) and writes `rows` with their width/height, plus `extra` keys.
+func own_map(root: Dictionary, rows: Array, extra := {}) -> void:
+	root.clear()
+	root.merge({"width": String(rows[0]).length(), "height": rows.size(), "rows": rows})
+	root.merge(extra, true)
+
+
+## `own_map` for the copy in `dir`, plus: a test map has one front, so the copy's waves lose
+## the shipped `side` and `rift` keys (LT-198 T1). A test that wants a side writes it after.
+func own_map_in(dir: String, rows: Array, extra := {}) -> void:
+	edit(dir, "map.json", func(root: Dictionary) -> void: own_map(root, rows, extra))
+	if FileAccess.file_exists(dir.path_join("waves.json")):
+		edit(dir, "waves.json", func(root: Dictionary) -> void:
+			for w: Variant in root.get("waves", []):
+				if w is Dictionary:
+					w.erase("side")
+					w.erase("rift"))
+
+
+const ONE_FRONT_MAP := "res://tools/balance/maps/small_s1.map.json"
+
+## A one-front config dir: the LT-184 lab map small_s1 (24x16 hex, entries entry_1..3) over
+## `dir`'s data, waves without side/rift (own_map_in). For tests whose subject is one-front
+## behaviour; pair with load_edited for route-less waves.
+func one_front_in(dir: String) -> void:
+	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ONE_FRONT_MAP))
+	own_map_in(dir, m["rows"], {"version": 2, "grid": "hex"})
+
+
 ## Replaces exactly one occurrence of `old` in the file text.
 func replace_text(dir: String, file: String, old: String, new: String) -> void:
 	var text := read_file(dir, file)
@@ -56,8 +86,20 @@ func replace_text(dir: String, file: String, old: String, new: String) -> void:
 ## Loads a fresh copy of the data after `fn.call(dir)` edited it.
 func load_edited(fn: Callable) -> ConfigLoadResult:
 	var dir := make_dir()
+	_strip_shipped_routes(dir)
 	fn.call(dir)
 	return ConfigLoader.load_dir(dir)
+
+
+## The shipped waves.json names `entry_N` routes (the lab's spread over the shipped map's
+## three entries). A test map is its own, so its copy of the waves starts route-less; a
+## test that wants a route writes it in `fn`.
+func _strip_shipped_routes(dir: String) -> void:
+	edit(dir, "waves.json", func(root: Dictionary) -> void:
+		for w: Variant in root.get("waves", []):
+			for g: Variant in w.get("groups", []):
+				if g is Dictionary:
+					g.erase("route"))
 
 
 ## Load with one JSON file edited through `fn(root)`.

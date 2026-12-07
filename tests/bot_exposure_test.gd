@@ -29,19 +29,25 @@ const TWO := [
 const RIFLE := "rifleman"
 
 
-## data/waves.json with every group's route alternating entry_1 / entry_2 within its wave.
+## data/waves.json with every group's route alternating entry_1 / entry_2 within its wave,
+## without the shipped `side` and `rift` (LT-198: TWO is a one-front map).
 func _two_route_waves() -> Dictionary:
 	var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/waves.json"))
 	for wave: Dictionary in w["waves"]:
+		wave.erase("side")
+		wave.erase("rift")
 		var groups: Array = wave["groups"]
 		for gi in groups.size():
 			groups[gi]["route"] = "entry_%d" % (gi % 2 + 1)
 	return w
 
 
-## Real-data sim (v1 map) with a WaveDirector, in its first BUILD.
-func _v1_sim() -> Simulation:
-	var r := ConfigLoader.load_dir("res://data")
+## One-route sim with a WaveDirector, in its first BUILD: the one-front lab map with route-less
+## waves (one_front_in; load_edited strips the shipped `route` keys), so every group walks the
+## default route and the next wave plans exactly one (LT-198: the shipped two-front map plans
+## one route per front).
+func _one_route_sim() -> Simulation:
+	var r := load_edited(func(dir: String) -> void: one_front_in(dir))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return directed(Simulation.new(r.config, 1000))
 
@@ -122,10 +128,10 @@ func test_exposure_counts_the_ring_with_inclusive_bounds() -> void:
 
 # --- v1 identity --------------------------------------------------------------------------
 
-## §1 v1 identity: a v1 map plans one route equal to the union, and every buildable cell's
-## route sum equals its union count for every tower id's ring.
+## §1 v1 identity: a one-route map plans one route equal to the union, and every buildable
+## cell's route sum equals its union count for every tower id's ring.
 func test_one_route_map_score_equals_the_union_count_per_cell() -> void:
-	var sim := _v1_sim()
+	var sim := _one_route_sim()
 	var drv := SimDriver.for_sim(sim)
 	var routes := drv.planned_routes()
 	assert_int(routes.size()).is_equal(1)
@@ -147,7 +153,7 @@ func test_one_route_map_score_equals_the_union_count_per_cell() -> void:
 ## §1 v1 identity: best_cell returns the union rule's cell for every tower id, on an empty
 ## board and with towers standing (cast term and taken cells in play).
 func test_one_route_map_best_cell_is_the_union_rules_cell_for_every_tower() -> void:
-	var sim := _v1_sim()
+	var sim := _one_route_sim()
 	var drv := SimDriver.for_sim(sim)
 	var cfg := sim.config
 	var cache := {}

@@ -45,9 +45,7 @@ const E2_OTHER: Array[Vector2i] = [Vector2i(0, 2), Vector2i(0, 1), Vector2i(0, 0
 
 func _cfg() -> GameConfig:
 	var r := load_edited(func(dir: String) -> void:
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			root.merge({"version": 2, "width": String(ROWS[0]).length(), "height": ROWS.size(),
-				"rows": ROWS}, true))
+		own_map_in(dir, ROWS, {"version": 2})
 		edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = 100000)
 		dark_beam(dir)
 		edit(dir, ENEMIES, func(root: Dictionary) -> void:

@@ -68,10 +68,7 @@ func _night_sim(sanity_edit: Variant = null) -> Simulation:
 	var r := load_edited(func(dir: String) -> void:
 		write_file(dir, "waves.json", JSON.stringify({"build_phase_seconds": 1, "waves": [
 			{"groups": [group("cultist", 1)]}, {"groups": [group("cultist", 1)]}]}))
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			root["width"] = ROWS[0].length()
-			root["height"] = ROWS.size()
-			root["rows"] = ROWS)
+		own_map_in(dir, ROWS)
 		if sanity_edit != null:
 			edit(dir, "sanity.json", sanity_edit))
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()

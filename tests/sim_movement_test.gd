@@ -7,41 +7,52 @@ const SEED := 42
 
 # --- acceptance: the real map -----------------------------------------------
 
-func test_cultist_on_real_map_leaks_on_tick_1210_not_earlier() -> void:
+## LT-184: the real map's default route (route_ids[0]) read from its route provider; a ground
+## step is one cell, so the route is (cells - 1) cells long.
+func _real_route_cells(cfg: GameConfig) -> Array[Vector2i]:
+	var cells := cfg.map.route_provider().cells(cfg.map.route_ids[0], PackedInt64Array())
+	assert_int(cells.size()).is_greater(2)
+	return cells
+
+
+func test_cultist_on_real_map_leaks_on_its_route_length_not_earlier() -> void:
 	var cfg := real_config()
-	assert_int(cfg.map.path.size()).is_equal(41)  # route of 40 cells
+	var length := ground_length(_real_route_cells(cfg).size())
+	var upt := SimTime.units_per_tick(cfg.enemies["cultist"].speed)
+	var leak := expected_leak_tick(10, length, upt)
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(ScriptedSpawner.new([[10, "cultist"]]))
-	var before := run_to(sim, 1209)
+	var before := run_to(sim, leak - 1)
 	assert_array(of_type(before, SimEvent.Type.LEAKED)).is_empty()
 	assert_int(sim.state.enemies.size()).is_equal(1)
 	var e: SimEnemy = sim.state.enemies[0]
 	assert_int(e.spawn_tick).is_equal(10)
-	assert_int(e.distance).is_equal(e.route.length - 1000)
+	assert_int(e.route.length).is_equal(length)
+	assert_int(e.distance).is_less(length)
 	var hp := cfg.economy.lighthouse_hp
 	assert_int(sim.state.lighthouse_hp).is_equal(hp)
 
 	var at := run(sim, 1)
 	var leaks := of_type(at, SimEvent.Type.LEAKED)
 	assert_int(leaks.size()).is_equal(1)
-	assert_int(leaks[0].tick).is_equal(1210)
+	assert_int(leaks[0].tick).is_equal(leak)
 	assert_int(leaks[0].id).is_equal(e.id)
 	assert_int(sim.state.lighthouse_hp).is_equal(hp - cfg.enemies["cultist"].leak_damage)
 
 
-## LT-63: members enter one by one, so each leaks 750 ticks after its own spawn tick.
+## LT-63: members enter one by one, so each leaks one route-walk after its own spawn tick.
 func test_deep_one_pack_on_real_map_leaks_member_by_member() -> void:
 	var cfg := real_config()
 	var def: EnemyDef = cfg.enemies["deep_one"]
 	var upt := SimTime.units_per_tick(def.speed)
-	var length := ground_length(cfg.map.path.size())
+	var length := ground_length(_real_route_cells(cfg).size())
 	var leak := expected_leak_tick(10, length, upt)
-	assert_int(leak).is_equal(10 + 750)
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(ScriptedSpawner.new([[10, "deep_one"]]))
 	var before := run_to(sim, leak - 1)
 	assert_array(of_type(before, SimEvent.Type.LEAKED)).is_empty()
 	var spawned := of_type(before, SimEvent.Type.SPAWNED)
+	assert_int(spawned.size()).is_greater(1)
 	var leaks := of_type(run(sim, pack_span_ticks(cfg, "deep_one") + 1), SimEvent.Type.LEAKED)
 	assert_int(leaks.size()).is_equal(spawned.size())
 	assert_array(ids_of(leaks)).is_equal(ids_of(spawned))
@@ -101,22 +112,24 @@ func test_enemy_does_not_move_on_its_spawn_tick() -> void:
 func test_flyer_takes_straight_route_from_s_to_l() -> void:
 	var cfg := real_config()
 	var m := cfg.map
-	var d := m.lighthouse - m.spawn
-	var length := roundi(sqrt(float(d.x * d.x + d.y * d.y)) * SimTime.UNITS_PER_CELL)
+	var cells := _real_route_cells(cfg)
+	# LT-184: hex centres are not cell + 0.5; the grid's own centres of the route's ends.
+	var a := m.grid.centre(cells[0])
+	var b := m.grid.centre(cells[-1])
+	assert_that(cells[-1]).is_equal(m.lighthouse)
+	var length := roundi(a.distance_to(b) * SimTime.UNITS_PER_CELL)
 	var def: EnemyDef = cfg.enemies["night_gaunt"]
 	assert_bool(def.flying).is_true()
 	var upt := SimTime.units_per_tick(def.speed)
 	var leak := expected_leak_tick(10, length, upt)
-	# Shorter than walking the 40-cell path.
-	assert_int(leak).is_less(expected_leak_tick(10, ground_length(m.path.size()), upt))
+	# Shorter than walking the ground route.
+	assert_int(leak).is_less(expected_leak_tick(10, ground_length(cells.size()), upt))
 
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(ScriptedSpawner.new([[10, "night_gaunt"]]))
 	run_to(sim, 10)
 	var e: SimEnemy = sim.state.enemies[0]
 	assert_int(e.route.length).is_equal(length)
-	var a := Vector2(m.spawn) + Vector2(0.5, 0.5)
-	var b := Vector2(m.lighthouse) + Vector2(0.5, 0.5)
 	var before := run_to(sim, (10 + leak) / 2)
 	assert_array(of_type(before, SimEvent.Type.LEAKED)).is_empty()
 	var p := sim.enemy_position(e, 1.0)

@@ -13,10 +13,7 @@ const SHOTS := 1000
 ## TowerTestBase map; `miss` overrides thresholds[state].miss_chance ({state: chance}).
 func _sim(run_seed := SEED, miss := {}) -> Simulation:
 	var r := load_edited(func(dir: String) -> void:
-		edit(dir, MAP, func(root: Dictionary) -> void:
-			root["width"] = ROWS[0].length()
-			root["height"] = ROWS.size()
-			root["rows"] = ROWS)
+		own_map_in(dir, ROWS)
 		dark_beam(dir)  # LT-30: a lit rifle would skip its miss roll
 		for k: String in miss:
 			edit(dir, "sanity.json", func(root: Dictionary) -> void:

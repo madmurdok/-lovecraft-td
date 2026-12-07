@@ -21,19 +21,14 @@ const SANDBOX_ARG := "--sandbox"
 ## agents open for screenshots and frame-time measures stay silent. Without it the run
 ## leaves the bus as it is (unmuted by default).
 const MUTE_ARG := "--mute"
-## LT-128 (debug builds only): `-- --view=b2` boots the angled view (BoardProjection, Board3D);
-## `--view=flat` the flat (identity) view. With no flag (and in every release build) the view
-## is the platform default, default_view: b2 on web (owner Q2: "b2 в вебе на масштабе 0,5",
-## at Board3D.WEB_SCALE), flat on desktop (flat goes in LT-148). `--tilt=<deg>` and
-## `--fov=<deg>` set the b2 camera (defaults BoardProjection.DEFAULT_TILT / DEFAULT_FOV),
-## `--board-scale=<f>` overrides the board SubViewport's scale (Board3D.scale_policy) for the
-## measure slice.
-const VIEW_ARG := "--view"
+## LT-128 (debug builds only): the board has one view, b2 (BoardProjection, Board3D; the flat
+## view went in LT-203). `--tilt=<deg>` and `--fov=<deg>` set the b2 camera (defaults
+## BoardProjection.DEFAULT_TILT / DEFAULT_FOV), `--board-scale=<f>` overrides the board
+## SubViewport's scale (Board3D.scale_policy) for the measure slice. There is no view flag: a
+## stray `--view=...` is ignored like any unknown arg.
 const TILT_ARG := "--tilt"
 const FOV_ARG := "--fov"
 const BOARD_SCALE_ARG := "--board-scale"
-const VIEW_FLAT := "flat"
-const VIEW_B2 := "b2"
 const SANDBOX_GOLD := 100000  ## enough to build and fully upgrade every tower and the lighthouse
 
 var sandbox := false
@@ -41,34 +36,23 @@ var reveal_fakes := false
 var frame_stats := false
 var mute := false
 var sanity := -1.0  ## forced start sanity, -1 when absent
-var view := VIEW_FLAT  ## LT-128: VIEW_FLAT or VIEW_B2 (parse sets default_view first)
 var tilt := -1.0  ## LT-128: b2 tilt (degrees), -1 when absent
 var fov := -1.0  ## LT-128: b2 fov (degrees), -1 when absent
 var board_scale := -1.0  ## LT-128: SubViewport scale override, -1 when absent
 
 
-static func parse(args: PackedStringArray, debug_build := OS.is_debug_build(),
-		is_web := OS.has_feature("web")) -> DebugArgs:
+static func parse(args: PackedStringArray, debug_build := OS.is_debug_build()) -> DebugArgs:
 	var d := DebugArgs.new()
-	d.view = default_view(is_web)
 	d.sandbox = debug_build and args.has(SANDBOX_ARG)
 	d.reveal_fakes = debug_build and args.has(REVEAL_FAKES_ARG)
 	d.frame_stats = debug_build and args.has(FRAME_STATS_ARG)
 	d.mute = args.has(MUTE_ARG)
 	d.sanity = sanity_value(args) if debug_build else -1.0
 	if debug_build:
-		var v := arg_value(args, VIEW_ARG)
-		if v == VIEW_B2 or v == VIEW_FLAT:
-			d.view = v
 		d.tilt = float_value(args, TILT_ARG)
 		d.fov = float_value(args, FOV_ARG)
 		d.board_scale = float_value(args, BOARD_SCALE_ARG)
 	return d
-
-
-## LT-128 (owner Q2): the view with no `--view` flag: VIEW_B2 on web, VIEW_FLAT elsewhere.
-static func default_view(is_web: bool) -> String:
-	return VIEW_B2 if is_web else VIEW_FLAT
 
 
 ## Mutes the Master bus when `args` has MUTE_ARG; returns whether it did. Never unmutes.
