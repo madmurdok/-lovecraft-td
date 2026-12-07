@@ -350,7 +350,8 @@ measures and the owner picks (§8).
 **Cell shape for LT-217 (and LT-211): the lighthouse is the 4-cell diamond (28, 7), (28, 8),
 (29, 8), (28, 9)** (text x, y; odd-r rows). Board centre of the building: (28.5, 8) in text
 columns, i.e. the shared corner of (28, 8) and (29, 8) halfway between (28, 7) and (28, 9). The
-diamond's long axis runs north-south (two cells tall at the tips, two wide in the middle row).
+diamond is 3 rows tall (one cell north, two side by side in the middle row, one cell
+south); its long axis runs north-south.
 
 Owner rule (§15 D2): the lighthouse takes 4 cells; one path reaches it from each side; the
 2 nearest rings of hexes around it are rock where only day-built rooms can stand. This replaces
