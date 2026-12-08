@@ -48,8 +48,29 @@ func plan_preview(wave: int) -> void:
 	if f == null:
 		return
 	_build_terrain()
+	if f.level > 0:
+		_preview = _level_plan(f.level)
+		return
 	_preview = FloodRules.compute(_config.map, _mask, _cap, _sources,
 		_barricades.water_extra_cost(), f.volume, _state.barricade_at)
+
+
+## LT-233 (LT-210 §4.1): a sea-level flood's plan. The passable cells below `level` (a standing
+## barricade counts DAM_LEVELS higher), filled from the sea sources beside them with no volume
+## limit; no water weight (water_extra is a volume idea), no pocket capacity.
+func _level_plan(level: int) -> FloodRules.Result:
+	var map := _config.map
+	var low := FloodRules.level_mask(map, _mask, level, _state.barricade_at,
+		FloodRules.DAM_LEVELS)
+	return FloodRules.compute(map, low, _cap, FloodRules.sources(map, low),
+		PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, _state.barricade_at)
+
+
+## LT-233: the sea level of the flood shown now: by day (`by_day`) the previewed wave's, by night
+## the current wave's; 0 with no flood or a volume flood.
+func shown_level(by_day: bool) -> int:
+	var f := _flood_of(_preview_wave) if by_day else _flood
+	return f.level if f != null else 0
 
 
 ## A copy of the cached preview's cells, take order; empty with none.
