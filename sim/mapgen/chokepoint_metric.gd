@@ -156,7 +156,7 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 ## order; fills rep.flood_table. One finding per failing level / cell / route.
 static func _level_checks(m: GenMap, p: MapGenParams, field: RouteField,
 		rep: MetricReport) -> void:
-	rep.flood_table = c10_flood_table(m, field, p)
+	rep.flood_table = c10_flood_table(m, p)
 	var need := p.floor_cells + C10_MARGIN
 	for row: Array in rep.flood_table:
 		if row[1] == 0:
@@ -172,11 +172,28 @@ static func _level_checks(m: GenMap, p: MapGenParams, field: RouteField,
 
 ## LT-228 (LT-210 §4.1, §6 C10): per sea level 1..TOP-1 (TOP = m.top_level()), the cells that
 ## level floods with no barricade: water-passable cells (walkable, not L, reached by `field` at
-## >= floor_cells cells: FloodRules.passable's mask) below the level, reached from a SEA cell
-## east of the spine through such cells. Rows as MetricReport.flood_table.
-static func c10_flood_table(m: GenMap, field: RouteField, p: MapGenParams) -> Array:
+## >= floor_cells cells from the nearest of the 4 lighthouse cells: FloodRules.passable's mask)
+## below the level, reached from a SEA cell east of the spine through such cells. Distance and
+## floor are measured from those 4 cells (§4.1, §5.3), not from the anchor alone. Rows as
+## MetricReport.flood_table.
+static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 	var g := m.grid
 	var cells := g.cells()
+	var walk := PackedByteArray()
+	walk.resize(cells.size())
+	for i in cells.size():
+		walk[i] = 1 if m.is_walkable(cells[i]) else 0
+	var dist := PackedInt32Array()  ## whole cells to the nearest lighthouse cell, UNREACHED if none
+	dist.resize(cells.size())
+	dist.fill(WalkField.UNREACHED)
+	for l: Vector2i in LighthouseFootprint.of(g, m.lighthouse)["lighthouse"]:
+		var f := WalkField.over(g, l, walk, SimTime.UNITS_PER_CELL)
+		for i in cells.size():
+			var k := f.cost_at(cells[i])
+			if k != WalkField.UNREACHED:
+				k /= SimTime.UNITS_PER_CELL
+				if dist[i] == WalkField.UNREACHED or k < dist[i]:
+					dist[i] = k
 	var open := PackedByteArray()
 	open.resize(cells.size())
 	open.fill(0)
@@ -184,8 +201,7 @@ static func c10_flood_table(m: GenMap, field: RouteField, p: MapGenParams) -> Ar
 		var c := cells[i]
 		if not m.is_walkable(c) or m.kind_at(c) == GenMap.Terrain.LIGHTHOUSE:
 			continue
-		var cost := field.cells_at(c)
-		if cost != WalkField.UNREACHED and cost >= p.floor_cells:
+		if dist[i] != WalkField.UNREACHED and dist[i] >= p.floor_cells:
 			open[i] = 1
 	var out: Array = []
 	for level in range(1, m.top_level()):
@@ -209,7 +225,7 @@ static func c10_flood_table(m: GenMap, field: RouteField, p: MapGenParams) -> Ar
 		var nearest := -1
 		var at := GenMap.NO_CELL
 		for c: Vector2i in seen:
-			var d := field.cells_at(c)
+			var d := dist[g.index(c)]
 			if nearest < 0 or d < nearest or (d == nearest and g.index(c) < g.index(at)):
 				nearest = d
 				at = c
