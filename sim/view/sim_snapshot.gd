@@ -40,6 +40,9 @@ var flood_cells: Array[Vector2i] = []
 var flood_bands := PackedInt64Array()
 var flood_phase := SimEnums.FloodPhase.NONE
 var flood_progress := 0.0
+## LT-233: the sea level of the flood shown (BUILD: the next wave's forecast, WAVE: the current
+## wave's); 0 with none, a volume flood, or in NONE / DONE.
+var flood_level := 0
 ## LT-192: the rifts. rifts = Simulation.rift_preview() (BUILD: the next wave's sites with live
 ## lit / counts; WAVE: the frozen ones; one {cell, counts, lit} per site). rift_progress 0..1:
 ## how far the open rifts are through their window (0 unless OPEN).

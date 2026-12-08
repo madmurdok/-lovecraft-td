@@ -336,7 +336,7 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 	close_panels()
 	if snapshot.outcome != SimEnums.Outcome.NONE:
 		return
-	if cell == snapshot.map.lighthouse:
+	if snapshot.map.lighthouse_cells().has(cell):  # LT-234: any cell of the building
 		lighthouse_panel.open()
 	elif snapshot.tower_at(cell) != null:
 		tower_panel.open_for(snapshot.tower_at(cell).id)

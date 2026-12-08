@@ -1,0 +1,5 @@
+{
+ "preset": "two_front",
+ "params": {"c1_m": 1, "c4_lmin": 10, "c5_d": 1},
+ "notes": "LT-228: hand-built minimal map v3 (LT-210 §2.3, §5 footprint anchored at (13, 4), TOP 3) for check_map; the thresholds are loosened for its short routes, not a game map"
+}
