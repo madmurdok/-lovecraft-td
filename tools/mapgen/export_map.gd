@@ -2,13 +2,14 @@ extends SceneTree
 ## LT-182 §3: exports one generated map as lab data files (tools/balance/maps/, a variant's
 ## "files" key). Run headless:
 ##   Godot --headless --path . -s res://tools/mapgen/export_map.gd -- \
-##     --preset small|large|two_front --seed N --out <dir> [--waves <file>] [--name <stem>]
+##     --preset small|large|two_front|spit --seed N --out <dir> [--waves <file>] [--name <stem>]
 ##     [--params <json object>] [--sides auto|land|sea|<csv>] [--rift <json object>]
 ##     [--rift-per <d>]
 ## MapGenerator.generate on the preset (with --params' keys applied, MapGenParams.from_dict;
 ## LT-196) at seed N writes (<name> = --name, default <preset>_s<N>)
 ##   <out>/<name>.map.json   GenMap.to_map_dict() (v2: version, width, height, grid, rows,
-##                           plus "two_front": true on a two-front map)
+##                           plus "two_front": true on a two-front map; v3 with heights and
+##                           footprint on the spit, LT-229)
 ##   <out>/<name>.waves.json the waves file (default res://data/waves.json). One-front map:
 ##                           every group's "route" set to MapDef's route id of entry
 ##                           (gi mod entries), gi the group's index in its wave, so the
@@ -42,9 +43,9 @@ func _main() -> int:
 	var out_dir := _opt(args, "--out", "")
 	var waves_file := _opt(args, "--waves", "res://data/waves.json")
 	var p: MapGenParams
-	var usage := "usage: -- --preset small|large|two_front --seed N --out <dir> [--waves <file>]" \
-		+ " [--name <stem>] [--params <json>] [--sides auto|land|sea|<csv>] [--rift <json>]" \
-		+ " [--rift-per <d>]"
+	var usage := "usage: -- --preset small|large|two_front|spit --seed N --out <dir>" \
+		+ " [--waves <file>] [--name <stem>] [--params <json>] [--sides auto|land|sea|<csv>]" \
+		+ " [--rift <json>] [--rift-per <d>]"
 	match preset:
 		"small":
 			p = MapGenParams.p1_small()
@@ -52,8 +53,10 @@ func _main() -> int:
 			p = MapGenParams.p1_large()
 		"two_front":
 			p = MapGenParams.two_front()
+		"spit":
+			p = MapGenParams.spit()
 		_:
-			printerr("unknown --preset \"%s\" (small|large|two_front)" % preset)
+			printerr("unknown --preset \"%s\" (small|large|two_front|spit)" % preset)
 			return 2
 	if not seed_text.is_valid_int() or out_dir == "":
 		printerr(usage)
