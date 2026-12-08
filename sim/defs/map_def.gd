@@ -22,13 +22,22 @@ extends RefCounted
 ## Entries are the land ones then the sea ones (each in ascending grid.index), route ids
 ## `land_1..k` then `sea_1..m`, so entries[i] <-> route_ids[i] still holds. A one-front v2 map
 ## keeps `entry_<i+1>` in ascending grid.index.
+## LT-228 (LT-210 §2.3, §5): `"version": 3` is a two-front hex v2 map plus authored data:
+## `heights` (a digit per cell, the ground level; `~` at 0), `footprint` (the 4-cell lighthouse
+## diamond, its two path pairs and its rock band, written out and checked against the fixed
+## rule LighthouseFootprint.of) and optional `rift_cells`. The 4 `L` cells must form the diamond; its
+## anchor (the west cell of the middle row) is `lighthouse`, so v1/v2 code paths keep one cell.
+## The sim still routes to the anchor (the goal set is LT-234).
 
 enum Kind {BUILDABLE, PATH, WATER, ROCK}
 
-const FIELDS := ["width", "height", "rows", "grid", "version", "two_front"]
+const FIELDS := ["width", "height", "rows", "grid", "version", "two_front", "heights",
+	"footprint", "rift_cells"]
+## LT-228: the keys only a v3 map may hold.
+const V3_FIELDS: PackedStringArray = ["heights", "footprint", "rift_cells"]
 const DEFAULT_ROUTE := "main"  ## LT-109: the route id of a v1 map's single S ... L walk
 const ENTRY_ROUTE_PREFIX := "entry_"  ## LT-170: v2 route id of entry i is "entry_<i+1>"
-const MAX_VERSION := 2
+const MAX_VERSION := 3
 ## LT-190: the fronts of a two-front map, the one list (WavesConfig, EnemyDef read it).
 const FRONTS: PackedStringArray = ["land", "sea"]
 const LAND_ROUTE_PREFIX := "land_"  ## LT-190: route id of land entry i is "land_<i+1>"
@@ -58,6 +67,16 @@ var grid: GridTopology  ## cell geometry (LT-77); built by GridFactory; "square"
 var _kinds: PackedByteArray = []  ## Kind per cell, indexed by grid.index
 var _land_ids: PackedStringArray = []  ## LT-190: land route ids in route_ids order
 var _sea_ids: PackedStringArray = []  ## LT-190: sea route ids in route_ids order
+## LT-228, v3 only (empty below): the ground level per grid.index, the lighthouse cells, the
+## path cells (west outer, west inner, east inner, east outer) and the band (ascending index).
+var _heights := PackedByteArray()
+var _lights: Array[Vector2i] = []
+var _band_paths: Array[Vector2i] = []
+var _band: Array[Vector2i] = []
+## LT-228 (LT-210 §2.3): hand-placed rift candidates of a v3 map, file order; empty = the band
+## rule (LT-192). Land PATH cells outside the footprint.
+var rift_cells: Array[Vector2i] = []
+var _rows_ok := false  ## LT-228: every row read into _kinds (the v3 checks need the kinds)
 
 
 
@@ -79,10 +98,17 @@ static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
 	if root.has("version"):
 		m.version = r.as_int(root["version"], "version", 1, MAX_VERSION, 1)
 	m.two_front = r.opt_bool(root, "two_front", "", false)
-	if m.two_front and m.version != 2:
+	if m.two_front and m.version < 2:
 		r.error("two_front", "needs \"version\": 2")
+	for key in V3_FIELDS:
+		if root.has(key) and m.version != 3:
+			r.error(key, "needs \"version\": 3")
+	if m.version == 3 and not m.two_front:
+		r.error("two_front", "\"version\": 3 needs \"two_front\": true")
 	var grid_kind := r.opt_string(root, "grid", "", "square")
 	m.grid = GridFactory.make(grid_kind, m.width, m.height)
+	if m.version == 3 and grid_kind != "hex":
+		r.error("grid", "\"version\": 3 needs \"grid\": \"hex\" (the lighthouse diamond)")
 	if m.grid == null:  # LT-108 F1: report, then go on as square so later checks still run
 		var quoted := PackedStringArray()
 		for k in GridFactory.kinds():
@@ -93,6 +119,8 @@ static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
 	if rows == null or r.errors.size() > start_errors:
 		return m
 	m._read_rows(r, rows)
+	if m.version == 3 and m._rows_ok:
+		m._read_v3(r, root)
 	return m
 
 
@@ -101,7 +129,7 @@ static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
 ## hand-set topology works too.
 func _read_rows(r: ConfigReader, rows: Array) -> void:
 	var start_errors := r.errors.size()
-	var legend: Dictionary = KIND_OF_V2 if version == 2 else KIND_OF
+	var legend: Dictionary = KIND_OF_V2 if version >= 2 else KIND_OF
 	if rows.size() != height:
 		r.error("rows", "expected %d rows (height), got %d" % [height, rows.size()])
 	_kinds.resize(grid.cell_count())
@@ -130,7 +158,8 @@ func _read_rows(r: ConfigReader, rows: Array) -> void:
 				ends.append(cell)
 	if r.errors.size() > start_errors:
 		return  # a skipped row may hold S or L; counting them now would mislead
-	if version == 2:
+	_rows_ok = true
+	if version >= 2:
 		_read_entries(r, starts, ends, rows)
 		return
 	if starts.size() != 1:
@@ -154,14 +183,27 @@ func _read_entries(r: ConfigReader, starts: Array[Vector2i], ends: Array[Vector2
 	var n := r.errors.size()
 	if starts.is_empty():
 		r.error("rows", "expected at least one S (entry), got 0")
-	if ends.size() != 1:
-		r.error("rows", "expected exactly one L (lighthouse), got %d" % ends.size())
+	var lights := 4 if version == 3 else 1
+	if ends.size() != lights:
+		r.error("rows", "expected exactly %s L (lighthouse), got %d"
+			% ["4" if lights == 4 else "one", ends.size()])
 	if r.errors.size() > n:
 		return
 	var by_index: Array[Vector2i] = starts.duplicate()
 	by_index.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return grid.index(a) < grid.index(b))
-	lighthouse = ends[0]
+	lighthouse = ends[0] if lights == 1 else LighthouseFootprint.anchor(grid, ends)
+	if lighthouse == LighthouseFootprint.NO_CELL:
+		var t := grid.text_of(ends[0])
+		r.error(ConfigReader.index("rows", t.y),
+			"the 4 L cells must form the lighthouse diamond (one cell, two side by side below "
+			+ "it, one cell below them), got %s" % _texts(ends))
+		return
+	if version == 3:
+		var fp := LighthouseFootprint.of(grid, lighthouse)
+		_lights.assign(fp["lighthouse"])
+		_band_paths.assign(fp["paths"])
+		_band.assign(fp["band"])
 	if two_front:
 		_check_spine(r, rows)
 		var land: Array[Vector2i] = []
@@ -282,6 +324,203 @@ func _derive_path(r: ConfigReader) -> void:
 		path = walk
 		routes = {DEFAULT_ROUTE: walk}
 		route_ids = PackedStringArray([DEFAULT_ROUTE])
+
+
+## LT-228 (LT-210 §2.3): the v3 keys, after the rows parsed clean. `heights`: `height`
+## strings of `width` digits, `~` cells at 0. `footprint`: equal (as cell sets) to
+## LighthouseFootprint.of(lighthouse); band cells `^`, path cells `#` (R1-R3, one error per cell).
+## `rift_cells` (optional): land PATH cells outside the footprint.
+func _read_v3(r: ConfigReader, root: Dictionary) -> void:
+	_read_heights(r, root)
+	if _lights.is_empty():
+		return  # the L cells did not form the diamond: reported already
+	_read_footprint(r, root)
+	_read_rift_cells(r, root)
+
+
+func _read_heights(r: ConfigReader, root: Dictionary) -> void:
+	var rows: Variant = r.req_array(root, "heights", "")
+	if rows == null:
+		return
+	var n := r.errors.size()
+	if rows.size() != height:
+		r.error("heights", "expected %d rows (height), got %d" % [height, rows.size()])
+		return
+	var out := PackedByteArray()
+	out.resize(grid.cell_count())
+	for y in rows.size():
+		var rp := ConfigReader.index("heights", y)
+		var m := r.errors.size()
+		var row := r.as_string(rows[y], rp)
+		if r.errors.size() > m:
+			continue
+		if row.length() != width:
+			r.error(rp, "expected %d characters (width), got %d" % [width, row.length()])
+			continue
+		for x in row.length():
+			var ch := row[x]
+			if not "0123456789".contains(ch):
+				r.error(rp, "expected a digit 0-9 at column %d, got \"%s\"" % [x, ch])
+				continue
+			var cell := grid.cell_of_text(x, y)
+			out[grid.index(cell)] = ch.to_int()
+			if kind_at(cell) == Kind.WATER and ch != "0":
+				r.error(rp, "sea cell at column %d must be at level 0, got %s" % [x, ch])
+	if r.errors.size() == n:
+		_heights = out
+
+
+func _read_footprint(r: ConfigReader, root: Dictionary) -> void:
+	var fp: Variant = r.req_object(root, "footprint", "")
+	if fp == null:
+		return
+	r.check_keys(fp, Array(LighthouseFootprint.KEYS), "footprint")
+	var want := LighthouseFootprint.of(grid, lighthouse)
+	for key in LighthouseFootprint.KEYS:
+		var path := "footprint.%s" % key
+		var got: Variant = _read_cells(r, fp, key, path)
+		if got == null:
+			continue
+		var expected: Array = want[key]
+		for c: Vector2i in expected:
+			if not got.has(c):
+				r.error(path, "missing %s (the rule puts it there)" % _text(c))
+		for c: Vector2i in got:
+			if not expected.has(c):
+				r.error(path, "%s is not a %s cell of the rule" % [_text(c), key])
+	for c in _band:
+		var t := grid.text_of(c)
+		if kind_at(c) != Kind.ROCK:
+			r.error(ConfigReader.index("rows", t.y),
+				"band cell at column %d must be \"^\" (rock), it is not" % t.x)
+	for c in _band_paths:
+		var t := grid.text_of(c)
+		if _char_at(root, t) != "#":
+			r.error(ConfigReader.index("rows", t.y),
+				"footprint path cell at column %d must be \"#\", got \"%s\""
+				% [t.x, _char_at(root, t)])
+
+
+func _read_rift_cells(r: ConfigReader, root: Dictionary) -> void:
+	if not root.has("rift_cells"):
+		return
+	var got: Variant = _read_cells(r, root, "rift_cells", "rift_cells")
+	if got == null:
+		return
+	var n := r.errors.size()
+	for i in got.size():
+		var c: Vector2i = got[i]
+		var ip := ConfigReader.index("rift_cells", i)
+		if kind_at(c) != Kind.PATH or _lights.has(c):
+			r.error(ip, "%s must be a PATH cell (\"#\" or \"S\")" % _text(c))
+		elif side_of(c) >= 0:
+			r.error(ip, "%s must be on the land side (west of column %d)" % [_text(c), spine_x()])
+		elif _in_footprint(c):
+			r.error(ip, "%s is within %d of the lighthouse (the band)" % [_text(c), LighthouseFootprint.BAND_STEPS])
+	if r.errors.size() == n:
+		rift_cells.assign(got)
+
+
+## `[[x, y], ...]` text coords at root[key] as grid cells, null (with errors) when malformed
+## or a cell is off the grid or listed twice.
+func _read_cells(r: ConfigReader, root: Dictionary, key: String, path: String) -> Variant:
+	if not root.has(key):
+		r.error(path, "missing required field")
+		return null
+	var arr: Variant = root[key]
+	if not arr is Array:
+		r.error(path, "expected an array of [x, y]")
+		return null
+	var n := r.errors.size()
+	var out: Array[Vector2i] = []
+	for i in arr.size():
+		var ip := ConfigReader.index(path, i)
+		var v: Variant = arr[i]
+		if not v is Array or v.size() != 2 or not _is_whole(v[0]) or not _is_whole(v[1]):
+			r.error(ip, "expected [x, y] (two integers)")
+			continue
+		var x := int(v[0])
+		var y := int(v[1])
+		if x < 0 or x >= width or y < 0 or y >= height:
+			r.error(ip, "(%d, %d) is off the map" % [x, y])
+			continue
+		var c := grid.cell_of_text(x, y)
+		if out.has(c):
+			r.error(ip, "(%d, %d) is listed twice" % [x, y])
+			continue
+		out.append(c)
+	return out if r.errors.size() == n else null
+
+
+static func _is_whole(v: Variant) -> bool:
+	return v is int or (v is float and float(v) == floorf(v))
+
+
+func _char_at(root: Dictionary, t: Vector2i) -> String:
+	return str(root["rows"][t.y])[t.x]
+
+
+func _in_footprint(c: Vector2i) -> bool:
+	for l in _lights:
+		if grid.steps(c, l) <= LighthouseFootprint.BAND_STEPS:
+			return true
+	return false
+
+
+func _text(c: Vector2i) -> String:
+	var t := grid.text_of(c)
+	return "(%d, %d)" % [t.x, t.y]
+
+
+func _texts(cells: Array[Vector2i]) -> String:
+	var parts := PackedStringArray()
+	for c in cells:
+		parts.append(_text(c))
+	return ", ".join(parts)
+
+
+## LT-228: the ground level of `cell`; 0 on v1/v2 maps and off the grid.
+func height_at(cell: Vector2i) -> int:
+	if _heights.is_empty() or not grid.contains(cell):
+		return 0
+	return _heights[grid.index(cell)]
+
+
+## LT-228: the highest ground level (TOP on the spit map); 0 on v1/v2 maps.
+func max_height() -> int:
+	var top := 0
+	for h in _heights:
+		top = maxi(top, h)
+	return top
+
+
+## LT-228: the lighthouse cells (4 on v3, ascending index), [lighthouse] on v1/v2.
+func lighthouse_cells() -> Array[Vector2i]:
+	if _lights.is_empty():
+		var one: Array[Vector2i] = [lighthouse]
+		return one
+	return _lights.duplicate()
+
+
+## LT-228: the board point at the middle of the lighthouse cells (the mean of their
+## GridTopology.centre); the cell centre of `lighthouse` on v1/v2.
+func lighthouse_centre() -> Vector2:
+	var sum := Vector2.ZERO
+	var cells := lighthouse_cells()
+	for c in cells:
+		sum += grid.centre(c)
+	return sum / cells.size()
+
+
+## LT-228: the band cells (rock ring around the lighthouse), ascending index; empty on v1/v2.
+func band_cells() -> Array[Vector2i]:
+	return _band.duplicate()
+
+
+## LT-228: the 4 path cells through the band (west outer, west inner, east inner, east
+## outer); empty on v1/v2.
+func band_paths() -> Array[Vector2i]:
+	return _band_paths.duplicate()
 
 
 ## LT-109: the route source of this map. A v1 map's routes are fixed (authored). A v2 map

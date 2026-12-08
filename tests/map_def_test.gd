@@ -398,7 +398,7 @@ func test_v2_connectivity_follows_hex_neighbours() -> void:
 func test_rejects_invalid_versions() -> void:
 	for c: Array in [
 		[0, "map.json: version: must be >= 1, got 0"],
-		[3, "map.json: version: must be <= 2, got 3"],
+		[4, "map.json: version: must be <= 3, got 4"],  # LT-228: 3 is map v3
 		[1.5, "map.json: version: expected integer, got 1.5"],
 		["2", "map.json: version: expected number, got string"],
 	]:
@@ -410,8 +410,8 @@ func test_rejects_invalid_versions() -> void:
 
 
 func test_rejects_invalid_version_through_the_config_loader() -> void:
-	assert_rejected(load_json_edit(MAP, func(root: Dictionary) -> void: root["version"] = 3),
-		MAP, "version", "must be <= 2, got 3")
+	assert_rejected(load_json_edit(MAP, func(root: Dictionary) -> void: root["version"] = 4),
+		MAP, "version", "must be <= 3, got 4")
 
 
 # behaviour 14: waves.json group routes are checked against the v2 route ids
