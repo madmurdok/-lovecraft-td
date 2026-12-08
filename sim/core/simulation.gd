@@ -1029,6 +1029,11 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	snap.flood_bands = state.flood_bands
 	snap.flood_phase = state.flood_phase
 	snap.flood_progress = _flood_progress()
+	match state.phase:  # LT-233: the sea level shown (forecast by day, the wave's by night)
+		SimEnums.Phase.BUILD:
+			snap.flood_level = _flood.shown_level(true)
+		SimEnums.Phase.WAVE:
+			snap.flood_level = _flood.shown_level(false)
 	snap.rifts = rift_preview()
 	snap.rift_phase = state.rift_phase
 	snap.rift_progress = _rift_progress()

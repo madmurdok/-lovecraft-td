@@ -1,0 +1,9 @@
+{
+ "preset": "two_front",
+ "params": {
+  "c1_m": 1,
+  "c4_lmin": 10,
+  "c5_d": 1
+ },
+ "notes": "LT-233: v3_min with an inland level-1 lane for sea-level flood tests (LT-210 \u00a74.1): east lane cells (17..21, 4) at level 1 touch no sea, (22..24, 4) at level 0 do; row 2/3 loop raised to 2. Not a game map; heights not checked against C11"
+}
