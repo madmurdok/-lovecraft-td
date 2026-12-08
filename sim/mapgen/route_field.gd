@@ -1,6 +1,7 @@
 class_name RouteField
 extends WalkField
-## LT-18 §3 route field of a generated map: one reverse Dijkstra from L over the walkable cells
+## LT-18 §3 route field of a generated map: one reverse Dijkstra from the lighthouse cells
+## (LT-229: all 4 at cost 0 on a v3 map) over the walkable cells
 ## (CHANNEL, ENTRY, LIGHTHOUSE), integer costs in sim units (SimTime.UNITS_PER_CELL per step).
 ## LT-172: the search, the tie rule and next_hop / route live in WalkField (sim/grid), shared
 ## with the game's FieldRouteProvider, so the generator's metric and the game walk the same
@@ -16,11 +17,12 @@ static func build(m: GenMap, blocked: Array[Vector2i] = []) -> RouteField:
 	var cells := m.grid.cells()
 	for i in n:
 		walk[i] = 1 if m.is_walkable(cells[i]) else 0
+	var goals := m.lighthouse_cells()
 	for b in blocked:
-		if m.grid.contains(b) and b != m.lighthouse:
+		if m.grid.contains(b) and not goals.has(b):
 			walk[m.grid.index(b)] = 0
 	var f := RouteField.new()
-	f._fill(m.grid, m.lighthouse, walk, SimTime.UNITS_PER_CELL, PackedInt64Array())
+	f._fill_cells(m.grid, goals, walk, SimTime.UNITS_PER_CELL, PackedInt64Array())
 	return f
 
 

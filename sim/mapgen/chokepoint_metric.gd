@@ -173,6 +173,7 @@ static func _level_checks(m: GenMap, p: MapGenParams, field: RouteField,
 ## below the level, reached from a SEA cell east of the spine through such cells. Distance and
 ## floor are measured from those 4 cells (§4.1, §5.3), not from the anchor alone. Rows as
 ## MetricReport.flood_table.
+@warning_ignore("integer_division")
 static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 	var g := m.grid
 	var cells := g.cells()
@@ -180,17 +181,7 @@ static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 	walk.resize(cells.size())
 	for i in cells.size():
 		walk[i] = 1 if m.is_walkable(cells[i]) else 0
-	var dist := PackedInt32Array()  ## whole cells to the nearest lighthouse cell, UNREACHED if none
-	dist.resize(cells.size())
-	dist.fill(WalkField.UNREACHED)
-	for l: Vector2i in LighthouseFootprint.of(g, m.lighthouse)["lighthouse"]:
-		var f := WalkField.over(g, l, walk, SimTime.UNITS_PER_CELL)
-		for i in cells.size():
-			var k := f.cost_at(cells[i])
-			if k != WalkField.UNREACHED:
-				k /= SimTime.UNITS_PER_CELL
-				if dist[i] == WalkField.UNREACHED or k < dist[i]:
-					dist[i] = k
+	var dist := WalkField.over_cells(g, m.lighthouse_cells(), walk, SimTime.UNITS_PER_CELL)
 	var open := PackedByteArray()
 	open.resize(cells.size())
 	open.fill(0)
@@ -198,7 +189,8 @@ static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 		var c := cells[i]
 		if not m.is_walkable(c) or m.kind_at(c) == GenMap.Terrain.LIGHTHOUSE:
 			continue
-		if dist[i] != WalkField.UNREACHED and dist[i] >= p.floor_cells:
+		var k := dist.cost_at(c)  ## whole cells to the nearest lighthouse cell
+		if k != WalkField.UNREACHED and k / SimTime.UNITS_PER_CELL >= p.floor_cells:
 			open[i] = 1
 	var out: Array = []
 	for level in range(1, m.top_level()):
@@ -222,7 +214,7 @@ static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 		var nearest := -1
 		var at := GenMap.NO_CELL
 		for c: Vector2i in seen:
-			var d := dist[g.index(c)]
+			var d: int = dist.cost_at(c) / SimTime.UNITS_PER_CELL
 			if nearest < 0 or d < nearest or (d == nearest and g.index(c) < g.index(at)):
 				nearest = d
 				at = c
