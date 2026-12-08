@@ -13,15 +13,14 @@ Tags: [R] read in the code, [M] measured in the throwaway prototype, [I] inferre
   vertex-shaded, unshaded mesh**. A second mesh is the lantern, and one thin "lens" bar per beam
   turns with it. Under 450 triangles and +1 to +3 draw calls [M]. No textures, no import pipeline,
   no new shader variant.
-- **Footprint: 4 hex cells** (owner, §12). This note assumes a compact **vertical diamond**: a west
-  and an east cell side by side, plus one cell above and one below them. It is symmetric left to
-  right, so one enemy path can arrive from the west and one from the east. LT-210 picks the exact
-  shape. The plinth is the four hexes extruded to just above the rock band. The tower stands on
+- **Footprint: 4 hex cells** (owner, §12), a **vertical diamond** confirmed by LT-210: a west and an
+  east cell side by side, plus one cell above and one below them. It is symmetric left to right, so
+  one enemy path arrives from the west and one from the east. The plinth is the four hexes extruded to just above the rock band. The tower stands on
   the diamond's centre.
 - **Two looks** were prototyped at the 4-cell scale (§3): **A**, a tall slender tower (4.4 cells to
-  the roof tip), and **B**, a stout short tower (3.1 cells). The recommendation is A: it reads as
-  "the lighthouse" at a glance, has room for 6 lit floors, and the ground it hides still stays
-  inside the 2-ring rock band.
+  the roof tip), and **B**, a stout short tower (3.1 cells). **The owner picked A** (§12), at a
+  fixed height. The ground it hides stays inside the 2-ring rock band. Painted art from brushwork
+  may replace the procedural look later, behind one seam (§9.1).
 - **Light.** The lit ground (beam cones, glow, flare, tower lamps) stays a set of 2D lights on the
   ground texture. The only change is the **origin**: the diamond's centre instead of one cell's
   centre. The sim's lit test and the drawn light move together, through one new map function
@@ -31,8 +30,8 @@ Tags: [R] read in the code, [M] measured in the throwaway prototype, [I] inferre
   a tower, a room or an enemy**. It hides ground: a strip about 1.1 cells wide reaching 3.1 cells
   north of the centre (look A). On the new map rules that is all rock band (rooms only), never a
   route or a tower cell. Clicks on the building get their own pick box (§5).
-- Three owner questions (§9): which look, whether the tower grows with the level, and whether the
-  "L" letter goes.
+- Owner decisions (§9, §12): look A, fixed height, the "L" removed. The code lands in two parts:
+  the builder now, and the game wiring after LT-210's sim task T4 (§10, §11).
 
 ## 1. What exists today [R]
 
@@ -144,7 +143,7 @@ New rules:
   the sim's lit test (`light_system.gd:436`), `Lighting` (`:101`, `:204`, `:240`),
   `FigureLight.prepare` (`figure_light.gd:44`) and the leak flash (`fx_layer.gd:160`). Then what
   the player sees lit and what the sim counts as lit stay one cone. `MapDef`'s lighthouse fields
-  belong to LT-210, and this note only asks for that one function.
+  belong to LT-210, and the six sites move in LT-210's T4, in one commit (§10).
 - **Beam reach.** `reach_cells` (LT-26) is measured from the centre. With a 4-cell building and a
   2-ring rock band, the first ~3.2 cells of every cone fall on the building and rooms, not on
   enemy routes, so the beam's *useful* length shrinks by about 2 cells compared with today. That is
@@ -208,75 +207,86 @@ two rings of hexes round it are rock where only day-built upgrade structures (LT
   about 60x80 px of the screen, and the CPU work is one material colour per frame plus one yaw per
   beam. Nothing per enemy or per tower.
 
-## 9. Owner questions
+## 9. Owner questions (answered 2026-12-08, §12)
 
-**Q1. Which look should the lighthouse have?** The lighthouse is now a big building on 4 cells. We
-drew two versions of the building on the game board (pictures linked in §3, "before", "A" and "B",
-day and night; the ground around it is still today's map).
-- **A: tall slender tower, about 4.4 cells high, with red bands (Recommended).** Benefit: it is
-  recognisable from anywhere on the board, and it has room for 6 lit windows, one per room built
-  inside. Risk: it hides the ground in a strip about 3 cells deep behind it (north). That ground is
-  only the rock ring where rooms stand: enemies, towers and the room figures themselves stay
-  visible, but part of a room cell's ground colour is hidden.
-- **B: stout short tower, about 3 cells high.** Benefit: hides less ground (about 2 cells), so the
-  north rooms are fully visible. Risk: on a 4-cell base it looks squat, more like a fort than a
-  lighthouse, and only about 3 windows fit.
+- Q1 look: **A, the tall slender tower.** The final art will be painted in brushwork later
+  (a brushwork task exists). The procedural tower is the default until then (§9.1).
+- Q2 height: **fixed.** Rooms are filled and annexes added on a separate zoomed-in cross-section
+  screen of the lighthouse (LT-211, a later batch). The board shows only what the board needs (§9.2).
+- Q3 "L": **removed.** The building is the marker. A click on the building or any of its 4 cells
+  opens the lighthouse panel (§5).
 
-**Q2. Should the tower grow when the lighthouse is upgraded?** Each lighthouse upgrade adds a beam
-and one more inside room.
-- **Fixed height; upgrades show as more lit windows and more turning lens faces (Recommended).**
-  Benefit: the board never changes shape mid-game, and the hidden strip never leaves the rock ring.
-  Risk: the upgrade is visible mostly at night or up close.
-- **Grow by one section (about 0.3 cells) per level.** Benefit: the upgrade is visible at a glance,
-  day or night. Risk: after 3 upgrades look A reaches about 5.3 cells, and the hidden strip
-  (3.7 cells) spills past the rock ring onto the first row where towers and enemies stand. Their
-  figures still show, but their ground marks (range circles, slow marks) would be cut.
+### 9.1 Hook for a painted lighthouse (design only, no code now)
 
-**Q3. Does the letter "L" go away?** Today a black "L" marks the lighthouse.
-- **Remove it; the building is the marker, and a click anywhere on the building or its 4 cells opens
-  the lighthouse panel (Recommended).** Benefit: no letter floating on the building. Risk: a new
-  player sees no label, only the building (the panel title names it on the first click).
-- **Keep an "L" on the building's foot.** Benefit: nothing changes for current players. Risk: a black
-  letter pasted on a 3D building looks like a debug label.
+The look sits behind one seam, so a painted asset can replace it later without touching the light,
+pick or map code:
+- `Lighthouse3D` keeps the **interface** the rest of the game uses: `build(m)`,
+  `apply_light(night, amb, flare)`, `set_beam_angles(angles)`, `screen_box(proj)` (picking),
+  `top_h()` (camera fit) and `lantern_point()`.
+- The **visual** is made in one function, `Lighthouse3D._make_visual(centre, cells) -> Node3D`. Today
+  it returns the procedural body + lantern + lens pivots from `LighthouseBuilder`. A painted look
+  would return another node from there: for example a `Sprite3D` billboard, or a textured quad
+  standing on the plinth, with the brushwork image, plus the same lens pivots at `lantern_point()`.
+  `apply_light` then sets that node's modulate instead of the material colour. The plinth (the 4-hex
+  base) stays procedural in both cases, because it follows the map.
+- The choice is one constant/resource, `LighthouseLook` (`procedural` by default). The painted
+  variant needs: the image, its pixel scale in cells, its foot point, and the lantern point in image
+  coordinates. That list is the brushwork task's handoff.
+
+### 9.2 On the board vs on the cross-section screen
+
+- **This task (LT-217):** the building, its plinth, the lantern and lenses following the lights, the
+  pick box, and the "L" removal. Nothing about rooms is drawn.
+- **Later (LT-211 batch, with the cross-section screen):** lit windows per inside room (the
+  `floor_i` anchors, §7) and annexes on band cells (`door_toward`, §7). §7 stays as the agreed
+  geometry for that batch. LT-217's code slice does not implement those anchors, so no unused code
+  lands now.
 
 ## 10. Edit map (code slice)
 
-Depends on LT-210 for the 4-cell map format (`MapDef.lighthouse_cells`, `lighthouse_centre()`).
+The footprint is confirmed by LT-210: the diamond (28,7), (28,8), (29,8), (28,9), centre (28.5, 8)
+in LT-210's coordinates. LT-210 adds the 4-cell lighthouse to the sim as its own task, **T4**:
+`MapDef.lighthouse_cells` and `lighthouse_centre()`, plus the map. The beam origin must stay one
+point for sim and view, so the six origin sites in §6 (`light_system.gd:436`, `lighting.gd:101`,
+`:204`, `:240`, `figure_light.gd:44`, `fx_layer.gd:160`) **move in T4, in one commit**. LT-217 does
+not touch them. LT-217 reads `lighthouse_centre()` and `lighthouse_cells` once T4 has landed.
 
-| File | Function (lines on cb1a178) | Change |
-|---|---|---|
-| `scenes/board/lighthouse_builder.gd` (new) | — | Pure statics, like `TerraceBuilder`: `build(cells_centres, look) -> Array` (one surface: 4-hex plinth + tower + gallery + roof, vertex colours = albedo × face shade, display-space), `lantern_mesh(look)`, `door_toward(centres, cell_centre)`, `floors(look, n)`. The prototype's `_add`/`_cyl` are a working start (proto worktree `scenes/board/lighthouse_3d.gd`) |
-| `scenes/board/lighthouse_3d.gd` (new) | — | `Lighthouse3D` (Node3D): body + lantern + lens pivots; `build(m)`, `apply_light(night, amb, flare)`, `set_beam_angles(angles)`, `screen_box(proj)` for picking |
-| `scenes/board/board_3d.gd` | `_ready` 68-124, `_sync_terrace` 135-142 | add the node in `_ready`; rebuild it on a map change next to `_build_terrace` |
-| `scenes/lighting.gd` | `_ready` 98-121, `_apply_night` 179-197, `_sync_beams` 200-226, `_sync_flare` / `flare_cover_cells` 229-251 | origin = `m.lighthouse_centre()` (`:101`, `:204`, `:240`); call `apply_light`; pass every beam's rotation to `set_beam_angles` |
-| `sim/core/systems/light_system.gd` | `_lit_by` 433-445 | origin = `lighthouse_centre()` (with LT-210's map change) |
-| `scenes/board/figure_light.gd` | `prepare` 37-59 | `_lh` = `lighthouse_centre()` |
-| `scenes/board/fx_layer.gd` | the `LEAKED` case ~158-162 | the flash from `lighthouse_centre()` |
-| `scenes/board/overlay_layer.gd` | `_draw` 19-33 | drop the "L" (if Q3 = remove) and the doc comment lines 8-9 |
-| `scenes/board.gd` | `tower_at_screen` 249-~280 | also test the lighthouse pick box (depth of the centre) and return a lighthouse cell |
-| `scenes/game.gd` | `_on_cell_clicked` 335-341 | `cell in map.lighthouse_cells` |
-| `scenes/board/board_camera.gd` | `_refit` 187-203 | only if LT-210 puts the lighthouse within 3 rows of the far edge: include the roof tip in `top` |
+What can land before T4: the pure builder and the node, fed an explicit cell list and centre
+(tests use the confirmed diamond). It is not wired into the game. Drawing the 4-cell building over
+today's 1-cell map would cover a route cell and rocks (§3 prototype), so the wiring waits for T4.
+
+| File | Function (lines on cb1a178) | Change | Before T4? |
+|---|---|---|---|
+| `scenes/board/lighthouse_builder.gd` (new) | — | Pure statics, like `TerraceBuilder`: `build_plinth(centres) -> Array` (the union of the hexes, extruded to 0.34), `build_tower(look) -> Array` (look A: tower 3.0, radius 0.54 → 0.36, two red bands, gallery, roof; vertex colour = albedo × face shade, display-space), `lantern_mesh(look)`, `lantern_point(look)`, `top_h(look)` (4.40). The prototype's `_add`/`_cyl` are a working start (proto worktree `scenes/board/lighthouse_3d.gd`) | yes |
+| `scenes/board/lighthouse_3d.gd` (new) | — | `Lighthouse3D` (Node3D): the §9.1 interface and `_make_visual`; one lens pivot per beam | yes (unwired) |
+| `scenes/board/board_3d.gd` | `_ready` 68-124, `_sync_terrace` 135-142 | add the node in `_ready`; rebuild it on a map change next to `_build_terrace`, from `m.lighthouse_cells` / `m.lighthouse_centre()` | after T4 |
+| `scenes/lighting.gd` | `_apply_night` 179-197, `_sync_beams` 200-226, `_sync_flare` 229-237 | call `apply_light` (night, ambient, flare); pass every beam's rotation to `set_beam_angles` (the origin itself is T4's) | after T4 |
+| `scenes/board/overlay_layer.gd` | `_draw` 19-33, doc comment 8-9 | drop the "L" | after T4 (until then the "L" is the only marker) |
+| `scenes/board.gd` | `tower_at_screen` 249-~280 | also test `lighthouse.screen_box` (depth of the centre); return the lighthouse's first cell | after T4 |
+| `scenes/game.gd` | `_on_cell_clicked` 335-341 | `cell in map.lighthouse_cells` (if T4 has not already done it) | after T4 |
+| `scenes/board/board_camera.gd` | `_refit` 187-203 | include `top_h()` in `top` only if the lighthouse is within 3 rows of the far edge. On LT-210's map it is in the middle rows (row 7-9 of the spit), so expected: no change; the test slice checks the fit | after T4 |
 
 Functions to read for context: `TerraceBuilder.build` / `_wall` (`terrace_builder.gd:47-127`, the
 vertex-shade convention), `FigureLight.prepare` / `gain` (`figure_light.gd:37-77`, flare maths),
-`BoardProjection.to_screen` / `screen_bbox` (`board_projection.gd:48-107`), `Board.fit_front`
-(`board.gd:168`), `HexGrid.centre` / `polygon` (`hex_grid.gd:36`, `:63`).
+`BoardProjection.to_screen` / `screen_bbox` (`board_projection.gd:48-107`), `HexGrid.centre` /
+`polygon` (`hex_grid.gd:36`, `:63`), and T4's `MapDef` additions once they land.
 
-Prototype (throwaway, not committed): worktree
-`~/Projects/ClaudeProjects/.worktrees/lovecraft-td/LT-217-proto`, branch `tmp/LT-217-proto`.
-Env `LT217_BIG=1 LT217_LOOK=a|b|none LT217_NIGHT=0|1 LT217_SHOT=<png prefix>` with
-`godot --path . --resolution 1280x720 -- --mute --seed=4242 --sandbox`. `scenes/lt217_shot.gd`
-builds 5 towers, waits for night, centres the camera, saves the PNGs and prints draw calls. Do not
-merge its hooks (env checks in `game.gd`, `lighting.gd`, `overlay_layer.gd`).
+Prototype (throwaway, never committed, **kept** for S2, which reuses the mesh helpers): worktree
+`~/Projects/ClaudeProjects/.worktrees/lovecraft-td/LT-217-proto`, branch `tmp/LT-217-proto`. Env
+`LT217_BIG=1 LT217_LOOK=a|b|none LT217_NIGHT=0|1 LT217_SHOT=<png prefix>` with
+`godot --path . --resolution 1280x720 -- --mute --seed=4242 --sandbox`. Do not merge its hooks (env
+checks in `game.gd`, `lighting.gd`, `overlay_layer.gd`). Remove it after S2.
 
 ## 11. Proposed slices
 
-| Slice | Model | Work | Exit criterion |
-|---|---|---|---|
-| S2 code | sonnet (edit map above), after LT-210's map format lands | builder, node, `lighthouse_centre()` at the six origin sites, Lighting hooks, "L" removal, pick box, the owner's look | the game shows the picked look on the new spit map in a `--mute` window; the existing light tests are green (targeted run) |
-| S3 tests | sonnet | builder: tris ≤ 500, plinth vertices inside the 4 hexes (xz), roof tip ≤ 4.5; `door_toward` lies on the plinth outline; `floor_i` strictly rising on the south face; `apply_light` colours at night 0 and 1; lens yaw = −beam rotation; sim lit test and `Lighting` beam share `lighthouse_centre()`; a pick on the roof returns the lighthouse and a tower plate in front wins; the overlay draws no "L". Controls: lens sign, pick box, beam origin | the tests pass and each control fails |
-| S4 measure | sonnet | frame time at 1280x720, before vs after, day and night, on a quiet machine (`uptime`, `/usr/bin/time -p`), plus a web export smoke at board scale 0.5 | after ≤ before + noise, with the noise stated |
-| S5 owner look | orchestrator | a window `-- --mute` for the owner, day and night | the owner approves the look |
+| Slice | Model | Depends on | Work | Exit criterion |
+|---|---|---|---|---|
+| S2 code: builder + node | sonnet | — (can run now) | `LighthouseBuilder` and `Lighthouse3D` per §10 rows 1-2, look A, `_make_visual` seam (§9.1); not wired into the game | builder and node load headless; a scratch window shows the building at a fixed centre (`-- --mute`) |
+| S3 tests: builder | sonnet | S2 | tris ≤ 500; plinth vertices inside the 4 given hexes (xz); `top_h` = 4.40 and ≤ 4.5 (the band rule, §4); `lantern_point` inside the lantern; `apply_light` colours at night 0 and 1; lens yaw = −beam rotation. Controls: lens sign, plinth radius | tests pass, each control fails |
+| S4 code: wiring | sonnet | LT-210 T4 merged | §10 rows "after T4": Board3D, Lighting hooks, "L" removal, pick box, click on any of the 4 cells | the game shows look A on the spit map in a `--mute` window, and the existing light tests are green (targeted run) |
+| S5 tests: wiring | sonnet | S4 | a pick on the roof returns the lighthouse and a tower plate in front wins; a click on each of the 4 cells opens the panel; the overlay draws no "L"; the lens bars follow `beam_count()`; the camera fit contains the roof tip. Controls: pick box, "L" removal | tests pass, each control fails |
+| S6 measure | sonnet | S4 | frame time at 1280x720, before vs after, day and night, on a quiet machine (`uptime`, `/usr/bin/time -p`), plus a web export smoke at board scale 0.5 | after ≤ before + noise, with the noise stated |
+| S7 owner look | orchestrator | S4 | a window `-- --mute` for the owner, day and night | the owner approves the look |
 
 ## 12. Decisions
 
@@ -284,6 +294,17 @@ merge its hooks (env checks in `game.gd`, `lighting.gd`, `overlay_layer.gd`).
   Маяк будет большой и занимать сразу 4 клети, с каждой стороны должна быть по одной тропинке к
   маяку. Вокруг маяка - ближайшие 2 ряда гексов - это скалы, на которых можно строить только
   строения днем для апгрейда".
-  - Read here as: the building spans 4 hex cells (shape assumed: a vertical diamond; LT-210 picks
-    it), one enemy path arrives from the west and one from the east, and the two rings round it are
-    a rock band for day-built rooms. Outside room anchors point at that band (§7).
+  - Read here as: the building spans 4 hex cells, one enemy path arrives from the west and one from
+    the east, and the two rings round it are a rock band for day-built rooms. Outside room anchors
+    point at that band (§7).
+- LT-210, 2026-12-08: the shape is the diamond (28,7), (28,8), (29,8), (28,9), centre (28.5, 8).
+  The 4-cell lighthouse enters the sim in LT-210's task T4.
+- Owner, 2026-12-08, Q1 (look), verbatim: "Высокий, вариант А. Визуально - мы его нарисуем в
+  брашворке потом, можешь сразу сгенерить туда задачу на отрисовку маяка. Вероятно в paint режиме".
+  Look A. A brushwork task to paint the lighthouse exists. The procedural look stays the default,
+  behind the §9.1 seam.
+- Owner, 2026-12-08, Q2 (height), verbatim: "Высота постоянная, будем смотреть на отдельном
+  "увеличенном экране", маяк в разрезе и там заполнять помещения + делаать пристройки". Fixed
+  height. Rooms and annexes are handled on the LT-211 cross-section screen. Lit windows and annexes
+  on the board are a later batch (§9.2).
+- Owner, 2026-12-08, Q3 ("L"), verbatim: "Убрать (Recommended)". The "L" goes.
