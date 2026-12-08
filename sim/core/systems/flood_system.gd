@@ -78,7 +78,7 @@ func on_wave_start() -> void:
 	_state.flood_bands = _preview.bands.duplicate()
 	_set_phase(SimEnums.FloodPhase.PENDING, 0)
 	var map := _config.map
-	_spawn_field = WalkField.over(map.grid, map.lighthouse, map.walk_mask(),
+	_spawn_field = WalkField.over_cells(map.grid, map.lighthouse_cells(), map.walk_mask(),
 		SimTime.UNITS_PER_CELL, _barricades.route_extra_cost())
 
 

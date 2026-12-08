@@ -35,9 +35,10 @@ static func passable(map: MapDef, base: WalkField, floor_cells: int) -> PackedBy
 	out.resize(cells.size())
 	out.fill(0)
 	var floor_units := floor_cells * SimTime.UNITS_PER_CELL
+	var lights := map.lighthouse_cells()  # LT-234: every lighthouse cell is out
 	for i in cells.size():
 		var c := cells[i]
-		if map.kind_at(c) != MapDef.Kind.PATH or c == map.lighthouse:
+		if map.kind_at(c) != MapDef.Kind.PATH or lights.has(c):
 			continue
 		var cost := base.cost_at(c)
 		if cost != WalkField.UNREACHED and cost >= floor_units:

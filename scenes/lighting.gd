@@ -98,7 +98,7 @@ static func ambient(p_night: float) -> Color:
 func _ready() -> void:
 	var m := game.snapshot.map
 	var view := game.board.view
-	var lh_center := view.ground(m.grid.centre(m.lighthouse))
+	var lh_center := view.ground(m.lighthouse_centre())  # LT-234 / LT-217 §6: one origin
 
 	fog = SeaFog.new()
 	fog.name = "SeaFog"
@@ -200,8 +200,7 @@ func _apply_night() -> void:
 func _sync_beams() -> void:
 	var reader := game.reader
 	var view := game.board.view
-	var lh_center := view.ground(game.snapshot.map.grid.centre(
-		game.snapshot.map.lighthouse))
+	var lh_center := view.ground(game.snapshot.map.lighthouse_centre())  # LT-234
 	var cfg := reader.config.economy
 	var tex := _beam_texture(atan(cfg.beam.half_width_ratio))
 	var tex_scale := view.cells_to_px(cfg.beam.reach_cells * 2.0) / LightLook.BEAM_TEX_SIZE
@@ -235,9 +234,9 @@ func _sync_flare() -> void:
 
 
 ## LT-69: the flare disc's radius in cells: the farthest board corner from the lighthouse
-## cell centre, divided by LightLook.FLARE_CORE so the whole board lies in the bright core.
+## centre (LT-234: MapDef.lighthouse_centre()), divided by LightLook.FLARE_CORE so the whole board lies in the bright core.
 static func flare_cover_cells(m: MapDef) -> float:
-	var c := m.grid.centre(m.lighthouse)
+	var c := m.lighthouse_centre()
 	var far := 0.0
 	var b := m.grid.bounds()
 	for corner: Vector2 in [b.position, Vector2(b.end.x, b.position.y),

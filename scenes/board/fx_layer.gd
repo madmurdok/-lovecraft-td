@@ -158,7 +158,7 @@ func on_event(ev: SimEvent) -> void:
 			_drop_beam(ev.id)
 		SimEvent.Type.LEAKED:
 			var lh := game.snapshot.map.lighthouse
-			effects.append({"kind": "leak", "from": game.snapshot.map.grid.centre(lh),
+			effects.append({"kind": "leak", "from": game.snapshot.map.lighthouse_centre(),
 				"cell": lh, "ttl": FLASH_SECONDS})
 
 

@@ -1,0 +1,5 @@
+{
+ "preset": "two_front",
+ "params": {"c1_m": 1, "c4_lmin": 10, "c5_d": 1},
+ "notes": "LT-234: v3_min padded (15 columns each side, 4 rows top and bottom) so the lighthouse diamond sits at the LT-210 §5 cells (28, 7), (28, 8), (29, 8), (28, 9); land routes end at (28, 8), sea at (29, 8). Not a game map"
+}
