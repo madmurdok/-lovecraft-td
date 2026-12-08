@@ -38,6 +38,7 @@ const ORIGIN := Vector2(0, HUD_H)  ## the board's top-left on screen: below the 
 const OFF_BOARD := Vector2i(-1, -1)
 const FOOTER_H := ScreenFrame.FOOTER_H  ## LT-136: alias of the screen frame's footer height
 const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map edge (px) a pan may show sea
+const LIGHTHOUSE_FAR_ROWS := 3.0  ## LT-217: the roof term applies within this many far rows
 
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
 var look: CellLook  ## LT-160: hex tiles drawn as 12-gons; null on square; MapLayer.set_map sets it
@@ -72,10 +73,30 @@ func origin() -> Vector2:
 
 ## LT-128 §4 (b2): the camera target `t` (cells) clamped for the visible rect `visible` at
 ## the current distance: BoardProjection.clamp_target with PAN_MARGIN as cells of slack.
+## LT-217: with the lighthouse roof in play (lighthouse_top() > 0) its tip is kept inside V too,
+## so the fit, a pan, a zoom back to 1 and a V change all show the roof.
 func clamp_target(t: Vector2, visible: Rect2) -> Vector2:
 	if grid == null:
 		return t
-	return proj.clamp_target(t, grid.bounds(), visible, px_to_cells(PAN_MARGIN))
+	var roof := Vector3.INF
+	var top := lighthouse_top()
+	if top > 0.0:
+		var c := map.lighthouse_centre()
+		roof = Vector3(c.x, top, c.y)
+	return proj.clamp_target(t, grid.bounds(), visible, px_to_cells(PAN_MARGIN), roof)
+
+
+## LT-217 (§10, board_camera row): the lighthouse roof tip's height (cells) when the building
+## stands (a hex map: Board3D._build_lighthouse) within LIGHTHOUSE_FAR_ROWS rows of the far
+## edge, where its roof would be clipped; else 0 (fit and clamp unchanged).
+func lighthouse_top() -> float:
+	if map == null or map.grid == null or map.grid.kind() != "hex":
+		return 0.0
+	if map.lighthouse_cells().is_empty():
+		return 0.0
+	if map.lighthouse_centre().y >= LIGHTHOUSE_FAR_ROWS:
+		return 0.0
+	return LighthouseBuilder.top_h()
 
 
 ## LT-128 §4 (b2): stores the camera target (cells) and distance (callers clamp first) and
