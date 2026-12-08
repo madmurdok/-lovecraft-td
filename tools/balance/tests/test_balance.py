@@ -1067,6 +1067,56 @@ class MapFilesTest(TempDirs):
         self.assertEqual(self.read(os.path.join(work, "data_m", "map.json")), data_map)
 
 
+class LibraryFilesTest(TempDirs):
+    """LT-227 (LT-210 §2.2): a "files" value starting with maps/ names the saved-map library
+    (LIBRARY), anything else stays under MAPS (tools/balance/maps/)."""
+
+    def setUp(self):
+        super().setUp()
+        self.maps = os.path.join(self.tmp, "bal_maps")
+        self.lib = os.path.join(self.tmp, "library")
+        os.makedirs(self.maps)
+        os.makedirs(os.path.join(self.lib, "m1"))
+        os.makedirs(os.path.join(self.tmp, "outside"))
+        for name, val in (("MAPS", self.maps), ("LIBRARY", self.lib)):
+            p = mock.patch.object(balance, name, val)
+            p.start()
+            self.addCleanup(p.stop)
+        self.write(self.data, "map.json", '{"width": 1}\n')
+        self.lib_text = '{ "width": 7,\n "rows": ["S"] }\n'
+        self.write(os.path.join(self.lib, "m1"), "map.json", self.lib_text)
+        self.write(self.maps, "old.map.json", '{"old": true}')
+        self.write(os.path.join(self.tmp, "outside"), "x.json", "{}")
+
+    def variant(self, name, body):
+        self.write(self.variants, name + ".json", body)
+        return balance.load_variant(name)
+
+    def test_maps_prefix_materializes_from_the_library_byte_for_byte(self):
+        v = self.variant("lib", {"files": {"map.json": "maps/m1/map.json"}})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        self.assertEqual(self.read(os.path.join(dest, "map.json")), self.lib_text.encode())
+
+    def test_old_balance_maps_paths_still_work(self):
+        v = self.variant("old", {"files": {"map.json": "old.map.json"}})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        self.assertEqual(json.loads(self.read(os.path.join(dest, "map.json"))), {"old": True})
+
+    def test_library_paths_that_escape_or_miss_are_rejected(self):
+        os.symlink(os.path.join(self.tmp, "outside", "x.json"),
+                   os.path.join(self.lib, "m1", "link.json"))
+        bad = {"dotdot": "maps/../outside/x.json", "dotdot2": "maps/m1/../../outside/x.json",
+               "symlink": "maps/m1/link.json", "missing": "maps/m1/ghost.json",
+               "bare": "maps/"}
+        for name, f in bad.items():
+            self.write(self.variants, "f_" + name + ".json", {"files": {"map.json": f}})
+            with self.assertRaises(PatchError, msg=name) as cm:
+                balance.load_variant("f_" + name)
+            self.assertIn("f_" + name, str(cm.exception))
+
+
 class FrontTableTest(unittest.TestCase):
     """LT-196 §1: two-front metrics (pooled shares, rift sums, wave reached) and their table."""
 
