@@ -1,9 +1,10 @@
 # LT-210: The spit map (oval headland, heights, flood as a sea level, saved maps)
 
 Design note (LT-210/S1), docs only. Branch `docs/LT-210-spit-map-design` from `release-0.25.0`
-(cb1a178). Status: **ready for owner review**; questions in §12, owner decisions in §15. No
-production code changes here. Revised 2026-12-07 for the owner's map rules (§15 D2): a 4-cell
-lighthouse, one path per side, two rings of rock for day-built rooms (§5).
+(cb1a178). Status: **final, for owner approval** (2026-12-08): every owner question is answered
+(§12, decisions verbatim in §15); deferred items are in §16. No production code changes here.
+Revised 2026-12-07 for the owner's map rules (§15 D2): a 4-cell lighthouse, one path per side, two
+rings of rock for day-built rooms (§5).
 
 Owner vision (2026-12-07, after seeing the shipped `two_front_s1` map): the lighthouse stands on
 a rocky spit reaching into the sea. West: paths between rocks lead to the town of Innsmouth (the
@@ -72,7 +73,7 @@ outline.
 17  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ```
 - **Size**: stays 57 x 18 (LT-168 Q1); the oval holds 748 land cells against 844 today (-11%)
-  before drowning (§1.4). See Q5 for a larger board.
+  before drowning (§1.4). Owner kept 57 x 18 (§15 D7).
 - **Outline**: an ellipse centred west of L, cut by the west edge. Centre `(cx, cy) = (18, 8.5)`,
   semi-axes `a = 37` columns, `b = 8` rows, in text coordinates with odd rows shifted by 0.5
   (hex centres). A cell is land when `((x + odd/2 - cx) / a)^2 + ((y - cy) / b)^2 <= 1` after
@@ -135,10 +136,12 @@ The output is a **candidate**, not a game map (§2): the owner tunes and approve
 1. **Generate candidates**: `export_map.gd --preset spit --seed N --out maps/_candidates/`
    (existing tool, new preset) writes the map file, the island outlines SVG (§9) and the metric
    report (`mapgen_report.gd`).
-2. **Tune**: the owner edits the map file (the `rows` / `heights` text is a readable grid) and
-   previews it in the map viewer (`tools/proto/map_viewer.gd`, gains a `--map <file>` mode) or
-   the game (`-- --mute --map <dir>`, §2.4). An interactive editor is a later task (Q6).
-3. **Check**: `tools/mapgen/check_map.gd --map maps/<name>` (new, §2.5). Exit 0 = valid.
+2. **Check**: `tools/mapgen/check_map.gd --map <dir>` (new, §2.5) on every candidate; exit 0 =
+   valid, the report lists the metric, flood table and footprint checks.
+3. **Review**: the owner looks at the candidates in the **map viewer** (§2.7) side by side with
+   their check reports, and picks one. Tuning is by generator parameters and seeds (re-generate),
+   not by hand; a hand edit of the file stays possible and is re-checked the same way. A
+   click-to-paint editor is backlog LT-219 (§15 D8).
 4. **Approve and save**: the folder moves to `maps/<name>/` with `meta.json` filled (who, when,
    provenance). Approved maps are never regenerated; the generator's later changes cannot move
    them.
@@ -236,14 +239,35 @@ change (heights of islands away from routes, art) needs no lab run.
 - **New pins**: `data/map.json` equals `maps/<current.txt>/map.json`; every `maps/*/map.json`
   passes `check_map` (one test iterates the library).
 
-## 3. Terrain heights (revisits LT-168 Q6, owner question Q1)
+### 2.7 Map viewer (owner review of candidates)
+
+Builds on `tools/proto/map_viewer.gd` (it already draws a generated map, colours the two sides'
+networks and drowned islands, LT-168 §4.2). New: a `--map <file or dir>` mode that loads saved
+or candidate map files instead of generating, and paging through a folder of candidates. It must
+show, per map:
+
+- **Cells**: terrain kinds with the game palette, text coordinates on hover.
+- **Heights**: ground level as contour shading plus the digit on hover.
+- **Flood levels**: a toggle per sea level 1..`TOP - 1` that fills the cells that level floods
+  (no barricades), with the count.
+- **Footprint**: the 4 lighthouse cells, the rock band, the two paths.
+- **Routes**: every route per side (land and sea colours), entries, rift candidate cells.
+- **Check results**: the `check_map` report beside the map (pass/fail per check, the failing
+  cells highlighted), and the provenance (preset, seed, params).
+
+Headless `--png <out>` writes the same picture to a file, so candidate sheets can go into a note
+without a window (any window: `-- --mute`).
+
+## 3. Terrain heights (revisits LT-168 Q6; owner D3: sea side only now, land hills later)
 
 ### 3.1 Rule
 
 - Each cell has an integer **ground level** 0..`TOP` (default `TOP = 4`). It is the level of the
   passage floor; an ISLAND or ROCK cell stands its usual terrace above its ground (§3.3).
-- **West of the spine, the spine, the lighthouse and the rock band: `TOP`** (the Innsmouth headland is a
-  plateau; its north/south coasts are cliffs).
+- **West of the spine, the spine, the lighthouse and the rock band: `TOP`** (the Innsmouth
+  headland is a plateau; its north/south coasts are cliffs). Hills on the land side are a later
+  item (§16): the format already allows any digit there, only the generator and C11 keep it flat
+  now.
 - **East of the spine: a ramp along x.** `level(x) = TOP` for `x <= Lx + ramp_flat` (default 4),
   then one level lower every `ramp_step` columns (default 5): with the defaults, columns 29-32 are
   4, 33-37 are 3, 38-42 are 2, 43-47 are 1, 48+ are 0. A per-row draw `randi_range(-1, 1)`
@@ -296,7 +320,7 @@ A wave's flood block names a **sea level** instead of a volume:
   gives each flooded cell its band (`BAND_CELLS = 2`), and `split` spreads `deep_ones` over the
   bands (`linear` / `front`). Take order = pop order, as today, so the view and the snapshot keep
   their arrays.
-- **Barricades** (Q3, recommended (a)): an intact barricade raises its cell by `dam_levels`
+- **Barricades** (owner D5: a dam one step high): an intact barricade raises its cell by `dam_levels`
   (default 1) for the water: at `level 2` a barricade on a level-1 passage (1 + 1 = 2, not below 2)
   holds the water back; at `level 3` the sea goes over it. The barricade cell itself is never
   flooded (LT-18 §6.1). The old `water_extra` cost has no meaning without a volume and is not used
@@ -392,7 +416,7 @@ path cells are taken out of them (2 per ring), leaving **22 room cells**.
   `(26, 8) -> (27, 8) -> (28, 8)` and every sea route `(31, 8) -> (30, 8) -> (29, 8)`.
 - **R4 sides**: "each side" read as the two fronts: west (land) and east (sea). The north and
   south of the band touch only ROCK and land, never a route. If the owner meant four sides
-  (north and south paths too), see Q4.
+  (north and south paths too): the owner chose west and east (§15 D6).
 - **R5 rooms only**: band cells hold rooms built by day (LT-211 owns which room goes where); a
   tower command on a band cell is refused (it is ROCK already, so today's rule refuses it).
 - Checked by the generator (step 1 writes it, C12 re-checks it after every step that writes
@@ -463,12 +487,19 @@ share of kills by towers within R of L; `uptime` and `/usr/bin/time -p` with eve
 | A1 | spit map, levels 1 (w3) / 2 (w5), gold 1000 | the candidate |
 | A2 / A3 | A1 with gold 500 / 2000 | halve/double (owner rule), the control that gold moves |
 | A4 / A5 | A1 with wave 5 at level 1 / 3 | flood level is a threshold: the neighbours instead of x2 |
-| A6 | A1 with no barricade dam (`dam_levels` 0) | tells the dam on/off arms apart (Q3) |
+| A6 | A1 with no barricade dam (`dam_levels` 0) | tells the dam on/off arms apart (D5) |
 
 Target: A1 near A0 (or ~6.1 if A0 differs). If A1 is off by more than ~0.5 waves, bisect gold
 between the A2/A3 side that brackets it (2-3 steps). A null result in A4/A5 (same wave reached)
 means the flood level does not matter at this gold; say so, do not tune it. The owner picks the
 shipped gold and levels.
+
+**Dependency on the wave list.** LT-218 (0.25.0) doubles the wave count with very easy first
+waves. If LT-218 lands before task L, every arm runs on the doubled wave list, the flood waves
+are the ones LT-218 maps from today's waves 3 and 5, and A0 is re-run on it too (the LT-198
+numbers no longer apply). If L runs first, its numbers are re-measured after LT-218. The LT-211
+start rules (rifleman-only start, 300 starting gold, no day timer) belong to a later batch; L
+uses whatever is shipped when it runs and names it in its setup.
 
 ## 9. Islands as painted shapes (prepared now, built later)
 
@@ -533,78 +564,33 @@ the task that ships the approved map, using the LT-198 helpers (`one_front_in`, 
 ## 11. Out of scope
 
 Lighthouse building look (LT-217), room gameplay and which room uses which cell (LT-211), the
-brushwork mode (BRU), an interactive map editor (Q6), height effects on combat.
+brushwork mode (BRU), an interactive map editor (LT-219), height effects on combat.
 
-## 12. Owner questions (plain words)
+## 12. Owner questions (all answered 2026-12-08)
 
-Context: the game's map becomes a rocky spit. Towns and roads in the west, the lighthouse in the
-middle, the land sloping into the sea in the east. On "sea nights" the sea rises and Deep Ones
-climb out of the flooded lanes.
+| question | answer (verbatim in §15) | where |
+|---|---|---|
+| Q1 heights | sea side only now; land-side hills later | §3, §16 |
+| Q2 how a flood is set | sea level | §4 |
+| Q3 barricades vs the sea | a dam one step high | §4.1 |
+| Q4 two or four paths | two, west and east; land on the left of the screen, sea on the right | §5, §12.1 |
+| Q5 map size | keep 57 x 18 | §1.1 |
+| Q6 tuning | generator + validation first, a viewer; the editor goes to the backlog (LT-219) | §2.1, §2.7 |
 
-**Q1. Should the land have heights (steps up and down)?** In November you chose "drowned islands
-only, no lower terrace". Your new picture (the spit slopes into the sea, the flood is the sea
-rising) needs heights: without them the game cannot know which lanes are low enough to flood.
-- *Heights on the sea side only, the west a flat plateau (Recommended).* The land is at step 4
-  around the lighthouse and in the west, and drops one step every 5 columns toward the eastern
-  tip (step 0 = wet sand at the sea). Benefit: the flood becomes readable ("tonight the sea comes
-  up 2 steps, to about column 43"); the west, where land enemies walk, never floods. Risk: the
-  board looks taller (the highest point 0.62 cells instead of 0.3), the camera and tapping must be
-  re-checked.
-- *Heights everywhere, west hills too.* Benefit: a more natural landscape. Risk: the west lanes
-  could sit below the sea level on its coasts, so we would need extra rules to stop floods there;
-  more work for little gameplay.
-- *No heights, keep today's "flood spreads N cells from the sea".* Benefit: no new rule, nothing
-  to re-tune in the flood. Risk: the flood does not look like the sea rising, which is what you
-  described.
+No open question is left. New in this revision, not asked: nothing beyond the viewer contents
+(§2.7), which follow the owner's "Возможно нужен просматривальщик карт".
 
-**Q2. How a night's flood is set.** Today each flood night says "20 cells of water spread from
-the sea". With heights it can instead say "the sea rises 2 steps".
-- *Sea level (Recommended).* Every lane lower than the sea level that the sea can reach fills,
-  e.g. level 1 = only the wet sand at the tip (~30 cells), level 2 = also the next step (~60).
-  Benefit: what you see is what happens, and the day preview shows the waterline. Risk: coarse,
-  each step adds tens of cells, so tuning has only 3 settings per night.
-- *Keep "N cells of water" but fill the lowest lanes first.* Benefit: fine tuning (any number
-  of cells), keeps today's measured numbers closer. Risk: the water stops in the middle of a step,
-  which does not look like a sea level.
+### 12.1 Screen orientation (Q4: land left, sea right)
 
-**Q3. Barricades against the rising sea.** Today water flows past a barricade, it just costs
-extra water. With a sea level there is no "amount" of water.
-- *A barricade is a dam one step high (Recommended).* At "sea rises 2" a barricade on a step-1
-  lane holds the water behind it; at "sea rises 3" the sea goes over. Benefit: barricades keep a
-  role on flood nights and the player sees it in the day preview. Risk: a single barricade at a
-  narrow lane can keep a whole low area dry, so floods may get easier (the lab compares on/off).
-- *A barricade always stops the water.* Benefit: simplest to understand. Risk: one barricade
-  can cancel a flood night completely (the Deep Ones then come from the sea entrance instead).
-- *Barricades do not affect water.* Benefit: floods stay as strong as designed. Risk: barricades
-  lose their flood role from LT-176.
-
-**Q4. "One path to the lighthouse from each side": two sides or four?** You decided the
-lighthouse takes 4 cells, with two rings of rock around it for rooms and one path from each side.
-The map has two fronts: land enemies come from the west, sea enemies from the east, and the
-north and south of the lighthouse are rocky land with no enemy entrances.
-- *Two paths, west and east (Recommended).* Each path is 2 cells through the rock (e.g. land
-  enemies always arrive by (26, 8) -> (27, 8)). Benefit: 22 rock cells left for rooms; each front
-  has one clear last chokepoint to defend. Risk: the final approach is the same every night, so
-  it can feel predictable.
-- *Four paths: also north and south.* Benefit: enemies could arrive from four directions. Risk:
-  the north and south have no enemy entrances, so those paths would need new roads from the
-  fronts around the lighthouse (longer, more crossing routes), and the rock for rooms drops to
-  18 cells.
-
-**Q5. Map size.** The oval loses about 11% of land against today's rectangle (748 vs 844 cells,
-before the eastern tip drowns), so fewer tower spots.
-- *Keep 57 x 18 (Recommended).* Benefit: route lengths and camera stay as measured; the lab
-  re-tunes gold anyway. Risk: a tighter board; the eastern side's routes get shorter.
-- *Grow to 61 x 20.* Benefit: about today's land area. Risk: longer walks and a wider camera; every
-  LT-141/LT-168 length threshold needs re-measuring.
-
-**Q6. How you tune a saved map.** You chose to play only hand-approved maps.
-- *Edit the map file as text, preview it in the game and the map viewer, an editor later
-  (Recommended).* The map file is a grid of characters (`.` rock you can build on, `#` lane,
-  `~` sea) plus a grid of height digits; a check tool says at once if a change breaks a rule.
-  Benefit: available right away. Risk: fiddly for big changes.
-- *Build a click-to-paint map editor first.* Benefit: comfortable tuning. Risk: a separate tool
-  task before the first map can be approved.
+**Already so; no task needed.** The b2 camera never rotates or mirrors (`board_projection.gd`:
+it looks from the near row with screen-up = the far row, so text column 0 is the screen's left
+edge), and the map keeps the land at column 0. Checked on the shipped game (`-- --mute`, day 1,
+a land wave): the land entrances are at the left edge and the lighthouse at the right of the
+view, with the sea side further right
+([screenshot](LT-210/orientation-day1-land-left.png)). The spit map keeps Innsmouth at column 0,
+so land stays left and sea right. If the owner saw the sea on the left somewhere, it was not the
+game view (the LT-168 sketches also draw land on the left); a pin for it goes into V1: a test that
+`to_screen` of column 0 is left of column 56 at zoom 1.
 
 ## 13. Edit map
 
@@ -653,20 +639,23 @@ Read for context: `map_generator.gd:_land_components` (1881-1903), `_spawn_edge`
 
 ## 14. Implementation tasks (one kind of work each, one exit criterion each)
 
-Order: S0 -> T1 -> T2 -> (T3, T4, V1) -> M1 -> A (owner approves a map) -> P -> L -> V2/V3 -> X.
+Order: S0 -> T2 -> T1 -> MV -> M1 -> A (owner approves a map); in parallel T3, T4, V1 -> T3t;
+then P (needs A, T3, T4, V1) -> V2, V3 -> L (after LT-218 if it lands first, §8) -> X. Generator
+and validation (T2, T1, MV, M1) are the centre of the first batch (owner D8).
 
 | id | kind | task | exit criterion |
 |---|---|---|---|
 | S0 | code | Saved-map library: `maps/`, move `two_front_s1`/`small_s1` in, `current.txt`, `promote_map.gd`, `balance.py` `files` from `maps/` | `promote_map --name two_front_s1` leaves `data/map.json` byte-identical and a test pins it to `maps/current.txt`'s file |
 | T1 | code | Generator `spit` preset: oval, fixed 4-cell lighthouse + rock band + 2 paths, jetties from the paths, sea entries on the tip, `_heights`, drowning by level, C10-C12 | 20 seeds generate within the attempt cap; every output passes C11/C12; old presets' digests unchanged |
 | T2 | code | Map format v3 (`heights`, `footprint`, `rift_cells`) in `MapDef` + `GenMap.to_map_dict`, `check_map.gd` | `check_map` exits 0 on a T1 candidate and 1 on each of 5 hand-broken copies (bad height, cliff, a band cell made PATH, a third path into the band, a lighthouse cell moved) |
+| MV | code | Map viewer `--map` mode per §2.7 (cells, heights, flood levels, footprint, routes, check results, `--png`) | for each of 3 candidates, a `--png` sheet shows all six layers and a hand-broken copy shows its failing check cells highlighted |
 | T4 | code | 4-cell lighthouse in the sim: goal-set route fields, `lighthouse_centre` at the distance sites, several `L` in v3 maps | on a fixture with the §5 diamond, land enemies arrive at (28, 8) and sea enemies at (29, 8), and the golden replay/trace stay byte-identical |
 | T3 | code | Flood `level` block, level mask, barricade dam, snapshot `flood_level` | a level-2 flood on a fixture map floods exactly the hand-listed cells, and a barricade on a level-1 lane keeps the cells behind it dry |
-| T3t | tests | Tests for T1-T3 with 6-8 controls (drop the slope clamp; jetties from L instead of the paths; ignore heights in the mask; dam off; wrong `canonical` for old presets; `level` accepted on a v2 map) | every control fails its named test in a throwaway worktree |
-| V1 | code | Heights in the b2 view: `height_at`, per-map LEVELS, walls on passage steps, camera fit | picking hits the right cell on all levels (test) and the LT-128 §6 far-row tap check passes at top 0.62 (screenshot `-- --mute` in `docs/design/LT-210/`) |
+| T3t | tests | Tests for T1-T4 with 6-8 controls (drop the slope clamp; jetties from L instead of the paths; ignore heights in the mask; dam off; wrong `canonical` for old presets; `level` accepted on a v2 map) | every control fails its named test in a throwaway worktree |
+| V1 | code | Heights in the b2 view: `height_at`, per-map LEVELS, walls on passage steps, camera fit, land-left pin (§12.1) | picking hits the right cell on all levels (test) and the LT-128 §6 far-row tap check passes at top 0.62 (screenshot `-- --mute` in `docs/design/LT-210/`) |
 | V2 | code | `WaterSurface` rising sea + tide line + HUD "sea rises N" | in a `-- --mute` run of a level-2 wave, screenshots at forecast, mid-rise and peak show water over exactly the forecast cells |
 | V3 | code | Island outlines SVG (`map_art/islands.svg`) + optional painted tops with hash fallback | with a dummy `island_<id>.png` the island top shows it; after editing that island the procedural look returns and `check_map` warns |
-| M1 | measure | Generate 20 `spit` candidates, report per-check reject rates, flood table per level, route lengths per side | a table in `docs/design/LT-210/` with the 3 best seeds and why |
+| M1 | measure | Generate 20 `spit` candidates, report per-check reject rates, flood table per level, route lengths per side | a table in `docs/design/LT-210/` with the 3 best seeds, their viewer sheets and why |
 | A | owner | Owner tunes and approves one map (`maps/spit_01/`) | `maps/spit_01/` committed with `meta.json` approved fields and a passing `report.txt` |
 | P | code+tests | Promote `spit_01`, convert shipped floods to `level`, migrate the shipped-map tests (§10) | the full suite passes on CI of the release branch with `data/map.json` = `spit_01` |
 | L | lab | Arms A0-A6 (§8), proposal of gold and flood levels | a results note with the A0-A6 table and a gold/level proposal; the owner picks |
@@ -681,7 +670,35 @@ Order: S0 -> T1 -> T2 -> (T3, T4, V1) -> M1 -> A (owner approves a map) -> P -> 
   правила для карты. Маяк будет большой и занимать сразу 4 клети, с каждой стороны должна быть по
   одной тропинке к маяку. Вокруг маяка - ближайшие 2 ряда гексов - это скалы, на которых можно
   строить только строения днем для апгрейда". -> §5 (4-cell diamond, one path per side, 22 rock
-  cells for rooms), §1.2, §2.3, §6 (C12), §13, §14 (T4); Q4 asks only whether "each side" means
-  two or four.
+  cells for rooms), §1.2, §2.3, §6 (C12), §13, §14 (T4); "each side" = west and east (D6).
 - Related, from LT-211 (not map rules): the run starts with 4 towers; the day has no timer. Only
-  the lab setup (§7, §8) is touched.
+  the lab setup (§7, §8) is touched. Later LT-211 decisions (2026-12-08): rifleman-only start,
+  300 starting gold, no day timer, all in a later batch; LT-218 doubles the wave count in 0.25.0
+  (§8 dependency).
+- **D3 (2026-12-08), Q1 heights**, verbatim: "Давай пока сделаем только на морской стороне, но
+  запиши что в планах добавить холмы и на сухопутной стороне для более естественного пейзажа"
+  -> §3 (sea side only), §16 (land hills later).
+- **D4 (2026-12-08), Q2 flood**, verbatim: "Уровень моря (Recommended)" -> §4.
+- **D5 (2026-12-08), Q3 barricades**, verbatim: "Дамба высотой в ступень (Recommended)" -> §4.1.
+- **D6 (2026-12-08), Q4 paths**, verbatim: "Пока запад и восток, только нужно поменять стороны.
+  Слева - сухопутная карта, справа - морская" -> §5 (two paths), §12.1 (orientation).
+- **D7 (2026-12-08), Q5 size**, verbatim: "Оставить 57×18 (Recommended)" -> §1.1.
+- **D8 (2026-12-08), Q6 tuning**, verbatim: "нам пока не нужен редактор карт, нужен генератор
+  карт, которые я потом смогу валидировать. Возможно нужен просматривальщик карт. Насчет
+  редактора - заведи задачу в беклог, а пока что пункт 1" -> §2.1, §2.7 (viewer, task MV); the
+  editor is backlog task LT-219.
+- **From LT-217 (2026-12-08)**: look A, the building has a fixed height, the letter L on the board
+  goes away; the 4-cell diamond of §5 is accepted. The `L` in the map file's `rows` is file
+  notation only, never drawn. The lighthouse and the islands will later be painted in brushwork
+  (a task in the brushwork project; §9.3 is the islands' contract).
+
+## 16. Later (not in this note's tasks)
+
+- **Hills on the land side** (D3), for a more natural landscape. Needs a flood guard: every west
+  cell must stay at least at the highest sea level any wave may ask (`TOP - 1`) plus one, or the
+  west coast must stay out of the sources (today's east-only rule, `flood_rules.gd:sources`)
+  *and* visually walled off, so a rising sea never shows over a dry west lane. C11 then allows
+  west levels `TOP - 1 .. TOP + k`; the view's `STEP` invariant (§3.3) is re-checked.
+- **Map editor** (D8): backlog LT-219.
+- **Painted lighthouse and islands** in brushwork (LT-217 decision; §9.3 contract for islands).
+- Height effects on combat (e.g. range from high ground): an idea only, never asked.
