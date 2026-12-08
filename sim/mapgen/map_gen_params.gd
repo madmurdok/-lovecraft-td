@@ -2,7 +2,7 @@ class_name MapGenParams
 extends RefCounted
 ## LT-130, LT-141: the map generator's knobs and the LT-18 §8 metric thresholds. Code defaults (owner
 ## Q3: no data/ file in P1); the report tool overrides them with from_dict. All integers but
-## tower_range. The default preset is p1_large 32 x 18 (owner: "p1_large 32x18"); the field initialisers
+## tower_range, oval_cx and oval_cy (floats) and shape (a string). The default preset is p1_large 32 x 18 (owner: "p1_large 32x18"); the field initialisers
 ## below are the p1_small values, which the pinned tests rely on.
 
 ## Every overridable field, in a fixed order (from_dict / to_dict never iterate a Dictionary).
@@ -15,7 +15,8 @@ const KEYS: PackedStringArray = [
 	"c1_m", "c1_s", "c2_g", "floor_cells", "c3_share_pct", "c4_lmin", "c4_lmax",
 	"c4_lmax_square", "c4_ratio_pct", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover",
 	"fronts", "coast_min", "coast_max", "sink_from", "sink_pct", "rift_count_max", "rift_spread",
-	"rift_gap",
+	"rift_gap", "shape", "oval_cx", "oval_cy", "oval_a", "oval_b", "oval_jitter",
+	"sea_entry_from", "height_top", "ramp_flat", "ramp_step", "c10_margin",
 ]
 
 ## Knobs that are counts, distances or thresholds: a negative value has no meaning (and a
@@ -23,8 +24,12 @@ const KEYS: PackedStringArray = [
 const NON_NEGATIVE: PackedStringArray = [
 	"route_jitter_pct", "size_rounds", "pocket_sea_steps", "choke_k", "choke_e", "c1_m", "c1_s",
 	"c2_g", "floor_cells", "c5_d", "c6_extra", "c7_hud_rows", "c7_l_cover", "sink_pct",
-	"rift_count_max", "rift_spread", "rift_gap",
+	"rift_count_max", "rift_spread", "rift_gap", "oval_jitter", "ramp_flat", "c10_margin",
 ]
+## The board shapes: SHAPE_RECT the rectangle of every preset before LT-229, SHAPE_SPIT the
+## LT-210 oval spit (two-front, hex, fixed 4-cell lighthouse, ground levels).
+const SHAPE_RECT := "rect"
+const SHAPE_SPIT := "spit"
 
 # --- board --------------------------------------------------------------------------------
 var grid_kind := "hex"  ## a GridFactory kind; "square" works too (everything is GridTopology)
@@ -66,6 +71,19 @@ var rift_count_max := 3
 var rift_spread := 4  ## ... [floor_cells, floor_cells + rift_spread] cells of route-field cost
 var rift_gap := 2  ## sites at least this many steps apart (LT-201; C9 and the §3.1 dawn draw)
 
+# --- the spit (LT-210 §1-§3, §5; shape "spit" only, the knobs below unused on "rect") -------
+var shape := SHAPE_RECT  ## SHAPE_RECT or SHAPE_SPIT (needs fronts 2 on hex)
+var oval_cx := 18.0  ## the oval's centre, text x (odd rows count half a column more) ...
+var oval_cy := 8.5  ## ... and text y
+var oval_a := 37  ## semi-axis in columns, + a per-row east-end jitter
+var oval_b := 8  ## semi-axis in rows, + a per-column north / south jitter
+var oval_jitter := 1  ## the jitters are drawn in [-oval_jitter, oval_jitter]
+var sea_entry_from := 14  ## sea entries at text x >= Lx + sea_entry_from (the tip)
+var height_top := 4  ## TOP: the ground level of the plateau west of the ramp, at most 9
+var ramp_flat := 4  ## the east ramp stays at TOP for text x <= Lx + ramp_flat ...
+var ramp_step := 5  ## ... then drops one level every ramp_step columns, to 0
+var c10_margin := 2  ## C10: nearest flooded cell >= floor_cells + c10_margin cells from L
+
 # --- metric (LT-18 §8) --------------------------------------------------------------------
 var tower_range := 3.0  ## R: the rifleman L1 range in cells
 var choke_k := 3  ## K: buildable cells near a chokepoint ...
@@ -105,6 +123,16 @@ static func two_front() -> MapGenParams:
 	var p := p1_large()
 	p.width = 57
 	p.fronts = 2
+	return p
+
+
+## LT-210 §1 (LT-229): the oval spit, two_front() on a 57 x 18 hex board with the oval outline,
+## the fixed 4-cell lighthouse and its rock band, ground levels instead of sinking, and no
+## C7 cover around L (the band already surrounds it).
+static func spit() -> MapGenParams:
+	var p := two_front()
+	p.shape = SHAPE_SPIT
+	p.c7_l_cover = 0
 	return p
 
 
@@ -219,7 +247,31 @@ func check() -> PackedStringArray:
 			out.append("coast_max: the mainland needs the middle half of the rows")
 		if sink_from < 1 or lx + sink_from > width - 1:
 			out.append("sink_from: in 1..width - 1 - width / 2")
+	if shape != SHAPE_RECT and shape != SHAPE_SPIT:
+		out.append("shape: \"%s\" or \"%s\"" % [SHAPE_RECT, SHAPE_SPIT])
+	if is_spit():
+		if fronts != 2 or grid_kind != "hex":
+			out.append("shape spit: needs fronts 2 on a hex grid")
+		if oval_a < 1 or oval_b < 1 or oval_jitter >= mini(oval_a, oval_b):
+			out.append("oval_a, oval_b: at least 1, both above oval_jitter")
+		if height_top < 1 or height_top > 9:
+			out.append("height_top: in 1..9 (one digit per cell in map v3)")
+		if ramp_step < 3:
+			out.append("ramp_step: at least 3 (the row shift keeps neighbours 1 level apart)")
+		if sea_entry_from < 1 or spine_x() + sea_entry_from > width - 1:
+			out.append("sea_entry_from: in 1..width - 1 - width / 2")
+		# LT-229 review: the fixed footprint (LighthouseFootprint.of at (Lx, (height - 1) / 2):
+		# 4 lighthouse cells, the band 2 steps around them, 2 path cells per side) must lie on
+		# the grid, else every attempt fails C12.
+		if height < 7 or spine_x() < 3 or width - 1 - spine_x() < 3:
+			out.append("shape spit: the lighthouse footprint needs height >= 7 and 3 columns west"
+				+ " of the spine, 3 east")
 	return out
+
+
+## LT-229: whether this preset draws the LT-210 spit (shape SHAPE_SPIT).
+func is_spit() -> bool:
+	return shape == SHAPE_SPIT
 
 
 ## LT-168 §1.1: the spine column (text x) of a two-front map, -1 on a one-front one.

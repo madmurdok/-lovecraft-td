@@ -119,6 +119,17 @@ func is_walkable(cell: Vector2i) -> bool:
 	return k == Terrain.CHANNEL or k == Terrain.ENTRY or k == Terrain.LIGHTHOUSE
 
 
+## LT-229 (LT-210 §5.3): the cells a route ends at: the 4 footprint L cells of a map with
+## levels (LighthouseFootprint.of), the one `lighthouse` cell otherwise.
+func lighthouse_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if levels.is_empty():
+		out.append(lighthouse)
+	else:
+		out.assign(LighthouseFootprint.of(grid, lighthouse)["lighthouse"])
+	return out
+
+
 ## LT-228: the ground level of `cell`, 0 on a map without levels.
 func level_at(cell: Vector2i) -> int:
 	return 0 if levels.is_empty() else levels[grid.index(cell)]
