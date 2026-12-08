@@ -351,6 +351,12 @@ static func c8_ratio_pct(west: Array[int], east: Array[int]) -> int:
 ## grid.index, each dropping the candidates fewer than rift_gap steps from it (LT-201: the set the
 ## §3.1 dawn draw picks from).
 static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
+	return c9_rift_picks(m, field, p).size()
+
+
+## LT-230: the sites c9_rift_sites counts, in pick order (the map viewer draws them as the rift
+## candidate cells of a map that lists no rift_cells).
+static func c9_rift_picks(m: GenMap, field: RouteField, p: MapGenParams) -> Array[Vector2i]:
 	var lo := p.floor_cells * SimTime.UNITS_PER_CELL
 	var hi := (p.floor_cells + p.rift_spread) * SimTime.UNITS_PER_CELL
 	var picks: Array[Vector2i] = []
@@ -367,7 +373,7 @@ static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
 				break
 		if free:
 			picks.append(c)
-	return picks.size()
+	return picks
 
 
 ## The centre overlap (LT-168 §4.2, reported, not a rule): buildable cells within `r` of a cell of
