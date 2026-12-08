@@ -109,6 +109,7 @@ func test_a_tower_plate_in_front_wins_over_the_lighthouse_box() -> void:
 	rec.centre = centre
 	_game.snapshot.towers.append(rec)
 	assert_that(board.tower_at_screen(at)).is_equal(cell)
+	_game.snapshot.towers.erase(rec)  # no def: the next frame's draw must not see it
 
 
 # --- §10 overlay -------------------------------------------------------------------------------
