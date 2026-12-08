@@ -385,6 +385,10 @@ func test_c11_cliff() -> void:
 	m.levels[m.grid.index(_c(m, 23, 4))] = 3
 	var lines := "\n".join(ChokepointMetric.c11_slope(m))
 	assert_str(lines).contains("cliff")
+	# a step of exactly 2 levels is already a cliff (§6 C11: neighbours differ by at most 1)
+	m = _gen()
+	m.levels[m.grid.index(_c(m, 23, 4))] = 2
+	assert_str("\n".join(ChokepointMetric.c11_slope(m))).contains("cliff")
 	# only walkable pairs count: a rock cell at level 0 next to level 2 is no cliff
 	m = _gen()
 	m.levels[m.grid.index(_c(m, 19, 1))] = 0
