@@ -98,6 +98,11 @@ func set_beam_angles(angles: PackedFloat32Array) -> void:
 		(_lenses.get_child(i) as Node3D).rotation = Vector3(0.0, -angles[i], 0.0)
 
 
+## True once build() has made the building (apply_light and set_beam_angles need it).
+func is_built() -> bool:
+	return _lenses != null
+
+
 ## The roof tip's height (cells), for the camera fit.
 func top_h() -> float:
 	return LighthouseBuilder.top_h(look)

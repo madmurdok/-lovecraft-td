@@ -191,6 +191,19 @@ func _apply_night() -> void:
 		l.energy = LightLook.TOWER_LIGHT_ENERGY * night
 		l.visible = night > 0.0
 	fog.modulate.a = lerpf(FOG_DAY_ALPHA, 1.0, night)
+	_apply_building(amb)
+
+
+## LT-217 §6: the lighthouse building follows the lights: ambient, night, and the flare's light
+## at the centre (the disc's bright core is 1 there). No flare burning is black.
+func _apply_building(amb: Color) -> void:
+	var lh := game.board_3d.lighthouse
+	if not lh.is_built():
+		return
+	var flare := Color.BLACK
+	if flare_light != null and flare_light.visible:
+		flare = flare_light.color * flare_light.energy
+	lh.apply_light(night, amb, flare)
 
 
 ## LT-30 §3.2: the beams follow the sim. Count from beam_count() (a lighthouse upgrade adds
@@ -220,6 +233,12 @@ func _sync_beams() -> void:
 		beams[i].texture_scale = tex_scale
 		if i < dirs.size():
 			beams[i].rotation = dirs[i].angle()
+	var lh := game.board_3d.lighthouse
+	if lh.is_built():  # LT-217 §6: a lens bar per beam, turned with it
+		var angles := PackedFloat32Array()
+		for b: PointLight2D in beams:
+			angles.append(b.rotation)
+		lh.set_beam_angles(angles)
 
 
 ## LT-69: the flare light's disc has a radius of flare_cover_cells() (the whole board inside
