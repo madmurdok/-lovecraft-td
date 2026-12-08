@@ -9,7 +9,7 @@ extends RefCounted
 const T := GenMap.Terrain
 ## Reject codes in report order: structural, then the §8 rules.
 const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "C1", "C2",
-	"C3", "C4", "C5", "C6", "C7", "C8", "C9"]
+	"C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12"]
 const NONE := SegmentGraph.NONE
 ## R3: at most this many segments join the D-zone per corridor (a guard; S21 never needed it).
 const D_ZONE_ROUNDS := 40
@@ -297,8 +297,10 @@ static func _oval(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
 ## Step 11 on the spit (LT-210 §3.1), replacing _sink: draws per text row y (ascending) one
 ## ramp shift s[y] = randi_range(-1, 1), all unconditionally; then GenMap.levels: SEA 0; west of
 ## the spine, the spine and the footprint height_top; east of the spine ramp_level(x + s[y]).
-## Then every ISLAND component (by `touch`, _land_components) whose cells are all at level 0
-## becomes SEA (no draw).
+## Then every ISLAND cell at level 0 becomes SEA (LT-229 owner decision on review F2: a level-0
+## island surface 0.2 lies under the TOP - 1 flood at 0.24, §3.3), and every ISLAND piece left
+## under island_min (by `touch`, _land_components) that touches a drowned cell drowns too, at
+## level 0, so no fragment below the island size survives (no draw).
 static func _heights(m: GenMap, rng: MapRng, p: MapGenParams,
 		touch: Array[PackedInt64Array]) -> void:
 	var g := m.grid
@@ -321,15 +323,30 @@ static func _heights(m: GenMap, rng: MapRng, p: MapGenParams,
 			m.levels[i] = p.height_top
 		else:
 			m.levels[i] = ramp_level(p, t.x + shift[t.y])
+	var drowned := _bytes(g.cell_count())
+	var any_drowned := false
+	for i in g.cell_count():
+		if m.terrain[i] == T.ISLAND and m.levels[i] == 0:
+			m.terrain[i] = T.SEA
+			drowned[i] = 1
+			any_drowned = true
+	if not any_drowned:
+		return
 	for comp in _land_components(m, touch):
-		var drowned := true
+		if comp.size() >= p.island_min:
+			continue
+		var frayed := false
 		for i in comp:
-			if m.levels[i] != 0:
-				drowned = false
+			for j in touch[i]:
+				if drowned[j] == 1:
+					frayed = true
+					break
+			if frayed:
 				break
-		if drowned:
+		if frayed:
 			for i in comp:
 				m.terrain[i] = T.SEA
+				m.levels[i] = 0
 
 
 ## LT-210 §3.1: the ramp's ground level at (shifted) text column `x` of a spit map: height_top up

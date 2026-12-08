@@ -260,6 +260,12 @@ func check() -> PackedStringArray:
 			out.append("ramp_step: at least 3 (the row shift keeps neighbours 1 level apart)")
 		if sea_entry_from < 1 or spine_x() + sea_entry_from > width - 1:
 			out.append("sea_entry_from: in 1..width - 1 - width / 2")
+		# LT-229 review: the fixed footprint (LighthouseFootprint.of at (Lx, (height - 1) / 2):
+		# 4 lighthouse cells, the band 2 steps around them, 2 path cells per side) must lie on
+		# the grid, else every attempt fails C12.
+		if height < 7 or spine_x() < 3 or width - 1 - spine_x() < 3:
+			out.append("shape spit: the lighthouse footprint needs height >= 7 and 3 columns west"
+				+ " of the spine, 3 east")
 	return out
 
 
