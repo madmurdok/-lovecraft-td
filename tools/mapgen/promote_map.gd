@@ -1,13 +1,14 @@
 extends SceneTree
 ## LT-227 (LT-210 §2.1 step 5): picks the played map. Run headless:
 ##   Godot --headless --path . -s res://tools/mapgen/promote_map.gd -- --name <map>
-## Parses maps/<name>/map.json (MapDef.parse_root; check_map replaces this check later), copies
-## it byte for byte to data/map.json, replaces data/map_art/ with maps/<name>/map_art/ (removed
+## Checks maps/<name> with check_map's logic (MapCheck, LT-228: parse, C1-C12; a failing map is
+## refused and its report printed), copies maps/<name>/map.json byte for byte to data/map.json, replaces data/map_art/ with maps/<name>/map_art/ (removed
 ## when the map has none) and writes maps/current.txt. Exit 2 on bad arguments, 1 when the map
 ## is missing or invalid or a file cannot be written (nothing is changed before the check passes).
 
 const MAPS := "res://maps"
 const DATA := "res://data"
+const MapCheck := preload("res://tools/mapgen/map_check.gd")
 
 
 func _initialize() -> void:
@@ -27,15 +28,10 @@ func _main() -> int:
 	if bytes.is_empty():
 		printerr("promote_map: no %s/map.json" % src)
 		return 1
-	var root: Variant = JSON.parse_string(bytes.get_string_from_utf8())
-	if not root is Dictionary:
-		printerr("promote_map: %s/map.json: not a JSON object" % src)
-		return 1
-	var errors: Array[String] = []
-	MapDef.parse_root(root, errors)
-	if not errors.is_empty():
-		for e: String in errors:
-			printerr("promote_map: ", e)
+	var res := MapCheck.check(src)
+	if not res["ok"]:
+		for line: String in res["lines"]:
+			printerr("promote_map: ", line)
 		return 1
 	var f := FileAccess.open("%s/map.json" % DATA, FileAccess.WRITE)
 	if f == null:

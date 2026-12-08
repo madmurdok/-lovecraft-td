@@ -5,6 +5,7 @@
 promote_map.gd writes res://data and res://maps, so every run here goes on a throwaway clone
 of the project (without .git); the real data/ and maps/ are only read.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -28,6 +29,45 @@ class CurrentMapPinTest(unittest.TestCase):
         self.assertRegex(name, r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
         self.assertEqual(read(os.path.join(REPO, "data", "map.json")),
                          read(os.path.join(REPO, "maps", name, "map.json")))
+
+
+V3_MIN = os.path.join(REPO, "tests", "fixtures", "maps", "v3_min")
+
+
+def break_height(text):
+    """v3_min with a sea cell (22, 0) at level 1: a map that must fail check_map."""
+    root = json.loads(text)
+    row = root["heights"][0]
+    root["heights"][0] = row[:22] + "1" + row[23:]
+    return json.dumps(root, indent=1)
+
+
+@unittest.skipUnless(os.access(GODOT, os.X_OK), "Godot binary not found (set $GODOT)")
+class CheckMapCliTest(unittest.TestCase):
+    """LT-228 (LT-210 §2.5): check_map.gd exit codes: 0 valid, 1 failing, 2 bad arguments."""
+
+    def run_check(self, *args):
+        r = subprocess.run([GODOT, "--headless", "--path", REPO, "-s",
+                            "res://tools/mapgen/check_map.gd", "--", *args],
+                           capture_output=True, text=True, timeout=300)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_valid_v3_map_exits_0_and_a_broken_copy_exits_1(self):
+        code, out = self.run_check("--map", V3_MIN)
+        self.assertEqual(code, 0, out)
+        self.assertIn("result: PASS", out)
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "map.json"), "w") as f:
+                f.write(break_height(read(os.path.join(V3_MIN, "map.json")).decode()))
+            shutil.copyfile(os.path.join(V3_MIN, "meta.json"), os.path.join(d, "meta.json"))
+            code, out = self.run_check("--map", d)
+        self.assertEqual(code, 1, out)
+        self.assertIn("result: FAIL", out)
+
+    def test_missing_map_argument_exits_2(self):
+        for args in ([], ["--map"], ["--map", "--x"]):
+            code, out = self.run_check(*args)
+            self.assertEqual(code, 2, f"{args}: {out}")
 
 
 @unittest.skipUnless(os.access(GODOT, os.X_OK), "Godot binary not found (set $GODOT)")
@@ -90,6 +130,22 @@ class PromoteMapTest(unittest.TestCase):
             code, out = self.run_promote("--name", name)
             self.assertEqual(code, 1, name + ": " + out)
             self.assertEqual(self.snapshot(), before, name)
+
+    def test_refuses_a_map_that_fails_check_map_and_promotes_the_same_map_unbroken(self):
+        """LT-228 (§2.1 step 5): a v3 map failing C1-C12 is refused, nothing changes; the
+        unbroken copy (same meta.json) promotes, so the refusal is the check's, not the format's."""
+        good = read(os.path.join(V3_MIN, "map.json")).decode()
+        for name, text in (("v3_bad", break_height(good)), ("v3_good", good)):
+            self.add_map(name, text=text)
+            shutil.copyfile(os.path.join(V3_MIN, "meta.json"), self.p("maps", name, "meta.json"))
+        before = self.snapshot()
+        code, out = self.run_promote("--name", "v3_bad")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL", out)
+        self.assertEqual(self.snapshot(), before)
+        code, out = self.run_promote("--name", "v3_good")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(read(self.p("data", "map.json")).decode(), good)
 
     def test_bad_names_exit_2(self):
         before = self.snapshot()
