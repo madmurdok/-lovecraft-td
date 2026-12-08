@@ -70,12 +70,28 @@ func test_level_1_and_2_floods_exactly_the_hand_listed_cells() -> void:
 
 
 func test_a_low_passage_behind_a_sill_stays_dry() -> void:
-	# v3_flood level 1: the inland level-1 lane (17..21, 4) is not below level 1 and the shoal
-	# is the only low ground; level 2 fills the lane only because the shoal (level 0) joins it.
+	# LT-210 §4.1: a passage at level 1 behind a level-2 sill stays dry at level 2. v3_flood
+	# with the lane cell (21,4) raised to 2 (text x 23 of heights row 4; grid.x = text.x - 2):
+	# the lane (17..20, 4) at level 1 is below the sea level 2 but is cut off from the shoal
+	# by the sill, so only the sea-adjacent shoal (22..24, 4) floods.
 	var mf := _map(V3_FLOOD)
-	var l1 := _level_flood(mf, 1).cells
+	assert_int(mf.height_at(DAM)).is_equal(1)
+	var root: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(V3_FLOOD.path_join(MAP)))
+	var row: String = root["heights"][4]
+	assert_str(row[23]).is_equal("1")
+	root["heights"][4] = row.substr(0, 23) + "2" + row.substr(24)
+	var errors: Array[String] = []
+	var sill := MapDef.parse_root(root, errors)
+	assert_array(errors).override_failure_message("sill map rejected: %s" % str(errors)).is_empty()
+	assert_int(sill.height_at(DAM)).is_equal(2)
+	var l2 := _level_flood(sill, 2).cells
+	_assert_set(l2, AT_DAM, "level 2 behind a level-2 sill")
 	for c in BEHIND_DAM:
-		assert_bool(l1.has(c)).override_failure_message("%s flooded at level 1" % c).is_false()
+		assert_bool(l2.has(c)).override_failure_message("%s flooded behind the sill" % c) \
+			.is_false()
+	# without the sill the same lane does flood at level 2 (it is low enough)
+	_assert_set(_level_flood(mf, 2).cells, FLOOD_L2, "level 2, no sill")
 
 
 # --- 2, 4: barricades as one-step dams --------------------------------------------------------
@@ -210,3 +226,5 @@ func test_level_config_errors() -> void:
 	var v2 := _errors_of({"level": 1, "deep_ones": 1}, true)
 	assert_bool(v2.contains("waves.json: waves[1].flood.level")).override_failure_message(v2) \
 		.is_true()
+	# the version-specific message, not the range check that also fires on a v2 map
+	assert_bool(v2.contains("needs a v3 map")).override_failure_message(v2).is_true()
