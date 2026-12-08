@@ -41,7 +41,7 @@ func prepare(l) -> bool:
 	var view: BoardView = l.game.board.view
 	_ambient = l.modulate_node.color
 	var m: MapDef = l.game.snapshot.map
-	_lh = m.grid.centre(m.lighthouse)
+	_lh = m.lighthouse_centre()  # LT-234 / LT-217 §6: the beam origin of the sim
 	_sync_grid(l, m)
 	_beam_angles.clear()
 	_beam_colors.clear()

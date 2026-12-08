@@ -11,6 +11,9 @@ extends RefCounted
 const BAND_CELLS := 2  ## water bands are 2 cells of water cost deep
 const POCKET_CAPACITY := 2  ## a dead-end (pocket) cell holds 2 cells of volume
 const DEFAULT_FLOOR_CELLS := 6  ## the floor without barricades.json (LT-176 Q5 (a))
+const DAM_LEVELS := 1  ## LT-233 (LT-210 §4.1, owner D5): a barricade is a dam one step high
+## LT-233: compute's volume for a level flood: never used up, every reachable low cell floods.
+const UNBOUNDED_VOLUME := 1 << 40
 const ENEMY := WavesConfig.Flood.ENEMY
 const ROUTE_ID := "flood"  ## SimEnemy.route_id of a flood Deep One
 const FALLOFFS := WavesConfig.Flood.FALLOFFS
@@ -35,12 +38,35 @@ static func passable(map: MapDef, base: WalkField, floor_cells: int) -> PackedBy
 	out.resize(cells.size())
 	out.fill(0)
 	var floor_units := floor_cells * SimTime.UNITS_PER_CELL
+	var lights := map.lighthouse_cells()  # LT-234: every lighthouse cell is out
 	for i in cells.size():
 		var c := cells[i]
-		if map.kind_at(c) != MapDef.Kind.PATH or c == map.lighthouse:
+		if map.kind_at(c) != MapDef.Kind.PATH or lights.has(c):
 			continue
 		var cost := base.cost_at(c)
 		if cost != WalkField.UNREACHED and cost >= floor_units:
+			out[i] = 1
+	return out
+
+
+## LT-233 (LT-210 §4.1): the sea-level mask, 1 per grid.index for a cell of `mask` whose
+## ground level (MapDef.height_at) is below `level`. A cell in `barricades` (barricade cell ->
+## id, the standing ones) counts `dam_levels` higher: at that height or more it is a wall the
+## water stops at; still below, the water passes it (compute never takes a barricade cell).
+## Reachability from the sea is compute's search (with UNBOUNDED_VOLUME), not this mask's.
+static func level_mask(map: MapDef, mask: PackedByteArray, level: int, barricades: Dictionary,
+		dam_levels: int) -> PackedByteArray:
+	var cells := map.grid.cells()
+	var out := PackedByteArray()
+	out.resize(cells.size())
+	out.fill(0)
+	for i in cells.size():
+		if mask[i] == 0:
+			continue
+		var h := map.height_at(cells[i])
+		if barricades.has(cells[i]):
+			h += dam_levels
+		if h < level:
 			out[i] = 1
 	return out
 

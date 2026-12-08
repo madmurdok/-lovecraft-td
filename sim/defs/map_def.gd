@@ -261,9 +261,12 @@ func _check_spine(r: ConfigReader, rows: Array) -> void:
 
 ## LT-170, v2 connectivity check (LT-18 §10): every entry reaches L through walkable (PATH)
 ## cells, the grid's neighbours. One flood fill from L; each entry it misses is an error.
+## LT-234: from every lighthouse cell (the goal set of the route field).
 func _check_connected(r: ConfigReader) -> void:
-	var reached := {lighthouse: true}
-	var frontier: Array[Vector2i] = [lighthouse]
+	var reached := {}
+	var frontier: Array[Vector2i] = lighthouse_cells()
+	for l in frontier:
+		reached[l] = true
 	while not frontier.is_empty():
 		var cur: Vector2i = frontier.pop_back()
 		for nb in _path_neighbours(cur):
@@ -528,7 +531,7 @@ func band_paths() -> Array[Vector2i]:
 ## call of the provider, so `routes` / `path` stay empty on v2.
 func route_provider() -> RouteProvider:
 	if version >= 2:
-		return FieldRouteProvider.new(grid, lighthouse, walk_mask(), entries, route_ids,
+		return FieldRouteProvider.new(grid, lighthouse_cells(), walk_mask(), entries, route_ids,
 			SimTime.UNITS_PER_CELL)
 	return FixedRouteProvider.new(routes, route_ids)
 

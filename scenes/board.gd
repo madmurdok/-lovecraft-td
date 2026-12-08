@@ -420,7 +420,8 @@ class MapLayer extends Node2D:
 			starts = m.entries
 		for s in starts:
 			view.mesh_fill_cell(out, s, Board.COLOR_START, 4.0)
-		view.mesh_fill_cell(out, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
+		for l in m.lighthouse_cells():  # LT-234: every cell of the building
+			view.mesh_fill_cell(out, l, Board.COLOR_LIGHTHOUSE, 4.0)
 		return out
 
 	## The tile colour of kind `k` on map `m`: water, land, path (v1) or channel (v2), rock.

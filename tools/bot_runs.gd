@@ -466,10 +466,14 @@ func _tower_centre(id: int, st: SimSnapshot) -> int:
 
 ## LT-196 §1.1: whether `cell` lies within R hex steps of the lighthouse (ChokepointMetric.within,
 ## R = MapGenParams.two_front().tower_range, read once; not the generator's centre overlap).
+## LT-234: within R of any lighthouse cell (the one cell on a v1/v2 map).
 func _is_centre(cell: Vector2i) -> bool:
 	if _centre_r < 0.0:
 		_centre_r = MapGenParams.two_front().tower_range
-	return ChokepointMetric.within(_cfg.map.grid, cell, _cfg.map.lighthouse, _centre_r)
+	for l in _cfg.map.lighthouse_cells():
+		if ChokepointMetric.within(_cfg.map.grid, cell, l, _centre_r):
+			return true
+	return false
 
 
 ## LT-196 §1.2: the config's (unhalved) rift spawns total of 1-based wave `wave`; 0 when the
