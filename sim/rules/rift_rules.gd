@@ -19,8 +19,9 @@ static func band(map: MapDef, base: WalkField, floor_cells: int, near: int,
 	var lo := lo_cells * SimTime.UNITS_PER_CELL
 	var hi := (lo_cells + spread) * SimTime.UNITS_PER_CELL
 	var out: Array[Vector2i] = []
+	var lights := map.lighthouse_cells()  # LT-234: every lighthouse cell is out
 	for c in map.grid.cells():
-		if map.kind_at(c) != MapDef.Kind.PATH or c == map.lighthouse or map.entries.has(c):
+		if map.kind_at(c) != MapDef.Kind.PATH or lights.has(c) or map.entries.has(c):
 			continue
 		if map.two_front and map.side_of(c) >= 0:
 			continue

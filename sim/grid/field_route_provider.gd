@@ -6,19 +6,20 @@ extends RouteProvider
 ## the cells (LT-18 barricade breach weights); empty = plain steps. Pure: no RNG, no state.
 
 var _grid: GridTopology
-var _goal: Vector2i
+var _goals: Array[Vector2i]  ## LT-234: the lighthouse cells (the field's cost-0 set)
 var _walk: PackedByteArray
 var _starts: Array[Vector2i]
 var _ids: PackedStringArray
 var _step: int
 
 
-## `walk[i]` = 1 for a walkable cell index; `starts[i]` is the first cell of `route_ids[i]`;
+## `goals` the lighthouse cells (MapDef.lighthouse_cells(), LT-234); `walk[i]` = 1 for a
+## walkable cell index; `starts[i]` is the first cell of `route_ids[i]`;
 ## `step` the entry cost of a cell in sim units (SimTime.UNITS_PER_CELL).
-func _init(grid: GridTopology, goal: Vector2i, walk: PackedByteArray, starts: Array[Vector2i],
-		route_ids: PackedStringArray, step: int) -> void:
+func _init(grid: GridTopology, goals: Array[Vector2i], walk: PackedByteArray,
+		starts: Array[Vector2i], route_ids: PackedStringArray, step: int) -> void:
 	_grid = grid
-	_goal = goal
+	_goals = goals
 	_walk = walk
 	_starts = starts
 	_ids = route_ids
@@ -51,4 +52,4 @@ func all_cells(extra_cost: PackedInt64Array) -> Dictionary[String, Array]:
 
 
 func _field(extra_cost: PackedInt64Array) -> WalkField:
-	return WalkField.over(_grid, _goal, _walk, _step, extra_cost)
+	return WalkField.over_cells(_grid, _goals, _walk, _step, extra_cost)
