@@ -139,9 +139,14 @@ func test_one_goal_over_cells_equals_over() -> void:
 		walk[grid.index(Vector2i(3, 1))] = 0
 		var extra := PackedInt64Array()
 		extra.resize(grid.cell_count())
-		extra[grid.index(Vector2i(3, 2))] = 5
+		for c in grid.cells():  # every path across column 3 enters it, so the extra shows
+			if c.x == 3:
+				extra[grid.index(c)] = 3 * U
 		for goal in [Vector2i(0, 0), Vector2i(4, 3)]:
 			var a := WalkField.over(grid, goal, walk, U, extra)
+			var plain := WalkField.over(grid, goal, walk, U)
+			assert_array(Array(a.cost)).override_failure_message("extra unused %s" % goal) \
+				.is_not_equal(Array(plain.cost))
 			var b := WalkField.over_cells(grid, _cells([goal]), walk, U, extra)
 			assert_array(Array(b.cost)).override_failure_message("%s" % goal) \
 				.is_equal(Array(a.cost))
