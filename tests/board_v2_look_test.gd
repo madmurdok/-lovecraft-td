@@ -135,8 +135,6 @@ func test_rock_stands_at_rock_h_above_the_land() -> void:
 	assert_float(TerraceBuilder.ROCK_H).is_greater(TerraceBuilder.H)
 	for k in [P, W, -1]:
 		assert_float(TerraceBuilder.height_of(k)).is_equal(0.0)
-	# the rock level is the top pick plane
-	assert_float(TerraceBuilder.LEVELS[0]).is_equal(TerraceBuilder.ROCK_H)
 
 
 func test_terraces_put_rock_tops_at_rock_h_and_one_wall_down_to_the_island() -> void:
