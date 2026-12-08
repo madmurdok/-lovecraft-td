@@ -118,16 +118,22 @@ static func _check(dir: String, lines: PackedStringArray, out: Dictionary) -> bo
 	lines.append("metric (%s): %s" % [pr[1], "PASS" if rep.passed else "FAIL " + ",".join(rep.reasons)])
 	for d in rep.details:
 		lines.append("FAIL %s" % d)
-	var ids := def.route_ids
 	for ri in rep.routes.size():
 		var r: Array = rep.routes[ri]
-		lines.append("route %s: %d steps, cells %s" % [ids[ri] if ri < ids.size() else str(ri),
+		lines.append("route %s: %d steps, cells %s" % [route_id(def, m, ri),
 			rep.lengths[ri] if ri < rep.lengths.size() else -1, _cells_hash(m, r)])
 	for row: Array in rep.flood_table:
 		lines.append("flood level %d: %d cells, nearest %s at %d cells from L"
 			% [row[0], row[1], _txt(m, row[3]), row[2]])
 	_compare(dir, lines)
 	return rep.passed
+
+
+## The MapDef route id of the metric's route `ri`. rep.routes follows GenMap.entries (grid order),
+## route_ids follows MapDef.entries (land entries first on a two-front map), so label by the entry.
+static func route_id(def: MapDef, m: GenMap, ri: int) -> String:
+	var i := def.entries.find(m.entries[ri]) if ri < m.entries.size() else -1
+	return def.route_ids[i] if i >= 0 and i < def.route_ids.size() else str(ri)
 
 
 ## LT-230: the per-check entries of a metric run (analyse's "checks" after parse and meta).

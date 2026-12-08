@@ -431,12 +431,20 @@ func _draw_report(ci: CanvasItem, font: Font, at: Vector2) -> void:
 		out.append(["hover (%d,%d): %s, level %d%s" % [t.x, t.y,
 			GenMap.Terrain.keys()[m.kind_at(hover)], m.level_at(hover),
 			", fails %s" % fails[bad[hover]]["code"] if bad.has(hover) else ""], Color.WHITE])
+	var pieces: Array = []  # [text, colour] after wrapping
 	for row: Array in out:
 		for piece in _wrap(font, row[0], w):
-			if y > SIZE.y - FOOTER_H - 4.0:
-				return
-			ci.draw_string(font, Vector2(at.x, y), piece, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT, row[1])
-			y += 17.0
+			pieces.append([piece, row[1]])
+	var rows_fit := int((SIZE.y - FOOTER_H - 4.0 - y) / 17.0) + 1
+	var shown := pieces.size()
+	if pieces.size() > rows_fit:
+		shown = maxi(rows_fit - 1, 0)  # the last row says how many lines were cut
+	for i in shown:
+		ci.draw_string(font, Vector2(at.x, y), pieces[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT, pieces[i][1])
+		y += 17.0
+	if shown < pieces.size():
+		ci.draw_string(font, Vector2(at.x, y), "… %d more" % (pieces.size() - shown),
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT, FAIL_TEXT)
 
 
 ## A JSON number as written: 1.0 -> "1".
