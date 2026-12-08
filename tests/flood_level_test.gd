@@ -6,7 +6,10 @@ extends FloodTestBase
 ##   v3_min   row 4 text x 22..26 sits at levels 1,1,0,0,0; level 1 floods grid (22..24, 4);
 ##            level 2 also floods (20..21, 4) and the level-1 notch above: (20, 2), (20, 3).
 ##   v3_flood (v3_min with an inland level-1 east lane): level 2 floods exactly the lane
-##            grid (17..24, 4); the lane cells 17..21 touch no sea but the shoal 22..24 joins them.
+##            grid (18..24, 4); the lane cells 18..21 touch no sea but the shoal 22..24 joins them.
+##            The floor (6 cells) is measured from the nearest of the 4 lighthouse cells (LT-210
+##            §4.1, §5.3; grid (12,3) (11,4) (12,4) (11,5)): the route runs along row 4 from
+##            (12,4), so cell (x, 4) is x - 12 cells away and x = 18 is the first one out.
 ## Grid coords are MapDef's (hex: grid.x = text.x - (y - (y & 1)) / 2, so text x 23 on row 4 is 21).
 ##
 ## Behaviours (LT-233 list, numbered) -> tests:
@@ -27,11 +30,10 @@ const MIN_L1: Array[Vector2i] = [Vector2i(22, 4), Vector2i(23, 4), Vector2i(24, 
 const MIN_L2: Array[Vector2i] = [Vector2i(20, 2), Vector2i(20, 3), Vector2i(20, 4),
 	Vector2i(21, 4), Vector2i(22, 4), Vector2i(23, 4), Vector2i(24, 4)]
 const FLOOD_L1: Array[Vector2i] = [Vector2i(22, 4), Vector2i(23, 4), Vector2i(24, 4)]
-const FLOOD_L2: Array[Vector2i] = [Vector2i(17, 4), Vector2i(18, 4), Vector2i(19, 4),
+const FLOOD_L2: Array[Vector2i] = [Vector2i(18, 4), Vector2i(19, 4),
 	Vector2i(20, 4), Vector2i(21, 4), Vector2i(22, 4), Vector2i(23, 4), Vector2i(24, 4)]
 const DAM := Vector2i(21, 4)  ## a level-1 lane cell of v3_flood
-const BEHIND_DAM: Array[Vector2i] = [Vector2i(17, 4), Vector2i(18, 4), Vector2i(19, 4),
-	Vector2i(20, 4)]
+const BEHIND_DAM: Array[Vector2i] = [Vector2i(18, 4), Vector2i(19, 4), Vector2i(20, 4)]
 const AT_DAM: Array[Vector2i] = [Vector2i(22, 4), Vector2i(23, 4), Vector2i(24, 4)]
 
 
@@ -72,7 +74,7 @@ func test_level_1_and_2_floods_exactly_the_hand_listed_cells() -> void:
 func test_a_low_passage_behind_a_sill_stays_dry() -> void:
 	# LT-210 §4.1: a passage at level 1 behind a level-2 sill stays dry at level 2. v3_flood
 	# with the lane cell (21,4) raised to 2 (text x 23 of heights row 4; grid.x = text.x - 2):
-	# the lane (17..20, 4) at level 1 is below the sea level 2 but is cut off from the shoal
+	# the lane (18..20, 4) at level 1 is below the sea level 2 but is cut off from the shoal
 	# by the sill, so only the sea-adjacent shoal (22..24, 4) floods.
 	var mf := _map(V3_FLOOD)
 	assert_int(mf.height_at(DAM)).is_equal(1)
@@ -115,13 +117,13 @@ func test_level_3_water_overtops_a_barricade_but_never_floods_its_cell() -> void
 
 func test_bands_follow_the_water_cost_from_the_sea() -> void:
 	# v3_flood level 2: the shoal (22..24, 4) touches the sea (cost 1 cell, pop order by grid
-	# index), then (21,4) 2, (20,4) 3, ... (17,4) 6; band = (cost - 1 cell) / 2 cells
+	# index), then (21,4) 2, (20,4) 3, ... (18,4) 5; band = (cost - 1 cell) / 2 cells
 	var res := _level_flood(_map(V3_FLOOD), 2)
 	var want: Array[Vector2i] = [Vector2i(22, 4), Vector2i(23, 4), Vector2i(24, 4)]
-	for x in range(21, 16, -1):
+	for x in range(21, 17, -1):
 		want.append(Vector2i(x, 4))
 	assert_array(res.cells).is_equal(want)
-	assert_array(res.bands).is_equal([0, 0, 0, 0, 1, 1, 2, 2])
+	assert_array(res.bands).is_equal([0, 0, 0, 0, 1, 1, 2])
 
 
 # --- 7, 14, 4: the sim ------------------------------------------------------------------------
