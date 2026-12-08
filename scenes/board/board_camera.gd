@@ -43,6 +43,8 @@ const KEY_DIRS := {
 	KEY_DOWN: Vector2.DOWN, KEY_S: Vector2.DOWN,
 }
 
+const LIGHTHOUSE_FAR_ROWS := 3.0
+
 var view: BoardView
 var visible_rect: Rect2  ## V: where the map is seen (screen, base units)
 var _held: Dictionary[int, bool] = {}  ## keycodes of held pan keys
@@ -112,7 +114,7 @@ func fit() -> void:
 	_easing = false
 	zoom = 1.0
 	_refit()
-	view.set_target(_clamp_at(_fit_target, d_fit), d_fit)
+	view.set_target(_fit_goal(), d_fit)
 	_on_fit = true
 
 
@@ -128,7 +130,7 @@ func follow(r: Rect2, ease: bool, force := false) -> void:
 	fit_rect = r
 	zoom = 1.0
 	_refit()
-	var t := _clamp_at(_fit_target, d_fit)
+	var t := _fit_goal()
 	if ease:
 		_ease_b2(t, d_fit, DAWN_EASE_SECONDS)
 	else:
@@ -189,6 +191,7 @@ func _refit() -> void:
 	var keep_t := p.target
 	var keep_d := p.distance
 	var top := view.top_h()  # LT-163: the raised edge too
+	top = maxf(top, _lighthouse_top())
 	p.fit(_fit_bounds(), visible_rect, top)
 	d_fit = p.distance
 	_fit_target = p.target
@@ -198,6 +201,25 @@ func _refit() -> void:
 		zoom_min = minf(1.0, d_fit / p.distance)
 	p.target = keep_t
 	p.distance = keep_d
+
+
+## The target of the fit: the clamp centres the ground rows, which would undo the shift the
+## roof's height made in the fit, so with the lighthouse term in play the fit target is kept.
+func _fit_goal() -> Vector2:
+	if _lighthouse_top() > 0.0:
+		return _fit_target
+	return _clamp_at(_fit_target, d_fit)
+
+
+## LT-217: the lighthouse roof tip's height when the building is within LIGHTHOUSE_FAR_ROWS
+## rows of the far edge (its roof would be clipped there), else 0 (the fit is unchanged).
+func _lighthouse_top() -> float:
+	var m := view.map
+	if m == null or m.lighthouse_cells().is_empty():
+		return 0.0
+	if m.lighthouse_centre().y >= LIGHTHOUSE_FAR_ROWS:
+		return 0.0
+	return LighthouseBuilder.top_h()
 
 
 ## b2: `t` clamped for V at distance `d` (the projection is restored).
