@@ -321,6 +321,65 @@ func test_pick_v2_map_unchanged() -> void:
 	_assert_every_top_picks_itself(_v2())
 
 
+## The projected top face of every cell: cell -> [bounding Rect2, polygon].
+func _top_faces(m: MapDef, v: BoardView) -> Dictionary:
+	var out := {}
+	for o in m.grid.cells():
+		var poly := PackedVector2Array()
+		for q in m.grid.polygon(o):
+			poly.append(v.proj.to_screen(Vector3(q.x, v.cell_h(o), q.y)))
+		var lo := Vector2.INF
+		var hi := -Vector2.INF
+		for pt in poly:
+			lo = lo.min(pt)
+			hi = hi.max(pt)
+		out[o] = [Rect2(lo, hi - lo), poly, v.cell_h(o)]
+	return out
+
+
+## True if another, higher cell's projected top face covers screen point `s` (that cell
+## legitimately occludes `c`'s top there, so the pick may not be `c`).
+func _occluded(ch: float, faces: Dictionary, c: Vector2i, s: Vector2) -> bool:
+	for o: Vector2i in faces:
+		var f: Array = faces[o]
+		if o == c or float(f[2]) <= ch:
+			continue
+		if (f[0] as Rect2).has_point(s) and Geometry2D.is_point_in_polygon(s, f[1]):
+			return true
+	return false
+
+
+## Off-centre picks: points 85% of the way from a cell's centre to each corner of its top face,
+## at the true surface height (ray-plane truth: the point is inside c's polygon by construction).
+## A wrong plane height lands the parallax in another cell, which centre picks never see.
+func _assert_off_centre_top_points_pick_their_cell(m: MapDef) -> int:
+	var v := _view(m)
+	var faces := _top_faces(m, v)
+	var checked := 0
+	for c in m.grid.cells():
+		var ctr := m.grid.centre(c)
+		var h := v.cell_h(c)
+		for q in m.grid.polygon(c):
+			var w: Vector2 = ctr.lerp(q, 0.85)
+			var s := v.proj.to_screen(Vector3(w.x, h, w.y))
+			if _occluded(h, faces, c, s):
+				continue
+			checked += 1
+			assert_vector(Vector2(v.cell_at_screen(s))).override_failure_message(
+				"off-centre top point of %s (surface %.2f) picked %s" % [c, h, v.cell_at_screen(s)]
+			).is_equal(Vector2(c))
+	return checked
+
+
+func test_off_centre_top_points_pick_their_cell_v3() -> void:
+	assert_int(_assert_off_centre_top_points_pick_their_cell(_v3())).is_greater(100)
+
+
+func test_off_centre_top_points_pick_their_cell_on_a_top_4_map() -> void:
+	# Level 4 ROCK is 0.62, far above every fixed plane of the old [0.3, 0.2, 0].
+	assert_int(_assert_off_centre_top_points_pick_their_cell(_v3(true))).is_greater(100)
+
+
 func test_a_high_far_cell_does_not_steal_a_low_near_cell() -> void:
 	var root := _root()
 	# Land columns 0-10: row 0 (the far row) at level 4, rows 1-2 at level 0, so a level-4 top
@@ -412,7 +471,9 @@ func test_far_row_tap_target_through_the_camera_on_a_top_062_map() -> void:
 	var t := _v3(true)
 	var v := _view(t)
 	assert_float(v.top_h()).is_equal_approx(0.62, EPS)
+	# The 20 px bound itself, measured through the real camera (whatever its tilt).
 	for x in [0, 6, 13, 20, 26]:
 		var side := _far_cell_min_side(v.proj, t.grid, x)
 		assert_bool(side >= 20.0).override_failure_message(
-			"far-row cell %d: smaller side %.1f px < 20" % [x, side]).is_true()
+			"far-row cell %d: smaller side %.1f px < 20 (tilt %.1f)" % [x, side, v.proj.tilt_deg]
+		).is_true()
