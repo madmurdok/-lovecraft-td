@@ -41,9 +41,12 @@ const PAN_MARGIN := 20.0  ## LT-66 §6.1: how far past the map edge (px) a pan m
 
 var grid: GridTopology  ## the current map's topology; Board.sync_map keeps it current
 var look: CellLook  ## LT-160: hex tiles drawn as 12-gons; null on square; MapLayer.set_map sets it
-## LT-163 (LT-149 §4.4): the map whose kinds give the cell heights (TerraceBuilder.height_of)
-## Board.sync_map keeps it current. Null (a view without its map) reads every height as 0.
+## LT-163 (LT-149 §4.4): the map whose kinds (and LT-235: ground levels) give the cell
+## heights (TerraceBuilder.height_at). Board.sync_map keeps it current. Null (a view without
+## its map) reads every height as 0.
 var map: MapDef
+var _levels_of: MapDef  ## LT-235: the map _levels_cache was built for
+var _levels_cache: Array[float] = [0.0]  ## LT-235: TerraceBuilder.levels(_levels_of)
 ## LT-128 §2: the b2 camera, never null (LT-203: the only view). The pan lives in
 ## proj.target (set_target, clamp_target); Game sets tilt, fov and viewport_size.
 var proj := BoardProjection.new()
@@ -86,7 +89,7 @@ func set_target(t: Vector2, distance: float) -> void:
 
 
 ## The in-bounds cell under a screen point, or OFF_BOARD. The only input path to a cell.
-## LT-163 (LT-149 §4.1): the level planes (TerraceBuilder.LEVELS) are tried from the top
+## LT-163 (LT-149 §4.1): the level planes (LT-235: levels(), the map's surfaces) are tried from the top
 ## down; the first plane whose hit lies in a cell at least that high is the pick (a top, an
 ## island seen through its wall, else the ground cell). A view without its map: all heights
 ## are 0, so only the ground plane is tried. unproject (camera math) stays the y = 0 hit.
@@ -95,7 +98,7 @@ func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 		return OFF_BOARD
 	if not _raised():
 		return cell_at_ground(unproject(screen_pos))
-	for lv: float in TerraceBuilder.LEVELS:
+	for lv: float in levels():
 		var c := cell_at_ground(proj.plane_hit(screen_pos, lv))
 		if lv <= 0.0 or (c != OFF_BOARD and cell_h(c) >= lv):
 			return c
@@ -138,12 +141,24 @@ func _raised() -> bool:
 	return map != null and map.grid == grid
 
 
-## LT-163: the surface height (cells) of `cell` (TerraceBuilder.height_of its kind), 0 off
-## the map and in a view without its map.
+## LT-163: the surface height (cells) of `cell` (LT-235: TerraceBuilder.height_at, ground
+## level plus terrace), 0 off the map and in a view without its map.
 func cell_h(cell: Vector2i) -> float:
 	if not _raised() or not grid.contains(cell):
 		return 0.0
-	return TerraceBuilder.height_of(map.kind_at(cell))
+	return TerraceBuilder.height_at(map, cell)
+
+
+## LT-235 (LT-210 §3.3): the map's distinct surface heights, top down, ending at 0
+## (TerraceBuilder.levels, cached per map); [0.0] in a view without its map.
+func levels() -> Array[float]:
+	if not _raised():
+		var flat: Array[float] = [0.0]
+		return flat
+	if _levels_of != map:
+		_levels_cache = TerraceBuilder.levels(map)
+		_levels_of = map
+	return _levels_cache
 
 
 ## LT-163 (LT-149 §4.4): the surface height (cells) under ground point `p_cells`: the height of
@@ -157,17 +172,14 @@ func surface_h(p_cells: Vector2) -> float:
 ## LT-163 (LT-149 §4.4): the highest surface of the map (cells): BoardProjection.fit bounds
 ## the board at this height too, so the raised far edge is not clipped. 0 without a map.
 func top_h() -> float:
-	var top := 0.0
-	if _raised():
-		for c in grid.cells():
-			top = maxf(top, cell_h(c))
-	return top
+	return levels()[0]
 
 
 ## LT-163 (LT-149 §4.4): the absolute altitude (cells) a flyer is drawn at: the top level, so
-## it does not hop at coasts. 0 without a map.
+## it does not hop at coasts. 0 without a map. LT-235 (LT-210 §3.3): the map's top surface,
+## never below ROCK_H (LT-163's fixed altitude, so v1/v2 flyers fly as before).
 func flight_h() -> float:
-	return TerraceBuilder.LEVELS[0] if _raised() else 0.0
+	return maxf(TerraceBuilder.ROCK_H, top_h()) if _raised() else 0.0
 
 
 ## LT-163 (LT-149 §4.4, role U on the surface): what stands on the ground at `p_cells` (a

@@ -121,7 +121,7 @@ func test_a_flyer_stays_at_flight_height_over_land_and_water() -> void:
 	var layer := EntityLayer.new()
 	auto_free(layer)
 	layer.view = v
-	var top := TerraceBuilder.LEVELS[0]
+	var top := TerraceBuilder.ROCK_H  # LT-235: flight_h never below ROCK_H
 	assert_float(v.flight_h()).is_equal(top)
 	for p: Vector2 in [Vector2(3.5, 3.5), Vector2(1.5, 3.5)]:
 		assert_vector(layer.figure_anchor(p, true)).is_equal_approx(v.project(p, top), Vector2(1e-3, 1e-3))

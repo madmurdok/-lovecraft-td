@@ -6,14 +6,14 @@ extends RefCounted
 ## 1. MapDef.parse errors (format, v3 footprint and heights, connectivity, spine).
 ## 2. ChokepointMetric.evaluate on GenMap.from_rows (+ heights on v3): C1-C9 and, on a map with
 ##    heights, C10 flood room, C11 slope, C12 footprint. Thresholds: meta.json's "preset"
-##    (small | large | two_front) with its "params" applied (MapGenParams.from_dict); without
+##    (small | large | two_front | spit) with its "params" applied (MapGenParams.from_dict); without
 ##    meta.json (or without "preset") two_front for a two-front map, small for a 24 x 16 map,
 ##    else the default preset.
 ## 3. The flood table (cells per sea level, no barricades) from step 2.
 ## Then, when the folder holds report.txt (the approved check), "routes changed" / "flood
 ## changed" for route / flood lines that differ from it. Island outlines (step 4) are LT-235/V3.
 
-const PRESETS := ["small", "large", "two_front"]
+const PRESETS := ["small", "large", "two_front", "spit"]
 
 
 ## {"ok": bool, "lines": PackedStringArray (the report, one finding per line)}. `dir` holds
@@ -113,6 +113,8 @@ static func _params(dir: String, m: GenMap, lines: PackedStringArray) -> Array:
 			base = MapGenParams.p1_small()
 		"two_front":
 			base = MapGenParams.two_front()
+		"spit":
+			base = MapGenParams.spit()
 		_:
 			base = MapGenParams.default_preset()
 	var r := MapGenParams.from_dict(overrides, base)

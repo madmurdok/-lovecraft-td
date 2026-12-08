@@ -15,9 +15,6 @@ const SKIPPED := -2
 ## LT-168 two-front maps: the sides in per-side arrays' order (GenMap.side_of values) and names.
 const SIDES: Array[int] = [-1, 1]
 const SIDE_NAMES: PackedStringArray = ["west", "east"]
-## LT-228 (LT-210 §6 C10): the nearest flooded cell is at least floor_cells + this many cells of
-## route cost from L. A constant until the spit preset (LT-229) adds MapGenParams.c10_margin.
-const C10_MARGIN := 2
 
 
 ## Per map: what the report tool prints (LT-18 §8 "report per map"). Per-route arrays are in
@@ -157,7 +154,7 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 static func _level_checks(m: GenMap, p: MapGenParams, field: RouteField,
 		rep: MetricReport) -> void:
 	rep.flood_table = c10_flood_table(m, p)
-	var need := p.floor_cells + C10_MARGIN
+	var need := p.floor_cells + p.c10_margin
 	for row: Array in rep.flood_table:
 		if row[1] == 0:
 			rep.fail("C10", "sea level %d floods no sea-side passage" % row[0])
@@ -176,6 +173,7 @@ static func _level_checks(m: GenMap, p: MapGenParams, field: RouteField,
 ## below the level, reached from a SEA cell east of the spine through such cells. Distance and
 ## floor are measured from those 4 cells (§4.1, §5.3), not from the anchor alone. Rows as
 ## MetricReport.flood_table.
+@warning_ignore("integer_division")
 static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 	var g := m.grid
 	var cells := g.cells()
@@ -183,17 +181,7 @@ static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 	walk.resize(cells.size())
 	for i in cells.size():
 		walk[i] = 1 if m.is_walkable(cells[i]) else 0
-	var dist := PackedInt32Array()  ## whole cells to the nearest lighthouse cell, UNREACHED if none
-	dist.resize(cells.size())
-	dist.fill(WalkField.UNREACHED)
-	for l: Vector2i in LighthouseFootprint.of(g, m.lighthouse)["lighthouse"]:
-		var f := WalkField.over(g, l, walk, SimTime.UNITS_PER_CELL)
-		for i in cells.size():
-			var k := f.cost_at(cells[i])
-			if k != WalkField.UNREACHED:
-				k /= SimTime.UNITS_PER_CELL
-				if dist[i] == WalkField.UNREACHED or k < dist[i]:
-					dist[i] = k
+	var dist := WalkField.over_cells(g, m.lighthouse_cells(), walk, SimTime.UNITS_PER_CELL)
 	var open := PackedByteArray()
 	open.resize(cells.size())
 	open.fill(0)
@@ -201,7 +189,8 @@ static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 		var c := cells[i]
 		if not m.is_walkable(c) or m.kind_at(c) == GenMap.Terrain.LIGHTHOUSE:
 			continue
-		if dist[i] != WalkField.UNREACHED and dist[i] >= p.floor_cells:
+		var k := dist.cost_at(c)  ## whole cells to the nearest lighthouse cell
+		if k != WalkField.UNREACHED and k / SimTime.UNITS_PER_CELL >= p.floor_cells:
 			open[i] = 1
 	var out: Array = []
 	for level in range(1, m.top_level()):
@@ -225,7 +214,7 @@ static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
 		var nearest := -1
 		var at := GenMap.NO_CELL
 		for c: Vector2i in seen:
-			var d := dist[g.index(c)]
+			var d: int = dist.cost_at(c) / SimTime.UNITS_PER_CELL
 			if nearest < 0 or d < nearest or (d == nearest and g.index(c) < g.index(at)):
 				nearest = d
 				at = c
@@ -266,7 +255,8 @@ static func c11_slope(m: GenMap) -> PackedStringArray:
 ## LT-228 (LT-210 §5.2 R1-R3, §6 C12): the footprint findings: the L cells are not exactly the
 ## diamond around `lighthouse`; a band cell not ROCK; a path cell not CHANNEL; a route (of
 ## `routes`, its side in `sides`) whose last cells before the lighthouse are not its side's
-## path pair (west: outer, inner; east: outer, inner).
+## path pair (west: outer, inner; east: outer, inner). A route with no entry in `sides` takes
+## the side of its first cell (GenMap.side_of); an empty route is skipped.
 static func c12_footprint(m: GenMap, routes: Array, sides: Array[int]) -> PackedStringArray:
 	var out := PackedStringArray()
 	var g := m.grid
@@ -291,10 +281,13 @@ static func c12_footprint(m: GenMap, routes: Array, sides: Array[int]) -> Packed
 			out.append("footprint path cell %s is not a channel" % _txt(m, c))
 	for ri in routes.size():
 		var r: Array = routes[ri]
+		if r.is_empty():
+			continue
+		var side: int = sides[ri] if ri < sides.size() else m.side_of(r[0])
 		var k := r.size()
 		while k > 0 and lights.has(r[k - 1]):
 			k -= 1
-		var pair: Array = [paths[0], paths[1]] if sides[ri] < 0 else [paths[3], paths[2]]
+		var pair: Array = [paths[0], paths[1]] if side < 0 else [paths[3], paths[2]]
 		if k < 2 or r[k - 2] != pair[0] or r[k - 1] != pair[1]:
 			out.append("route %d does not end through its side's path pair %s, %s"
 				% [ri, _txt(m, pair[0]), _txt(m, pair[1])])

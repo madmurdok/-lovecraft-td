@@ -3,7 +3,8 @@ extends RefCounted
 ## LT-162 (LT-149 §3 D5, H3): the raised b2 board as pure geometry, no nodes. Board3D drapes
 ## the BoardViewport texture over it, as over BoardPlane. One floor quad covers the plane rect
 ## at y = 0; every raised cell adds its tile (the CellLook 12-gon on hex, the plain
-## GridTopology polygon when there is no look: square maps) as a fan at its height, and a wall
+## GridTopology polygon when there is no look: square maps) as a fan at its height (height_at:
+## LT-235's ground level plus the kind's terrace), and a wall
 ## quad per polygon segment where it is higher than the cell across that edge (or the map
 ## edge). Only the higher side builds a wall, so each edge gets at most one. Cells at h 0 add
 ## nothing: the floor already shows them, with the same UV.
@@ -15,9 +16,9 @@ extends RefCounted
 
 const H := 0.2  ## owner Q2 (LT-149): "Terrace, h 0.2, скалы 0.3 (Recommended)"; land tops
 const ROCK_H := 0.3  ## 1.5 H: MapDef v2's ROCK (LT-174); a v1 map has no rock kind
-## LT-163 (LT-149 §4.1): the surface levels, top down: BoardView.cell_at_screen tries a plane
-## per level, and a flyer keeps the first one as its altitude.
-const LEVELS: Array[float] = [ROCK_H, H, 0.0]
+## LT-235 (LT-210 §3.3): a map v3 ground level raises a cell's surface STEP cells per level,
+## under its terrace (height_of). v1/v2 maps have level 0 everywhere: terrace only.
+const STEP := 0.08
 const WALL_INSET := 0.05  ## cells: a wall samples the top this far inside its edge
 const SHADE_TOP := 0.62  ## wall vertex shade at the lip
 const SHADE_FOOT := 0.38  ## wall vertex shade at the foot
@@ -35,6 +36,29 @@ static func height_of(kind: int) -> float:
 	return 0.0
 
 
+## LT-235 (LT-210 §3.3): the surface height (cells) of `cell` on map `m`: its ground level
+## (MapDef.height_at) times STEP plus the terrace of its kind (height_of). Off the map: 0.
+static func height_at(m: MapDef, cell: Vector2i) -> float:
+	if not m.grid.contains(cell):
+		return 0.0
+	return m.height_at(cell) * STEP + height_of(m.kind_at(cell))
+
+
+## LT-235 (LT-210 §3.3; was LT-163's LEVELS): the distinct surface heights of map `m`, top
+## down, always ending at 0 (the floor, and every point off the map). BoardView.cell_at_screen
+## tries a plane per level. At most (TOP + 1) x 3 entries.
+static func levels(m: MapDef) -> Array[float]:
+	var seen := {0.0: true}
+	for c in m.grid.cells():
+		seen[height_at(m, c)] = true
+	var out: Array[float] = []
+	for h: float in seen.keys():
+		out.append(h)
+	out.sort()
+	out.reverse()
+	return out
+
+
 ## The flat plane's UV at board point `p` (cells) for a plane covering `rect`: (0, 0) at its
 ## top-left, (1, 1) at its bottom-right, as PlaneMesh maps the SubViewport texture.
 static func uv_at(p: Vector2, rect: Rect2) -> Vector2:
@@ -50,7 +74,7 @@ static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
 	var cols := PackedColorArray()
 	var g := m.grid
 	for c in g.cells():
-		var hc := height_of(m.kind_at(c))
+		var hc := height_at(m, c)
 		if hc <= 0.0:
 			continue
 		var poly := look.polygon(c) if look != null else g.polygon(c)
@@ -62,7 +86,7 @@ static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
 				_at(poly[i], hc), _at(poly[(i + 1) % n], hc)])
 		for e in n / segs:  # look: corner, midpoint per grid edge; plain: one corner per edge
 			var nb := _across(g, c, e)
-			var hn := height_of(m.kind_at(nb)) if g.contains(nb) else 0.0
+			var hn := height_at(m, nb)
 			if hn >= hc:
 				continue
 			for k in segs:
