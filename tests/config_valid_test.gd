@@ -271,9 +271,17 @@ func test_waves() -> void:
 	assert_str(w3.groups[0].enemy_id).is_equal("hybrid")
 	assert_int(w3.groups[0].count).is_equal(6)
 	assert_object(w3.flood).is_not_null()
-	assert_int(w3.flood.volume).is_equal(20)
+	# LT-236 (LT-210 §2.4): shipped floods name a sea level, not a volume.
+	assert_int(w3.flood.level).is_equal(1)
+	assert_int(w3.flood.volume).is_equal(0)
 	assert_int(w3.flood.deep_ones).is_equal(5)
 	assert_float(w3.flood.at_s).is_equal(8.0)
+	# Wave 5: the second flood, one level higher.
+	var w5: WavesConfig.Wave = w.waves[4]
+	assert_int(w5.flood.level).is_equal(2)
+	assert_int(w5.flood.volume).is_equal(0)
+	assert_int(w5.flood.deep_ones).is_equal(12)
+	assert_float(w5.flood.at_s).is_equal(8.0)
 	# Wave 10: the shoggoth is replaced by 30 hybrids first.
 	var g10: WavesConfig.SpawnGroup = w.waves[9].groups[0]
 	assert_str(g10.enemy_id).is_equal("hybrid")
@@ -314,16 +322,39 @@ func test_shipped_waves_keep_every_enemy_on_its_front() -> void:
 				.is_true()
 
 
-## LT-198 (owner Q1, lab pick): data/map.json is the lab's two_front_s1 map, and the shipped
-## starting gold is the lab's 1000.
-func test_shipped_map_is_the_lab_two_front_map_and_gold_is_1000() -> void:
-	var shipped: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map.json"))
-	var lab: Variant = JSON.parse_string(
-		FileAccess.get_file_as_string("res://tools/balance/maps/two_front_s1.map.json"))
-	assert_bool(shipped is Dictionary and lab is Dictionary).is_true()
-	assert_bool(shipped == lab).is_true()
+## LT-236 (LT-210 §2.1, §2.6): data/map.json is the promoted library map named by
+## maps/current.txt, byte for byte; that map is spit_01, a v3 two-front map, and the shipped
+## starting gold stays the lab's 1000 (LT-198).
+func test_shipped_map_is_the_current_library_map_spit_01_and_gold_is_1000() -> void:
+	var current := FileAccess.get_file_as_string("res://maps/current.txt").strip_edges()
+	assert_str(current).is_equal("spit_01")
+	var shipped := FileAccess.get_file_as_bytes("res://data/map.json")
+	assert_int(shipped.size()).is_greater(0)
+	assert_bool(shipped == FileAccess.get_file_as_bytes("res://maps/%s/map.json" % current)) \
+		.override_failure_message("data/map.json differs from maps/%s/map.json" % current) \
+		.is_true()
+	assert_int(_real().map.version).is_equal(3)
 	assert_bool(_real().map.two_front).is_true()
 	assert_int(_real().economy.starting_gold).is_equal(1000)
+
+
+## LT-236 (LT-210 §2.4): every shipped flood names a sea level, never a volume, and the level
+## is one the shipped map has water for (1 .. max_height() - 1).
+func test_shipped_floods_are_level_floods_within_the_maps_heights() -> void:
+	var c := _real()
+	var waves: Array = (JSON.parse_string(FileAccess.get_file_as_string("res://data/waves.json"))
+		as Dictionary)["waves"]
+	var n := 0
+	for i in waves.size():
+		var raw: Variant = (waves[i] as Dictionary).get("flood")
+		if raw == null:
+			continue
+		n += 1
+		assert_bool((raw as Dictionary).has("volume")) \
+			.override_failure_message("waves[%d].flood has a volume" % i).is_false()
+		var f: WavesConfig.Flood = c.waves.waves[i].flood
+		assert_int(f.level).is_between(1, c.map.max_height() - 1)
+	assert_int(n).is_equal(2)
 
 
 ## LT-111, LT-72: waves 1-3 carry no hp_mult (absent = 1.0), shipped multipliers stay in bounds;

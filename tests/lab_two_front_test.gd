@@ -54,8 +54,8 @@ func _map_config(map_stem: String, waves_stem := "") -> GameConfig:
 	return r.config
 
 
-## LT-198: the shipped data is the two-front map two_front_s1 (map.json byte-identical to the
-## lab's), so the two-front config is res://data itself.
+## The shipped data is a two-front map (LT-198: two_front_s1; LT-236: spit_01), so the
+## two-front config is res://data itself.
 func _two_front() -> GameConfig:
 	var cfg := real_config()
 	assert_bool(cfg.map.two_front).is_true()
@@ -213,8 +213,13 @@ func test_rift_base_sums_the_config_spawns_of_the_wave() -> void:
 
 ## A cell exactly R = MapGenParams.two_front().tower_range hex steps from L is centre, one step
 ## farther is not; R is read once into _centre_r.
+## LT-236: on the lab's one-cell-L map two_front_s1 (v2). _is_centre measures from every
+## lighthouse cell (LT-234), so on the shipped spit_01 (a 4-cell diamond) a cell R + 1 steps
+## from the anchor L is still within R of a neighbouring L cell; the goal-set case is
+## lighthouse_goal_set_test's test_bot_centre_is_within_r_of_any_l_cell.
 func test_is_centre_includes_exactly_r_and_reads_r_once() -> void:
-	var cfg := _two_front()
+	var cfg := _map_config("two_front_s1")
+	assert_int(cfg.map.lighthouse_cells().size()).is_equal(1)
 	var b := _bot(cfg)
 	var r := MapGenParams.two_front().tower_range
 	var l: Vector2i = cfg.map.lighthouse

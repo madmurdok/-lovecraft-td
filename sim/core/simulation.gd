@@ -1141,6 +1141,16 @@ func light_covers(cell: Vector2i, range_cells: float, p: Vector2) -> bool:
 	return LightRules.covers(config.map.grid, cell, range_cells, p)
 
 
+## LT-236: tool queries on a map with no running sim (SimDriver forwards them): the flood floor
+## default and the barricade-free sea-level floods, from FloodSystem.
+static func default_floor_cells() -> int:
+	return FloodSystem.default_floor_cells()
+
+
+static func sea_level_floods(map: MapDef, floor_cells: int) -> Array[Array]:
+	return FloodSystem.sea_level_floods(map, floor_cells)
+
+
 ## LT-70 §2.1: the aura / cast radius test; the rule is LightRules.in_cast_radius (kept here
 ## for existing callers).
 static func in_cast_radius(c: Vector2, range_cells: float, p: Vector2) -> bool:

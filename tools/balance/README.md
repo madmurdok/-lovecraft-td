@@ -107,9 +107,9 @@ patch edits the replaced file). Use it for a different map and the waves that go
   sets `route` per group to use every entry. A copied `waves.json` does not follow later
   edits of `data/waves.json`.
 - Make a map pair with the exporter: `Godot --headless --path . -s
-  res://tools/mapgen/export_map.gd -- --preset small --seed 1 --out tools/balance/maps` writes
-  `small_s1.map.json` (the generated v2 map) and `small_s1.waves.json` (`data/waves.json` with
-  each wave's groups cycling `entry_1..n`). Shipped: `lt182_v2_small` (small, seed 1, 3 entries).
+  res://tools/mapgen/export_map.gd -- --preset small --seed 1 --out tools/balance/maps --waves tests/fixtures/lab_waves_lt198.json` writes
+  `small_s1.map.json` (the generated v2 map) and `small_s1.waves.json` (`tests/fixtures/lab_waves_lt198.json`, the volume-flood waves the lab files were made from,
+  with each wave's groups cycling `entry_1..n`). The default `data/waves.json` has `level` floods that only a v3 map (the spit preset) can load, so the exporter exits 2 on any other preset without `--waves`. Shipped: `lt182_v2_small` (small, seed 1, 3 entries).
 - The bot needs no flag: it plays the variant's data directory.
 
 ### Two-front variants (LT-196)

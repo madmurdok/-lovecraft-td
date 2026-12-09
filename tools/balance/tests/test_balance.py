@@ -1256,23 +1256,6 @@ class ShippedTwoFrontVariantTest(unittest.TestCase):
                 g["rift"]["near"] = w["rift"]["near"]
             self.assertEqual(g, w, i)
 
-    def test_shipped_waves_are_data_groups_with_sides_and_scaled_rifts(self):
-        with open(os.path.join(balance.DATA, "waves.json")) as f:
-            data = json.load(f)["waves"]
-        for name, allsea in (("two_front_s1.waves.json", False),
-                             ("two_front_s1_allsea.waves.json", True)):
-            waves = self.load(name)["waves"]
-            self.assertEqual(len(waves), len(data))
-            for w, d in zip(waves, data):
-                self.assertEqual(w["groups"], d["groups"])
-                sea = allsea or any(g["type"] == "deep_one" for g in d["groups"])
-                self.assertEqual(w["side"], "sea" if sea else "land")
-                self.assertEqual("rift" in w, not sea)
-                if not sea:
-                    n = sum(g["count"] for g in d["groups"])
-                    self.assertEqual(w["rift"]["spawns"],
-                                     [{"type": "hybrid", "count": max(1, (n + 2) // 4)}])
-
 
 class ShippedMapVariantTest(unittest.TestCase):
     """LT-182 §3 / Q5: the shipped lt182_v2_small variant and its two map files (real repo)."""
@@ -1303,8 +1286,12 @@ class ShippedMapVariantTest(unittest.TestCase):
         self.assertEqual(entries, 3)
         with open(os.path.join(balance.MAPS, "small_s1.waves.json")) as f:
             got = json.load(f)
-        with open(os.path.join(balance.DATA, "waves.json")) as f:
+        # LT-236: the lab files are exports of the LT-198 waves, not of today's data/waves.json
+        with open(os.path.join(balance.REPO, "tests", "fixtures", "lab_waves_lt198.json")) as f:
             want = json.load(f)
+        for w in want["waves"]:
+            w.pop("side", None)
+            w.pop("rift", None)
         for w in got["waves"]:
             for gi, g in enumerate(w["groups"]):
                 self.assertEqual(g.pop("route"), "entry_%d" % (gi % entries + 1))

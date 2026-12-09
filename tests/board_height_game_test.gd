@@ -12,8 +12,10 @@ var _game: Game
 var _config: GameConfig
 
 
+## LT-236: on the v2 board (maps/two_front_s1) the game shipped before spit_01: the LT-163
+## lift is TerraceBuilder.H on a v2 raised cell; v3 levels are board_heights_v3_test's.
 func before_test() -> void:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := GameFixture.v2_board_config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	_config = r.config
 	_vp = GameFixture.make_viewport(self)

@@ -88,6 +88,16 @@ func _build(movers: bool) -> void:
 
 # --- rule queries: ids and values in, defs and values out ---------------------------------
 
+## LT-236: the sea-level floods of a map with no barricade (Simulation.sea_level_floods): the
+## cells of level i + 1 at index i. Static: the map viewer asks it with no running sim.
+static func default_floor_cells() -> int:
+	return Simulation.default_floor_cells()
+
+
+static func sea_level_floods(map: MapDef, floor_cells: int) -> Array[Array]:
+	return Simulation.sea_level_floods(map, floor_cells)
+
+
 func planned_route_cells() -> Array[Vector2i]:
 	return _reader.planned_route_cells()
 

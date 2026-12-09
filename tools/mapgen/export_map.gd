@@ -27,6 +27,8 @@ extends SceneTree
 ##                           (fit_fronts, LT-198), one printed line each.
 ## --sides, --rift and --rift-per on a one-front preset, an unknown --rift key, --rift-per
 ## together with --rift "spawns", a --rift-per below 1 or a csv of the wrong length: exit 2.
+## A waves file with a flood "level" on a map without heights (every preset but spit): exit 2,
+## nothing written (LT-236; use --waves tests/fixtures/lab_waves_lt198.json for the old presets).
 ## Prints one line (after any fit_fronts lines): the files, the entries and the attempts. Exit 2 on bad arguments, 1 when the
 ## generator hit its attempt cap, MapDef rejects the generated map (no route ids; nothing is
 ## written) or a file cannot be read or written.
@@ -113,6 +115,13 @@ func _main() -> int:
 	if not waves is Dictionary or not waves.get("waves") is Array:
 		printerr("export_map: %s: not a waves file (an object with a \"waves\" array)" % waves_file)
 		return 1
+	# LT-236: a `level` flood needs a v3 map with heights; the loader rejects the pair, so
+	# refuse here instead of writing an unloadable waves file.
+	if has_level_flood(waves) and not res.map.to_map_dict().has("heights"):
+		printerr("export_map: %s has a \"level\" flood but preset \"%s\" makes a map without"
+			% [waves_file, preset] + " heights; pass --waves with volume floods (e.g."
+			+ " tests/fixtures/lab_waves_lt198.json) or use a spit preset; nothing written")
+		return 2
 	var ids := route_ids(res.map)
 	if ids.is_empty():
 		printerr("export_map: no route ids (MapDef rejected the generated map); nothing written")
@@ -145,6 +154,15 @@ func _main() -> int:
 	print("export_map: %s %s entries %d (%s) attempts %d" % [map_path, waves_path, ids.size(),
 		", ".join(ids), res.attempts])
 	return 0
+
+
+## LT-236: true when any wave of `waves` has a flood block with a "level" key (a sea-level
+## flood, which only a v3 map with heights can take).
+static func has_level_flood(waves: Dictionary) -> bool:
+	for w in waves["waves"]:
+		if w is Dictionary and w.get("flood") is Dictionary and w["flood"].has("level"):
+			return true
+	return false
 
 
 ## The route ids of `m`'s entries in entry order, as MapDef v2 names them (entries[i] <->

@@ -63,7 +63,7 @@
     }
    ],
    "flood": {
-    "volume": 20,
+    "level": 1,
     "deep_ones": 5,
     "at_s": 8
    },
@@ -133,7 +133,7 @@
    ],
    "hp_mult": 0.7,
    "flood": {
-    "volume": 20,
+    "level": 2,
     "deep_ones": 12,
     "at_s": 8
    },
