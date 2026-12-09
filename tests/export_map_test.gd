@@ -138,6 +138,17 @@ func test_bad_arguments_exit_2_and_write_nothing() -> void:
 			.is_false()
 
 
+## LT-236: the default waves have level floods; a preset whose map has no heights cannot load
+## them, so the export exits 2 with a message naming --waves and writes nothing.
+func test_level_flood_waves_on_a_map_without_heights_exit_2_and_write_nothing() -> void:
+	var dir := _out_dir()
+	var got := _export(["--preset", "small", "--seed", "1", "--out", dir])
+	assert_int(got[0]).override_failure_message(got[1]).is_equal(2)
+	assert_bool(str(got[1]).contains("--waves")).override_failure_message(got[1]).is_true()
+	assert_bool(DirAccess.dir_exists_absolute(dir) and DirAccess.get_files_at(dir).size() > 0) \
+		.is_false()
+
+
 # --- LT-196: two-front export (docs/design/LT-196-lab-two-front.md §2.1) ------------------------
 
 ## Parsed JSON with whole-number floats back to ints (as the exporter writes them).
@@ -403,8 +414,8 @@ func _routeless(groups: Array) -> Array:
 ## spawns are written verbatim; --params and --name write <name>.* .
 func test_two_front_rift_flags_params_and_name() -> void:
 	var dir := _out_dir()
-	var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--rift",
-		'{"count": 6, "near": 24}', "--rift-per", "2", "--name", "scaled"])
+	var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--waves",
+		LAB_WAVES, "--rift", '{"count": 6, "near": 24}', "--rift-per", "2", "--name", "scaled"])
 	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
 	var land := 0
 	for w: Dictionary in _waves_at(dir.path_join("scaled.waves.json")):
@@ -417,14 +428,14 @@ func test_two_front_rift_flags_params_and_name() -> void:
 		want["spawns"] = [{"type": Export.RIFT_TYPE, "count": Export.rift_hybrids(_group_sum(w), 2)}]
 		assert_dict(w["rift"]).is_equal(want)
 	assert_int(land).is_greater(0)
-	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--sides", "land",
-		"--rift", '{"spawns": [{"type": "cultist", "count": 2}]}', "--name", "verbatim"])
+	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--waves", LAB_WAVES,
+		"--sides", "land", "--rift", '{"spawns": [{"type": "cultist", "count": 2}]}', "--name", "verbatim"])
 	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
 	for w: Dictionary in _waves_at(dir.path_join("verbatim.waves.json")):
 		assert_str(w["side"]).is_equal("land")
 		assert_array(w["rift"]["spawns"]).is_equal([{"type": "cultist", "count": 2}])
-	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--params",
-		'{"sink_pct": 100}', "--name", "sink100"])
+	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--waves",
+		LAB_WAVES, "--params", '{"sink_pct": 100}', "--name", "sink100"])
 	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
 	assert_bool(FileAccess.file_exists(dir.path_join("sink100.map.json"))).is_true()
 	assert_bool(FileAccess.file_exists(dir.path_join("sink100.waves.json"))).is_true()
@@ -433,7 +444,7 @@ func test_two_front_rift_flags_params_and_name() -> void:
 ## Bad two-front flags, and two-front flags on a one-front preset, exit 2 and write nothing.
 func test_bad_two_front_flags_exit_2_and_write_nothing() -> void:
 	var dir := _out_dir()
-	var tf := ["--preset", "two_front", "--seed", "1", "--out", dir]
+	var tf := ["--preset", "two_front", "--seed", "1", "--out", dir, "--waves", LAB_WAVES]
 	var small := ["--preset", "small", "--seed", "1", "--out", dir]
 	for args: Array in [
 			tf + ["--rift", '{"spawns": [{"type": "hybrid", "count": 1}]}', "--rift-per", "2"],
