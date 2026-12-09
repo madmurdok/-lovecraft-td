@@ -163,9 +163,16 @@ New rules:
   - lens: one bright bar per visible beam on the lantern's side facing it. The yaw is
     `-beams[i].rotation` (the 2D angle is y-down, and the 3D ground is (x, 0, y)) [M]. It is
     hidden by day, like the beams.
-  - The drawn beam still starts on the ground under the lantern, not at the lantern's height. A 2D
-    ground light cannot be lifted to a 3D height, and a 3D light rig is rejected: it needs shaded
-    materials, and the board is unshaded on purpose (LT-128 §7 cost).
+  - The 2D ground cone itself still starts on the ground under the lantern: a 2D ground light
+    cannot be lifted to a 3D height, and a 3D light rig is rejected (it needs shaded materials,
+    and the board is unshaded on purpose, LT-128 §7 cost). So that the beam reads as coming from
+    the lamp (owner, S21 look: the beam must come from the lantern), each beam also gets a
+    **light shaft** (S22): two crossed tapered additive sheets (8 triangles) from the lantern
+    down to the ground `SHAFT_FOOT` = 2 cells out, as wide there as the ground cone, alpha 0.8 at
+    the lamp, 0.3 at the foot, 0 on the edges. One MultiMesh for every shaft (+1 draw call), no
+    light cast, hidden by day, turned with the lens bars; its width follows
+    `economy.beam.half_width_ratio` through `set_beam_width`. It lives outside `_make_visual`
+    (§9.1), so a painted lighthouse keeps it.
 
 ## 7. Lighthouse footprint and anchors (shared with LT-210 / LT-211)
 
@@ -221,7 +228,8 @@ two rings of hexes round it are rock where only day-built upgrade structures (LT
 The look sits behind one seam, so a painted asset can replace it later without touching the light,
 pick or map code:
 - `Lighthouse3D` keeps the **interface** the rest of the game uses: `build(m)`,
-  `apply_light(night, amb, flare)`, `set_beam_angles(angles)`, `screen_box(proj)` (picking),
+  `apply_light(night, amb, flare)`, `set_beam_angles(angles)`, `set_beam_width(ratio)` (S22
+  shafts), `screen_box(proj)` (picking),
   `top_h()` (camera fit) and `lantern_point()`.
 - The **visual** is made in one function, `Lighthouse3D._make_visual(centre, cells) -> Node3D`. Today
   it returns the procedural body + lantern + lens pivots from `LighthouseBuilder`. A painted look
