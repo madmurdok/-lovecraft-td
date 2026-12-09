@@ -1,0 +1,12 @@
+check_map: maps/spit_01
+parse: ok (version 3, two_front)
+metric (spit): PASS
+route land_1: 39 steps, cells 381be70e1ffa
+route sea_1: 30 steps, cells 940626538398
+route land_2: 37 steps, cells 32db713755d7
+route land_3: 37 steps, cells e056eb6bfc6a
+route sea_2: 29 steps, cells b026aeb81e9d
+flood level 1: 15 cells, nearest (47,9) at 26 cells from L
+flood level 2: 30 cells, nearest (42,10) at 19 cells from L
+flood level 3: 50 cells, nearest (37,11) at 13 cells from L
+result: PASS
