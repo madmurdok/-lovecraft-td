@@ -180,6 +180,31 @@ func _spawn_peak() -> void:
 			_spawn.spawn_on_cells(FloodRules.ENEMY, _spawn_field.route(cell))
 
 
+## LT-236: the floor (cells from L) a flood plan uses when the config sets none.
+static func default_floor_cells() -> int:
+	return FloodRules.DEFAULT_FLOOR_CELLS
+
+
+## LT-236: the sea-level floods the game plays with no barricade, for tools (via SimDriver): the
+## passable mask at `floor_cells`, then per level 1..TOP-1 the cells FloodRules fills from the
+## sea with no volume limit. Index i holds level i + 1; empty with no heights (TOP 0).
+static func sea_level_floods(map: MapDef, floor_cells: int) -> Array[Array]:
+	var out: Array[Array] = []
+	var top := map.max_height()
+	if top == 0:
+		return out
+	var base := WalkField.over_cells(map.grid, map.lighthouse_cells(), map.walk_mask(),
+		SimTime.UNITS_PER_CELL)
+	var mask := FloodRules.passable(map, base, floor_cells)
+	var cap := FloodRules.capacities(map, mask)
+	for level in range(1, top):
+		var low := FloodRules.level_mask(map, mask, level, {}, FloodRules.DAM_LEVELS)
+		var res := FloodRules.compute(map, low, cap, FloodRules.sources(map, low),
+			PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, {})
+		out.append(res.cells)
+	return out
+
+
 func _build_terrain() -> void:
 	if _terrain_built:
 		return

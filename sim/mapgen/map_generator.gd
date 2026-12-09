@@ -272,7 +272,7 @@ static func _oval(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
 	var j := p.oval_jitter
 	var east := PackedInt64Array()
 	east.resize(p.height)
-	for y in p.height:
+	for y in range(p.height):
 		east[y] = rng.randi_range(-j, j)
 	var north := PackedInt64Array()
 	var south := PackedInt64Array()
@@ -286,7 +286,8 @@ static func _oval(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
 		var t := g.text_of(c)
 		if t.x == lx:
 			continue
-		var dx := t.x + 0.5 * (t.y % 2) - p.oval_cx
+		var row_shift := 0.5 * (t.y % 2)  # odd rows sit half a cell east (odd-r text layout)
+		var dx := t.x + row_shift - p.oval_cx
 		var dy := t.y - p.oval_cy
 		var a := float(p.oval_a + east[t.y])
 		var b := float(p.oval_b + (north[t.x] if dy < 0.0 else south[t.x]))
@@ -307,7 +308,7 @@ static func _heights(m: GenMap, rng: MapRng, p: MapGenParams,
 	var cells := g.cells()
 	var shift := PackedInt64Array()
 	shift.resize(p.height)
-	for y in p.height:
+	for y in range(p.height):
 		shift[y] = rng.randi_range(-1, 1)
 	var plateau := _bytes(g.cell_count())
 	var fp := LighthouseFootprint.of(g, m.lighthouse)

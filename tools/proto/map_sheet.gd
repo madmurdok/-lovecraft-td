@@ -121,22 +121,16 @@ func _load_flood(def: MapDef, p: MapGenParams) -> void:
 	if top == 0:
 		flood_note = "no flood levels: the map has no heights"
 		return
-	var floor_cells := p.floor_cells if p != null else FloodRules.DEFAULT_FLOOR_CELLS
-	var base := WalkField.over_cells(def.grid, def.lighthouse_cells(), def.walk_mask(),
-		SimTime.UNITS_PER_CELL)
-	var mask := FloodRules.passable(def, base, floor_cells)
-	var cap := FloodRules.capacities(def, mask)
+	var floor_cells := p.floor_cells if p != null else SimDriver.default_floor_cells()
+	var floods := SimDriver.sea_level_floods(def, floor_cells)
 	var rep: ChokepointMetric.MetricReport = a["report"]
 	for level in range(1, top):
-		var low := FloodRules.level_mask(def, mask, level, {}, FloodRules.DAM_LEVELS)
-		var res := FloodRules.compute(def, low, cap, FloodRules.sources(def, low),
-			PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, {})
 		var check := -1
 		if rep != null:
 			for row: Array in rep.flood_table:
 				if row[0] == level:
 					check = row[1]
-		flood.append({"level": level, "cells": res.cells, "check": check})
+		flood.append({"level": level, "cells": floods[level - 1], "check": check})
 	flood_note = "floor %d cells (%s)" % [floor_cells,
 		"check thresholds" if p != null else "default"]
 
