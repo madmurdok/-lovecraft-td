@@ -264,6 +264,25 @@ func test_beam_lands_as_wide_as_the_cone_and_follows_the_ratio_and_reach() -> vo
 				2.0 * ratio * _land_x(reach), EPS)
 
 
+func test_beam_top_is_at_lantern_height_and_the_foot_is_on_the_ground_not_at_the_base() -> void:
+	var drop := BEAM_LAMP_Y
+	var verts: PackedVector3Array = LighthouseBuilder.beam_arrays(0.25, BEAM_REACH,
+		drop)[Mesh.ARRAY_VERTEX]
+	var last := (LighthouseBuilder.BEAM_ROWS.size() - 1) * ROW_N
+	# The across sheet is level: its top row is at lantern height (0), its foot row at -drop.
+	for i in ROW_N:
+		assert_float(verts[i].y).is_equal_approx(0.0, EPS)
+		assert_float(verts[last + i].y).is_equal_approx(-drop, EPS)
+	# The foot is the landing distance out, well short of the reach and clear of the base.
+	var foot_x := verts[last + 1].x
+	assert_float(foot_x).is_equal_approx(LightLook.BEAM_LAND * BEAM_REACH, EPS)
+	assert_float(foot_x).is_greater(LighthouseBuilder.LANTERN_R + 1.0)
+	assert_float(foot_x).is_less(BEAM_REACH)
+	# The vertical sheet grows only to BEAM_END_H at the foot (a line from any yaw).
+	assert_float(verts[SHEET_N + last + 2].y - verts[SHEET_N + last + 1].y).is_equal_approx(
+		LighthouseBuilder.BEAM_END_H, EPS)
+
+
 func test_beam_alpha_is_zero_on_the_edges_and_strongest_at_the_lamp() -> void:
 	var cols: PackedColorArray = LighthouseBuilder.beam_arrays(0.25, BEAM_REACH,
 		BEAM_LAMP_Y)[Mesh.ARRAY_COLOR]
