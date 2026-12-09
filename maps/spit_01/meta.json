@@ -1,0 +1,10 @@
+{
+	"preset": "spit",
+	"seed": 10,
+	"params": {},
+	"generator_commit": "c2d5c9717289db4f7c3b48a076bd9172de3fcbb8",
+	"approved_by": "owner",
+	"approved_on": "2026-12-09",
+	"task": "LT-232",
+	"notes": "Picked from the LT-231 best three (docs/design/LT-210/M1-spit-candidates.md): best chokepoint profile, 3 land and 2 sea routes, flood 15/30/50. Owner: \"Seed 10 (Recommended)\". Level floods are about half the spec's estimate; owner: \"Оставить, решит баланс (Recommended)\" (tuned in the lab, not by regenerating)."
+}
