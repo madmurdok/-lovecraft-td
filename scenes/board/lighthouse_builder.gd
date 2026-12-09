@@ -24,6 +24,12 @@ const LANTERN_H := 0.52
 const ROOF_H := 0.44
 const ROOF_R := LANTERN_R + 0.08
 const SIDES := 8
+## LT-217 S22: the light shaft (shaft_arrays). The foot is where the ground cone shows clear
+## of the plinth; the alphas are tuned so the cells under the shaft stay readable.
+const SHAFT_FOOT := 2.0
+const SHAFT_TOP_W := LANTERN_R * 0.8
+const SHAFT_TOP_A := 0.8
+const SHAFT_FOOT_A := 0.3
 const TOP_LIMIT := 4.5  ## §4: a roof tip above this hides ground beyond the rock band
 
 const STONE := Color(0.74, 0.72, 0.66)
@@ -103,6 +109,40 @@ static func lens_mesh() -> BoxMesh:
 	var m := BoxMesh.new()
 	m.size = Vector3(0.06, LANTERN_H * 0.8, LANTERN_R * 0.9)
 	return m
+
+
+## LT-217 S22: the light shaft from the lantern down to the ground, in a lens pivot's frame
+## (origin at lantern_point(), +x the beam's axis, the ground `drop` cells below): two crossed
+## sheets, each a tapered strip from the lantern's side (half width SHAFT_TOP_W) to the ground
+## point SHAFT_FOOT cells out (half width the cone's, `half_width_ratio` x SHAFT_FOOT). Vertex
+## alpha is the brightness: SHAFT_TOP_A on the axis at the lantern, SHAFT_FOOT_A at the
+## foot, 0 on the sheets' long edges (soft sides). 8 triangles. The sheet across the axis lies
+## along the ground's horizontal; the other stands in the beam's vertical plane, so the
+## shaft reads from any yaw under the board camera.
+static func shaft_arrays(drop: float, half_width_ratio: float) -> Array:
+	var top := Vector3(LANTERN_R, 0.0, 0.0)
+	var foot := Vector3(SHAFT_FOOT, -drop, 0.0)
+	var w1 := half_width_ratio * SHAFT_FOOT
+	var across := Vector3(0.0, 0.0, 1.0)
+	var up := Vector3(drop, SHAFT_FOOT - LANTERN_R, 0.0).normalized()  # ⊥ axis, in its plane
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for side: Vector3 in [across, up]:
+		var b := verts.size()
+		for p: Vector3 in [top - side * SHAFT_TOP_W, top, top + side * SHAFT_TOP_W,
+				foot - side * w1, foot, foot + side * w1]:
+			verts.append(p)
+		for a: float in [0.0, SHAFT_TOP_A, 0.0, 0.0, SHAFT_FOOT_A, 0.0]:
+			cols.append(Color(1.0, 1.0, 1.0, a))
+		for t: int in [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4]:
+			idx.append(b + t)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	return arrays
 
 
 ## Triangles in a build_* result.

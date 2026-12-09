@@ -2,17 +2,22 @@ class_name Lighthouse3D
 extends Node3D
 ## LT-217 (design §9.1, §10 row 2): the lighthouse as a 3D building on the b2 board, look A.
 ## Not wired into the game yet (S8): a caller gives build() the footprint cells and centre.
-## The interface the rest of the game uses: build, apply_light, set_beam_angles, screen_box,
-## top_h, lantern_point. The look is made in one function, _make_visual (chosen by `look`, a
+## The interface the rest of the game uses: build, apply_light, set_beam_angles,
+## set_beam_width, screen_box, top_h, lantern_point. The look is made in one function, _make_visual (chosen by `look`, a
 ## LighthouseLook value), so a painted look can replace it later; the plinth (the footprint's
 ## hexes) stays procedural either way because it follows the map.
 ## Unshaded, vertex-coloured materials like the terrace walls (LT-128: no 3D lights); the
 ## colours are set per frame from the 2D lights' state by apply_light.
+## S22: one light shaft per beam from the lantern down to the ground cone (owner: the beam must
+## come from the lamp, not from under the tower). It is built by build(), outside the look seam,
+## anchored at the look's lantern point, so a painted look keeps it. Render only: an additive
+## translucent MultiMesh (one draw call for every shaft), no light cast, nothing the sim reads.
 
 const GLOW_K := 0.25  ## how much of the beam colour lights the body at night (a dark silhouette)
 const DAY_GLASS := Color(0.32, 0.36, 0.38)  ## the lantern's glass by day
 const LENS_NIGHT := Color(1.0, 1.0, 0.95)
 const LENS_OFFSET := 0.01  ## the lens bar sits this far inside the lantern's side
+const DEFAULT_HALF_WIDTH := 0.25  ## the cone's half width / length until set_beam_width
 
 var look := LighthouseLook.DEFAULT
 var _plinth: MeshInstance3D
@@ -21,6 +26,9 @@ var _lenses: Node3D  ## at lantern_point(), one pivot child per beam
 var _body_mat: StandardMaterial3D  ## plinth + tower body
 var _lantern_mat: StandardMaterial3D
 var _lens_mat: StandardMaterial3D
+var _shafts: MultiMeshInstance3D  ## at lantern_point(), one instance per beam (S22)
+var _shaft_mat: StandardMaterial3D
+var _half_width := DEFAULT_HALF_WIDTH
 var _night := 0.0
 
 
@@ -34,6 +42,7 @@ func build(grid: GridTopology, cells: Array[Vector2i], centre: Vector2) -> void:
 	_plinth = null
 	_visual = null
 	_lenses = null
+	_shafts = null
 	position = Vector3(centre.x, 0.0, centre.y)
 	_body_mat = _vertex_material()
 	var rel: Array[Vector2] = []
@@ -43,6 +52,8 @@ func build(grid: GridTopology, cells: Array[Vector2i], centre: Vector2) -> void:
 	add_child(_plinth)
 	_visual = _make_visual(centre, cells)
 	add_child(_visual)
+	_shafts = _make_shafts()
+	add_child(_shafts)
 	apply_light(0.0, Color.WHITE)
 
 
@@ -66,9 +77,36 @@ func _make_visual(_centre: Vector2, _cells: Array[Vector2i]) -> Node3D:
 	return root
 
 
+## S22: the shafts' node: a MultiMesh of shaft_arrays at the look's lantern point, no
+## instances until set_beam_angles. Additive, unshaded, no depth write (transparent), both sides.
+func _make_shafts() -> MultiMeshInstance3D:
+	_shaft_mat = StandardMaterial3D.new()
+	_shaft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shaft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shaft_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_shaft_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_shaft_mat.vertex_color_use_as_albedo = true
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _shaft_mesh()
+	var node := MultiMeshInstance3D.new()
+	node.name = "Shafts"
+	node.multimesh = mm
+	node.material_override = _shaft_mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = LighthouseBuilder.lantern_point(look)
+	return node
+
+
+func _shaft_mesh() -> ArrayMesh:
+	return _array_mesh(LighthouseBuilder.shaft_arrays(LighthouseBuilder.lantern_point(look).y,
+		_half_width))
+
+
 ## Day/night: the body is its albedo x the ambient `amb` plus a little of the lighthouse's own
 ## glow and the flare's light `flare` (rgb, already scaled); the lantern goes from dark glass to
-## the beam colour with `night`; the lens bars show only while night > 0.
+## the beam colour with `night`; the lens bars and the shafts show only while night > 0, the
+## shafts' strength (alpha) scaled by `night`.
 func apply_light(night: float, amb: Color, flare := Color.BLACK) -> void:
 	_night = night
 	var g := LightLook.BEAM_COLOR * (GLOW_K * night)
@@ -78,10 +116,13 @@ func apply_light(night: float, amb: Color, flare := Color.BLACK) -> void:
 	_lantern_mat.albedo_color = glass.lerp(LightLook.BEAM_COLOR, night)
 	_lens_mat.albedo_color = glass.lerp(LENS_NIGHT, night)
 	_lenses.visible = night > 0.0
+	_shaft_mat.albedo_color = Color(LightLook.BEAM_COLOR, night)
+	_shafts.visible = night > 0.0
 
 
 ## One lens bar per beam, each turned to its beam: the 2D rotation `a` (board px, y down)
 ## becomes a turn of -a about +Y (the ground is (x, 0, y)). Pivots are added or freed to match.
+## S22: the shafts follow the same yaws, one MultiMesh instance per beam.
 func set_beam_angles(angles: PackedFloat32Array) -> void:
 	while _lenses.get_child_count() > angles.size():
 		var last := _lenses.get_child(_lenses.get_child_count() - 1)
@@ -96,6 +137,20 @@ func set_beam_angles(angles: PackedFloat32Array) -> void:
 		_lenses.add_child(pivot)
 	for i in angles.size():
 		(_lenses.get_child(i) as Node3D).rotation = Vector3(0.0, -angles[i], 0.0)
+	var mm := _shafts.multimesh
+	if mm.instance_count != angles.size():
+		mm.instance_count = angles.size()
+	for i in angles.size():
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -angles[i]), Vector3.ZERO))
+
+
+## S22: the beam cone's half width over its length (economy beam.half_width_ratio): the shaft's
+## foot is as wide as the ground cone there. Rebuilds the shaft mesh only on a change.
+func set_beam_width(half_width_ratio: float) -> void:
+	if is_equal_approx(half_width_ratio, _half_width):
+		return
+	_half_width = half_width_ratio
+	_shafts.multimesh.mesh = _shaft_mesh()
 
 
 ## True once build() has made the building (apply_light and set_beam_angles need it).
