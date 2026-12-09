@@ -143,13 +143,40 @@ func _beam_px(tex: ImageTexture, half_angle: float, d_want: float, t_want: float
 func test_beam_texture_axis_is_bright_and_outside_the_cone_is_dark() -> void:
 	var ha := 0.5
 	var tex := Lighting._beam_texture(ha)
-	var near := _beam_px(tex, ha, 0.1, 0.0)
+	var near := _beam_px(tex, ha, LightLook.BEAM_LAND + 0.1, 0.0)  # S26: lit from the landing on
 	assert_float(near["a"]).is_equal_approx(pow(1.0 - near["d"], LightLook.BEAM_FALLOFF_POWER), 0.01)
 	var out := _beam_px(tex, ha, 0.5, 1.3)
 	assert_float(out["t"]).is_greater(1.0)
 	assert_float(out["a"]).is_equal(0.0)
 	var img := tex.get_image()
 	assert_float(img.get_pixel(20, 128).a).is_equal(0.0)  # behind the source (x < centre)
+
+
+## LT-217 S26: the ground cone is dark at the base and full from the landing point (pure shape).
+func test_beam_value_is_dark_at_the_base_and_full_from_the_landing_point() -> void:
+	var ha := 0.5
+	var dark_to := LightLook.BEAM_LAND * LightLook.BEAM_LAND_FADE
+	for d: float in [0.02, 0.1, dark_to]:
+		assert_float(LightLook.beam_value(d, 0.0, ha)).is_equal_approx(0.0, 1e-6)
+	for d: float in [LightLook.BEAM_LAND, 0.5, 0.7]:
+		assert_float(LightLook.beam_value(d, 0.0, ha)).is_equal_approx(
+			pow(1.0 - d, LightLook.BEAM_FALLOFF_POWER), 1e-5)
+	# Between the two it fades in: strictly between dark and the plain shape.
+	var mid := (dark_to + LightLook.BEAM_LAND) * 0.5
+	var v := LightLook.beam_value(mid, 0.0, ha)
+	assert_float(v).is_greater(0.0)
+	assert_float(v).is_less(pow(1.0 - mid, LightLook.BEAM_FALLOFF_POWER))
+
+
+## LT-217 S26: the texture the 2D light uses has the same dark base and full landing.
+func test_beam_texture_is_dark_at_the_base_and_full_from_the_landing_point() -> void:
+	var ha := 0.5
+	var tex := Lighting._beam_texture(ha)
+	var base := _beam_px(tex, ha, 0.1, 0.0)
+	assert_float(base["a"]).is_equal(0.0)
+	var land := _beam_px(tex, ha, LightLook.BEAM_LAND + 0.05, 0.0)
+	assert_float(land["a"]).is_equal_approx(pow(1.0 - land["d"], LightLook.BEAM_FALLOFF_POWER), 0.01)
+	assert_float(land["a"]).is_greater(0.3)
 
 
 ## LT-58 (behaviour 2): the edge band is solid up to BEAM_FILL_EDGE_START plus the rim, so
@@ -160,7 +187,7 @@ func test_beam_texture_edge_band_is_brighter_than_the_old_soft_ramp() -> void:
 	var tex := Lighting._beam_texture(ha)
 	var old_ramp_start := 0.55  # pre-LT-58 value of BEAM_FILL_EDGE_START, no rim
 	for t_want in [0.65, 0.75, 0.85]:
-		var p := _beam_px(tex, ha, 0.4, t_want)
+		var p := _beam_px(tex, ha, 0.5, t_want)
 		var radial := pow(1.0 - p["d"], LightLook.BEAM_FALLOFF_POWER)
 		var profile: float = p["a"] / radial
 		var fill := 1.0 - smoothstep(LightLook.BEAM_FILL_EDGE_START, 1.0, p["t"])
@@ -174,7 +201,7 @@ func test_beam_texture_edge_band_is_brighter_than_the_old_soft_ramp() -> void:
 func test_beam_texture_rim_widens_the_solid_cone_near_the_edge() -> void:
 	var ha := 0.5
 	var tex := Lighting._beam_texture(ha)
-	var p := _beam_px(tex, ha, 0.4, 0.9)
+	var p := _beam_px(tex, ha, 0.5, 0.9)
 	var plain := (1.0 - smoothstep(LightLook.BEAM_FILL_EDGE_START, 1.0, p["t"])) \
 		* pow(1.0 - p["d"], LightLook.BEAM_FALLOFF_POWER)
 	assert_float(p["a"]).is_greater(plain + 0.02)

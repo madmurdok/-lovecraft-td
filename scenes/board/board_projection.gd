@@ -135,16 +135,32 @@ func fit(bounds: Rect2, rect: Rect2, top := 0.0) -> void:
 ##   corner can still be reached): when the map's width fits that row it is centred;
 ##   otherwise the row's ends stay within the map grown by `margin`.
 ## At zoom 1 (fit) both axes fit, so every t gives the fit target: no pan.
-func clamp_target(t: Vector2, bounds: Rect2, v: Rect2, margin: float) -> Vector2:
+## LT-217: `keep_in` (world, x/y/z = cells, height, cells; INF = none) is a raised point (the
+## lighthouse roof near the far edge) that the far rows' rule would cut off at V's top: when
+## the rows fit V, the centred z is lowered just enough to bring it to V's top row (never
+## past the near row on V's bottom); when they do not, the far pan bound reaches it.
+func clamp_target(t: Vector2, bounds: Rect2, v: Rect2, margin: float,
+		keep_in := Vector3.INF) -> Vector2:
 	var keep := target
 	target = Vector2.ZERO
 	var a_top := ground_hit(Vector2(v.get_center().x, v.position.y)).y
 	var a_bot := ground_hit(Vector2(v.get_center().x, v.end.y)).y
 	var out := t
+	# LT-217: at target 0 the plane y = keep_in.y meets V's top row at z_top; a target z
+	# moves every point by -z, so keep_in is on or below that row while z <= its z - z_top
+	var z_in := INF
+	if keep_in != Vector3.INF:
+		var z_top := plane_hit(Vector2(v.get_center().x, v.position.y), keep_in.y).y
+		z_in = keep_in.z - z_top
 	if bounds.size.y <= a_bot - a_top + FIT_EPS:
 		out.y = _centre_rows(bounds, v, a_top, a_bot)
+		if z_in < out.y:  # the rows fit: lower to show keep_in, the near row kept in V
+			out.y = maxf(z_in, minf(out.y, bounds.end.y - a_bot))
 	else:
-		out.y = clampf(t.y, bounds.position.y - margin - a_top, bounds.end.y + margin - a_bot)
+		var lo := bounds.position.y - margin - a_top
+		if z_in < lo:  # the pan may go just far enough to reach keep_in, no further
+			lo = z_in
+		out.y = clampf(t.y, lo, bounds.end.y + margin - a_bot)
 	target = Vector2(0, out.y)
 	var y_row := v.end.y
 	if bounds.end.y < out.y + a_bot:  # the near row is above V's bottom (in front of us)

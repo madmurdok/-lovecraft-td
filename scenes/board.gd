@@ -275,6 +275,12 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 		if dep > best_depth:
 			best = b.cell
 			best_depth = dep
+	# LT-217 §5: the lighthouse's tower (pick box), at the depth of the building's centre
+	var lh := game.board_3d.lighthouse if game.board_3d != null else null
+	if lh != null and lh.visible and lh.is_built() and lh.screen_box(view.proj).has_point(p):
+		var centre := game.snapshot.map.lighthouse_centre()
+		if view.depth(centre) > best_depth:
+			best = game.snapshot.map.lighthouse
 	return best
 
 
