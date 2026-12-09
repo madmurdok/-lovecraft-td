@@ -168,8 +168,8 @@ func test_range_must_not_be_negative() -> void:
 			func(d: Dictionary) -> void: d["enemies"]["shoggoth"]["horror_drain"] = -0.1],
 		[W, "waves[0].groups[0].interval",
 			func(d: Dictionary) -> void: d["waves"][0]["groups"][0]["interval"] = -1],
-		[W, "waves[0].groups[1].delay",
-			func(d: Dictionary) -> void: d["waves"][0]["groups"][1]["delay"] = -1],
+		[W, "waves[10].groups[1].delay",
+			func(d: Dictionary) -> void: d["waves"][10]["groups"][1]["delay"] = -1],
 		[EC, "wave_bonus.base", func(d: Dictionary) -> void: d["wave_bonus"]["base"] = -1],
 		[S, "madness.buyout_cost", func(d: Dictionary) -> void: d["madness"]["buyout_cost"] = -1],
 	]
