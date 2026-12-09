@@ -234,8 +234,8 @@ func _sync_beams() -> void:
 		if i < dirs.size():
 			beams[i].rotation = dirs[i].angle()
 	var lh := game.board_3d.lighthouse
-	if lh.is_built():  # LT-217 §6: a lens bar and a shaft (S22) per beam, turned with it
-		lh.set_beam_width(cfg.beam.half_width_ratio)
+	if lh.is_built():  # LT-217 §6: a lens bar and a light beam (S26) per beam, turned with it
+		lh.set_beam_size(cfg.beam.half_width_ratio, cfg.beam.reach_cells)
 		var angles := PackedFloat32Array()
 		for b: PointLight2D in beams:
 			angles.append(b.rotation)

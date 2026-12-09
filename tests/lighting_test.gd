@@ -143,7 +143,7 @@ func _beam_px(tex: ImageTexture, half_angle: float, d_want: float, t_want: float
 func test_beam_texture_axis_is_bright_and_outside_the_cone_is_dark() -> void:
 	var ha := 0.5
 	var tex := Lighting._beam_texture(ha)
-	var near := _beam_px(tex, ha, 0.1, 0.0)
+	var near := _beam_px(tex, ha, LightLook.BEAM_LAND + 0.1, 0.0)  # S26: lit from the landing on
 	assert_float(near["a"]).is_equal_approx(pow(1.0 - near["d"], LightLook.BEAM_FALLOFF_POWER), 0.01)
 	var out := _beam_px(tex, ha, 0.5, 1.3)
 	assert_float(out["t"]).is_greater(1.0)

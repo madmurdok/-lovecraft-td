@@ -24,12 +24,16 @@ const LANTERN_H := 0.52
 const ROOF_H := 0.44
 const ROOF_R := LANTERN_R + 0.08
 const SIDES := 8
-## LT-217 S22: the light shaft (shaft_arrays). The foot is where the ground cone shows clear
-## of the plinth; the alphas are tuned so the cells under the shaft stay readable.
-const SHAFT_FOOT := 2.0
-const SHAFT_TOP_W := LANTERN_R * 0.8
-const SHAFT_TOP_A := 0.8
-const SHAFT_FOOT_A := 0.3
+## LT-217 S26: the light beam (beam_arrays). It leaves the lantern and slopes down to meet
+## the ground where the ground cone's lit patch begins (LightLook.BEAM_LAND of the reach), so
+## the beam and the lit ground read as one light. Its rows (fractions of the run from the
+## lantern's side to the landing point) and their alphas on the axis.
+const BEAM_ROWS: Array[float] = [0.0, 0.3, 0.7, 1.0]
+const BEAM_ROW_A: Array[float] = [0.9, 0.6, 0.4, 0.25]
+const BEAM_TOP_W := LANTERN_R * 0.8  ## half width (and half height) at the lantern's side
+## The vertical sheet's half height at the landing point: a lighthouse lens flattens the beam,
+## so it stays thin in height while it widens across like the ground cone.
+const BEAM_END_H := 0.3
 const TOP_LIMIT := 4.5  ## §4: a roof tip above this hides ground beyond the rock band
 
 const STONE := Color(0.74, 0.72, 0.66)
@@ -111,32 +115,37 @@ static func lens_mesh() -> BoxMesh:
 	return m
 
 
-## LT-217 S22: the light shaft from the lantern down to the ground, in a lens pivot's frame
-## (origin at lantern_point(), +x the beam's axis, the ground `drop` cells below): two crossed
-## sheets, each a tapered strip from the lantern's side (half width SHAFT_TOP_W) to the ground
-## point SHAFT_FOOT cells out (half width the cone's, `half_width_ratio` x SHAFT_FOOT). Vertex
-## alpha is the brightness: SHAFT_TOP_A on the axis at the lantern, SHAFT_FOOT_A at the
-## foot, 0 on the sheets' long edges (soft sides). 8 triangles. The sheet across the axis lies
-## along the ground's horizontal; the other stands in the beam's vertical plane, so the
-## shaft reads from any yaw under the board camera.
-static func shaft_arrays(drop: float, half_width_ratio: float) -> Array:
-	var top := Vector3(LANTERN_R, 0.0, 0.0)
-	var foot := Vector3(SHAFT_FOOT, -drop, 0.0)
-	var w1 := half_width_ratio * SHAFT_FOOT
-	var across := Vector3(0.0, 0.0, 1.0)
-	var up := Vector3(drop, SHAFT_FOOT - LANTERN_R, 0.0).normalized()  # ⊥ axis, in its plane
+## LT-217 S26: the beam in a lens pivot's frame (origin at lantern_point(), +x the beam's
+## axis, the ground `drop` cells below): two crossed sheets on a straight axis from the
+## lantern's side (x = LANTERN_R, y = 0) down to the landing point on the ground
+## (x = LightLook.BEAM_LAND x `reach`, y = -drop). The sheet across the axis is level
+## across and widens from BEAM_TOP_W to the ground cone's half width there (`half_width_ratio`
+## x the landing distance), so it meets the lit patch edge to edge; the other stands in the
+## beam's vertical plane and grows only to BEAM_END_H, so the beam reads as a bright line from
+## any yaw under the board camera. Vertex alpha is the brightness: BEAM_ROW_A on the axis at
+## each of the BEAM_ROWS, 0 on the sheets' long edges (soft sides). 24 triangles.
+static func beam_arrays(half_width_ratio: float, reach: float, drop: float) -> Array:
+	var x0 := LANTERN_R
+	var x1 := LightLook.BEAM_LAND * reach
+	var w_end := half_width_ratio * x1
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
-	for side: Vector3 in [across, up]:
+	for sheet in 2:
 		var b := verts.size()
-		for p: Vector3 in [top - side * SHAFT_TOP_W, top, top + side * SHAFT_TOP_W,
-				foot - side * w1, foot, foot + side * w1]:
-			verts.append(p)
-		for a: float in [0.0, SHAFT_TOP_A, 0.0, 0.0, SHAFT_FOOT_A, 0.0]:
-			cols.append(Color(1.0, 1.0, 1.0, a))
-		for t: int in [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4]:
-			idx.append(b + t)
+		for r in BEAM_ROWS.size():
+			var f := BEAM_ROWS[r]
+			var c := Vector3(lerpf(x0, x1, f), -drop * f, 0.0)
+			var side := Vector3(0.0, 0.0, lerpf(BEAM_TOP_W, w_end, f)) if sheet == 0 \
+				else Vector3(0.0, lerpf(BEAM_TOP_W, BEAM_END_H, f), 0.0)
+			for p: Vector3 in [c - side, c, c + side]:
+				verts.append(p)
+			for a: float in [0.0, BEAM_ROW_A[r], 0.0]:
+				cols.append(Color(1.0, 1.0, 1.0, a))
+		for r in BEAM_ROWS.size() - 1:
+			var o := b + r * 3  # this row's left edge; the next row is o + 3
+			for t: int in [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4]:
+				idx.append(o + t)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

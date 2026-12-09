@@ -145,15 +145,17 @@ func _night_and_sync() -> void:
 	_game.lighting._sync_beams()
 
 
-## S22: the shafts' foot width comes from the config's beam half width, fed by _sync_beams.
-func test_sync_beams_feeds_the_configured_beam_width_to_the_shafts() -> void:
-	var ratio: float = _game.reader.config.economy.beam.half_width_ratio
-	_lh().set_beam_width(ratio * 3.0)  # a different width first, so the sync must change it
+## S26: the light beams' width and reach come from the config's beam cone, fed by _sync_beams.
+func test_sync_beams_feeds_the_configured_beam_size_to_the_light_beams() -> void:
+	var beam_cfg = _game.reader.config.economy.beam
+	var ratio: float = beam_cfg.half_width_ratio
+	var reach: float = beam_cfg.reach_cells
+	_lh().set_beam_size(ratio * 3.0, reach * 0.5)  # a different size first, so the sync must change it
 	_night_and_sync()
-	var shafts := _lh().get_node("Shafts") as MultiMeshInstance3D
-	var got: PackedVector3Array = shafts.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var want: PackedVector3Array = LighthouseBuilder.shaft_arrays(
-		LighthouseBuilder.lantern_point(_lh().look).y, ratio)[Mesh.ARRAY_VERTEX]
+	var node := _lh().get_node("Beams") as MultiMeshInstance3D
+	var got: PackedVector3Array = node.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var want: PackedVector3Array = LighthouseBuilder.beam_arrays(ratio, reach,
+		LighthouseBuilder.lantern_point(_lh().look).y)[Mesh.ARRAY_VERTEX]
 	assert_int(got.size()).is_equal(want.size())
 	for i in want.size():
 		assert_bool(got[i].is_equal_approx(want[i])).is_true()

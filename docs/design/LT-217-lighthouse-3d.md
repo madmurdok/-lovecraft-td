@@ -149,9 +149,10 @@ New rules:
   enemy routes, so the beam's *useful* length shrinks by about 2 cells compared with today. That is
   a balance matter for LT-210/the lab, flagged here, not decided. The same goes for
   `LIGHTHOUSE_GLOW_CELLS` = 3, which now barely leaves the band.
-- **The lit area itself does not change otherwise.** Same textures, energies and rotation. The
-  existing light tests keep their meaning. Tests that place the lighthouse by its cell need the new
-  centre (test slice).
+- **The lit area itself does not change otherwise.** Same textures, energies and rotation (S26
+  later darkens the texture short of the beam's landing, below; the sim's lit cells stay the
+  same). The existing light tests keep their meaning. Tests that place the lighthouse by its cell
+  need the new centre (test slice).
 - **The building follows the lights** (one call each from `Lighting`, no new state):
   - body: `albedo = vertex shade × (ambient(night) + GLOW_K × night × BEAM_COLOR + flare term)`,
     with `GLOW_K` = 0.25 in the prototype. The factor stays low so the tower is a dark silhouette
@@ -163,16 +164,33 @@ New rules:
   - lens: one bright bar per visible beam on the lantern's side facing it. The yaw is
     `-beams[i].rotation` (the 2D angle is y-down, and the 3D ground is (x, 0, y)) [M]. It is
     hidden by day, like the beams.
-  - The 2D ground cone itself still starts on the ground under the lantern: a 2D ground light
-    cannot be lifted to a 3D height, and a 3D light rig is rejected (it needs shaded materials,
-    and the board is unshaded on purpose, LT-128 §7 cost). So that the beam reads as coming from
-    the lamp (owner, S21 look: the beam must come from the lantern), each beam also gets a
-    **light shaft** (S22): two crossed tapered additive sheets (8 triangles) from the lantern
-    down to the ground `SHAFT_FOOT` = 2 cells out, as wide there as the ground cone, alpha 0.8 at
-    the lamp, 0.3 at the foot, 0 on the edges. One MultiMesh for every shaft (+1 draw call), no
-    light cast, hidden by day, turned with the lens bars; its width follows
-    `economy.beam.half_width_ratio` through `set_beam_width`. It lives outside `_make_visual`
-    (§9.1), so a painted lighthouse keeps it.
+  - The 2D ground cone cannot be lifted to a 3D height, and a 3D light rig is rejected (it needs
+    shaded materials, and the board is unshaded on purpose, LT-128 §7 cost). S22 hung a shaft
+    from the lantern down to the cone 2 cells out; the owner read it as light still coming from
+    the floor, and a level beam over a separate soft ground patch read as two duplicated light
+    effects. The owner's decision (S26, "Луч падает на землю"): **one light effect, physically
+    linked**. Each beam gets a **light beam** mesh that leaves the lantern at lantern height and
+    slopes straight down to meet the ground at `LightLook.BEAM_LAND` = 0.4 of the reach (6.4
+    cells with `reach_cells` 16, about 31° below level); the ground cone is lit only from there:
+    `LightLook.beam_value` fades it in from `BEAM_LAND × BEAM_LAND_FADE` (0.28 of the reach, 4.5
+    cells) to `BEAM_LAND` (was a 0.04 fade at the base), so the ground near the base stays dark
+    and the lit part reads as the beam's landing. Energy (2.6), edges and length falloff are
+    unchanged; FigureLight reads the same formula, so figures follow the ground.
+  - The beam mesh (`LighthouseBuilder.beam_arrays(ratio, reach, drop)`): two crossed additive
+    sheets (24 triangles) on the lantern-to-landing axis, one level across and widening to the
+    cone's width at the landing point (`ratio × landing distance`), one in the beam's vertical
+    plane, growing only to 0.3 cells half height (a lens flattens the beam), so it reads as a
+    bright line from any yaw. Axis alpha 0.9 at the lamp, 0.6, 0.4, then 0.25 at the landing,
+    where the lit ground takes over; 0 on the long edges. One MultiMesh for every beam (+1 draw
+    call), no light cast, hidden by day, alpha × night, turned with the lens bars; width and
+    reach follow `economy.beam` through `set_beam_size(half_width_ratio, reach_cells)`. It lives
+    outside `_make_visual` (§9.1), so a painted lighthouse keeps it.
+  - **The sim's lit area does not change** (the whole cone from the centre). The view now
+    leaves its first part dark: measured on the shipped map (one beam, averaged over 72
+    directions), 7.7 of 40.5 sim-lit cells per beam look dark (ground fade below one half),
+    0.9 of 6.2 walkable (path) cells. Most of them are the lighthouse's own cells and the rock
+    band. A landing at 0.5 (8 cells, a gentler ~25° slope) would leave 11.1 / 1.2 dark; 0.3
+    (4.8 cells), 4.2 / 0.6.
 
 ## 7. Lighthouse footprint and anchors (shared with LT-210 / LT-211)
 
@@ -228,8 +246,8 @@ two rings of hexes round it are rock where only day-built upgrade structures (LT
 The look sits behind one seam, so a painted asset can replace it later without touching the light,
 pick or map code:
 - `Lighthouse3D` keeps the **interface** the rest of the game uses: `build(m)`,
-  `apply_light(night, amb, flare)`, `set_beam_angles(angles)`, `set_beam_width(ratio)` (S22
-  shafts), `screen_box(proj)` (picking),
+  `apply_light(night, amb, flare)`, `set_beam_angles(angles)`, `set_beam_size(ratio, reach)` (S26
+  light beams), `screen_box(proj)` (picking),
   `top_h()` (camera fit) and `lantern_point()`.
 - The **visual** is made in one function, `Lighthouse3D._make_visual(centre, cells) -> Node3D`. Today
   it returns the procedural body + lantern + lens pivots from `LighthouseBuilder`. A painted look
