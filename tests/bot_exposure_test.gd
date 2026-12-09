@@ -36,6 +36,7 @@ func _two_route_waves() -> Dictionary:
 	for wave: Dictionary in w["waves"]:
 		wave.erase("side")
 		wave.erase("rift")
+		wave.erase("flood")  # LT-236: shipped floods are sea levels; TWO has no heights
 		var groups: Array = wave["groups"]
 		for gi in groups.size():
 			groups[gi]["route"] = "entry_%d" % (gi % 2 + 1)

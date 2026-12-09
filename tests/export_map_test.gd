@@ -9,6 +9,9 @@ extends SimTestBase
 const Export := preload("res://tools/mapgen/export_map.gd")
 const SCRIPT := "res://tools/mapgen/export_map.gd"
 const MAPS := "res://tools/balance/maps/"
+## LT-236: the waves every lab file was exported from (data/waves.json before spit_01 shipped
+## level floods); the reproduction pins export from it, not from today's data.
+const LAB_WAVES := "res://tests/fixtures/lab_waves_lt198.json"
 
 var _out_dirs: Array[String] = []
 
@@ -106,17 +109,17 @@ func test_shipped_map_files_load_and_every_entry_reaches_l() -> void:
 
 
 ## Re-running the exporter on small seed 1 reproduces the shipped files byte for byte; the
-## one-front waves carry no wave "side" or "rift" though data/waves.json has both (LT-198 P2).
+## one-front waves carry no wave "side" or "rift" though the input waves have both (LT-198 P2).
 func test_exporter_reproduces_the_shipped_files() -> void:
 	var dir := _out_dir()
-	var got := _export(["--preset", "small", "--seed", "1", "--out", dir])
+	var got := _export(["--preset", "small", "--seed", "1", "--out", dir, "--waves", LAB_WAVES])
 	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
 	for f: String in ["small_s1.map.json", "small_s1.waves.json"]:
 		var want := FileAccess.get_file_as_bytes(MAPS + f)
 		assert_int(want.size()).is_greater(0)
 		assert_bool(FileAccess.get_file_as_bytes(dir.path_join(f)) == want) \
 			.override_failure_message(f + " differs").is_true()
-	var data := _parse(FileAccess.get_file_as_string("res://data/waves.json"))["waves"] as Array
+	var data := _parse(FileAccess.get_file_as_string(LAB_WAVES))["waves"] as Array
 	assert_bool(data.any(func(w: Dictionary) -> bool: return w.has("side"))).is_true()
 	assert_bool(data.any(func(w: Dictionary) -> bool: return w.has("rift"))).is_true()
 	for w: Dictionary in _waves_at(dir.path_join("small_s1.waves.json")):
@@ -259,12 +262,14 @@ func test_set_sides_writes_sides_rifts_and_drops_routes() -> void:
 ## The exporter reproduces the shipped two-front files (seed 1, --sides auto; the all-sea
 ## control with --sides sea) byte for byte; the output loads with ConfigLoader as a two-front
 ## v2 config whose land waves (and only those) have a scaled rift, and whose groups are
-## data/waves.json's with no route.
+## LAB_WAVES' with no route.
 func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
 	var dir := _out_dir()
-	var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir])
+	var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--waves",
+		LAB_WAVES])
 	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
-	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--sides", "sea",
+	got = _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--waves", LAB_WAVES,
+		"--sides", "sea",
 		"--name", "two_front_s1_allsea"])
 	assert_int(got[0]).override_failure_message(got[1]).is_equal(0)
 	for f: String in ["two_front_s1.map.json", "two_front_s1.waves.json",
@@ -275,7 +280,7 @@ func test_two_front_export_reproduces_shipped_files_and_loads() -> void:
 			.override_failure_message(f + " differs").is_true()
 	assert_bool(FileAccess.get_file_as_bytes(dir.path_join("two_front_s1_allsea.map.json")) \
 		== FileAccess.get_file_as_bytes(MAPS + "two_front_s1.map.json")).is_true()
-	var data: Array = _parse(FileAccess.get_file_as_string("res://data/waves.json"))["waves"]
+	var data: Array = _parse(FileAccess.get_file_as_string(LAB_WAVES))["waves"]
 	var land_want := 0  # LT-184: a wave with a deep_one group or a flood block is sea
 	for w: Dictionary in data:
 		if not _is_sea(w):
@@ -349,7 +354,8 @@ func test_fit_fronts_swaps_off_front_groups_for_equal_hp_hybrids() -> void:
 
 
 ## LT-198 (owner Q1 "Пересобрать все"): every two-front lab waves file is the exporter's output
-## for its LT-196/197 arguments on today's data (byte for byte), and each loads on its map.
+## for its LT-196/197 arguments on the LT-198 data (LAB_WAVES; byte for byte), and each loads
+## on its map.
 func test_two_front_lab_files_are_the_exporters_output_and_load() -> void:
 	var dir := _out_dir()
 	var arms := {
@@ -360,7 +366,8 @@ func test_two_front_lab_files_are_the_exporters_output_and_load() -> void:
 		"two_front_s1_sink30": ["--params", '{"sink_pct": 30}'],
 	}
 	for stem: String in arms:
-		var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--name", stem]
+		var got := _export(["--preset", "two_front", "--seed", "1", "--out", dir, "--waves",
+			LAB_WAVES, "--name", stem]
 			+ arms[stem])
 		assert_int(got[0]).override_failure_message(stem + "\n" + got[1]).is_equal(0)
 	var files := DirAccess.get_files_at(ProjectSettings.globalize_path(MAPS))

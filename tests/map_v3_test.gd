@@ -510,6 +510,6 @@ func test_check_compares_with_report_txt() -> void:
 
 func test_every_library_map_passes() -> void:
 	var lib := MapCheck.library()
-	assert_array(lib.keys()).contains(["small_s1", "two_front_s1"])
+	assert_array(lib.keys()).contains(["small_s1", "two_front_s1", "spit_01"])  # LT-236: shipped
 	for n: String in lib:
 		assert_bool(lib[n]["ok"]).override_failure_message(n + ": " + _joined(lib[n])).is_true()

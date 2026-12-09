@@ -14,7 +14,7 @@ func _assert_map_rejected(rows: Array, path: String, fragment: String) -> void:
 	assert_rejected(_load_map(rows), MAP, path, fragment)
 
 
-# --- the real map (LT-184: the shipped v2 hex map, read from data/map.json) -------------
+# --- the real map (LT-236: the shipped v3 hex map spit_01, read from data/map.json) -------
 
 func _real_rows() -> Array:
 	return _real_map_root()["rows"]
@@ -34,14 +34,19 @@ func _real_cells_of(m: MapDef, ch: String) -> Array[Vector2i]:
 func test_real_map_loads() -> void:
 	var root := _real_map_root()
 	var m := real_config().map
-	assert_int(m.version).is_equal(2)
+	assert_int(m.version).is_equal(3)
 	assert_str(m.grid.kind()).is_equal("hex")
+	assert_bool(m.two_front).is_true()
 	assert_int(m.width).is_equal(int(root["width"]))
 	assert_int(m.height).is_equal(int(root["height"]))
 	var starts := _real_cells_of(m, "S")
 	assert_int(starts.size()).is_greater(0)
 	assert_array(m.entries).contains_exactly_in_any_order(starts)
-	assert_array(_real_cells_of(m, "L")).is_equal([m.lighthouse])
+	# LT-228: the v3 lighthouse is the footprint's 4-cell diamond, every "L" of the rows.
+	assert_array(m.lighthouse_cells()).contains_exactly_in_any_order(_real_cells_of(m, "L"))
+	assert_int(m.lighthouse_cells().size()).is_equal(4)
+	assert_int(m.max_height()).is_greater(0)
+	assert_int(m.band_cells().size()).is_greater(0)
 	assert_int(m.route_provider().ids().size()).is_equal(m.entries.size())
 
 
@@ -55,7 +60,8 @@ func test_real_map_every_entry_walks_to_l() -> void:
 		if cells.is_empty():
 			continue
 		starts.append(cells[0])
-		assert_that(cells[-1]).override_failure_message(id).is_equal(m.lighthouse)
+		# LT-228: a walk ends on the first lighthouse cell it reaches (the goal set).
+		assert_bool(m.lighthouse_cells().has(cells[-1])).override_failure_message(id).is_true()
 		var seen := {}
 		for i in cells.size():
 			var c: Vector2i = cells[i]
@@ -84,7 +90,8 @@ func test_real_map_buildable_cells() -> void:
 	for id in p.ids():
 		for c in p.cells(id, PackedInt64Array()):
 			assert_bool(m.is_buildable(c)).is_false()
-	assert_bool(m.is_buildable(m.lighthouse)).is_false()
+	for c in m.lighthouse_cells():
+		assert_bool(m.is_buildable(c)).is_false()
 	for c in m.entries:
 		assert_bool(m.is_buildable(c)).is_false()
 	assert_bool(m.is_buildable(Vector2i(-100, -100))).is_false()  # out of bounds

@@ -57,3 +57,10 @@ without regenerating), and never edit the file by hand.
   battery, whose branch b falls back to `shell`). Read with `TextLoader.read_json` and injected
   with `LookCatalog.use` by `tests/look_render_test.gd` and `tests/look_catalog_test.gd`; it
   is never copied over `data/looks.json`. Edit it with the tests that pin its values.
+
+## Lab waves (LT-236)
+
+- `lab_waves_lt198.json`: `data/waves.json` as it stood before spit_01 shipped (release-0.25.0
+  at e625416; volume floods, LT-198 sides and rifts). Every `tools/balance/maps/*.waves.json`
+  was exported from it, so `export_map_test` runs the exporter with `--waves` on this file to
+  pin byte-for-byte reproduction. Do not edit it to follow `data/`.

@@ -108,8 +108,12 @@ class PromoteMapTest(unittest.TestCase):
         return (read(self.p("data", "map.json")), read(self.p("maps", "current.txt")),
                 sorted(os.listdir(self.p("data"))))
 
+    def current(self):
+        return read(self.p("maps", "current.txt")).decode().strip()
+
     def test_copies_map_byte_for_byte_and_writes_current(self):
-        self.assertEqual(read(self.p("maps", "current.txt")).decode().strip(), "two_front_s1")
+        # LT-236: the copy starts on the shipped map (spit_01), so promoting small_s1 changes it.
+        self.assertEqual(self.current(), "spit_01")
         code, out = self.run_promote("--name", "small_s1")
         self.assertEqual(code, 0, out)
         self.assertEqual(read(self.p("data", "map.json")),
@@ -118,7 +122,7 @@ class PromoteMapTest(unittest.TestCase):
 
     def test_promoting_the_current_map_leaves_data_map_unchanged(self):
         before = read(self.p("data", "map.json"))
-        code, out = self.run_promote("--name", "two_front_s1")
+        code, out = self.run_promote("--name", self.current())
         self.assertEqual(code, 0, out)
         self.assertEqual(read(self.p("data", "map.json")), before)
 

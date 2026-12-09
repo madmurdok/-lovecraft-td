@@ -439,7 +439,9 @@ func test_a_leak_effect_carries_the_lighthouse_cell() -> void:
 	assert_str(leak["kind"]).is_equal("leak")
 	assert_bool(leak.has("cell")).override_failure_message(str(leak)).is_true()
 	assert_object(leak.get("cell")).is_equal(lh)
-	assert_object(leak["from"]).is_equal(_game.sim.state.map.grid.centre(lh))
+	# LT-228: from the middle of the lighthouse cells (the cell centre on a v1/v2 map; the
+	# shipped spit_01 has a 4-cell diamond, LT-236).
+	assert_object(leak["from"]).is_equal(_game.sim.state.map.lighthouse_centre())
 	await _frames(2)  # and the frame draws from it without an error
 
 
