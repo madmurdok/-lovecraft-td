@@ -83,14 +83,19 @@ func test_a_point_beside_the_tower_does_not_pick_it() -> void:
 
 func test_a_tower_plate_in_front_wins_over_the_lighthouse_box() -> void:
 	# No buildable cell of the shipped map stands beside the lighthouse, so the snapshot gets a
-	# synthetic record (tower_at_screen reads only cell, centre and post) one row nearer.
+	# synthetic record (tower_at_screen reads only cell, centre and post) on the nearest row in
+	# front of the lighthouse that is not one of its cells (the spit's diamond spans 3 rows).
 	var board := _game.board
 	var view := board.view
 	var m := _game.snapshot.map
 	var lc := m.lighthouse_centre()
 	view.proj.tilt_deg = 70.0  # steep: the upright plate reaches up over the box
 	board.camera.fit()
-	var cell := view.cell_at_ground(lc + Vector2(0.0, 1.0))
+	var cell := BoardView.OFF_BOARD
+	for dy: float in [1.0, 2.0, 3.0]:
+		cell = view.cell_at_ground(lc + Vector2(0.0, dy))
+		if not m.lighthouse_cells().has(cell):
+			break
 	assert_bool(cell != BoardView.OFF_BOARD).is_true()
 	assert_bool(m.lighthouse_cells().has(cell)).is_false()
 	var centre := m.grid.centre(cell)
