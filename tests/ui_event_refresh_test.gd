@@ -26,6 +26,9 @@ const STATIC_OK: PackedStringArray = [
 	# LT-194: the side button shows only on a two-front map; the golden game has one front,
 	# so it stays hidden. Its text and visibility are pinned by board_two_front_test (B9).
 	"hud:^Bar/FrontButton$",
+	# LT-237: the sea-level line shows only for a level flood; the golden game floods by volume,
+	# so it stays hidden. Its text and visibility are pinned by the LT-237 tests.
+	"hud:^SeaLabel$",
 	"lighthouse:^(\\.|CancelButton)$",
 	"picker:^(\\.|Rows|Rows/Body|Separator)$",
 	"picker:^Rows/Body/Tower_\\w+/Cells(/Gap|/DpsGap|/RngGap)?$",  # LT-66: DpsGap, RngGap

@@ -194,6 +194,7 @@ func _add_board_3d() -> void:
 	board_3d.map_source = func() -> MapDef: return snapshot.map if snapshot != null else null
 	add_child(board_3d)
 	move_child(board_3d, board.get_index())
+	board.flood_layer.water = board_3d.water  # LT-237: level floods draw on the 3D sheet
 
 
 func _process(delta: float) -> void:
