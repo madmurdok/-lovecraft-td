@@ -294,3 +294,9 @@ For the brushwork painting task (sprite mode, `lovecraft-flat`, owner: "в paint
   неправильно, особенно рядом с маяком.
 - **Нет, тогда луч — плоский клин из вопроса 2.** Совпадение как сейчас, но луч не чисто плоский.
 
+
+## 8. Owner decisions (2026-12-10)
+
+- Look: "(c) Рисунок на 3D-основании (Recommended)".
+- Beam: "Плоский из лампы (Recommended)".
+- Lit test: "Да, по нарисованному (Recommended)" (a rule change: the balance lab re-checks light).
