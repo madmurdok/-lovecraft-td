@@ -3,3 +3,7 @@ build/
 reports/
 .DS_Store
 References/
+
+# LT-238: Godot import sidecars of map art (read raw by IslandArt / MapLayer)
+data/map_art/*.import
+maps/*/map_art/*.import

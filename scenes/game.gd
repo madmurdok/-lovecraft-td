@@ -37,6 +37,9 @@ var sandbox: bool:
 
 var board: Board
 var board_3d: Board3D  ## LT-128: the ground in 3D (b2, the only view since LT-203)
+## LT-238 (LT-210 §2.2, §9.2): the played map's map_art folder (painted island tops); Main sets
+## it from the config dir before adding the game.
+var art_dir := ConfigLoader.DEFAULT_DIR.path_join("map_art")
 ## LT-84: the board overlay's selection; the panels write it, the board redraws on change.
 var selection := SelectionModel.new()
 var lighting: Lighting  ## LT-8: darkness, beam, tower lights, sea fog (visual only)
@@ -96,6 +99,7 @@ func _ready() -> void:
 	board.name = "Board"
 	board.game = self
 	board.selection = selection
+	board.art_dir = art_dir
 	add_child(board)
 	board.cell_clicked.connect(_on_cell_clicked)
 	board.outside_clicked.connect(close_panels)

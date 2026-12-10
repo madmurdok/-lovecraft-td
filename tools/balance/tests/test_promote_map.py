@@ -53,7 +53,11 @@ class CheckMapCliTest(unittest.TestCase):
         return r.returncode, r.stdout + r.stderr
 
     def test_valid_v3_map_exits_0_and_a_broken_copy_exits_1(self):
-        code, out = self.run_check("--map", V3_MIN)
+        with tempfile.TemporaryDirectory() as d:  # a copy: check_map writes map_art/islands.svg
+            for n in ("map.json", "meta.json"):
+                shutil.copyfile(os.path.join(V3_MIN, n), os.path.join(d, n))
+            code, out = self.run_check("--map", d)
+            self.assertTrue(os.path.isfile(os.path.join(d, "map_art", "islands.svg")), out)
         self.assertEqual(code, 0, out)
         self.assertIn("result: PASS", out)
         with tempfile.TemporaryDirectory() as d:
@@ -160,7 +164,7 @@ class PromoteMapTest(unittest.TestCase):
             self.assertEqual(self.snapshot(), before, str(args))
 
     def test_map_art_is_replaced_and_removed_when_the_map_has_none(self):
-        os.makedirs(self.p("data", "map_art"))
+        os.makedirs(self.p("data", "map_art"), exist_ok=True)  # the clone has the shipped one
         with open(self.p("data", "map_art", "stale.png"), "wb") as f:
             f.write(b"stale")
         self.add_map("arty", art={"a.png": b"AAA", "b.png": b"BBB"})

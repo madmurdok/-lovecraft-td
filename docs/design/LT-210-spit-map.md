@@ -529,6 +529,10 @@ the contract.
   blended under a second pass of the SubViewport overlay layers (a design detail for the task).
 - A hash mismatch (the island was edited after painting) falls back to the procedural look and
   `check_map` warns (§2.5).
+- **Resolution (LT-238)**: the painted tops are drawn inside the 2D board texture (`MapLayer`),
+  so the effective density is about 74 texture px per cell on 2x screens, about 37 at 1x and
+  about 20 on web, magnified about 2x at max zoom. Side walls show the painting's edge pixels.
+  The §9.3 brushwork contract (64 px/cell source) is unchanged.
 
 ### 9.3 Brushwork contract (future BRU task, separate project)
 

@@ -576,7 +576,10 @@ const G17_ALLOW := {
 	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/view", "tests"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
-const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"]}
+## LT-238 (LT-210 §9.1): tools (check_map, export_map) may name IslandArt, the islands.svg writer:
+## the outlines are the view's CellLook shapes, so they live with the view.
+const G17_ALLOW_CLASS := {"scenes": ["SimTime"], "scenes/board": ["SimTime"], "ui": ["SimTime"],
+	"tools": ["IslandArt"]}
 ## [from file, class it names, why it must go]. Shrink-only: delete a row when its edge is fixed.
 const G17_KNOWN_VIOLATIONS := [
 	["res://sim/core/simulation.gd", "SimSnapshot", "Fable L4/M7: facade builds the read model"],
