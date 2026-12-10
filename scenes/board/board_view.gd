@@ -75,7 +75,10 @@ func origin() -> Vector2:
 ## the current distance: BoardProjection.clamp_target with PAN_MARGIN as cells of slack.
 ## LT-217: with the lighthouse roof in play (lighthouse_top() > 0) its tip is kept inside V too,
 ## so the fit, a pan, a zoom back to 1 and a V change all show the roof.
-func clamp_target(t: Vector2, visible: Rect2) -> Vector2:
+## LT-240: `with_town` grows the bounds west by InnsmouthStrip.view_extent (the land side's fit
+## and a zoomed-in pan may reach the town); BoardCamera passes it for zoom >= 1, so the overview
+## (the whole map centred) is unchanged.
+func clamp_target(t: Vector2, visible: Rect2, with_town := false) -> Vector2:
 	if grid == null:
 		return t
 	var roof := Vector3.INF
@@ -83,7 +86,10 @@ func clamp_target(t: Vector2, visible: Rect2) -> Vector2:
 	if top > 0.0:
 		var c := map.lighthouse_centre()
 		roof = Vector3(c.x, top, c.y)
-	return proj.clamp_target(t, grid.bounds(), visible, px_to_cells(PAN_MARGIN), roof)
+	var b := grid.bounds()
+	var west := InnsmouthStrip.view_extent(map) if with_town else 0.0
+	b = Rect2(b.position.x - west, b.position.y, b.size.x + west, b.size.y)
+	return proj.clamp_target(t, b, visible, px_to_cells(PAN_MARGIN), roof)
 
 
 ## LT-217 (§10, board_camera row): the lighthouse roof tip's height (cells) when the building

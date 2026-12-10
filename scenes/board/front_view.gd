@@ -51,6 +51,8 @@ static func fit_rect(m: MapDef, side: int) -> Rect2:
 	if lo > hi:
 		return Rect2()
 	var b := m.grid.bounds()
+	if side == -1:  # LT-240: the town west of column 0 is part of the land side's view
+		lo -= InnsmouthStrip.view_extent(m)
 	return Rect2(lo, b.position.y, hi - lo, b.size.y)
 
 

@@ -212,7 +212,7 @@ func _clamp_at(t: Vector2, d: float) -> Vector2:
 	var p := view.proj
 	var keep := p.distance
 	p.distance = d
-	var out := view.clamp_target(t, visible_rect)
+	var out := view.clamp_target(t, visible_rect, zoom >= 1.0)  # LT-240: the town is in the pan bounds from zoom 1 in
 	p.distance = keep
 	return out
 

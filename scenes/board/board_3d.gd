@@ -11,6 +11,9 @@ extends Node3D
 ## draw calls stay the plane's. A map with nothing raised keeps BoardPlane.
 ## LT-237 (LT-210 §4.4): WaterSurface, the level flood's sea sheet (FloodLayer drives it);
 ## hidden unless a level flood shows, then one more draw call.
+## LT-240 (LT-210 §1.3): InnsmouthStrip, the town backdrop west of column 0 of a two-front hex map
+## (hidden elsewhere); one mesh, one draw call, never over a cell; the land side's zoom-1 fit and the pan bounds
+## grow west by InnsmouthStrip.VIEW_DEPTH there (FrontView.fit_rect, BoardView.clamp_target).
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -31,6 +34,7 @@ var map_source := Callable()
 var terrace_tris := 0  ## triangles in board_terrace's mesh (0 while BoardPlane is shown)
 var sea_plane: MeshInstance3D
 var lighthouse: Lighthouse3D  ## LT-217: the lighthouse building; built per map (hex grids only)
+var innsmouth: InnsmouthStrip  ## LT-240: the town west of column 0 (two-front hex maps only)
 var water: WaterSurface  ## LT-237: the level flood's sea sheet (tide line by day, water by night)
 var sea_material: StandardMaterial3D  ## Lighting sets its colour (COLOR_WATER * ambient)
 var camera: Camera3D
@@ -119,6 +123,9 @@ func _ready() -> void:
 	lighthouse.visible = false
 	add_child(lighthouse)
 
+	innsmouth = InnsmouthStrip.new()
+	add_child(innsmouth)
+
 	water = WaterSurface.new()
 	add_child(water)
 
@@ -152,6 +159,7 @@ func _sync_terrace() -> void:
 	_look = view.look
 	_build_terrace()
 	_build_lighthouse()
+	innsmouth.show_for(_map)
 
 
 ## Shows BoardTerrace with a fresh mesh when the current map has a raised cell, else BoardPlane.

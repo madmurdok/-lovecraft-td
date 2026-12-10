@@ -255,7 +255,10 @@ func test_fit_rect_holds_its_side_and_the_spine_and_no_cell_of_the_other_side() 
 				assert_bool(xr.x >= r.position.x - EPS and xr.y <= r.end.x + EPS) \
 					.override_failure_message("%s: cell %s (side %d) x %s outside" % [what, c,
 					s, xr]).is_true()
-			assert_float(r.position.x).override_failure_message(what).is_equal_approx(lo, EPS)
+			# LT-240: the land side also takes in the town west of column 0 (0 on a map without it)
+			var town := InnsmouthStrip.view_extent(m) if side == -1 else 0.0
+			assert_float(r.position.x).override_failure_message(what) \
+				.is_equal_approx(lo - town, EPS)
 			assert_float(r.end.x).override_failure_message(what).is_equal_approx(hi, EPS)
 			# L (on the spine) is in the fit
 			var lx := _x_range(m, m.lighthouse)

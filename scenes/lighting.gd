@@ -183,6 +183,7 @@ func _apply_night() -> void:
 	# LT-128 §1: the sea past the board, as the darkened water
 	game.board_3d.sea_material.albedo_color = BoardPalette.COLOR_WATER * amb
 	game.board_3d.water.ambient = amb  # LT-237: the level flood's sheet, darkened alike
+	game.board_3d.innsmouth.set_light(amb, night)  # LT-240: the town, its windows lit by night
 	for b: PointLight2D in beams:
 		b.energy = BEAM_ENERGY * night
 		b.visible = night > 0.0
