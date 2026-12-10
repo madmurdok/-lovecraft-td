@@ -52,6 +52,7 @@ func _cfg() -> GameConfig:
 			for id: String in ["cultist", "deep_one"]:
 				root["enemies"][id]["speed"] = 0.05)
 		edit(dir, "waves.json", func(d: Dictionary) -> void:
+			d["waves"] = d["waves"].slice(10)  # LT-218: play the old wave set (shipped 11-20)
 			d["waves"][0]["groups"][0]["route"] = E2
 			for g: Dictionary in d["waves"][1]["groups"]:
 				g["route"] = E2))

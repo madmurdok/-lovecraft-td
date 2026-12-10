@@ -87,6 +87,7 @@ func _script_run(cfg: GameConfig, run_seed: int) -> Array:
 
 func test_building_a_sandbox_copy_does_not_change_a_run_on_the_base_config() -> void:
 	var cfg := real_config()
+	cfg.waves.waves = cfg.waves.waves.slice(10)  # LT-218: the busier old wave 1 (shipped wave 11)
 	for run_seed: int in [3, 42]:
 		var before := _script_run(cfg, run_seed)
 		cfg.sandboxed(GOLD)

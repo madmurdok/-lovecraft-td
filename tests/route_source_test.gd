@@ -68,6 +68,8 @@ func _cfg2() -> GameConfig:
 	var cfg := make_config(ROWS, LH_HP, SLOW)
 	cfg.map.routes[ALT] = _alt_cells()
 	cfg.map.route_ids.append(ALT)
+	# LT-218: shipped wave 1 is one group; play the old wave set (shipped waves 11-20).
+	cfg.waves.waves = cfg.waves.waves.slice(10)
 	cfg.waves.waves[0].groups[0].route = ALT
 	return cfg
 

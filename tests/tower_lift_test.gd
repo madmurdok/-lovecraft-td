@@ -2,7 +2,7 @@ class_name TowerLiftTest
 extends TowerTestBase
 ## LT-117 (docs/design/LT-117-tower-lift.md §1, §3, §7): the night-gaunt's tower_lift trait.
 ## Gaunts are parked on their straight flight line (`put`, speed 0); the wave gate reads
-## state.wave_index, set by hand. Data: from_wave 6, drop_cells 2, disable_seconds 3.
+## state.wave_index, set by hand. Data: from_wave 16, drop_cells 2, disable_seconds 3.
 ##
 ## Two boards, both with the flight line on row 0 (S (0,0) -> L (8,0)) and the ground path
 ## around them through row 2:
@@ -27,6 +27,7 @@ const OPEN_AT := Vector2i(3, 0)
 const OPEN_RING2: Array[Vector2i] = [Vector2i(1, 0), Vector2i(5, 0), Vector2i(2, 1), Vector2i(4, 1)]
 const NARROW_AT := Vector2i(6, 0)
 const NARROW_DROP := Vector2i(4, 0)  ## the one free buildable cell 2 steps from (6,0)
+const FROM_WAVE := 16  ## data/enemies.json night_gaunt tower_lift.from_wave (LT-218: 6 -> 16)
 const DISABLE_TICKS := 90  ## SimTime.ticks(3)
 
 var _open_cfg: GameConfig
@@ -43,7 +44,7 @@ func _cfg(rows: Array) -> GameConfig:
 	return _narrow_cfg
 
 
-func _sim(rows: Array, wave := 6, run_seed := SEED) -> Simulation:
+func _sim(rows: Array, wave := FROM_WAVE, run_seed := SEED) -> Simulation:
 	var sim := Simulation.new(_cfg(rows), run_seed)
 	sim.state.gold = 1000000
 	sim.state.wave_index = wave
@@ -96,7 +97,7 @@ func _steps(sim: Simulation, a: Vector2i, b: Vector2i) -> int:
 func test_lift_moves_the_tower_to_a_free_cell_drop_cells_away() -> void:
 	var seen := {}
 	for s in range(1, 13):
-		var sim := _sim(OPEN, 6, s)
+		var sim := _sim(OPEN, FROM_WAVE, s)
 		var t := build(sim, TOWER_DEF, OPEN_AT)
 		sim.drain_events()
 		var e := _gaunt(sim, OPEN_AT.x)
@@ -131,7 +132,7 @@ func test_lift_moves_the_tower_to_a_free_cell_drop_cells_away() -> void:
 func test_same_seed_same_lifts() -> void:
 	var runs: Array = []
 	for i in 2:
-		var sim := _sim(OPEN, 6, 77)
+		var sim := _sim(OPEN, FROM_WAVE, 77)
 		var a := build(sim, TOWER_DEF, OPEN_AT)
 		var b := build(sim, TOWER_DEF, Vector2i(7, 0))
 		_gaunt(sim, OPEN_AT.x)
@@ -147,7 +148,7 @@ func test_same_seed_same_lifts() -> void:
 ## Below from_wave nothing moves, nothing is emitted, LIFT is not drawn and the gaunt keeps
 ## its lift for the gate wave.
 func test_no_lift_before_from_wave() -> void:
-	var sim := _sim(OPEN, 5)
+	var sim := _sim(OPEN, FROM_WAVE - 1)
 	var t := build(sim, TOWER_DEF, OPEN_AT)
 	var e := _gaunt(sim, OPEN_AT.x)
 	var lift := _lift_state(sim)
@@ -156,7 +157,7 @@ func test_no_lift_before_from_wave() -> void:
 	assert_int(t.lift_ticks_left).is_equal(0)
 	assert_bool(t.disabled).is_false()
 	assert_int(_lift_state(sim)).is_equal(lift)
-	sim.state.wave_index = 6
+	sim.state.wave_index = FROM_WAVE
 	var lifts := _lifts(run(sim, 1))
 	assert_int(lifts.size()).is_equal(1)
 	assert_int(lifts[0].data["by"]).is_equal(e.id)
@@ -226,7 +227,7 @@ func test_a_tower_with_a_running_lift_timer_is_not_lifted_again() -> void:
 ## (randi_range(0, 0) draws nothing).
 func test_the_drop_cell_is_free_and_buildable_and_a_one_cell_ring_draws_nothing() -> void:
 	for s in range(1, 9):
-		var sim := _sim(NARROW, 6, s)
+		var sim := _sim(NARROW, FROM_WAVE, s)
 		var t := build(sim, TOWER_DEF, NARROW_AT)
 		_gaunt(sim, NARROW_AT.x)
 		var states := _states(sim)
@@ -242,7 +243,7 @@ func test_the_drop_cell_is_free_and_buildable_and_a_one_cell_ring_draws_nothing(
 func test_a_full_ring_falls_back_to_the_next_smaller_ring() -> void:
 	var seen := {}
 	for s in range(1, 9):
-		var sim := _sim(NARROW, 6, s)
+		var sim := _sim(NARROW, FROM_WAVE, s)
 		var t := build(sim, TOWER_DEF, NARROW_AT)
 		var blocker := build(sim, TOWER_DEF, NARROW_DROP)
 		_gaunt(sim, NARROW_AT.x)
@@ -304,7 +305,7 @@ func test_disabled_for_exactly_disable_seconds_and_the_cooldown_keeps_counting()
 			break
 	assert_int(shot_at).override_failure_message("the rifleman never shot").is_greater(0)
 	assert_int(fire_ticks(SHOOTER)).is_less(DISABLE_TICKS)
-	sim.state.wave_index = 6
+	sim.state.wave_index = FROM_WAVE
 	var lift_tick := sim.state.tick + 1
 	var off: Array[int] = []
 	var shots: Array[int] = []
@@ -375,7 +376,7 @@ func _crew_sim() -> Simulation:
 		_crew_cfg = r.config
 	var sim := Simulation.new(_crew_cfg, SEED)
 	sim.state.gold = 1000000
-	sim.state.wave_index = 6
+	sim.state.wave_index = FROM_WAVE
 	return sim
 
 
@@ -418,7 +419,7 @@ func test_a_post_is_never_lifted_and_the_gaunt_keeps_its_lift_for_a_tower() -> v
 ## B falls back to ring 1. (B first would take (4,0) and push A to ring 1.)
 func test_two_lifts_in_one_tick_resolve_in_gaunt_id_order() -> void:
 	for s in range(1, 5):
-		var sim := _sim(NARROW, 6, s)
+		var sim := _sim(NARROW, FROM_WAVE, s)
 		var a := build(sim, TOWER_DEF, NARROW_AT)
 		var b := build(sim, TOWER_DEF, Vector2i(2, 0))
 		var g1 := _gaunt(sim, NARROW_AT.x)

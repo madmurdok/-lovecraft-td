@@ -225,76 +225,121 @@ func test_occult_tower_may_opt_out_of_madness() -> void:
 	assert_bool(r.config.towers["elder_sign"].levels[0].madness_affected).is_false()
 
 
+## Total HP of a wave's spawn groups (count x hp from enemies.json x the wave's hp_mult);
+## rift and flood spawns are left out.
+func _group_hp(c: GameConfig, wave: WavesConfig.Wave) -> float:
+	var total := 0.0
+	for g: WavesConfig.SpawnGroup in wave.groups:
+		total += g.count * c.enemies[g.enemy_id].hp * wave.hp_mult
+	return total
+
+
 ## Pins the owner's wave-side decisions (LT-198 wave-sides note, section 8) on the shipped data.
+## LT-218: the run is 20 waves; waves 11-20 are the LT-198 waves 1-10 unchanged (so every
+## LT-198 pin below is shifted by 10), waves 1-10 are the new easy start (test_the_first_waves_*).
 func test_waves() -> void:
 	var w := _real().waves
 	assert_float(w.build_phase_seconds).is_equal(40.0)
-	assert_int(w.waves.size()).is_equal(10)
-	var g0: WavesConfig.SpawnGroup = w.waves[0].groups[0]
+	assert_int(w.waves.size()).is_equal(20)
+	var g0: WavesConfig.SpawnGroup = w.waves[10].groups[0]
 	assert_str(g0.enemy_id).is_equal("cultist")
 	assert_int(g0.count).is_equal(8)
 	assert_float(g0.interval).is_equal(1.2)
 	assert_float(g0.delay).is_equal(0.0)  # default
-	var g1: WavesConfig.SpawnGroup = w.waves[0].groups[1]
+	var g1: WavesConfig.SpawnGroup = w.waves[10].groups[1]
 	assert_float(g1.delay).is_equal(12.0)
-	# Sides L L S L S S L S L S; the two-front map routes by side, so no group names a route.
-	var sides: Array = w.waves.map(func(x: WavesConfig.Wave) -> String: return x.side)
+	# Waves 11-20 sides L L S L S S L S L S; the two-front map routes by side, so no group
+	# names a route. Waves 1-10 only need a side that every enemy fits (next test).
+	var sides: Array = w.waves.slice(10).map(func(x: WavesConfig.Wave) -> String: return x.side)
 	var land := "land"
 	var sea := "sea"
 	assert_array(sides).is_equal([land, land, sea, land, sea, sea, land, sea, land, sea])
 	for wave: WavesConfig.Wave in w.waves:
 		for g: WavesConfig.SpawnGroup in wave.groups:
 			assert_str(g.route).is_empty()
-	# A rift on exactly the land waves.
-	for i in w.waves.size():
+	# A rift on exactly the land waves 11-20; a rift on a land wave only among waves 1-10.
+	for i in range(10, 20):
 		assert_bool(w.waves[i].rift != null).is_equal(w.waves[i].side == land)
-	# Wave 9 (land): no Deep Ones, its rift brings 22 hybrids.
-	var w9: WavesConfig.Wave = w.waves[8]
-	for g: WavesConfig.SpawnGroup in w9.groups:
+	for i in 10:
+		if w.waves[i].rift != null:
+			assert_str(w.waves[i].side).is_equal(land)
+	# Wave 19 (land): no Deep Ones, its rift brings 22 hybrids.
+	var w19: WavesConfig.Wave = w.waves[18]
+	for g: WavesConfig.SpawnGroup in w19.groups:
 		assert_str(g.enemy_id).is_not_equal("deep_one")
-	assert_int(w9.rift.spawns.size()).is_equal(1)
-	assert_str(w9.rift.spawns[0].enemy_id).is_equal("hybrid")
-	assert_int(w9.rift.spawns[0].count).is_equal(22)
-	# Floods in waves 3 and 5 only.
+	assert_int(w19.rift.spawns.size()).is_equal(1)
+	assert_str(w19.rift.spawns[0].enemy_id).is_equal("hybrid")
+	assert_int(w19.rift.spawns[0].count).is_equal(22)
+	# Floods in waves 8, 13 and 15 only.
 	for i in w.waves.size():
-		assert_bool(w.waves[i].flood != null).is_equal(i == 2 or i == 4)
-	# Wave 2: 12 cultists, no flood.
-	var w2: WavesConfig.Wave = w.waves[1]
-	assert_int(w2.groups.size()).is_equal(1)
-	assert_str(w2.groups[0].enemy_id).is_equal("cultist")
-	assert_int(w2.groups[0].count).is_equal(12)
-	assert_float(w2.groups[0].interval).is_equal(2.2)
-	assert_object(w2.flood).is_null()
-	# Wave 3: the first flood.
-	var w3: WavesConfig.Wave = w.waves[2]
-	assert_int(w3.groups.size()).is_equal(1)
-	assert_str(w3.groups[0].enemy_id).is_equal("hybrid")
-	assert_int(w3.groups[0].count).is_equal(6)
-	assert_object(w3.flood).is_not_null()
+		assert_bool(w.waves[i].flood != null).is_equal(i == 7 or i == 12 or i == 14)
+	# Wave 12: 12 cultists, no flood.
+	var w12: WavesConfig.Wave = w.waves[11]
+	assert_int(w12.groups.size()).is_equal(1)
+	assert_str(w12.groups[0].enemy_id).is_equal("cultist")
+	assert_int(w12.groups[0].count).is_equal(12)
+	assert_float(w12.groups[0].interval).is_equal(2.2)
+	assert_object(w12.flood).is_null()
+	# Wave 13: the LT-198 first flood.
+	var w13: WavesConfig.Wave = w.waves[12]
+	assert_int(w13.groups.size()).is_equal(1)
+	assert_str(w13.groups[0].enemy_id).is_equal("hybrid")
+	assert_int(w13.groups[0].count).is_equal(6)
+	assert_object(w13.flood).is_not_null()
 	# LT-236 (LT-210 §2.4): shipped floods name a sea level, not a volume.
-	assert_int(w3.flood.level).is_equal(1)
-	assert_int(w3.flood.volume).is_equal(0)
-	assert_int(w3.flood.deep_ones).is_equal(5)
-	assert_float(w3.flood.at_s).is_equal(8.0)
-	# Wave 5: the second flood, one level higher.
-	var w5: WavesConfig.Wave = w.waves[4]
-	assert_int(w5.flood.level).is_equal(2)
-	assert_int(w5.flood.volume).is_equal(0)
-	assert_int(w5.flood.deep_ones).is_equal(12)
-	assert_float(w5.flood.at_s).is_equal(8.0)
-	# Wave 10: the shoggoth is replaced by 30 hybrids first.
-	var g10: WavesConfig.SpawnGroup = w.waves[9].groups[0]
-	assert_str(g10.enemy_id).is_equal("hybrid")
-	assert_int(g10.count).is_equal(30)
-	assert_float(g10.interval).is_equal(2.0)
+	assert_int(w13.flood.level).is_equal(1)
+	assert_int(w13.flood.volume).is_equal(0)
+	assert_int(w13.flood.deep_ones).is_equal(5)
+	assert_float(w13.flood.at_s).is_equal(8.0)
+	# Wave 15: the second LT-198 flood, one level higher.
+	var w15: WavesConfig.Wave = w.waves[14]
+	assert_int(w15.flood.level).is_equal(2)
+	assert_int(w15.flood.volume).is_equal(0)
+	assert_int(w15.flood.deep_ones).is_equal(12)
+	assert_float(w15.flood.at_s).is_equal(8.0)
+	# LT-218: the new first flood, wave 8, is a level-1 flood too (its size is tuned by the lab).
+	var w8: WavesConfig.Wave = w.waves[7]
+	assert_int(w8.flood.level).is_equal(1)
+	assert_int(w8.flood.volume).is_equal(0)
+	assert_int(w8.flood.deep_ones).is_greater(0)
+	# Wave 20: the shoggoth is replaced by 30 hybrids first.
+	var g20: WavesConfig.SpawnGroup = w.waves[19].groups[0]
+	assert_str(g20.enemy_id).is_equal("hybrid")
+	assert_int(g20.count).is_equal(30)
+	assert_float(g20.interval).is_equal(2.0)
 	# Every wave's groups: test_every_wave_is_well_formed.
 
 
-## LT-198 (wave-sides note section 4): wave 10's 30 hybrids carry the HP of the 2 shoggoths
-## they replaced, both from data/enemies.json.
-func test_wave_10_hybrids_keep_the_shoggoths_hp_budget() -> void:
+## LT-218 (owner: "the first waves very simple, with a minimal number of enemies"): waves 1-3
+## are cultists only, no rift, no flood, no hp multiplier, each under a small HP cap; HP from
+## wave 1 to wave 11 never falls by more than half from one wave to the next (spawn groups only; rift and
+## flood spawns are not counted).
+func test_the_first_waves_are_minimal_and_the_hp_curve_does_not_collapse() -> void:
 	var c := _real()
-	var g: WavesConfig.SpawnGroup = c.waves.waves[9].groups[0]
+	var ws := c.waves.waves
+	var cap_hp := 600.0  # 10 cultists at 60 hp
+	for i in 3:
+		var wave: WavesConfig.Wave = ws[i]
+		assert_object(wave.rift).override_failure_message("waves[%d] has a rift" % i).is_null()
+		assert_object(wave.flood).override_failure_message("waves[%d] has a flood" % i).is_null()
+		assert_float(wave.hp_mult).is_equal(1.0)
+		for g: WavesConfig.SpawnGroup in wave.groups:
+			assert_str(g.enemy_id).override_failure_message("waves[%d]" % i).is_equal("cultist")
+		assert_float(_group_hp(c, wave)).override_failure_message("waves[%d] HP" % i) \
+			.is_less(cap_hp)
+	for i in 10:
+		var now := _group_hp(c, ws[i])
+		var next := _group_hp(c, ws[i + 1])
+		assert_float(next).override_failure_message(
+			"HP falls from %.0f (wave %d) to %.0f (wave %d)" % [now, i + 1, next, i + 2]) \
+			.is_greater_equal(now * 0.5)
+
+
+## LT-198 (wave-sides note section 4): wave 20's 30 hybrids carry the HP of the 2 shoggoths
+## they replaced, both from data/enemies.json.
+func test_wave_20_hybrids_keep_the_shoggoths_hp_budget() -> void:
+	var c := _real()
+	var g: WavesConfig.SpawnGroup = c.waves.waves[19].groups[0]
 	assert_str(g.enemy_id).is_equal("hybrid")
 	assert_float(g.count * c.enemies["hybrid"].hp).is_equal(2 * c.enemies["shoggoth"].hp)
 
@@ -354,7 +399,7 @@ func test_shipped_floods_are_level_floods_within_the_maps_heights() -> void:
 			.override_failure_message("waves[%d].flood has a volume" % i).is_false()
 		var f: WavesConfig.Flood = c.waves.waves[i].flood
 		assert_int(f.level).is_between(1, c.map.max_height() - 1)
-	assert_int(n).is_equal(2)
+	assert_int(n).is_equal(3)
 
 
 ## LT-111, LT-72: waves 1-3 carry no hp_mult (absent = 1.0), shipped multipliers stay in bounds;

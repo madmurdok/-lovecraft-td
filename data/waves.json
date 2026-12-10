@@ -5,6 +5,164 @@
    "groups": [
     {
      "type": "cultist",
+     "count": 3,
+     "interval": 3
+    }
+   ],
+   "side": "land",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 3,
+     "interval": 3
+    }
+   ],
+   "side": "sea",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 5,
+     "interval": 2.8
+    }
+   ],
+   "side": "land",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 7,
+     "interval": 2.4
+    }
+   ],
+   "side": "sea",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 8,
+     "interval": 2.2
+    }
+   ],
+   "side": "land",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 2,
+     "interval": 3
+    },
+    {
+     "type": "deep_one",
+     "count": 1,
+     "interval": 6,
+     "delay": 5
+    },
+    {
+     "type": "hybrid",
+     "count": 1,
+     "interval": 4,
+     "delay": 10
+    }
+   ],
+   "side": "sea",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 12,
+     "interval": 2
+    }
+   ],
+   "side": "land",
+   "rift": {
+    "count": 1,
+    "near": 12,
+    "spread": 4,
+    "at_s": 10,
+    "open_s": 8,
+    "spawns": [
+     {
+      "type": "cultist",
+      "count": 3
+     }
+    ]
+   },
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "hybrid",
+     "count": 4,
+     "interval": 3
+    }
+   ],
+   "flood": {
+    "level": 1,
+    "deep_ones": 2,
+    "at_s": 8
+   },
+   "side": "sea",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
+     "count": 8,
+     "interval": 2.2
+    },
+    {
+     "type": "hybrid",
+     "count": 2,
+     "interval": 4,
+     "delay": 8
+    },
+    {
+     "type": "night_gaunt",
+     "count": 2,
+     "interval": 5,
+     "delay": 10
+    }
+   ],
+   "side": "land",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "hybrid",
+     "count": 3,
+     "interval": 3
+    },
+    {
+     "type": "deep_one",
+     "count": 1,
+     "interval": 8,
+     "delay": 6
+    }
+   ],
+   "side": "sea",
+   "hp_mult": 1
+  },
+  {
+   "groups": [
+    {
+     "type": "cultist",
      "count": 8,
      "interval": 1.2
     },

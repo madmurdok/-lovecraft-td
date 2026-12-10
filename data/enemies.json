@@ -28,7 +28,7 @@
       "drops": { "bone": 399, "amber": 500, "idol": 100, "star_stone": 1 },
       "flying": true,
       "traits": {
-        "tower_lift": { "from_wave": 6, "drop_cells": 2, "disable_seconds": 3 }
+        "tower_lift": { "from_wave": 16, "drop_cells": 2, "disable_seconds": 3 }
       }
     },
     "shoggoth": {
