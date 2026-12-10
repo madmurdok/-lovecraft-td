@@ -53,7 +53,11 @@ class CheckMapCliTest(unittest.TestCase):
         return r.returncode, r.stdout + r.stderr
 
     def test_valid_v3_map_exits_0_and_a_broken_copy_exits_1(self):
-        code, out = self.run_check("--map", V3_MIN)
+        with tempfile.TemporaryDirectory() as d:  # a copy: check_map writes map_art/islands.svg
+            for n in ("map.json", "meta.json"):
+                shutil.copyfile(os.path.join(V3_MIN, n), os.path.join(d, n))
+            code, out = self.run_check("--map", d)
+            self.assertTrue(os.path.isfile(os.path.join(d, "map_art", "islands.svg")), out)
         self.assertEqual(code, 0, out)
         self.assertIn("result: PASS", out)
         with tempfile.TemporaryDirectory() as d:
