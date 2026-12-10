@@ -23,6 +23,9 @@ var call_wave_button: Button  ## "Light the lamp (luck ×1.62)": ends the day ea
 var sell_relics_button: Button  ## LT-27 §1.4: sells the whole stash, by day only
 var crew_button: Button  ## LT-32 §4: "Crew: 6" (reserve total) in the footer, opens the crew view; crew on only
 var luck_label: Label  ## LT-27 §1.2: "Luck ×1.62" at night while the night's luck > 1
+## LT-237 (LT-210 §4.3): "Flood: the sea rises 2 steps" while the flood shown (the next wave's
+## by day, the wave's by night) is a sea level; top-left of the board, off the full bar.
+var sea_label: Label
 var speed_button: Button
 var pause_button: Button
 var sanity_bar: SanityBar  ## LT-14: sanity with threshold marks
@@ -48,6 +51,7 @@ var _flare_active := false  ## a flare burns or cools down: on_stepped watches i
 var _flare_shown: Array = []  ## _flare_key() the flare group last showed
 
 const COLOR_LUCK := Color(0.75, 0.9, 1.0)
+const COLOR_SEA := Color(0.55, 0.80, 1.0)  ## LT-237: the sea-level line (FloodLayer.TIDE_COLOR, opaque)
 const FONT_SIZE := 14  ## LT-27: the bar fits the 1200 px base width, buyout included
 const SEPARATION := 10
 const MARGIN := 8  ## bar inset from the right edge
@@ -208,6 +212,16 @@ func _ready() -> void:
 		sandbox_label.size = sandbox_label.get_minimum_size()
 		sandbox_label.position = Vector2(overlay_left() - sandbox_label.size.x - 6,
 			board_rect().position.y + 2)
+	sea_label = Label.new()
+	sea_label.name = "SeaLabel"
+	sea_label.visible = false
+	sea_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sea_label.add_theme_color_override("font_color", COLOR_SEA)
+	sea_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	sea_label.add_theme_constant_override("outline_size", 4)
+	sea_label.position = Vector2(RELIC_SLOT,
+		board_rect().position.y + (22.0 if frame_label != null else 2.0))  # under the frame stats
+	add_child(sea_label)
 	# LT-78 Q3: the wall-clock readouts on a Timer instead of every frame.
 	readout_timer = Timer.new()
 	readout_timer.name = "ReadoutTimer"
@@ -321,6 +335,8 @@ func _refresh_phase() -> void:
 		else "Light the lamp (luck %s)" % luck_text(ctx.reader.early_night_luck())
 	luck_label.visible = s.phase == SimEnums.Phase.WAVE and s.night_luck > 1.0
 	luck_label.text = "Luck " + luck_text(s.night_luck)
+	sea_label.text = sea_text(s.flood_level)
+	sea_label.visible = sea_label.text != ""
 	_day_secs = SimTime.whole_seconds(s.build_ticks_left)
 	_day_active = s.phase == SimEnums.Phase.BUILD and s.outcome == SimEnums.Outcome.NONE
 
@@ -464,6 +480,14 @@ static func phase_text(s: SimSnapshot) -> String:
 		SimEnums.Phase.DONE:
 			return "Dawn. All nights survived"
 	return ""
+
+
+## LT-237 (LT-210 §4.3): the sea-level line for sea level `level`: "Flood: the sea rises 1
+## step" / "... N steps"; "" for 0 (no flood, or a volume flood).
+static func sea_text(level: int) -> String:
+	if level <= 0:
+		return ""
+	return "Flood: the sea rises %d step%s" % [level, "" if level == 1 else "s"]
 
 
 ## LT-194 §3: the front button's text for the active side (UiContext.front_side): "Land" (-1,

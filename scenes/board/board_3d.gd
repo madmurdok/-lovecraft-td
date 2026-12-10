@@ -9,6 +9,8 @@ extends Node3D
 ## LT-162 (LT-149 §3 D5, H3): on a map with raised cells (hex or square), BoardTerrace
 ## (TerraceBuilder's mesh, the same texture) is drawn instead of BoardPlane, never both, so the
 ## draw calls stay the plane's. A map with nothing raised keeps BoardPlane.
+## LT-237 (LT-210 §4.4): WaterSurface, the level flood's sea sheet (FloodLayer drives it);
+## hidden unless a level flood shows, then one more draw call.
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -29,6 +31,7 @@ var map_source := Callable()
 var terrace_tris := 0  ## triangles in board_terrace's mesh (0 while BoardPlane is shown)
 var sea_plane: MeshInstance3D
 var lighthouse: Lighthouse3D  ## LT-217: the lighthouse building; built per map (hex grids only)
+var water: WaterSurface  ## LT-237: the level flood's sea sheet (tide line by day, water by night)
 var sea_material: StandardMaterial3D  ## Lighting sets its colour (COLOR_WATER * ambient)
 var camera: Camera3D
 var _bounds := Rect2()  ## the map bounds (cells) the planes and the viewport were sized for
@@ -115,6 +118,9 @@ func _ready() -> void:
 	lighthouse.name = "Lighthouse"
 	lighthouse.visible = false
 	add_child(lighthouse)
+
+	water = WaterSurface.new()
+	add_child(water)
 
 	camera = Camera3D.new()
 	camera.name = "Camera"
