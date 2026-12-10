@@ -10,6 +10,7 @@ extends SceneTree
 ##   <out>/<name>.map.json   GenMap.to_map_dict() (v2: version, width, height, grid, rows,
 ##                           plus "two_front": true on a two-front map; v3 with heights and
 ##                           footprint on the spit, LT-229)
+##   <out>/<name>.islands.svg  LT-238: on a map with heights (spit), IslandArt.svg (LT-210 §9.1)
 ##   <out>/<name>.waves.json the waves file (default res://data/waves.json). One-front map:
 ##                           every group's "route" set to MapDef's route id of entry
 ##                           (gi mod entries), gi the group's index in its wave, so the
@@ -147,12 +148,20 @@ func _main() -> int:
 		return 2
 	var map_path := out_dir.path_join(name + ".map.json")
 	var waves_path := out_dir.path_join(name + ".waves.json")
+	var map_dict := res.map.to_map_dict()
 	if DirAccess.make_dir_recursive_absolute(out_dir) != OK \
-			or not _write_json(map_path, res.map.to_map_dict()) \
+			or not _write_json(map_path, map_dict) \
 			or not _write_json(waves_path, waves):
 		return 1
-	print("export_map: %s %s entries %d (%s) attempts %d" % [map_path, waves_path, ids.size(),
-		", ".join(ids), res.attempts])
+	var svg_path := ""
+	if map_dict.has("heights"):  # LT-238 (LT-210 §9.1): a spit map's island outlines
+		var def := MapDef.parse_root(map_dict, [] as Array[String])
+		svg_path = out_dir.path_join(name + ".islands.svg")
+		if def == null or not IslandArt.write_svg(def, svg_path):
+			printerr("export_map: cannot write ", svg_path)
+			return 1
+	print("export_map: %s %s%s entries %d (%s) attempts %d" % [map_path, waves_path,
+		" " + svg_path if svg_path != "" else "", ids.size(), ", ".join(ids), res.attempts])
 	return 0
 
 

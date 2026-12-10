@@ -11,7 +11,10 @@ extends RefCounted
 ##    else the default preset.
 ## 3. The flood table (cells per sea level, no barricades) from step 2.
 ## Then, when the folder holds report.txt (the approved check), "routes changed" / "flood
-## changed" for route / flood lines that differ from it. Island outlines (step 4) are LT-235/V3.
+## changed" for route / flood lines that differ from it.
+## 4. (LT-238, LT-210 §9) "WARN island <id>: ..." for every map_art/island_<id>.png that no
+##    longer fits its island (IslandArt.warnings); a warning does not fail the check. Writing
+##    map_art/islands.svg is check_map.gd's (this check reads only).
 
 const PRESETS := ["small", "large", "two_front", "spit"]
 
@@ -126,6 +129,7 @@ static func _check(dir: String, lines: PackedStringArray, out: Dictionary) -> bo
 		lines.append("flood level %d: %d cells, nearest %s at %d cells from L"
 			% [row[0], row[1], _txt(m, row[3]), row[2]])
 	_compare(dir, lines)
+	lines.append_array(IslandArt.warnings(def, "%s/map_art" % dir))
 	return rep.passed
 
 

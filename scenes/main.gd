@@ -111,6 +111,7 @@ func start_game() -> void:
 	game = Game.new()
 	game.name = "Game"
 	game.setup(config, run_seed)
+	game.art_dir = _config_dir().path_join("map_art")  # LT-238: the config's map_art
 	game.restart_requested.connect(start_game, CONNECT_DEFERRED)
 	add_child(game)
 	print("Run started, seed %d" % run_seed)

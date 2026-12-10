@@ -160,7 +160,7 @@ class PromoteMapTest(unittest.TestCase):
             self.assertEqual(self.snapshot(), before, str(args))
 
     def test_map_art_is_replaced_and_removed_when_the_map_has_none(self):
-        os.makedirs(self.p("data", "map_art"))
+        os.makedirs(self.p("data", "map_art"), exist_ok=True)  # the clone has the shipped one
         with open(self.p("data", "map_art", "stale.png"), "wb") as f:
             f.write(b"stale")
         self.add_map("arty", art={"a.png": b"AAA", "b.png": b"BBB"})
