@@ -12,6 +12,7 @@ extends GdUnitTestSuite
 ##  C5 check_map.gd skips write_svg -> test_check_map_writes_islands_svg_and_warns_without_failing
 ##  C6 IslandArt.islands: id from the last cell -> test_ids_are_the_lowest_index_cells_text_coords
 ##  C7 MapLayer.load_paintings keeps a non-ok painting -> test_map_layer_keeps_only_fitting_paintings
+##  C8 Board._ready drops `map_layer.art_dir = art_dir` -> test_game_art_dir_reaches_the_map_layer
 
 const MapCheck := preload("res://tools/mapgen/map_check.gd")
 const FIXTURE := "res://tests/fixtures/maps/v3_min"
@@ -413,6 +414,26 @@ func test_map_layer_keeps_only_fitting_paintings() -> void:
 	assert_int(_layer(stale, m).paintings.size()).is_equal(0)
 	assert_int(_layer("", m).paintings.size()).is_equal(0)  # no art_dir
 	assert_int(_layer(_tmp("layer_empty"), m).paintings.size()).is_equal(0)
+
+
+## The art_dir plumbing Game -> Board -> MapLayer: a Game given a folder with a fitting painting
+## ends up with exactly that one painting in its board's MapLayer.
+func test_game_art_dir_reaches_the_map_layer() -> void:
+	var r := ConfigLoader.load_dir("res://data")
+	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
+	var game := GameFixture.make_game(null, r.config, 7)
+	auto_free(game)
+	var isls := IslandArt.islands(game.sim.state.map)
+	assert_bool(isls.is_empty()).is_false()
+	var art := _tmp("plumbing")
+	_paint(art, isls[0].id, isls[0].hash)
+	game.art_dir = art
+	var vp := GameFixture.make_viewport(self)
+	vp.add_child(game)
+	game.set_process(false)
+	await get_tree().process_frame
+	assert_int(game.board.map_layer.paintings.size()).is_equal(1)
+	vp.queue_free()
 
 
 # --- export_map and the committed files -----------------------------------------------------
