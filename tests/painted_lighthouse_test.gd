@@ -214,3 +214,174 @@ func test_the_drawn_beam_apex_lands_near_the_painted_lamp_at_zoom_1_and_the_maxi
 	got = _apex_and_lamp()
 	assert_float(got[0].distance_to(got[1])).override_failure_message(
 		"zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(APEX_FRAMED_PX_ZOOM_MAX)
+
+
+## The same bound at night, the framing where the beam shows: the side panel closes (V is the
+## whole play area) and the camera fits the map's centre, so the lighthouse (far east on the default
+## map) sits further off the screen centre than by day and the perspective offset grows. Measured
+## in this fixture (default map, seed 7): 24.2 px at zoom 1, 60.7 px at zoom 2.5 (about 0.7 cell);
+## in a real window, where the camera may stand panned toward the lighthouse, 16.4 and 44.7 px.
+## Owner, LT-243 2026-12-13: "Принять и ночное смещение (Recommended)". The bounds keep headroom
+## over the fixture's numbers and still fail at s=0 (apex at the plinth centre, over two cells,
+## ~100 px, below the lamp). Night framing as the game produces it: call the wave, let the night
+## fall, V without the panel (GameUiContext.set_board_visible_rect), ease to the fit.
+const APEX_NIGHT_PX_ZOOM_1 := 28.0
+const APEX_NIGHT_PX_ZOOM_MAX := 68.0
+
+
+func test_the_drawn_beam_apex_lands_near_the_painted_lamp_in_the_night_framing() -> void:
+	await _start_game()
+	_game.commands.call_wave()
+	for i in 30:
+		await get_tree().process_frame
+	assert_float(_game.lighting.night).is_greater(0.0)
+	var cam := _game.board.camera
+	var day_v := BoardView.play_rect()
+	day_v.end.x = SidePanel.panel_rect().position.x
+	cam.set_visible_rect(day_v)
+	cam.set_visible_rect(BoardView.play_rect())
+	for i in 20:  # the ease to the new V's fit
+		cam.tick(0.1, Vector2.ZERO, false)
+	assert_float(cam.zoom).is_equal_approx(1.0, EPS)
+	var got := _apex_and_lamp()
+	assert_float(got[0].distance_to(got[1])).override_failure_message(
+		"night zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(APEX_NIGHT_PX_ZOOM_1)
+	cam.zoom_by(BoardCamera.ZOOM_MAX, got[1], false)
+	assert_float(cam.zoom).is_equal_approx(BoardCamera.ZOOM_MAX, EPS)
+	got = _apex_and_lamp()
+	assert_float(got[0].distance_to(got[1])).override_failure_message(
+		"night zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(APEX_NIGHT_PX_ZOOM_MAX)
+
+
+# --- the lighthouse pick (commit 6b93900) -----------------------------------------------------
+
+const PICK_ALPHA := 0.25  ## the shipped threshold (Lighthouse3D.PICK_ALPHA); pixels near it are skipped
+const PICK_SKIP := 0.1
+const NEIGHBOURS: Array[Vector2i] = [Vector2i(25, 6), Vector2i(25, 5), Vector2i(24, 7)]
+
+
+## The card's art as an image, loaded as the game loads it (the PNG is an imported resource).
+func _card_image() -> Image:
+	return (load(Lighthouse3D.ART_BODY) as Texture2D).get_image()
+
+
+## The screen point (base px) where art pixel `px` is drawn: its node's origin + the camera's axes.
+func _card_screen(px: Vector2) -> Vector2:
+	var card := _game.board_3d.lighthouse.get_node("Visual/Card") as MeshInstance3D
+	var b := _game.board.view.proj.camera_transform().basis
+	var l := _card_local(card, px)
+	return _game.board.view.proj.to_screen(card.global_position + b.x * l.x + b.y * l.y)
+
+
+## The 4 px buckets that hold a screen point of any opaque art pixel (stride 4): the card's cover.
+func _card_cover(img: Image) -> Dictionary:
+	var cover := {}
+	var size: Vector2 = _art().canvas
+	for y in range(0, int(size.y), 4):
+		for x in range(0, int(size.x), 4):
+			if img.get_pixel(x, y).a >= PICK_ALPHA - PICK_SKIP:
+				cover[Vector2i((_card_screen(Vector2(x + 0.5, y + 0.5)) / 4.0).floor())] = true
+	return cover
+
+
+func _near_card(cover: Dictionary, p: Vector2) -> bool:
+	var k := Vector2i((p / 4.0).floor())
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if cover.has(k + Vector2i(dx, dy)):
+				return true
+	return false
+
+
+func _no_misses(bad: Array[String], tag: String) -> void:
+	assert_array(bad).override_failure_message("%s: %d wrong picks, first: %s" % [
+		tag, bad.size(), bad.slice(0, 3)]).is_empty()
+
+
+## Opaque card pixels pick the lighthouse; transparent ones, above the foot, do not.
+func _check_card_pixels(img: Image, tag: String) -> void:
+	var lh: Vector2i = _game.snapshot.map.lighthouse
+	var anchor: Vector2 = _art().anchor
+	var ppc: float = _art().ppc
+	var opaque := 0
+	var clear := 0
+	var bad: Array[String] = []
+	for y in range(3, int(_art().canvas.y), 8):
+		for x in range(3, int(_art().canvas.x), 8):
+			var a := img.get_pixel(x, y).a
+			if absf(a - PICK_ALPHA) <= PICK_SKIP:
+				continue
+			var p := _card_screen(Vector2(x + 0.5, y + 0.5))
+			var got := _game.board.tower_at_screen(p)
+			if a > PICK_ALPHA:
+				opaque += 1
+				if got != lh:
+					bad.append("opaque (%d,%d) at %s picks %s" % [x, y, p, got])
+			elif y < anchor.y - 2.0 * ppc:
+				clear += 1
+				if got == lh:
+					bad.append("transparent (%d,%d) at %s picks the lighthouse" % [x, y, p])
+	_no_misses(bad, tag)
+	assert_int(opaque).is_greater(300)
+	assert_int(clear).is_greater(100)
+
+
+## The visible ground of a neighbouring cell, away from the card's pixels, picks no lighthouse.
+func _check_neighbours(cover: Dictionary, tag: String) -> void:
+	var view := _game.board.view
+	var lh: Vector2i = _game.snapshot.map.lighthouse
+	var box: Rect2 = _game.board_3d.lighthouse.screen_box(view.proj)
+	var bad: Array[String] = []
+	for cell in NEIGHBOURS:
+		var c := view.grid.centre(cell)
+		var n := 0
+		var in_box := 0
+		for i in range(-3, 4):
+			for j in range(-3, 4):
+				var g := c + Vector2(i, j) * 0.1
+				var p := view.proj.to_screen(Vector3(g.x, view.cell_h(cell), g.y))
+				if view.cell_at_screen(p) != cell or _near_card(cover, p):
+					continue
+				n += 1
+				if box.has_point(p):
+					in_box += 1
+				if _game.board.tower_at_screen(p) == lh:
+					bad.append("ground of %s at %s picks the lighthouse" % [cell, p])
+		# the cell shows ground beside the card, and the old rectangle covered part of it
+		assert_int(n).override_failure_message("%s: samples of %s" % [tag, cell]).is_greater(8)
+		assert_int(in_box).override_failure_message("%s: %s samples inside the box" % [tag, cell]).is_greater(0)
+	_no_misses(bad, tag)
+
+
+## The plinth's top face, where the card does not cover it, picks the lighthouse.
+func _check_plinth(cover: Dictionary, tag: String) -> void:
+	var view := _game.board.view
+	var lh: Vector2i = _game.snapshot.map.lighthouse
+	var top := LighthouseBuilder.PLINTH_H * 2.0
+	var n := 0
+	var bad: Array[String] = []
+	for cell in _game.snapshot.map.lighthouse_cells():
+		for off: Vector2 in [Vector2(0.15, 0.0), Vector2(-0.15, 0.0), Vector2(0.0, 0.2), Vector2(0.0, -0.2)]:
+			var g := view.grid.centre(cell) + off
+			var p := view.proj.to_screen(Vector3(g.x, top, g.y))
+			if _near_card(cover, p):
+				continue
+			n += 1
+			if _game.board.tower_at_screen(p) != lh:
+				bad.append("plinth top of %s at %s does not pick the lighthouse" % [cell, p])
+	_no_misses(bad, tag)
+	assert_int(n).is_greater(0)
+
+
+func test_the_painted_lighthouse_is_picked_on_its_opaque_pixels_and_plinth_not_on_the_ground_beside_it() -> void:
+	await _start_game()
+	var img := _card_image()
+	var cam := _game.board.camera
+	for zoom_in in [false, true]:
+		if zoom_in:
+			cam.zoom_by(BoardCamera.ZOOM_MAX, _card_screen(_art().lantern), false)
+		var tag := "zoom %s" % cam.zoom
+		var cover := _card_cover(img)
+		_check_card_pixels(img, tag)
+		_check_neighbours(cover, tag)
+		_check_plinth(cover, tag)
