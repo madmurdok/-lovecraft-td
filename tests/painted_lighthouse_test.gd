@@ -193,19 +193,24 @@ func test_the_drawn_beam_apex_lands_on_the_lamp_seen_on_the_camera_axis() -> voi
 	assert_float(_apex_and_lamp()[0].distance_to(centre)).is_greater(10.0)
 
 
-## LT-242 §5 acceptance "the 2D beam apex projects to the lamp pixel (±2 px) at zoom 1 and 2.5",
-## at the game's own framing. KNOWN FAILING (LT-243/S11 finding): a fixed apex_north_cells is
-## exact only on the camera axis (orthographic approximation, §2); with the lighthouse off the
-## screen centre the fov-20 perspective puts the apex ~10 base px from the lamp at zoom 1 and
-## ~22 px at zoom 2.5 (default map, seed 7). Kept red for the owner's decision.
-func test_the_drawn_beam_apex_lands_on_the_painted_lamp_at_zoom_1_and_the_maximum() -> void:
+## LT-242 §5 acceptance "the 2D beam apex projects to the lamp pixel", at the game's own framing.
+## A fixed apex_north_cells is exact only on the camera axis (orthographic approximation, §2);
+## off the screen centre the fov-20 perspective puts the apex ~10 base px from the lamp at zoom 1
+## and ~24 px at zoom 2.5 (default map, seed 7; about a third of a cell at either zoom). Owner,
+## LT-243 2026-12-12: "Принять смещение (Recommended)". The bounds keep headroom over those
+## numbers and still fail at s=0 (apex at the plinth centre, over two cells below the lamp).
+const APEX_FRAMED_PX_ZOOM_1 := 12.0
+const APEX_FRAMED_PX_ZOOM_MAX := 28.0
+
+
+func test_the_drawn_beam_apex_lands_near_the_painted_lamp_at_zoom_1_and_the_maximum() -> void:
 	await _start_game()
 	var cam := _game.board.camera
 	var got := _apex_and_lamp()
 	assert_float(got[0].distance_to(got[1])).override_failure_message(
-		"zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(LAMP_PX)
+		"zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(APEX_FRAMED_PX_ZOOM_1)
 	cam.zoom_by(BoardCamera.ZOOM_MAX, got[1], false)  # zoom in at the lamp, no ease
 	assert_float(cam.zoom).is_equal_approx(BoardCamera.ZOOM_MAX, EPS)
 	got = _apex_and_lamp()
 	assert_float(got[0].distance_to(got[1])).override_failure_message(
-		"zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(LAMP_PX)
+		"zoom %s: apex %s, lamp %s" % [cam.zoom, got[0], got[1]]).is_less_equal(APEX_FRAMED_PX_ZOOM_MAX)
