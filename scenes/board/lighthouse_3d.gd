@@ -3,7 +3,7 @@ extends Node3D
 ## LT-217 (design §9.1, §10 row 2): the lighthouse as a 3D building on the b2 board, look A.
 ## Not wired into the game yet (S8): a caller gives build() the footprint cells and centre.
 ## The interface the rest of the game uses: build, apply_light, set_beam_angles,
-## set_beam_size, screen_box, top_h, lantern_point. The look is made in one function, _make_visual (chosen by `look`, a
+## set_beam_size, screen_box, picks, top_h, lantern_point. The look is made in one function, _make_visual (chosen by `look`, a
 ## LighthouseLook value), so a painted look can replace it later; the plinth (the footprint's
 ## hexes) stays procedural either way because it follows the map.
 ## Unshaded, vertex-coloured materials like the terrace walls (LT-128: no 3D lights); the
@@ -32,9 +32,13 @@ const ART_META := ART_DIR + "sprite.json"
 const PAINTED_PLINTH_H := LighthouseBuilder.PLINTH_H * 2.0  ## LT-242 §0: 0.68, stands out of the rocks
 const PAINTED_PLINTH := Color(0.16, 0.25, 0.27)  ## the lovecraft-flat teal (LT-242 §1)
 const CARD_ALPHA_SCISSOR := 0.5
+const PICK_ALPHA := 0.25  ## LT-243/S14: a card pixel with at least this alpha takes a click
 
 ## sprite.json of the painted look, parsed once (art()).
 static var _art: Dictionary = {}
+## LT-243/S14: the card's opaque pixels (alpha >= PICK_ALPHA), built once (pick_mask()).
+static var _pick_mask: BitMap
+static var _pick_mask_tried := false
 
 var look := LighthouseLook.DEFAULT
 var tilt_deg := BoardProjection.DEFAULT_TILT  ## the camera's tilt (Board3D copies view.proj.tilt_deg each frame)
@@ -52,6 +56,7 @@ var _night := 0.0
 var _card_mat: StandardMaterial3D  ## PAINTED: the card
 var _glow_mat: StandardMaterial3D  ## PAINTED: the additive night layer
 var _glow: MeshInstance3D
+var _plinth_rel: Array[Vector2] = []  ## the footprint's cell centres relative to the axis (cells)
 
 
 ## Builds the building for the footprint `cells` of `grid`, the tower standing on `centre`
@@ -71,6 +76,7 @@ func build(grid: GridTopology, cells: Array[Vector2i], centre: Vector2) -> void:
 	var rel: Array[Vector2] = []
 	for c in cells:
 		rel.append(grid.centre(c) - centre)
+	_plinth_rel = rel
 	var plinth := LighthouseBuilder.build_plinth(rel) if look == LighthouseLook.PROCEDURAL \
 		else LighthouseBuilder.build_plinth(rel, PAINTED_PLINTH_H, PAINTED_PLINTH)
 	_plinth = _mesh_node("Plinth", _array_mesh(plinth), _body_mat)
@@ -316,6 +322,90 @@ static func art() -> Dictionary:
 
 static func _vec(a: Array) -> Vector2:
 	return Vector2(float(a[0]), float(a[1]))
+
+
+## LT-243/S14: whether screen point `p` (base units) picks the building under `proj`. PAINTED:
+## only on the card's opaque pixels (pick_mask) or on the plinth, so a click on a neighbouring
+## cell's ground seen beside the painted tower picks that cell. `plinth_ok`: whether the plinth
+## is in front of the ground seen at `p` (the caller knows the terrain: a raised cell in front
+## hides the plinth's foot). PROCEDURAL: the pick box (§5).
+func picks(proj: BoardProjection, p: Vector2, plinth_ok := true) -> bool:
+	if look != LighthouseLook.PAINTED:
+		return screen_box(proj).has_point(p)
+	return card_opaque_at(proj, p) or (plinth_ok and plinth_at(proj, p))
+
+
+## LT-243/S14: whether the ray through `p` meets the painted card on an opaque pixel: the hit
+## on the card's plane (through the foot, spanned by the camera's right and up axes, as the
+## billboard draws it) mapped to art pixels. Without a mask, the whole card rect counts.
+func card_opaque_at(proj: BoardProjection, p: Vector2) -> bool:
+	if not screen_box(proj).has_point(p):
+		return false
+	var a := art()
+	var ppc: float = a.px_per_cell
+	var anchor: Vector2 = a.anchor
+	var b := proj.camera_transform().basis
+	var foot := position + Vector3(0.0, plinth_top(), 0.0)
+	var r := proj.ray(p)
+	var o: Vector3 = r[0]
+	var d: Vector3 = r[1]
+	var n := b.z
+	var den := d.dot(n)
+	if absf(den) < 1e-6:
+		return false
+	var rel := o + d * ((foot - o).dot(n) / den) - foot
+	var q := Vector2(anchor.x + rel.dot(b.x) * ppc, anchor.y - rel.dot(b.y) * ppc)
+	var mask := pick_mask()
+	if mask == null:
+		return true
+	var x := floori(q.x)
+	var y := floori(q.y)
+	var size := mask.get_size()
+	if x < 0 or y < 0 or x >= size.x or y >= size.y:
+		return false
+	return mask.get_bit(x, y)
+
+
+## LT-243/S14: whether `p` lies on the plinth's screen image: each footprint hex as a prism
+## from y 0 to plinth_top (convex), so their union is the plinth.
+func plinth_at(proj: BoardProjection, p: Vector2) -> bool:
+	var top := plinth_top()
+	for c in _plinth_rel:
+		var pts := PackedVector2Array()
+		for i in 6:  # as LighthouseBuilder.build_plinth
+			var ang := deg_to_rad(60.0 * i)
+			var g := c + Vector2(sin(ang), -cos(ang)) * LighthouseBuilder.HEX_R
+			for h: float in [0.0, top]:
+				pts.append(proj.to_screen(Vector3(position.x + g.x, h, position.z + g.y)))
+		if Geometry2D.is_point_in_polygon(p, Geometry2D.convex_hull(pts)):
+			return true
+	return false
+
+
+## LT-243/S14: the painted card's opaque pixels (alpha >= PICK_ALPHA) as a BitMap the size of
+## the canvas, built once from the imported texture through ResourceLoader (an export has only
+## the .ctex, not the PNG; the import is lossless). null when the image cannot be read or its
+## size is not sprite.json's canvas (then the card rect picks, as before).
+static func pick_mask() -> BitMap:
+	if _pick_mask_tried:
+		return _pick_mask
+	_pick_mask_tried = true
+	var tex := ResourceLoader.load(ART_BODY, "Texture2D") as Texture2D
+	var img: Image = tex.get_image() if tex != null else null
+	if img == null or img.is_empty():
+		push_error("Lighthouse3D: no readable %s for the pick mask" % ART_BODY)
+		return null
+	img = img.duplicate() as Image
+	if img.is_compressed() and img.decompress() != OK:
+		push_error("Lighthouse3D: cannot decompress %s" % ART_BODY)
+		return null
+	if Vector2(img.get_size()) != (art().canvas as Vector2):
+		push_error("Lighthouse3D: %s is %s, sprite.json canvas %s" % [ART_BODY, img.get_size(),
+			art().canvas])
+		return null
+	_pick_mask = BitMap.new()
+	_pick_mask.create_from_image_alpha(img, PICK_ALPHA)
+	return _pick_mask
 
 
 ## The screen bbox of the tower (plinth top to roof tip, the gallery's radius) under `proj`:

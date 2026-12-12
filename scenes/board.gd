@@ -279,13 +279,25 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 		if dep > best_depth:
 			best = b.cell
 			best_depth = dep
-	# LT-217 §5: the lighthouse's tower (pick box), at the depth of the building's centre
+	# LT-217 §5: the lighthouse's tower, at the depth of the building's centre; LT-243/S14: the
+	# painted look only on its card's opaque pixels or its plinth (Lighthouse3D.picks)
 	var lh := game.board_3d.lighthouse if game.board_3d != null else null
-	if lh != null and lh.visible and lh.is_built() and lh.screen_box(view.proj).has_point(p):
+	if lh != null and lh.visible and lh.is_built() and lh.picks(view.proj, p, _behind_lighthouse(p)):
 		var centre := game.snapshot.map.lighthouse_centre()
 		if view.depth(centre) > best_depth:
 			best = game.snapshot.map.lighthouse
 	return best
+
+
+## LT-243/S14: whether the ground the board sees at `p` (cell_at_screen, which ignores the
+## plinth) is one of the lighthouse's cells or lies behind its centre, so the plinth covers it.
+## A cell in front of (or level with) the lighthouse hides the plinth's foot: that cell wins.
+func _behind_lighthouse(p: Vector2) -> bool:
+	var m := game.snapshot.map
+	var cell := view.cell_at_screen(p)
+	if cell == BoardView.OFF_BOARD or m.lighthouse_cells().has(cell):
+		return true
+	return view.depth(m.grid.centre(cell)) < view.depth(m.lighthouse_centre())  # larger is nearer
 
 
 ## LT-66 §6.2: arrows and WASD (press and release) pan while held.
