@@ -262,11 +262,10 @@ static func beam_transform(angle: float, centre: Vector2, off: Vector2,
 
 
 ## LT-243: the beam apex's offset north of the lighthouse centre, in cells: economy
-## lighthouse.beam.apex_north_cells, the value the sim's lit test reads too (so the drawn cone
-## and the lit cells agree). 0 (today's cone) while the config has no such field.
+## lighthouse.beam.apex_north_cells (default 0, today's cone), the value the sim's lit test
+## reads too (LightSystem._lit_sheared), so the drawn cone and the lit cells agree.
 func apex_north_cells() -> float:
-	var s: Variant = game.reader.config.economy.beam.get("apex_north_cells")
-	return float(s) if s != null else 0.0
+	return game.reader.config.economy.beam.apex_north_cells
 
 
 ## LT-69: the flare light's disc has a radius of flare_cover_cells() (the whole board inside
