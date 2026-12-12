@@ -9,7 +9,7 @@ extends RefCounted
 const T := GenMap.Terrain
 ## Reject codes in report order: structural, then the §8 rules.
 const REASON_ORDER: PackedStringArray = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "C1", "C2",
-	"C3", "C4", "C5", "C6", "C7", "C8", "C9"]
+	"C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12"]
 const NONE := SegmentGraph.NONE
 ## R3: at most this many segments join the D-zone per corridor (a guard; S21 never needed it).
 const D_ZONE_ROUNDS := 40
@@ -86,31 +86,39 @@ static func check(m: GenMap, p: MapGenParams) -> ChokepointMetric.MetricReport:
 ## §1.4 steps join in draw order: the spine and L row (1), the coast water (2, after the sea
 ## band), the jetties (after 5a), per-side 5c, _terminals_two (7), per-side Rq (9) and the
 ## sinking (11, before C7). The one-front path draws and changes exactly what it did before.
+## LT-229 (LT-210 §1.2), shape spit: step 1 writes the fixed lighthouse footprint (no L-row
+## draw), step 2 is the oval (_oval) instead of the sea band and the coast, the jetties start
+## at the outer path cells, sea entries lie at x >= Lx + sea_entry_from, step 11 is _heights
+## instead of _sink. The rect shape draws and changes exactly what it did before.
 static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	var rng := MapRng.new(attempt_seed_value)
 	var m := GenMap.blank(p.grid_kind, p.width, p.height)  # 1. all ISLAND
 	var g := m.grid
 	var adj := SegmentGraph.neighbour_table(g)
 	var l_cell := GenMap.NO_CELL
-	if p.fronts == 2:
-		l_cell = _spine(m, rng, p)  # 1. LT-168: ROCK spine, L row drawn
-	# 2. sea band: per text row (cells() is row-major), depth cells from the east edge
-	var depth := PackedInt64Array()
-	depth.resize(p.height)
-	for c in g.cells():
-		var t := g.text_of(c)
-		if t.x == 0:
-			depth[t.y] = rng.randi_range(p.sea_min, p.sea_max)
-		if t.x >= p.width - depth[t.y]:
-			m.set_kind(c, T.SEA)
-	if m.two_front:
-		_coast(m, rng, p)  # 2. LT-168: west coast water
+	if p.is_spit():
+		l_cell = _spit_spine(m)  # 1. LT-210: ROCK spine, fixed footprint
+		_oval(m, rng, p)  # 2. LT-210: the oval outline
+	else:
+		if p.fronts == 2:
+			l_cell = _spine(m, rng, p)  # 1. LT-168: ROCK spine, L row drawn
+		# 2. sea band: per text row (cells() is row-major), depth cells from the east edge
+		var depth := PackedInt64Array()
+		depth.resize(p.height)
+		for c in g.cells():
+			var t := g.text_of(c)
+			if t.x == 0:
+				depth[t.y] = rng.randi_range(p.sea_min, p.sea_max)
+			if t.x >= p.width - depth[t.y]:
+				m.set_kind(c, T.SEA)
+		if m.two_front:
+			_coast(m, rng, p)  # 2. LT-168: west coast water
 	var seeds := _island_seeds(m, rng, p, adj)  # 3.
 	var region := _regions(m, adj, seeds)  # 4.
 	var touch := _touch_table(adj)
 	_mesh(m, touch, region)  # 5a.
 	if m.two_front:
-		_jetties(m, adj)  # 5a. LT-168: L joins the mesh on each side
+		_jetties(m, adj, p)  # 5a. LT-168: L joins the mesh on each side
 	_fit_island_sizes(m, p, adj, touch)  # 5b.
 	_keep_main_channel(m, adj)  # 5c. (per side on a two-front map)
 	var all_channel := PackedInt64Array()
@@ -144,7 +152,9 @@ static func attempt(attempt_seed_value: int, p: MapGenParams) -> GenMap:
 	if m.layout_error != "" or m.entries.size() < m.entries_drawn:
 		return m
 	_close(m, rng, p, sg, req)  # 10.
-	if m.two_front:
+	if p.is_spit():
+		_heights(m, rng, p, touch)  # 11. LT-210 §3: ground levels, level-0 islands drown
+	elif m.two_front:
 		_sink(m, rng, p, touch)  # 11. LT-168 §1.3, east only
 	_c7(m, p, touch)  # 11. (12. on a two-front map)
 	return m
@@ -223,39 +233,179 @@ static func _coast(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
 			m.set_kind(c, T.SEA)
 
 
+# --- LT-229 spit steps (MapGenParams.shape spit; docs/design/LT-210-spit-map.md §1-§3, §5) ---
+
+## Step 1 on the spit (no draws): sets GenMap.two_front; the spine column Lx = width / 2 becomes
+## ROCK, then the fixed footprint (LighthouseFootprint.of around the anchor (Lx, (height - 1) /
+## 2), (28, 8) on 57 x 18) is written: the 4 diamond cells LIGHTHOUSE, the band ROCK, the 4 path
+## cells CHANNEL. Returns the anchor, also GenMap.lighthouse.
+@warning_ignore("integer_division")
+static func _spit_spine(m: GenMap) -> Vector2i:
+	var g := m.grid
+	m.two_front = true
+	var lx := m.spine_x()
+	for c in g.cells():
+		if g.text_of(c).x == lx:
+			m.set_kind(c, T.ROCK)
+	var anchor := g.cell_of_text(lx, (m.height - 1) / 2)
+	var fp := LighthouseFootprint.of(g, anchor)
+	for c: Vector2i in fp["band"]:
+		m.set_kind(c, T.ROCK)
+	for c: Vector2i in fp["paths"]:
+		m.set_kind(c, T.CHANNEL)
+	for c: Vector2i in fp["lighthouse"]:
+		m.set_kind(c, T.LIGHTHOUSE)
+	m.lighthouse = anchor
+	return anchor
+
+
+## Step 2 on the spit (LT-210 §1.1, §1.2): draws per text row y (ascending) one east-end jitter
+## ja[y], then per text column x in 1..width - 1 (ascending) one north jitter then one south
+## jitter, each randi_range(-oval_jitter, oval_jitter), all unconditionally. A cell is outside
+## when (dx / A)^2 + (dy / B)^2 > 1, dx = x + (y odd ? 0.5 : 0) - oval_cx, dy = y - oval_cy,
+## A = oval_a + ja[y], B = oval_b + the column's north jitter (dy < 0) or south jitter (dy >= 0;
+## column 0 has none); outside cells become SEA but on the spine, which stays ROCK end to end
+## (MapDef's two-front spine rule). Compared without division (the terms are multiples of
+## 0.25, exact in floats).
+static func _oval(m: GenMap, rng: MapRng, p: MapGenParams) -> void:
+	var g := m.grid
+	var j := p.oval_jitter
+	var east := PackedInt64Array()
+	east.resize(p.height)
+	for y in range(p.height):
+		east[y] = rng.randi_range(-j, j)
+	var north := PackedInt64Array()
+	var south := PackedInt64Array()
+	north.resize(p.width)
+	south.resize(p.width)
+	for x in range(1, p.width):
+		north[x] = rng.randi_range(-j, j)
+		south[x] = rng.randi_range(-j, j)
+	var lx := m.spine_x()
+	for c in g.cells():
+		var t := g.text_of(c)
+		if t.x == lx:
+			continue
+		var row_shift := 0.5 * (t.y % 2)  # odd rows sit half a cell east (odd-r text layout)
+		var dx := t.x + row_shift - p.oval_cx
+		var dy := t.y - p.oval_cy
+		var a := float(p.oval_a + east[t.y])
+		var b := float(p.oval_b + (north[t.x] if dy < 0.0 else south[t.x]))
+		if dx * dx * b * b + dy * dy * a * a > a * a * b * b:
+			m.set_kind(c, T.SEA)
+
+
+## Step 11 on the spit (LT-210 §3.1), replacing _sink: draws per text row y (ascending) one
+## ramp shift s[y] = randi_range(-1, 1), all unconditionally; then GenMap.levels: SEA 0; west of
+## the spine, the spine and the footprint height_top; east of the spine ramp_level(x + s[y]).
+## Then every ISLAND cell at level 0 becomes SEA (LT-229 owner decision on review F2: a level-0
+## island surface 0.2 lies under the TOP - 1 flood at 0.24, §3.3), and every ISLAND piece left
+## under island_min (by `touch`, _land_components) that touches a drowned cell drowns too, at
+## level 0, so no fragment below the island size survives (no draw).
+static func _heights(m: GenMap, rng: MapRng, p: MapGenParams,
+		touch: Array[PackedInt64Array]) -> void:
+	var g := m.grid
+	var cells := g.cells()
+	var shift := PackedInt64Array()
+	shift.resize(p.height)
+	for y in range(p.height):
+		shift[y] = rng.randi_range(-1, 1)
+	var plateau := _bytes(g.cell_count())
+	var fp := LighthouseFootprint.of(g, m.lighthouse)
+	for key in LighthouseFootprint.KEYS:
+		for c: Vector2i in fp[key]:
+			plateau[g.index(c)] = 1
+	m.levels = _bytes(g.cell_count())
+	for i in g.cell_count():
+		var t := g.text_of(cells[i])
+		if m.terrain[i] == T.SEA:
+			m.levels[i] = 0
+		elif t.x <= m.spine_x() or plateau[i] == 1:
+			m.levels[i] = p.height_top
+		else:
+			m.levels[i] = ramp_level(p, t.x + shift[t.y])
+	var drowned := _bytes(g.cell_count())
+	var any_drowned := false
+	for i in g.cell_count():
+		if m.terrain[i] == T.ISLAND and m.levels[i] == 0:
+			m.terrain[i] = T.SEA
+			drowned[i] = 1
+			any_drowned = true
+	if not any_drowned:
+		return
+	for comp in _land_components(m, touch):
+		if comp.size() >= p.island_min:
+			continue
+		var frayed := false
+		for i in comp:
+			for j in touch[i]:
+				if drowned[j] == 1:
+					frayed = true
+					break
+			if frayed:
+				break
+		if frayed:
+			for i in comp:
+				m.terrain[i] = T.SEA
+				m.levels[i] = 0
+
+
+## LT-210 §3.1: the ramp's ground level at (shifted) text column `x` of a spit map: height_top up
+## to Lx + ramp_flat, then one level lower every ramp_step columns, never below 0 (defaults:
+## 29-32 -> 4, 33-37 -> 3, 38-42 -> 2, 43-47 -> 1, 48+ -> 0).
+@warning_ignore("integer_division")
+static func ramp_level(p: MapGenParams, x: int) -> int:
+	var edge := p.spine_x() + p.ramp_flat
+	if x <= edge:
+		return p.height_top
+	return maxi(0, p.height_top - 1 - (x - edge - 1) / p.ramp_step)
+
+
 ## After step 5a (no draws): L joins the mesh on each side, west first. A BFS from L over that
 ## side's ISLAND and CHANNEL cells (neighbours() order) stops at the first CHANNEL cell; the
 ## ISLAND cells on the path become CHANNEL (none when a neighbour of L is CHANNEL already). A
 ## side with no CHANNEL cell gets nothing (the attempt is rejected later: S1). Steps 5b-6 then
 ## fit the islands the jetty cut and thin it; 5b never cuts L off (_channel_parts counts L).
-static func _jetties(m: GenMap, adj: Array[PackedInt64Array]) -> void:
+## LT-229 (LT-210 §1.2 step 6): on the spit the BFS starts at the side's outer footprint path
+## cell ((26, 8) west, (31, 8) east) and never enters a footprint path cell: the band is ROCK,
+## so those two paths are the mesh's only way to L.
+static func _jetties(m: GenMap, adj: Array[PackedInt64Array], p: MapGenParams) -> void:
 	var g := m.grid
 	var cells := g.cells()
 	var li := g.index(m.lighthouse)
-	for side in [-1, 1]:
+	var fixed := _bytes(g.cell_count())  # footprint path cells (spit only)
+	var starts := PackedInt64Array([li, li])
+	if p.is_spit():
+		var paths: Array = LighthouseFootprint.of(g, m.lighthouse)["paths"]
+		for c: Vector2i in paths:
+			fixed[g.index(c)] = 1
+		starts = PackedInt64Array([g.index(paths[0]), g.index(paths[3])])
+	for si in 2:
+		var side: int = [-1, 1][si]
+		var start := starts[si]
 		var parent := PackedInt64Array()
 		parent.resize(g.cell_count())
 		parent.fill(-1)
-		parent[li] = li
-		var queue := PackedInt64Array([li])
+		parent[start] = start
+		var queue := PackedInt64Array([start])
 		var head := 0
 		var hit := -1
 		while head < queue.size():
 			var u := queue[head]
 			head += 1
-			if u != li and m.terrain[u] == T.CHANNEL:
+			if u != start and m.terrain[u] == T.CHANNEL:
 				hit = u
 				break
 			for j in adj[u]:
 				var k := m.terrain[j]
-				if parent[j] < 0 and (k == T.ISLAND or k == T.CHANNEL) \
+				if parent[j] < 0 and fixed[j] == 0 and (k == T.ISLAND or k == T.CHANNEL) \
 						and m.side_of(cells[j]) == side:
 					parent[j] = u
 					queue.append(j)
 		if hit < 0:
 			continue
 		var c := parent[hit]
-		while c != li:
+		while c != start:
 			m.terrain[c] = T.CHANNEL
 			c = parent[c]
 
@@ -278,6 +428,8 @@ static func _terminals_two(m: GenMap, rng: MapRng, p: MapGenParams,
 	var cells := g.cells()
 	var h := p.height
 	var lx := m.spine_x()
+	# sea entries east of the spine; on the spit only on the tip (LT-210 §1.2 step 7)
+	var sea_x0 := lx + (p.sea_entry_from if p.is_spit() else 1)
 	m.lighthouse = l_cell
 	var li := g.index(l_cell)
 	# Mainland rows on the land edge: column-0 cells not next to the coast water.
@@ -309,7 +461,7 @@ static func _terminals_two(m: GenMap, rng: MapRng, p: MapGenParams,
 				var t := g.text_of(cells[i])
 				if t.y < lo or t.y > hi or (m.terrain[i] != T.CHANNEL and m.terrain[i] != T.ISLAND):
 					continue
-				if (side < 0 and t.x != 0) or (side > 0 and t.x <= lx):
+				if (side < 0 and t.x != 0) or (side > 0 and t.x < sea_x0):
 					continue
 				var at_sea := false
 				var at_mesh := false

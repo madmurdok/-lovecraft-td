@@ -2,13 +2,15 @@ extends SceneTree
 ## LT-182 §3: exports one generated map as lab data files (tools/balance/maps/, a variant's
 ## "files" key). Run headless:
 ##   Godot --headless --path . -s res://tools/mapgen/export_map.gd -- \
-##     --preset small|large|two_front --seed N --out <dir> [--waves <file>] [--name <stem>]
+##     --preset small|large|two_front|spit --seed N --out <dir> [--waves <file>] [--name <stem>]
 ##     [--params <json object>] [--sides auto|land|sea|<csv>] [--rift <json object>]
 ##     [--rift-per <d>]
 ## MapGenerator.generate on the preset (with --params' keys applied, MapGenParams.from_dict;
 ## LT-196) at seed N writes (<name> = --name, default <preset>_s<N>)
 ##   <out>/<name>.map.json   GenMap.to_map_dict() (v2: version, width, height, grid, rows,
-##                           plus "two_front": true on a two-front map)
+##                           plus "two_front": true on a two-front map; v3 with heights and
+##                           footprint on the spit, LT-229)
+##   <out>/<name>.islands.svg  LT-238: on a map with heights (spit), IslandArt.svg (LT-210 §9.1)
 ##   <out>/<name>.waves.json the waves file (default res://data/waves.json). One-front map:
 ##                           every group's "route" set to MapDef's route id of entry
 ##                           (gi mod entries), gi the group's index in its wave, so the
@@ -26,6 +28,8 @@ extends SceneTree
 ##                           (fit_fronts, LT-198), one printed line each.
 ## --sides, --rift and --rift-per on a one-front preset, an unknown --rift key, --rift-per
 ## together with --rift "spawns", a --rift-per below 1 or a csv of the wrong length: exit 2.
+## A waves file with a flood "level" on a map without heights (every preset but spit): exit 2,
+## nothing written (LT-236; use --waves tests/fixtures/lab_waves_lt198.json for the old presets).
 ## Prints one line (after any fit_fronts lines): the files, the entries and the attempts. Exit 2 on bad arguments, 1 when the
 ## generator hit its attempt cap, MapDef rejects the generated map (no route ids; nothing is
 ## written) or a file cannot be read or written.
@@ -42,9 +46,9 @@ func _main() -> int:
 	var out_dir := _opt(args, "--out", "")
 	var waves_file := _opt(args, "--waves", "res://data/waves.json")
 	var p: MapGenParams
-	var usage := "usage: -- --preset small|large|two_front --seed N --out <dir> [--waves <file>]" \
-		+ " [--name <stem>] [--params <json>] [--sides auto|land|sea|<csv>] [--rift <json>]" \
-		+ " [--rift-per <d>]"
+	var usage := "usage: -- --preset small|large|two_front|spit --seed N --out <dir>" \
+		+ " [--waves <file>] [--name <stem>] [--params <json>] [--sides auto|land|sea|<csv>]" \
+		+ " [--rift <json>] [--rift-per <d>]"
 	match preset:
 		"small":
 			p = MapGenParams.p1_small()
@@ -52,8 +56,10 @@ func _main() -> int:
 			p = MapGenParams.p1_large()
 		"two_front":
 			p = MapGenParams.two_front()
+		"spit":
+			p = MapGenParams.spit()
 		_:
-			printerr("unknown --preset \"%s\" (small|large|two_front)" % preset)
+			printerr("unknown --preset \"%s\" (small|large|two_front|spit)" % preset)
 			return 2
 	if not seed_text.is_valid_int() or out_dir == "":
 		printerr(usage)
@@ -110,6 +116,13 @@ func _main() -> int:
 	if not waves is Dictionary or not waves.get("waves") is Array:
 		printerr("export_map: %s: not a waves file (an object with a \"waves\" array)" % waves_file)
 		return 1
+	# LT-236: a `level` flood needs a v3 map with heights; the loader rejects the pair, so
+	# refuse here instead of writing an unloadable waves file.
+	if has_level_flood(waves) and not res.map.to_map_dict().has("heights"):
+		printerr("export_map: %s has a \"level\" flood but preset \"%s\" makes a map without"
+			% [waves_file, preset] + " heights; pass --waves with volume floods (e.g."
+			+ " tests/fixtures/lab_waves_lt198.json) or use a spit preset; nothing written")
+		return 2
 	var ids := route_ids(res.map)
 	if ids.is_empty():
 		printerr("export_map: no route ids (MapDef rejected the generated map); nothing written")
@@ -135,13 +148,30 @@ func _main() -> int:
 		return 2
 	var map_path := out_dir.path_join(name + ".map.json")
 	var waves_path := out_dir.path_join(name + ".waves.json")
+	var map_dict := res.map.to_map_dict()
 	if DirAccess.make_dir_recursive_absolute(out_dir) != OK \
-			or not _write_json(map_path, res.map.to_map_dict()) \
+			or not _write_json(map_path, map_dict) \
 			or not _write_json(waves_path, waves):
 		return 1
-	print("export_map: %s %s entries %d (%s) attempts %d" % [map_path, waves_path, ids.size(),
-		", ".join(ids), res.attempts])
+	var svg_path := ""
+	if map_dict.has("heights"):  # LT-238 (LT-210 §9.1): a spit map's island outlines
+		var def := MapDef.parse_root(map_dict, [] as Array[String])
+		svg_path = out_dir.path_join(name + ".islands.svg")
+		if def == null or not IslandArt.write_svg(def, svg_path):
+			printerr("export_map: cannot write ", svg_path)
+			return 1
+	print("export_map: %s %s%s entries %d (%s) attempts %d" % [map_path, waves_path,
+		" " + svg_path if svg_path != "" else "", ids.size(), ", ".join(ids), res.attempts])
 	return 0
+
+
+## LT-236: true when any wave of `waves` has a flood block with a "level" key (a sea-level
+## flood, which only a v3 map with heights can take).
+static func has_level_flood(waves: Dictionary) -> bool:
+	for w in waves["waves"]:
+		if w is Dictionary and w.get("flood") is Dictionary and w["flood"].has("level"):
+			return true
+	return false
 
 
 ## The route ids of `m`'s entries in entry order, as MapDef v2 names them (entries[i] <->

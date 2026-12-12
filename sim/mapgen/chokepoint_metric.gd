@@ -42,6 +42,10 @@ class MetricReport extends RefCounted:
 	var c8_ratio_pct := -1  ## C8: c8_ratio_pct(), -1 = a side has no route
 	var rift_sites := -1  ## C9: c9_rift_sites()
 	var centre_overlap := -1  ## reported, not a rule: centre_overlap()
+	## LT-228 (LT-210 §2.5 step 3, C10), maps with levels only: per sea level 1..TOP-1,
+	## [level, flooded cell count, nearest flooded cell's route cost in cells (-1 = none),
+	## that cell (GenMap.NO_CELL = none)]. Empty without levels.
+	var flood_table: Array = []
 
 	func fail(code: String, detail: String) -> void:
 		if not reasons.has(code):
@@ -139,8 +143,155 @@ static func evaluate(m: GenMap, p: MapGenParams, field: RouteField = null) -> Me
 				% [rep.rift_sites, p.floor_cells, p.floor_cells + p.rift_spread, p.rift_gap,
 				p.rift_count_max])
 		rep.centre_overlap = centre_overlap(m, p.tower_range)
+	if not m.levels.is_empty():
+		_level_checks(m, p, field, rep)
 	rep.passed = rep.reasons.is_empty()
 	return rep
+
+
+## LT-228 (LT-210 §6): C10 flood room, C11 slope and C12 footprint of a map with levels, in that
+## order; fills rep.flood_table. One finding per failing level / cell / route.
+static func _level_checks(m: GenMap, p: MapGenParams, field: RouteField,
+		rep: MetricReport) -> void:
+	rep.flood_table = c10_flood_table(m, p)
+	var need := p.floor_cells + p.c10_margin
+	for row: Array in rep.flood_table:
+		if row[1] == 0:
+			rep.fail("C10", "sea level %d floods no sea-side passage" % row[0])
+		elif row[2] < need:
+			rep.fail("C10", "sea level %d: nearest flooded cell %s is %d cells from L (need >= %d)"
+				% [row[0], _txt(m, row[3]), row[2], need])
+	for line in c11_slope(m):
+		rep.fail("C11", line)
+	for line in c12_footprint(m, rep.routes, rep.sides):
+		rep.fail("C12", line)
+
+
+## LT-228 (LT-210 §4.1, §6 C10): per sea level 1..TOP-1 (TOP = m.top_level()), the cells that
+## level floods with no barricade: water-passable cells (walkable, not L, reached by `field` at
+## >= floor_cells cells from the nearest of the 4 lighthouse cells: FloodRules.passable's mask)
+## below the level, reached from a SEA cell east of the spine through such cells. Distance and
+## floor are measured from those 4 cells (§4.1, §5.3), not from the anchor alone. Rows as
+## MetricReport.flood_table.
+@warning_ignore("integer_division")
+static func c10_flood_table(m: GenMap, p: MapGenParams) -> Array:
+	var g := m.grid
+	var cells := g.cells()
+	var walk := PackedByteArray()
+	walk.resize(cells.size())
+	for i in cells.size():
+		walk[i] = 1 if m.is_walkable(cells[i]) else 0
+	var dist := WalkField.over_cells(g, m.lighthouse_cells(), walk, SimTime.UNITS_PER_CELL)
+	var open := PackedByteArray()
+	open.resize(cells.size())
+	open.fill(0)
+	for i in cells.size():
+		var c := cells[i]
+		if not m.is_walkable(c) or m.kind_at(c) == GenMap.Terrain.LIGHTHOUSE:
+			continue
+		var k := dist.cost_at(c)  ## whole cells to the nearest lighthouse cell
+		if k != WalkField.UNREACHED and k / SimTime.UNITS_PER_CELL >= p.floor_cells:
+			open[i] = 1
+	var out: Array = []
+	for level in range(1, m.top_level()):
+		var seen := {}
+		var frontier: Array[Vector2i] = []
+		for c in cells:
+			if m.kind_at(c) != GenMap.Terrain.SEA or m.side_of(c) <= 0:
+				continue
+			for nb in g.neighbours(c):
+				var i := g.index(nb)
+				if open[i] == 1 and m.levels[i] < level and not seen.has(nb):
+					seen[nb] = true
+					frontier.append(nb)
+		while not frontier.is_empty():
+			var cur: Vector2i = frontier.pop_back()
+			for nb in g.neighbours(cur):
+				var i := g.index(nb)
+				if open[i] == 1 and m.levels[i] < level and not seen.has(nb):
+					seen[nb] = true
+					frontier.append(nb)
+		var nearest := -1
+		var at := GenMap.NO_CELL
+		for c: Vector2i in seen:
+			var d: int = dist.cost_at(c) / SimTime.UNITS_PER_CELL
+			if nearest < 0 or d < nearest or (d == nearest and g.index(c) < g.index(at)):
+				nearest = d
+				at = c
+		out.append([level, seen.size(), nearest, at])
+	return out
+
+
+## LT-228 (LT-210 §3.1, §6 C11): the slope findings, ascending cell index: a SEA cell above
+## level 0; two neighbouring walkable cells more than 1 level apart; a non-SEA cell west of the
+## spine, on it or in the lighthouse footprint (LighthouseFootprint.of) below TOP.
+static func c11_slope(m: GenMap) -> PackedStringArray:
+	var out := PackedStringArray()
+	var g := m.grid
+	var top := m.top_level()
+	var fp := LighthouseFootprint.of(g, m.lighthouse)
+	var plateau := {}
+	for key in LighthouseFootprint.KEYS:
+		for c: Vector2i in fp[key]:
+			plateau[c] = true
+	for c in g.cells():
+		var h := m.level_at(c)
+		if m.kind_at(c) == GenMap.Terrain.SEA:
+			if h != 0:
+				out.append("sea cell %s at level %d (must be 0)" % [_txt(m, c), h])
+			continue
+		if (m.side_of(c) <= 0 or plateau.has(c)) and h != top:
+			out.append("%s at level %d west of the spine or in the footprint (must be TOP %d)"
+				% [_txt(m, c), h, top])
+		if not m.is_walkable(c):
+			continue
+		for nb in g.neighbours(c):
+			if g.index(nb) > g.index(c) and m.is_walkable(nb) and absi(m.level_at(nb) - h) > 1:
+				out.append("cliff: %s at level %d next to %s at level %d (walkable, max step 1)"
+					% [_txt(m, c), h, _txt(m, nb), m.level_at(nb)])
+	return out
+
+
+## LT-228 (LT-210 §5.2 R1-R3, §6 C12): the footprint findings: the L cells are not exactly the
+## diamond around `lighthouse`; a band cell not ROCK; a path cell not CHANNEL; a route (of
+## `routes`, its side in `sides`) whose last cells before the lighthouse are not its side's
+## path pair (west: outer, inner; east: outer, inner). A route with no entry in `sides` takes
+## the side of its first cell (GenMap.side_of); an empty route is skipped.
+static func c12_footprint(m: GenMap, routes: Array, sides: Array[int]) -> PackedStringArray:
+	var out := PackedStringArray()
+	var g := m.grid
+	var fp := LighthouseFootprint.of(g, m.lighthouse)
+	var lights: Array = fp["lighthouse"]
+	var paths: Array = fp["paths"]
+	if lights.size() != 4:
+		out.append("the lighthouse diamond around %s runs off the map" % _txt(m, m.lighthouse))
+	for c in g.cells():
+		var is_l := m.kind_at(c) == GenMap.Terrain.LIGHTHOUSE
+		if is_l != lights.has(c):
+			out.append("%s %s" % [_txt(m, c), "is L outside the diamond" if is_l
+				else "is a diamond cell but not L"])
+	for c: Vector2i in fp["band"]:
+		if m.kind_at(c) != GenMap.Terrain.ROCK:
+			out.append("band cell %s is not rock" % _txt(m, c))
+	if paths.size() != 4:
+		out.append("a footprint path cell next to %s is off the map" % _txt(m, m.lighthouse))
+		return out
+	for c: Vector2i in paths:
+		if m.kind_at(c) != GenMap.Terrain.CHANNEL:
+			out.append("footprint path cell %s is not a channel" % _txt(m, c))
+	for ri in routes.size():
+		var r: Array = routes[ri]
+		if r.is_empty():
+			continue
+		var side: int = sides[ri] if ri < sides.size() else m.side_of(r[0])
+		var k := r.size()
+		while k > 0 and lights.has(r[k - 1]):
+			k -= 1
+		var pair: Array = [paths[0], paths[1]] if side < 0 else [paths[3], paths[2]]
+		if k < 2 or r[k - 2] != pair[0] or r[k - 1] != pair[1]:
+			out.append("route %d does not end through its side's path pair %s, %s"
+				% [ri, _txt(m, pair[0]), _txt(m, pair[1])])
+	return out
 
 
 ## LT-168 §4.2: C3 and C4 of a two-front map, each over one side's routes (each side has its own
@@ -200,6 +351,12 @@ static func c8_ratio_pct(west: Array[int], east: Array[int]) -> int:
 ## grid.index, each dropping the candidates fewer than rift_gap steps from it (LT-201: the set the
 ## §3.1 dawn draw picks from).
 static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
+	return c9_rift_picks(m, field, p).size()
+
+
+## LT-230: the sites c9_rift_sites counts, in pick order (the map viewer draws them as the rift
+## candidate cells of a map that lists no rift_cells).
+static func c9_rift_picks(m: GenMap, field: RouteField, p: MapGenParams) -> Array[Vector2i]:
 	var lo := p.floor_cells * SimTime.UNITS_PER_CELL
 	var hi := (p.floor_cells + p.rift_spread) * SimTime.UNITS_PER_CELL
 	var picks: Array[Vector2i] = []
@@ -216,7 +373,7 @@ static func c9_rift_sites(m: GenMap, field: RouteField, p: MapGenParams) -> int:
 				break
 		if free:
 			picks.append(c)
-	return picks.size()
+	return picks
 
 
 ## The centre overlap (LT-168 §4.2, reported, not a rule): buildable cells within `r` of a cell of

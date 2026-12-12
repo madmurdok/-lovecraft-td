@@ -48,8 +48,29 @@ func plan_preview(wave: int) -> void:
 	if f == null:
 		return
 	_build_terrain()
+	if f.level > 0:
+		_preview = _level_plan(f.level)
+		return
 	_preview = FloodRules.compute(_config.map, _mask, _cap, _sources,
 		_barricades.water_extra_cost(), f.volume, _state.barricade_at)
+
+
+## LT-233 (LT-210 §4.1): a sea-level flood's plan. The passable cells below `level` (a standing
+## barricade counts DAM_LEVELS higher), filled from the sea sources beside them with no volume
+## limit; no water weight (water_extra is a volume idea), no pocket capacity.
+func _level_plan(level: int) -> FloodRules.Result:
+	var map := _config.map
+	var low := FloodRules.level_mask(map, _mask, level, _state.barricade_at,
+		FloodRules.DAM_LEVELS)
+	return FloodRules.compute(map, low, _cap, FloodRules.sources(map, low),
+		PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, _state.barricade_at)
+
+
+## LT-233: the sea level of the flood shown now: by day (`by_day`) the previewed wave's, by night
+## the current wave's; 0 with no flood or a volume flood.
+func shown_level(by_day: bool) -> int:
+	var f := _flood_of(_preview_wave) if by_day else _flood
+	return f.level if f != null else 0
 
 
 ## A copy of the cached preview's cells, take order; empty with none.
@@ -78,7 +99,7 @@ func on_wave_start() -> void:
 	_state.flood_bands = _preview.bands.duplicate()
 	_set_phase(SimEnums.FloodPhase.PENDING, 0)
 	var map := _config.map
-	_spawn_field = WalkField.over(map.grid, map.lighthouse, map.walk_mask(),
+	_spawn_field = WalkField.over_cells(map.grid, map.lighthouse_cells(), map.walk_mask(),
 		SimTime.UNITS_PER_CELL, _barricades.route_extra_cost())
 
 
@@ -157,6 +178,31 @@ func _spawn_peak() -> void:
 			var cell := pool[at]
 			pool.remove_at(at)
 			_spawn.spawn_on_cells(FloodRules.ENEMY, _spawn_field.route(cell))
+
+
+## LT-236: the floor (cells from L) a flood plan uses when the config sets none.
+static func default_floor_cells() -> int:
+	return FloodRules.DEFAULT_FLOOR_CELLS
+
+
+## LT-236: the sea-level floods the game plays with no barricade, for tools (via SimDriver): the
+## passable mask at `floor_cells`, then per level 1..TOP-1 the cells FloodRules fills from the
+## sea with no volume limit. Index i holds level i + 1; empty with no heights (TOP 0).
+static func sea_level_floods(map: MapDef, floor_cells: int) -> Array[Array]:
+	var out: Array[Array] = []
+	var top := map.max_height()
+	if top == 0:
+		return out
+	var base := WalkField.over_cells(map.grid, map.lighthouse_cells(), map.walk_mask(),
+		SimTime.UNITS_PER_CELL)
+	var mask := FloodRules.passable(map, base, floor_cells)
+	var cap := FloodRules.capacities(map, mask)
+	for level in range(1, top):
+		var low := FloodRules.level_mask(map, mask, level, {}, FloodRules.DAM_LEVELS)
+		var res := FloodRules.compute(map, low, cap, FloodRules.sources(map, low),
+			PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, {})
+		out.append(res.cells)
+	return out
 
 
 func _build_terrain() -> void:

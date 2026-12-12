@@ -96,7 +96,7 @@ func _v2(rows: Array, grid := "") -> MapDef:
 
 func _field_of(m: MapDef, start: Vector2i, id: String) -> FieldRouteProvider:
 	var starts: Array[Vector2i] = [start]
-	return FieldRouteProvider.new(m.grid, m.lighthouse, _mask(m), starts,
+	return FieldRouteProvider.new(m.grid, m.lighthouse_cells(), _mask(m), starts,
 		PackedStringArray([id]), U)
 
 

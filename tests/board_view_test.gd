@@ -372,8 +372,10 @@ func test_tower_lights_and_the_lighthouse_glow_sit_at_cell_centres_in_world() ->
 	var grid := _game.sim.state.map.grid
 	assert_vector(_game.lighting._tower_lights[t.id].position).is_equal(
 		grid.centre(c) * TILE)  # world: no origin, 40 px per cell
-	var lh := _game.sim.state.map.lighthouse
-	assert_vector(_game.lighting.glow.position).is_equal(grid.centre(lh) * TILE)
+	# LT-228: the glow sits on the middle of the lighthouse cells (the L cell's centre on a
+	# v1/v2 map; the shipped spit_01's 4-cell diamond since LT-236).
+	assert_vector(_game.lighting.glow.position).is_equal(
+		_game.sim.state.map.lighthouse_centre() * TILE)
 
 
 func test_relic_tokens_start_on_screen_coordinates() -> void:

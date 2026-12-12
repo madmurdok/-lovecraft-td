@@ -55,14 +55,21 @@ func own_map(root: Dictionary, rows: Array, extra := {}) -> void:
 
 ## `own_map` for the copy in `dir`, plus: a test map has one front, so the copy's waves lose
 ## the shipped `side` and `rift` keys (LT-198 T1). A test that wants a side writes it after.
+## A test map without `heights` has no sea levels, so the copy also loses the shipped
+## sea-level floods (LT-236: shipped floods name a `level` of the shipped v3 map); a test that
+## wants a flood writes its own.
 func own_map_in(dir: String, rows: Array, extra := {}) -> void:
 	edit(dir, "map.json", func(root: Dictionary) -> void: own_map(root, rows, extra))
+	var levelled := extra.has("heights")
 	if FileAccess.file_exists(dir.path_join("waves.json")):
 		edit(dir, "waves.json", func(root: Dictionary) -> void:
 			for w: Variant in root.get("waves", []):
 				if w is Dictionary:
 					w.erase("side")
-					w.erase("rift"))
+					w.erase("rift")
+					var f: Variant = w.get("flood")
+					if not levelled and f is Dictionary and f.has("level"):
+						w.erase("flood"))
 
 
 const ONE_FRONT_MAP := "res://tools/balance/maps/small_s1.map.json"

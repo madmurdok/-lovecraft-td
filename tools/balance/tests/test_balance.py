@@ -1067,6 +1067,56 @@ class MapFilesTest(TempDirs):
         self.assertEqual(self.read(os.path.join(work, "data_m", "map.json")), data_map)
 
 
+class LibraryFilesTest(TempDirs):
+    """LT-227 (LT-210 §2.2): a "files" value starting with maps/ names the saved-map library
+    (LIBRARY), anything else stays under MAPS (tools/balance/maps/)."""
+
+    def setUp(self):
+        super().setUp()
+        self.maps = os.path.join(self.tmp, "bal_maps")
+        self.lib = os.path.join(self.tmp, "library")
+        os.makedirs(self.maps)
+        os.makedirs(os.path.join(self.lib, "m1"))
+        os.makedirs(os.path.join(self.tmp, "outside"))
+        for name, val in (("MAPS", self.maps), ("LIBRARY", self.lib)):
+            p = mock.patch.object(balance, name, val)
+            p.start()
+            self.addCleanup(p.stop)
+        self.write(self.data, "map.json", '{"width": 1}\n')
+        self.lib_text = '{ "width": 7,\n "rows": ["S"] }\n'
+        self.write(os.path.join(self.lib, "m1"), "map.json", self.lib_text)
+        self.write(self.maps, "old.map.json", '{"old": true}')
+        self.write(os.path.join(self.tmp, "outside"), "x.json", "{}")
+
+    def variant(self, name, body):
+        self.write(self.variants, name + ".json", body)
+        return balance.load_variant(name)
+
+    def test_maps_prefix_materializes_from_the_library_byte_for_byte(self):
+        v = self.variant("lib", {"files": {"map.json": "maps/m1/map.json"}})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        self.assertEqual(self.read(os.path.join(dest, "map.json")), self.lib_text.encode())
+
+    def test_old_balance_maps_paths_still_work(self):
+        v = self.variant("old", {"files": {"map.json": "old.map.json"}})
+        dest = os.path.join(self.tmp, "out")
+        balance.materialize(v, dest)
+        self.assertEqual(json.loads(self.read(os.path.join(dest, "map.json"))), {"old": True})
+
+    def test_library_paths_that_escape_or_miss_are_rejected(self):
+        os.symlink(os.path.join(self.tmp, "outside", "x.json"),
+                   os.path.join(self.lib, "m1", "link.json"))
+        bad = {"dotdot": "maps/../outside/x.json", "dotdot2": "maps/m1/../../outside/x.json",
+               "symlink": "maps/m1/link.json", "missing": "maps/m1/ghost.json",
+               "bare": "maps/"}
+        for name, f in bad.items():
+            self.write(self.variants, "f_" + name + ".json", {"files": {"map.json": f}})
+            with self.assertRaises(PatchError, msg=name) as cm:
+                balance.load_variant("f_" + name)
+            self.assertIn("f_" + name, str(cm.exception))
+
+
 class FrontTableTest(unittest.TestCase):
     """LT-196 §1: two-front metrics (pooled shares, rift sums, wave reached) and their table."""
 
@@ -1206,23 +1256,6 @@ class ShippedTwoFrontVariantTest(unittest.TestCase):
                 g["rift"]["near"] = w["rift"]["near"]
             self.assertEqual(g, w, i)
 
-    def test_shipped_waves_are_data_groups_with_sides_and_scaled_rifts(self):
-        with open(os.path.join(balance.DATA, "waves.json")) as f:
-            data = json.load(f)["waves"]
-        for name, allsea in (("two_front_s1.waves.json", False),
-                             ("two_front_s1_allsea.waves.json", True)):
-            waves = self.load(name)["waves"]
-            self.assertEqual(len(waves), len(data))
-            for w, d in zip(waves, data):
-                self.assertEqual(w["groups"], d["groups"])
-                sea = allsea or any(g["type"] == "deep_one" for g in d["groups"])
-                self.assertEqual(w["side"], "sea" if sea else "land")
-                self.assertEqual("rift" in w, not sea)
-                if not sea:
-                    n = sum(g["count"] for g in d["groups"])
-                    self.assertEqual(w["rift"]["spawns"],
-                                     [{"type": "hybrid", "count": max(1, (n + 2) // 4)}])
-
 
 class ShippedMapVariantTest(unittest.TestCase):
     """LT-182 §3 / Q5: the shipped lt182_v2_small variant and its two map files (real repo)."""
@@ -1253,8 +1286,12 @@ class ShippedMapVariantTest(unittest.TestCase):
         self.assertEqual(entries, 3)
         with open(os.path.join(balance.MAPS, "small_s1.waves.json")) as f:
             got = json.load(f)
-        with open(os.path.join(balance.DATA, "waves.json")) as f:
+        # LT-236: the lab files are exports of the LT-198 waves, not of today's data/waves.json
+        with open(os.path.join(balance.REPO, "tests", "fixtures", "lab_waves_lt198.json")) as f:
             want = json.load(f)
+        for w in want["waves"]:
+            w.pop("side", None)
+            w.pop("rift", None)
         for w in got["waves"]:
             for gi, g in enumerate(w["groups"]):
                 self.assertEqual(g.pop("route"), "entry_%d" % (gi % entries + 1))

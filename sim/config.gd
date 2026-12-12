@@ -123,7 +123,9 @@ static func _sections() -> Array[Array]:
 ## that is null (missing or broken).
 static func _cross_checks() -> Array[Callable]:
 	# LT-179, LT-190, LT-192: appended last, so older errors keep their order
-	return [_check_drops, _check_routes, _check_flood, _check_sides, _check_rifts]
+	# LT-233: _check_flood_levels last for the same reason
+	return [_check_drops, _check_routes, _check_flood, _check_sides, _check_rifts,
+		_check_flood_levels]
 
 
 static func _parse_enemies(r: ConfigReader, root: Dictionary, c: GameConfig,
@@ -293,6 +295,28 @@ static func _check_flood(c: GameConfig) -> Array[String]:
 			r.error(ConfigReader.join(ConfigReader.index("waves", i), "flood"),
 				"enemy \"%s\" must not be flying (it walks a field route)"
 				% WavesConfig.Flood.ENEMY)
+	return r.errors
+
+
+## LT-233 (LT-210 §4.1) cross-file check of sea-level floods, reported in waves.json at
+## waves[i].flood.level: a `level` flood needs a v3 map with heights and 1 <= level <=
+## max_height() - 1. Skipped when waves.json or map.json failed. Returns the errors.
+static func _check_flood_levels(c: GameConfig) -> Array[String]:
+	var r := ConfigReader.new(WAVES_FILE)
+	if c.waves == null or c.map == null:
+		return r.errors
+	for i in c.waves.waves.size():
+		var f := c.waves.waves[i].flood
+		if f == null or f.level == 0:
+			continue
+		var path := ConfigReader.join(ConfigReader.join(ConfigReader.index("waves", i), "flood"),
+			"level")
+		if c.map.version < 3:
+			r.error(path, "a sea-level flood needs a v3 map with heights (map version %d)"
+				% c.map.version)
+		elif f.level > c.map.max_height() - 1:
+			r.error(path, "level %d out of range 1..%d (the map's max height %d minus 1)"
+				% [f.level, c.map.max_height() - 1, c.map.max_height()])
 	return r.errors
 
 

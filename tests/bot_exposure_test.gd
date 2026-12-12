@@ -33,9 +33,11 @@ const RIFLE := "rifleman"
 ## without the shipped `side` and `rift` (LT-198: TWO is a one-front map).
 func _two_route_waves() -> Dictionary:
 	var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/waves.json"))
+	w["waves"] = w["waves"].slice(10)  # LT-218: the old wave set (shipped waves 11-20)
 	for wave: Dictionary in w["waves"]:
 		wave.erase("side")
 		wave.erase("rift")
+		wave.erase("flood")  # LT-236: shipped floods are sea levels; TWO has no heights
 		var groups: Array = wave["groups"]
 		for gi in groups.size():
 			groups[gi]["route"] = "entry_%d" % (gi % 2 + 1)

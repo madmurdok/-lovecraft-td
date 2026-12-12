@@ -76,6 +76,9 @@ var last_air: Dictionary[int, bool] = {}  ## LT-163: ids in last_pos drawn as fl
 ## LT-84: what the overlay outlines; the Game hands its own model in before adding the board.
 var selection := SelectionModel.new()
 var map_layer: MapLayer  ## LT-41: the cached static map, drawn below everything else here
+## LT-238 (LT-210 §9.2): the map_art folder painted island tops are read from ("" = none); the
+## Game sets it before adding the board.
+var art_dir := ""
 ## LT-128 §1: the ground half of the board (board-plane px), the Board's first child, drawn
 ## behind it: MapLayer, PhantomLayer, the three GroundLayers and (the Game adds it) Lighting.
 var ground_root: Node2D
@@ -105,6 +108,7 @@ func _ready() -> void:
 	move_child(ground_root, 0)
 	map_layer = MapLayer.new()
 	map_layer.view = view
+	map_layer.art_dir = art_dir
 	map_layer.name = "MapLayer"
 	map_layer.show_behind_parent = true  # below the phantom and every ground layer
 	ground_root.add_child(map_layer)
@@ -275,6 +279,12 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 		if dep > best_depth:
 			best = b.cell
 			best_depth = dep
+	# LT-217 §5: the lighthouse's tower (pick box), at the depth of the building's centre
+	var lh := game.board_3d.lighthouse if game.board_3d != null else null
+	if lh != null and lh.visible and lh.is_built() and lh.screen_box(view.proj).has_point(p):
+		var centre := game.snapshot.map.lighthouse_centre()
+		if view.depth(centre) > best_depth:
+			best = game.snapshot.map.lighthouse
 	return best
 
 
@@ -383,10 +393,16 @@ func _draw() -> void:
 ## Nothing here depends on towers, enemies, sanity or day/night (lighting is the canvas's).
 ## LT-143: tiles, grid lines and the two insets are one triangle array (BoardView.CellTris):
 ## 3 draw calls (sea, tiles, glyph), not ~1680.
+## LT-238 (LT-210 §9.2): a painted island (IslandArt.paintings, fitting) draws its png over its
+## tiles, one more draw call each, so lights, fog, rings, plates, the flood and every other ground
+## mark still draw over it and the 3D tops show it through the BoardViewport texture.
 class MapLayer extends Node2D:
 	var map: MapDef
 	var view := BoardView.new()  ## the board's view once added (tiles from GridTopology.polygon)
 	var tris: BoardView.CellTris  ## LT-143: tiles, grid lines, start, lighthouse; set_map builds
+	var art_dir := ""  ## LT-238: the map_art folder ("" = no painted tops)
+	## LT-238: [ImageTexture, Rect2 board units] per fitting painting; set_map loads them
+	var paintings: Array[Array] = []
 
 	## Rebuilds the triangles and redraws only when `m` is a different map from the one drawn.
 	func set_map(m: MapDef) -> void:
@@ -396,7 +412,22 @@ class MapLayer extends Node2D:
 		view.grid = m.grid
 		view.look = CellLook.for_map(m)  # LT-160: null on square, so square tiles are unchanged
 		tris = build_tris()
+		paintings = load_paintings()
 		queue_redraw()
+
+	## LT-238: the fitting paintings of `map` in art_dir as [texture, bbox]; a png that does not
+	## load is skipped (with an error), so that island keeps its procedural look.
+	func load_paintings() -> Array[Array]:
+		var out: Array[Array] = []
+		for e in IslandArt.paintings(map, art_dir):
+			if not e["ok"]:
+				continue
+			var img := Image.load_from_file(e["png"])
+			if img == null or img.is_empty():
+				push_error("MapLayer: cannot load %s" % e["png"])
+				continue
+			out.append([ImageTexture.create_from_image(img), e["bbox"]])
+		return out
 
 	## Per cell its fill, then its 1 px grid line (LT-108 §3 site 1), then the start and
 	## lighthouse insets: the order the per-polygon draw used, so blending is unchanged.
@@ -420,7 +451,8 @@ class MapLayer extends Node2D:
 			starts = m.entries
 		for s in starts:
 			view.mesh_fill_cell(out, s, Board.COLOR_START, 4.0)
-		view.mesh_fill_cell(out, m.lighthouse, Board.COLOR_LIGHTHOUSE, 4.0)
+		for l in m.lighthouse_cells():  # LT-234: every cell of the building
+			view.mesh_fill_cell(out, l, Board.COLOR_LIGHTHOUSE, 4.0)
 		return out
 
 	## The tile colour of kind `k` on map `m`: water, land, path (v1) or channel (v2), rock.
@@ -471,3 +503,5 @@ class MapLayer extends Node2D:
 		draw_rect(sea, BoardPalette.COLOR_WATER)
 		if tris != null:
 			tris.draw(self)
+		for p: Array in paintings:
+			draw_texture_rect(p[0], view.ground_rect(p[1]), false)

@@ -11,6 +11,12 @@ extends BoardLayer
 ## sim's flood state at once), FLOOD_RISING resets both. RECEDED without PEAK and RISING
 ## without PEAK both work: the water itself always comes from the snapshot. Reads the sim;
 ## writes nothing.
+## LT-237 (LT-210 §4.3, §4.4): a level flood (snapshot.flood_level > 0) with a `water` sheet
+## (the b2 board's WaterSurface) draws no 2D fill: by day the sheet is the tide line (the
+## forecast cells at level x STEP, TIDE_COLOR), during the wave the water rises from 0 to
+## level x STEP with flood_progress (falls back with it) over the flood cells plus the open
+## sea, band-tinted; the peak pulse and the cut fade tint the sheet. A volume flood, or no
+## sheet, keeps the 2D fill.
 
 const FORECAST_COLOR := Color(0.45, 0.75, 1.0, 0.45)  ## the day's faint outline
 const FORECAST_WIDTH := 1.5  ## outline width (px)
@@ -21,6 +27,9 @@ const WATER_INSET := 1.0  ## water inset (px)
 const PEAK_PULSE_S := 0.8  ## how long the peak brightening lasts (s)
 const PEAK_LIGHTEN := 0.35  ## how much the peak pulse lightens the water at its start
 const CUT_FADE_S := 0.6  ## how long cut water (dawn before the fall ended) takes to fade (s)
+const TIDE_COLOR := Color(0.55, 0.80, 1.0, 0.30)  ## LT-237: the day's faint tide-line sheet
+
+var water: WaterSurface  ## LT-237: the b2 board's sea sheet (Game sets it); null: 2D fill only
 
 var _pulse_t := 0.0  ## seconds left of the peak pulse
 var _fade_t := 0.0  ## seconds left of the cut fade
@@ -30,6 +39,9 @@ var _fade_t := 0.0  ## seconds left of the cut fade
 var _held_cells: Array[Vector2i] = []
 var _held_bands := PackedInt64Array()
 var _held_shown := 0.0
+var _held_level := 0  ## LT-237: the held water's sea level (0: a volume flood)
+var _band_src := PackedInt64Array()  ## LT-237: the bands _band_colors was made from
+var _band_colors := PackedColorArray()
 
 
 ## FLOOD_RISING: a fresh flood (no pulse, no fade). FLOOD_PEAK: the peak pulse.
@@ -53,6 +65,11 @@ func on_event(ev: SimEvent) -> void:
 ## Ages the pulse and the fade by `delta` seconds and holds the water shown now (for a cut
 ## fade on a later frame). Board.tick_effects calls it once per frame.
 func tick(delta: float) -> void:
+	_tick_held(delta)
+	_sync_water()
+
+
+func _tick_held(delta: float) -> void:
 	_pulse_t = maxf(_pulse_t - delta, 0.0)
 	if _fade_t > 0.0:
 		_fade_t = maxf(_fade_t - delta, 0.0)
@@ -66,8 +83,62 @@ func tick(delta: float) -> void:
 		_held_cells = game.snapshot.flood_cells
 		_held_bands = game.snapshot.flood_bands
 		_held_shown = shown
+		_held_level = game.snapshot.flood_level
 	else:
 		_clear_held()
+
+
+## LT-237: whether the sheet draws a flood of sea level `level` (a level flood with a sheet).
+func sheet_draws(level: int) -> bool:
+	return level > 0 and water != null and is_instance_valid(water)
+
+
+## LT-237 (LT-210 §4.4): the water height (cells) of a sea level `level` at flood progress
+## `progress` (0..1): progress x level x STEP.
+static func water_height(level: int, progress: float) -> float:
+	return clampf(progress, 0.0, 1.0) * level * TerraceBuilder.STEP
+
+
+## LT-237: drives the sheet from the snapshot: the cut fade of held level water, the wave's
+## rising / falling water, the day's tide line, or nothing.
+func _sync_water() -> void:
+	if water == null or not is_instance_valid(water):
+		return
+	if not has_sim():
+		water.hide_sheet()
+		return
+	var s := game.snapshot
+	var lift := 1.0 + PEAK_LIGHTEN * (_pulse_t / PEAK_PULSE_S)
+	if _fade_t > 0.0:
+		if sheet_draws(_held_level) and not _held_cells.is_empty():
+			var p := _held_shown / _held_cells.size()
+			water.show_sheet(s.map, _held_cells, _colors_of(_held_bands),
+				water_height(_held_level, p), true,
+				Color(lift, lift, lift, _fade_t / CUT_FADE_S))
+		else:
+			water.hide_sheet()
+	elif water_shown() > 0.0 and sheet_draws(s.flood_level):
+		water.show_sheet(s.map, s.flood_cells, _colors_of(s.flood_bands),
+			water_height(s.flood_level, s.flood_progress), true, Color(lift, lift, lift, 1.0))
+	elif forecast_shows() and sheet_draws(s.flood_level):
+		water.show_sheet(s.map, s.flood_forecast, PackedColorArray([TIDE_COLOR]),
+			water_height(s.flood_level, 1.0), false)
+	else:
+		water.hide_sheet()
+
+
+## The band colours of `bands` (band_color per cell), cached while the bands are the same array.
+func _colors_of(bands: PackedInt64Array) -> PackedColorArray:
+	if bands == _band_src and not _band_colors.is_empty():
+		return _band_colors
+	var band_count := 0
+	for b in bands:
+		band_count = maxi(band_count, int(b) + 1)
+	_band_src = bands
+	_band_colors = PackedColorArray()
+	for b in bands:
+		_band_colors.append(band_color(int(b), band_count))
+	return _band_colors
 
 
 ## Whether the day's forecast outline shows now: it is day (BUILD) and the next wave floods.
@@ -105,8 +176,9 @@ func _draw() -> void:
 			view.outline_cell(self, c, FORECAST_COLOR, FORECAST_WIDTH, FORECAST_INSET)
 	var shown := water_shown()
 	if shown > 0.0:
-		_draw_water(game.snapshot.flood_cells, game.snapshot.flood_bands, shown, 1.0)
-	elif _fade_t > 0.0:
+		if not sheet_draws(game.snapshot.flood_level):  # LT-237: the sheet shows level water
+			_draw_water(game.snapshot.flood_cells, game.snapshot.flood_bands, shown, 1.0)
+	elif _fade_t > 0.0 and not sheet_draws(_held_level):
 		_draw_water(_held_cells, _held_bands, _held_shown, _fade_t / CUT_FADE_S)
 
 
@@ -131,3 +203,4 @@ func _clear_held() -> void:
 	_held_cells = []
 	_held_bands = PackedInt64Array()
 	_held_shown = 0.0
+	_held_level = 0

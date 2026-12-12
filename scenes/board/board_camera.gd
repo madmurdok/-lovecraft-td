@@ -189,6 +189,7 @@ func _refit() -> void:
 	var keep_t := p.target
 	var keep_d := p.distance
 	var top := view.top_h()  # LT-163: the raised edge too
+	top = maxf(top, _lighthouse_top())
 	p.fit(_fit_bounds(), visible_rect, top)
 	d_fit = p.distance
 	_fit_target = p.target
@@ -198,6 +199,12 @@ func _refit() -> void:
 		zoom_min = minf(1.0, d_fit / p.distance)
 	p.target = keep_t
 	p.distance = keep_d
+
+
+## LT-217: the lighthouse roof's height for the fit (BoardView.lighthouse_top: hex maps with
+## the building within 3 rows of the far edge, else 0). The clamp keeps the roof tip in V.
+func _lighthouse_top() -> float:
+	return view.lighthouse_top()
 
 
 ## b2: `t` clamped for V at distance `d` (the projection is restored).

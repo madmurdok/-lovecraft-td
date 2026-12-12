@@ -33,6 +33,8 @@ DATA = os.path.join(REPO, "data")
 VARIANTS = os.path.join(HERE, "variants")
 ## LT-182: whole data files a variant's "files" key copies over its data/ copy (map variants).
 MAPS = os.path.join(HERE, "maps")
+## LT-227: a "files" source may also be "maps/<name>/<file>" in the saved-map library.
+LIBRARY = os.path.join(REPO, "maps")
 BOT = "res://tools/bot_runs.gd"
 STRATEGIES_FILE = os.path.join(REPO, "tools", "bot", "strategies.json")
 ## Flags the runner sets itself; a variant may not pass them.
@@ -182,21 +184,30 @@ def load_variant(name):
             "flags": flags, "bot": bot, "files": files}
 
 
+def _files_src(f):
+    """LT-227: (root, path) a "files" value names: "maps/..." is the saved-map library
+    (<repo>/maps/), anything else is under tools/balance/maps/."""
+    if f.replace("\\", "/").startswith("maps/"):
+        return LIBRARY, os.path.join(LIBRARY, f[len("maps/"):])
+    return MAPS, os.path.join(MAPS, f)
+
+
 def _check_files(path, files):
-    """LT-182: a variant's "files" (data file name -> a JSON file under tools/balance/maps/):
+    """LT-182: a variant's "files" (data file name -> a JSON file under tools/balance/maps/ or maps/<name>/):
     the key must be a file in data/, the value a relative path that stays inside MAPS, exists
     and is valid JSON. Returns files; errors name the variant file."""
     if not isinstance(files, dict) or not all(
             isinstance(k, str) and isinstance(f, str) for k, f in files.items()):
         raise PatchError(f"{path}: 'files' must map a data file name to a path under "
                          f"tools/balance/maps/")
-    root = os.path.realpath(MAPS)
     for k, f in files.items():
         if not os.path.isfile(os.path.join(DATA, k)) or os.path.basename(k) != k:
             raise PatchError(f"{path}: files: no data file data/{k}")
         if os.path.isabs(f) or ".." in f.replace("\\", "/").split("/"):
             raise PatchError(f"{path}: files.{k}: {f} must be a path inside tools/balance/maps/")
-        src = os.path.realpath(os.path.join(MAPS, f))
+        base, joined = _files_src(f)
+        root = os.path.realpath(base)
+        src = os.path.realpath(joined)
         if os.path.commonpath([root, src]) != root:
             raise PatchError(f"{path}: files.{k}: {f} must be a path inside tools/balance/maps/")
         if not os.path.isfile(src):
@@ -217,7 +228,7 @@ def materialize(variant, dest):
         if f.endswith(".json"):
             shutil.copyfile(os.path.join(DATA, f), os.path.join(dest, f))
     for f, src in sorted(variant.get("files", {}).items()):
-        shutil.copyfile(os.path.join(MAPS, src), os.path.join(dest, f))
+        shutil.copyfile(_files_src(src)[1], os.path.join(dest, f))
     for f, p in variant["patch"].items():
         if not os.path.isfile(os.path.join(DATA, f)):
             raise PatchError(f"variant {variant['name']}: no data file data/{f}")

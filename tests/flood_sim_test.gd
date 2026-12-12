@@ -390,7 +390,9 @@ func test_run_without_a_flood_block_draws_and_emits_nothing() -> void:
 
 ## LT-184: the shipped data floods; the waves before the first flood have no flood block, and
 ## the first flooding wave rises, peaks and recedes on the ticks of its own block (read from
-## the loaded config), with its Deep Ones.
+## the loaded config), with its Deep Ones. LT-236: the shipped flood is a sea-level flood on
+## spit_01; the cells it floods are the dawn forecast (preview equals actual), never a
+## lighthouse or ROCK cell.
 func test_real_data_first_flood_wave_floods_as_configured() -> void:
 	var cfg := real_config()
 	var first := -1
@@ -410,6 +412,8 @@ func test_real_data_first_flood_wave_floods_as_configured() -> void:
 		assert_int(sim.debug_end_night()).is_equal(OK)
 		ev1.append_array(run(sim, 3))
 	assert_array(flood_events(ev1)).is_empty()
+	assert_int(fd.level).is_greater(0)
+	var forecast := sim.flood_preview()
 	assert_int(sim.call_wave()).is_equal(OK)
 	var w0 := sim.state.tick + 1  # a called wave's tick 0 is the next tick
 	var a := w0 + SimTime.ticks(fd.at_s)
@@ -422,11 +426,38 @@ func test_real_data_first_flood_wave_floods_as_configured() -> void:
 	assert_array(ticks_of(fl)).is_equal([a, p, f])
 	for e in fl:
 		assert_int(e.data["wave"]).is_equal(first + 1)
-	var risen: Array = fl[0].data["cells"]
-	assert_int(risen.size()).is_between(1, fd.volume)
+	var risen := cells_of(fl[0].data["cells"])
+	assert_int(risen.size()).is_greater(0)
+	assert_array(risen).contains_exactly_in_any_order(forecast)
+	var m := cfg.map
+	for c in risen:
+		assert_bool(m.lighthouse_cells().has(c)).override_failure_message(str(c)).is_false()
+		assert_int(m.kind_at(c)).override_failure_message(str(c)).is_not_equal(MapDef.Kind.ROCK)
 	assert_int(fl[1].data["deep_ones"]).is_equal(fd.deep_ones)
 	assert_bool(fl[2].data["cut"]).is_false()
 	var deep := spawned_of(ev, "deep_one")
 	assert_int(deep.size()).is_equal(fd.deep_ones)
 	for e in deep:
 		assert_int(e.tick).is_equal(p)
+
+
+## LT-236 (LT-210 §4.1): on the shipped map the shipped levels flood a nonempty set, and the
+## level-1 set lies inside the level-2 set (water only rises with the level); neither holds a
+## lighthouse cell. Same steps as a level flood with no barricades. The sizes 15 and 30 are
+## spit_01's own (maps/spit_01/report.txt, check_map; recomputed headless with FloodRules).
+func test_real_map_level_1_floods_a_subset_of_level_2() -> void:
+	var m := real_config().map
+	var mask := mask_of(m, FloodRules.DEFAULT_FLOOR_CELLS)
+	var sets := {}
+	for level in [1, 2]:
+		var low := FloodRules.level_mask(m, mask, level, {}, FloodRules.DAM_LEVELS)
+		var r := FloodRules.compute(m, low, FloodRules.capacities(m, low),
+			FloodRules.sources(m, low), PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, {})
+		sets[level] = cells_of(r.cells)
+		assert_int((sets[level] as Array).size()).override_failure_message("level %d" % level) \
+			.is_greater(0)
+		for c: Vector2i in sets[level]:
+			assert_bool(m.lighthouse_cells().has(c)).override_failure_message(str(c)).is_false()
+	assert_array(sets[2]).contains(sets[1])
+	assert_int((sets[1] as Array).size()).is_equal(15)
+	assert_int((sets[2] as Array).size()).is_equal(30)

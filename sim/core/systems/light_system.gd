@@ -14,6 +14,8 @@ var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
 var _economy: EconomySystem
+var _lh := Vector2.ZERO  ## LT-234: the beam origin, map.lighthouse_centre(), read on first use
+var _lh_read := false
 
 
 func _init(ctx: SimContext, economy: EconomySystem) -> void:
@@ -430,10 +432,14 @@ func is_lit(px: float, py: float) -> bool:
 	return beam_on() and _lit_now(_beam_dirs(), _config.economy.beam.half_width_ratio, px, py)
 
 
-## LT-26 §1.1 lit test against the lighthouse cell centre L, v = p - L: |v|² <= reach²,
+## LT-26 §1.1 lit test against the lighthouse centre L (LT-234: MapDef.lighthouse_centre(),
+## the cell centre on a 1-cell lighthouse), v = p - L: |v|² <= reach²,
 ## v·d > 0 and cross(v, d)² <= k² (v·d)² for some beam d. Overlaps do not stack.
 func _lit_by(dirs: Array, k: float, px: float, py: float) -> bool:
-	var lh := _config.map.grid.centre(_config.map.lighthouse)
+	if not _lh_read:
+		_lh = _config.map.lighthouse_centre()
+		_lh_read = true
+	var lh := _lh
 	var vx := px - lh.x
 	var vy := py - lh.y
 	var reach := _config.economy.beam.reach_cells

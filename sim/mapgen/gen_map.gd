@@ -36,6 +36,10 @@ var layout_error := ""
 var two_front := false
 var funnels: Array[Vector2i] = []
 var trunks: Array = []  ## of Array[Vector2i]
+## LT-228 (LT-210 §3): the ground level 0-9 per grid.index; empty = a map without heights
+## (every preset before `spit`). A map with levels is written as map v3 (to_map_dict) and
+## holds the 4-cell lighthouse diamond (LighthouseFootprint.of), `lighthouse` being its anchor.
+var levels := PackedByteArray()
 
 
 ## A `width` x `height` map of `kind`, all ISLAND; null for an unregistered kind.
@@ -55,7 +59,10 @@ static func blank(kind: String, w: int, h: int) -> GenMap:
 ## A fixture from text rows in the §2 legend (`~ # . ^ S L`), read like map.json. Null when
 ## the kind is unknown, the rows are ragged or empty, a character is not in the legend, or
 ## there is not exactly one L. Entries are the S cells in ascending index.
-static func from_rows(kind: String, rows: Array) -> GenMap:
+## LT-228: with `heights` (map v3 digit rows, same size) the map also gets `levels`, and its
+## L cells must be exactly 4 forming the lighthouse diamond (`lighthouse` = its anchor); null
+## when a heights row is ragged or holds a non-digit.
+static func from_rows(kind: String, rows: Array, heights: Array = []) -> GenMap:
 	if rows.is_empty() or not (rows[0] is String) or str(rows[0]).is_empty():
 		return null
 	var w := str(rows[0]).length()
@@ -65,7 +72,7 @@ static func from_rows(kind: String, rows: Array) -> GenMap:
 	var m := blank(kind, w, rows.size())
 	if m == null:
 		return null
-	var lights := 0
+	var lights: Array[Vector2i] = []
 	for c in m.grid.cells():
 		var t := m.grid.text_of(c)
 		var k := LEGEND.find(str(rows[t.y])[t.x])
@@ -76,9 +83,24 @@ static func from_rows(kind: String, rows: Array) -> GenMap:
 			m.entries.append(c)
 		elif k == Terrain.LIGHTHOUSE:
 			m.lighthouse = c
-			lights += 1
-	if lights != 1:
-		return null
+			lights.append(c)
+	if heights.is_empty():
+		if lights.size() != 1:
+			return null
+	else:
+		m.lighthouse = LighthouseFootprint.anchor(m.grid, lights)
+		if m.lighthouse == NO_CELL or heights.size() != rows.size():
+			return null
+		m.levels.resize(m.grid.cell_count())
+		for c in m.grid.cells():
+			var t := m.grid.text_of(c)
+			var row: Variant = heights[t.y]
+			if not (row is String) or str(row).length() != w:
+				return null
+			var d := "0123456789".find(str(row)[t.x])
+			if d < 0:
+				return null
+			m.levels[m.grid.index(c)] = d
 	m.entries_drawn = m.entries.size()
 	return m
 
@@ -95,6 +117,45 @@ func set_kind(cell: Vector2i, k: int) -> void:
 func is_walkable(cell: Vector2i) -> bool:
 	var k := kind_at(cell)
 	return k == Terrain.CHANNEL or k == Terrain.ENTRY or k == Terrain.LIGHTHOUSE
+
+
+## LT-229 (LT-210 §5.3): the cells a route ends at: the 4 footprint L cells of a map with
+## levels (LighthouseFootprint.of), the one `lighthouse` cell otherwise.
+func lighthouse_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if levels.is_empty():
+		out.append(lighthouse)
+	else:
+		out.assign(LighthouseFootprint.of(grid, lighthouse)["lighthouse"])
+	return out
+
+
+## LT-228: the ground level of `cell`, 0 on a map without levels.
+func level_at(cell: Vector2i) -> int:
+	return 0 if levels.is_empty() else levels[grid.index(cell)]
+
+
+## LT-228: the highest ground level (TOP), 0 on a map without levels.
+func top_level() -> int:
+	var top := 0
+	for h in levels:
+		top = maxi(top, h)
+	return top
+
+
+## LT-228: the levels as map v3 `heights` text, one digit string per text row; empty without
+## levels.
+func height_rows() -> PackedStringArray:
+	var out := PackedStringArray()
+	if levels.is_empty():
+		return out
+	var line := ""
+	for c in grid.cells():
+		line += str(levels[grid.index(c)])
+		if grid.text_of(c).x == width - 1:
+			out.append(line)
+			line = ""
+	return out
 
 
 ## A tower may stand on it: ISLAND only.
@@ -117,11 +178,26 @@ func rows() -> PackedStringArray:
 ## The map.json shape (`version` 2, `width`, `height`, `grid`, `rows`) LT-109's MapDef v2
 ## parses. A two-front map adds "two_front": true (LT-168 §2.1); a one-front map has no such
 ## key. LT-190: carries "version": 2, so a generated map loads as MapDef as is.
+## LT-228 (LT-210 §2.3): a map with levels is written as `"version": 3` with `heights` and the
+## `footprint` around `lighthouse` (LighthouseFootprint.of, text coords); no `rift_cells` (the
+## generator places none: the band rule applies).
 func to_map_dict() -> Dictionary:
 	var out := {"version": 2, "width": width, "height": height, "grid": grid.kind(),
 		"rows": Array(rows())}
 	if two_front:
 		out["two_front"] = true
+	if not levels.is_empty():
+		out["version"] = 3
+		out["heights"] = Array(height_rows())
+		var fp := LighthouseFootprint.of(grid, lighthouse)
+		var written := {}
+		for key in LighthouseFootprint.KEYS:
+			var cells: Array = []
+			for c: Vector2i in fp[key]:
+				var t := grid.text_of(c)
+				cells.append([t.x, t.y])
+			written[key] = cells
+		out["footprint"] = written
 	return out
 
 
@@ -154,9 +230,14 @@ func pocket_cells() -> Array[Vector2i]:
 
 ## The text the digest hashes: kind, size, rows, entries and pocket cells as text coords in
 ## ascending grid.index. The seed is not part of it (it names the map, not how it was found).
+## LT-228: a map with levels appends "|H:" and its height rows, so a map without them (every
+## older preset) keeps its digest.
 func canonical() -> String:
-	return "mapv2|%s|%dx%d|%s|E:%s|P:%s" % [grid.kind(), width, height, "\n".join(rows()),
+	var text := "mapv2|%s|%dx%d|%s|E:%s|P:%s" % [grid.kind(), width, height, "\n".join(rows()),
 		_coords(entries), _coords(pocket_cells())]
+	if not levels.is_empty():
+		text += "|H:%s" % "\n".join(height_rows())
+	return text
 
 
 ## sha256 of canonical(), hex.

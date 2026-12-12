@@ -61,9 +61,10 @@ func map_of(rows: Array, version := 2) -> MapDef:
 	return m
 
 
-## The barricade base field of `map` (no weight), the one FloodRules.passable reads.
+## The barricade base field of `map` (no weight), the one FloodRules.passable reads: from
+## every lighthouse cell (LT-234; the single anchor on a v1/v2 map).
 func base_of(map: MapDef) -> WalkField:
-	return WalkField.over(map.grid, map.lighthouse, map.walk_mask(), U)
+	return WalkField.over_cells(map.grid, map.lighthouse_cells(), map.walk_mask(), U)
 
 
 func mask_of(map: MapDef, floor_cells: int) -> PackedByteArray:

@@ -23,7 +23,8 @@ func _init(ctx: SimContext, economy: EconomySystem) -> void:
 	_config = ctx.config
 	_economy = economy
 	var map := _config.map
-	_base = WalkField.over(map.grid, map.lighthouse, map.walk_mask(), SimTime.UNITS_PER_CELL)
+	_base = WalkField.over_cells(map.grid, map.lighthouse_cells(), map.walk_mask(),
+		SimTime.UNITS_PER_CELL)
 
 
 func barricades_on() -> bool:
@@ -269,7 +270,7 @@ func _is_channel(cell: Vector2i) -> bool:
 	var map := _config.map
 	if map.kind_at(cell) != MapDef.Kind.PATH:
 		return false
-	if cell == map.lighthouse or cell == map.spawn or map.entries.has(cell):
+	if map.lighthouse_cells().has(cell) or cell == map.spawn or map.entries.has(cell):
 		return false
 	return _base.reaches(cell)
 

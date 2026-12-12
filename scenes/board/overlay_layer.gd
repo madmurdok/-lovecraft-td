@@ -6,16 +6,16 @@ extends BoardLayer
 ## Reads `board.selection` (SelectionModel, owned by the
 ## Game; the panels write it) and the sim; writes nothing.
 ## LT-128 §1: the outline and the rings lie on the ground (draw_ground, the GroundOverlay,
-## under the figures); the ghost letter and the lighthouse "L" (moved here from MapLayer)
-## are upright and stay in _draw, on top of the figures.
+## under the figures); the ghost letter (LT-217: the lighthouse "L" is dropped,
+## Lighthouse3D shows it) is upright and stays in _draw, on top of the figures.
 
 const COLOR_SELECT := Color(1, 1, 1, 0.8)
 const GHOST_GLYPH_ALPHA := 0.55  ## LT-61 §7: the selection's ghost letter
 const DEAD_ZONE_DASH := 5.0  ## px per dash of the selected tower's dead-zone ring
 
 
-## Upright: the ghost letter of the hovered build-list tower and the lighthouse "L", both at
-## a tile's centre as seen (view.cell_centre).
+## Upright: the ghost letter of the hovered build-list tower, at a tile's centre as seen
+## (view.cell_centre). LT-217: the lighthouse "L" is gone, Lighthouse3D marks the building.
 func _draw() -> void:
 	if not has_sim():
 		return
@@ -29,8 +29,6 @@ func _draw() -> void:
 			view.cell_centre(sel.cell) + EntityLayer.GLYPH_OFFSET * k, sel.glyph,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, EntityLayer.figure_font_size(16, k),
 			Color(COLOR_SELECT, GHOST_GLYPH_ALPHA))
-	draw_string(ThemeDB.fallback_font, view.cell_centre(m.lighthouse) + Vector2(-7, 8), "L",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
 
 
 ## LT-128 §1: the ground half on `ci` (the GroundOverlay): the shown monster's foot ring, the

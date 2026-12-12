@@ -11,6 +11,14 @@ extends Node2D
 ## LT-188 (LT-168 §4.2): two_front shows 6 seeds (2 x 3) per page; each side's channel network is
 ## tinted (west warm, east cool) and its routes drawn in that side's palette; drowned islands
 ## (LT-168 §1.3, sunk to SEA) are a lighter teal sea.
+## LT-230 (LT-210 §2.7): --map <folder or map.json> reviews saved / candidate maps instead of
+## generating: a folder holding map.json is one map, any other folder pages through its
+## sub-folders that hold one. Each map is one sheet (MapSheet): cells, heights, flood levels,
+## footprint, routes, check results, beside the check_map report and the provenance (meta.json).
+##   godot --path . res://tools/proto/map_viewer.tscn -- --mute --map <dir> [--png <out.png>]
+## Keys: N / P next / previous map, 1-9 one flood level, 0 every level; hover a cell for its
+## coordinates and level. --png writes each sheet (several maps: <out>_<folder>.png) and quits;
+## it renders offscreen in a SubViewport but needs a renderer, so not --headless.
 
 const SCREEN := Vector2i(1900, 1050)
 ## One-front pages: 5 x 4 seeds; two-front pages (57 columns wide): 2 x 3.
@@ -40,6 +48,7 @@ const SIDE_ROUTE_COLOURS := {
 	1: [Color.DEEP_SKY_BLUE, Color.SPRING_GREEN, Color.MEDIUM_PURPLE, Color.AQUAMARINE],
 }
 const DROWNED_COLOUR := Color(0.16, 0.38, 0.44)  ## LT-188: islands step 11 sank, lighter than SEA
+const MapSheet := preload("res://tools/proto/map_sheet.gd")
 
 var _params: MapGenParams
 var _preset := "large"
@@ -49,6 +58,11 @@ var _results: Array[MapGenerator.GenResult] = []
 var _drowned: Array[PackedByteArray] = []  ## per result, by grid.index (empty: none / one-front)
 var _grid := GRID_ONE_FRONT  ## seeds per page, columns x rows
 var _tile_size := Vector2(380.0, 255.0)
+## LT-230 --map mode: the map folders, the one shown, its sheet and the node that draws it.
+var _map_dirs := PackedStringArray()
+var _map_index := 0
+var _sheet: MapSheet = null
+var _canvas: Node2D = null
 
 
 func _per_page() -> int:
@@ -58,6 +72,10 @@ func _per_page() -> int:
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	DebugArgs.apply_mute(args)
+	var map_arg := _opt(args, "--map", "")
+	if map_arg != "":
+		_ready_map(map_arg, _opt(args, "--png", ""))
+		return
 	_preset = _opt(args, "--preset", "large")
 	match _preset:
 		"large":
@@ -102,9 +120,87 @@ func _screenshot_and_quit(path: String) -> void:
 	get_tree().quit(0 if err == OK else 1)
 
 
+## LT-230: --map mode. Paging and the window, or (png != "") every sheet to a file, then quit.
+func _ready_map(path: String, png: String) -> void:
+	_map_dirs = MapSheet.map_dirs(path)
+	if _map_dirs.is_empty():
+		printerr("--map: no map.json in %s or its sub-folders" % path)
+		get_tree().quit(2)
+		return
+	_canvas = Node2D.new()
+	_canvas.draw.connect(_draw_sheet)
+	if png == "":
+		var w := get_window()
+		w.content_scale_size = MapSheet.SIZE
+		w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		w.size = Vector2i(1600, 900)
+		add_child(_canvas)
+		_show_map(0)
+		return
+	if DisplayServer.get_name() == "headless":
+		printerr("--png needs a renderer: run without --headless (with -- --mute)")
+		get_tree().quit(2)
+		return
+	get_window().size = Vector2i(320, 180)
+	var vp := SubViewport.new()
+	vp.size = MapSheet.SIZE
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	vp.add_child(_canvas)
+	_write_pngs(vp, png)
+
+
+func _write_pngs(vp: SubViewport, png: String) -> void:
+	var failed := 0
+	for i in _map_dirs.size():
+		_show_map(i)
+		# force_draw, not frame_post_draw: an occluded window may not draw for minutes (macOS)
+		await get_tree().process_frame
+		for f in 2:
+			RenderingServer.force_draw(false)
+		var out := png
+		if _map_dirs.size() > 1:
+			out = "%s_%s.png" % [png.trim_suffix(".png"), _map_dirs[i].get_file()]
+		var err := vp.get_texture().get_image().save_png(out)
+		if err != OK:
+			printerr("cannot save ", out, ": ", err)
+			failed += 1
+		else:
+			print("map_viewer: %s -> %s (%s)" % [_map_dirs[i], out, "PASS" if _sheet.a["ok"] else "FAIL"])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func _show_map(i: int) -> void:
+	_map_index = clampi(i, 0, _map_dirs.size() - 1)
+	var level := _sheet.level_sel if _sheet != null else 0
+	_sheet = MapSheet.new()
+	_sheet.load_dir(_map_dirs[_map_index])
+	_sheet.level_sel = level if level < _sheet.flood.size() + 1 else 0
+	get_window().title = "LT-230 map viewer: %s" % _map_dirs[_map_index]
+	_canvas.queue_redraw()
+
+
+func _draw_sheet() -> void:
+	_sheet.draw(_canvas, KIND_COLOUR, "map %d/%d  %s  |  N/P: map, 1-9: one flood level, 0: all, hover: cell" % [
+		_map_index + 1, _map_dirs.size(), _map_dirs[_map_index]])
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _sheet == null or not event is InputEventMouseMotion:
+		return
+	var c := _sheet.cell_at(_canvas.get_local_mouse_position())
+	if c != _sheet.hover:
+		_sheet.hover = c
+		_canvas.queue_redraw()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo:
+		return
+	if _sheet != null:
+		_map_key(k.keycode)
 		return
 	match k.keycode:
 		KEY_H:
@@ -116,6 +212,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_first = maxi(1, _first - _per_page())
 			_load_page()
 	queue_redraw()
+
+
+func _map_key(key: Key) -> void:
+	match key:
+		KEY_N:
+			_show_map((_map_index + 1) % _map_dirs.size())
+		KEY_P:
+			_show_map((_map_index - 1 + _map_dirs.size()) % _map_dirs.size())
+		_:
+			if key >= KEY_0 and key <= KEY_9 and key - KEY_0 <= _sheet.flood.size():
+				_sheet.level_sel = key - KEY_0
+				_canvas.queue_redraw()
 
 
 func _load_page() -> void:
@@ -147,6 +255,8 @@ func _drowned_cells(s: int, res: MapGenerator.GenResult) -> PackedByteArray:
 
 
 func _draw() -> void:
+	if _canvas != null:
+		return  # --map mode: the canvas draws the sheet
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(Vector2.ZERO, Vector2(SCREEN)), Color(0.08, 0.08, 0.09))
 	for i in _results.size():

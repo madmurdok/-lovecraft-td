@@ -9,6 +9,8 @@ extends Node3D
 ## LT-162 (LT-149 §3 D5, H3): on a map with raised cells (hex or square), BoardTerrace
 ## (TerraceBuilder's mesh, the same texture) is drawn instead of BoardPlane, never both, so the
 ## draw calls stay the plane's. A map with nothing raised keeps BoardPlane.
+## LT-237 (LT-210 §4.4): WaterSurface, the level flood's sea sheet (FloodLayer drives it);
+## hidden unless a level flood shows, then one more draw call.
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -28,6 +30,8 @@ var board_terrace: MeshInstance3D  ## LT-162: shown instead of board_plane when 
 var map_source := Callable()
 var terrace_tris := 0  ## triangles in board_terrace's mesh (0 while BoardPlane is shown)
 var sea_plane: MeshInstance3D
+var lighthouse: Lighthouse3D  ## LT-217: the lighthouse building; built per map (hex grids only)
+var water: WaterSurface  ## LT-237: the level flood's sea sheet (tide line by day, water by night)
 var sea_material: StandardMaterial3D  ## Lighting sets its colour (COLOR_WATER * ambient)
 var camera: Camera3D
 var _bounds := Rect2()  ## the map bounds (cells) the planes and the viewport were sized for
@@ -110,6 +114,14 @@ func _ready() -> void:
 	sea_plane.material_override = sea_material
 	add_child(sea_plane)
 
+	lighthouse = Lighthouse3D.new()
+	lighthouse.name = "Lighthouse"
+	lighthouse.visible = false
+	add_child(lighthouse)
+
+	water = WaterSurface.new()
+	add_child(water)
+
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -139,6 +151,7 @@ func _sync_terrace() -> void:
 	_map = m
 	_look = view.look
 	_build_terrace()
+	_build_lighthouse()
 
 
 ## Shows BoardTerrace with a fresh mesh when the current map has a raised cell, else BoardPlane.
@@ -156,6 +169,15 @@ func _build_terrace() -> void:
 		board_terrace.mesh = null
 	board_terrace.visible = raised
 	board_plane.visible = not raised
+
+
+## LT-217: places the lighthouse building on the map's lighthouse centre (hex grids only: the
+## plinth is a union of hexes; a square map keeps no building).
+func _build_lighthouse() -> void:
+	var ok := _map != null and _map.grid.kind() == "hex"
+	lighthouse.visible = ok
+	if ok:
+		lighthouse.build(_map.grid, _map.lighthouse_cells(), _map.lighthouse_centre())
 
 
 ## Whether `_look` is the look of `_map`: its own on hex, none on square (CellLook.for_map).

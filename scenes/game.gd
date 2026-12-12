@@ -37,6 +37,9 @@ var sandbox: bool:
 
 var board: Board
 var board_3d: Board3D  ## LT-128: the ground in 3D (b2, the only view since LT-203)
+## LT-238 (LT-210 §2.2, §9.2): the played map's map_art folder (painted island tops); Main sets
+## it from the config dir before adding the game.
+var art_dir := ConfigLoader.DEFAULT_DIR.path_join("map_art")
 ## LT-84: the board overlay's selection; the panels write it, the board redraws on change.
 var selection := SelectionModel.new()
 var lighting: Lighting  ## LT-8: darkness, beam, tower lights, sea fog (visual only)
@@ -96,6 +99,7 @@ func _ready() -> void:
 	board.name = "Board"
 	board.game = self
 	board.selection = selection
+	board.art_dir = art_dir
 	add_child(board)
 	board.cell_clicked.connect(_on_cell_clicked)
 	board.outside_clicked.connect(close_panels)
@@ -194,6 +198,7 @@ func _add_board_3d() -> void:
 	board_3d.map_source = func() -> MapDef: return snapshot.map if snapshot != null else null
 	add_child(board_3d)
 	move_child(board_3d, board.get_index())
+	board.flood_layer.water = board_3d.water  # LT-237: level floods draw on the 3D sheet
 
 
 func _process(delta: float) -> void:
@@ -336,7 +341,7 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 	close_panels()
 	if snapshot.outcome != SimEnums.Outcome.NONE:
 		return
-	if cell == snapshot.map.lighthouse:
+	if snapshot.map.lighthouse_cells().has(cell):  # LT-234: any cell of the building
 		lighthouse_panel.open()
 	elif snapshot.tower_at(cell) != null:
 		tower_panel.open_for(snapshot.tower_at(cell).id)

@@ -98,7 +98,7 @@ static func ambient(p_night: float) -> Color:
 func _ready() -> void:
 	var m := game.snapshot.map
 	var view := game.board.view
-	var lh_center := view.ground(m.grid.centre(m.lighthouse))
+	var lh_center := view.ground(m.lighthouse_centre())  # LT-234 / LT-217 §6: one origin
 
 	fog = SeaFog.new()
 	fog.name = "SeaFog"
@@ -182,6 +182,7 @@ func _apply_night() -> void:
 	figure_darkness.color = amb  # LT-128 §3.2: the upright figures' ambient
 	# LT-128 §1: the sea past the board, as the darkened water
 	game.board_3d.sea_material.albedo_color = BoardPalette.COLOR_WATER * amb
+	game.board_3d.water.ambient = amb  # LT-237: the level flood's sheet, darkened alike
 	for b: PointLight2D in beams:
 		b.energy = BEAM_ENERGY * night
 		b.visible = night > 0.0
@@ -191,6 +192,19 @@ func _apply_night() -> void:
 		l.energy = LightLook.TOWER_LIGHT_ENERGY * night
 		l.visible = night > 0.0
 	fog.modulate.a = lerpf(FOG_DAY_ALPHA, 1.0, night)
+	_apply_building(amb)
+
+
+## LT-217 §6: the lighthouse building follows the lights: ambient, night, and the flare's light
+## at the centre (the disc's bright core is 1 there). No flare burning is black.
+func _apply_building(amb: Color) -> void:
+	var lh := game.board_3d.lighthouse
+	if not lh.is_built():
+		return
+	var flare := Color.BLACK
+	if flare_light != null and flare_light.visible:
+		flare = flare_light.color * flare_light.energy
+	lh.apply_light(night, amb, flare)
 
 
 ## LT-30 §3.2: the beams follow the sim. Count from beam_count() (a lighthouse upgrade adds
@@ -200,8 +214,7 @@ func _apply_night() -> void:
 func _sync_beams() -> void:
 	var reader := game.reader
 	var view := game.board.view
-	var lh_center := view.ground(game.snapshot.map.grid.centre(
-		game.snapshot.map.lighthouse))
+	var lh_center := view.ground(game.snapshot.map.lighthouse_centre())  # LT-234
 	var cfg := reader.config.economy
 	var tex := _beam_texture(atan(cfg.beam.half_width_ratio))
 	var tex_scale := view.cells_to_px(cfg.beam.reach_cells * 2.0) / LightLook.BEAM_TEX_SIZE
@@ -221,6 +234,13 @@ func _sync_beams() -> void:
 		beams[i].texture_scale = tex_scale
 		if i < dirs.size():
 			beams[i].rotation = dirs[i].angle()
+	var lh := game.board_3d.lighthouse
+	if lh.is_built():  # LT-217 §6: a lens bar and a light beam (S26) per beam, turned with it
+		lh.set_beam_size(cfg.beam.half_width_ratio, cfg.beam.reach_cells)
+		var angles := PackedFloat32Array()
+		for b: PointLight2D in beams:
+			angles.append(b.rotation)
+		lh.set_beam_angles(angles)
 
 
 ## LT-69: the flare light's disc has a radius of flare_cover_cells() (the whole board inside
@@ -235,9 +255,9 @@ func _sync_flare() -> void:
 
 
 ## LT-69: the flare disc's radius in cells: the farthest board corner from the lighthouse
-## cell centre, divided by LightLook.FLARE_CORE so the whole board lies in the bright core.
+## centre (LT-234: MapDef.lighthouse_centre()), divided by LightLook.FLARE_CORE so the whole board lies in the bright core.
 static func flare_cover_cells(m: MapDef) -> float:
-	var c := m.grid.centre(m.lighthouse)
+	var c := m.lighthouse_centre()
 	var far := 0.0
 	var b := m.grid.bounds()
 	for corner: Vector2 in [b.position, Vector2(b.end.x, b.position.y),

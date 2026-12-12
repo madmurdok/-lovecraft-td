@@ -80,18 +80,21 @@ class Wave:
 
 
 ## LT-179 (LT-18 §6): a wave's flood. `volume` cells of capacity flood from the sea along the
-## channels (FloodRules); at the peak `deep_ones` single Deep Ones (no pack roll) enter on the
-## flooded cells. Rise starts `at_s` s after wave tick 0, lasts `rise_s`; the water falls for
+## channels (FloodRules); LT-233 (LT-210 §4.1): or a sea `level` instead, every passage below
+## it that the sea reaches floods (exactly one of the two; `level` needs a v3 map with heights,
+## range-checked against the map in GameConfig._check_flood_levels). At the peak `deep_ones`
+## single Deep Ones (no pack roll) enter on the flooded cells. Rise starts `at_s` s after wave tick 0, lasts `rise_s`; the water falls for
 ## `fall_s`. `falloff` spreads the Deep Ones over the water bands (FloodRules.split).
 ## FALLOFFS / ENEMY live here, not in FloodRules: defs may not name sim/rules (G17).
 class Flood:
 	extends RefCounted
 
-	const FLOOD_FIELDS := ["volume", "deep_ones", "at_s", "rise_s", "fall_s", "falloff"]
+	const FLOOD_FIELDS := ["volume", "level", "deep_ones", "at_s", "rise_s", "fall_s", "falloff"]
 	const FALLOFFS: PackedStringArray = ["linear", "front"]
 	const ENEMY := "deep_one"  ## the enemy id every flood spawns
 
-	var volume: int  ## >= 1, cells of capacity
+	var volume: int  ## >= 1, cells of capacity; 0 on a level flood
+	var level := 0  ## LT-233: >= 1, the sea level; 0 on a volume flood
 	var deep_ones: int  ## >= 0, single Deep Ones at the peak
 	var at_s := 0.0  ## >= 0, rise start after wave tick 0
 	var rise_s := 3.0  ## >= 0
@@ -104,7 +107,12 @@ class Flood:
 		var f := Flood.new()
 		if enemy_ids != null and not enemy_ids.has(ENEMY):
 			r.error(path, "needs enemy \"%s\"" % ENEMY)
-		f.volume = r.req_int(obj, "volume", path, 1)
+		if obj.has("level") and obj.has("volume"):
+			r.error(path, "give \"volume\" or \"level\", not both")
+		elif obj.has("level"):
+			f.level = r.as_int(obj["level"], ConfigReader.join(path, "level"), 1)
+		else:
+			f.volume = r.req_int(obj, "volume", path, 1)
 		f.deep_ones = r.req_int(obj, "deep_ones", path, 0)
 		f.at_s = r.opt_number(obj, "at_s", path, 0.0, 0.0)
 		f.rise_s = r.opt_number(obj, "rise_s", path, 3.0, 0.0)
