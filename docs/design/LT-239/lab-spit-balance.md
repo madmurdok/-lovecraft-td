@@ -38,3 +38,8 @@ Notes on columns. HP left is the pooled mean over runs (lost runs count 0), so i
 - **Gold: keep 1000.** Target is A1 near A0. The gap is 0.6 waves, and the A3 arm (the only gold step that could close it) reaches 16.8, no closer. Bisecting gold between 1000 and 2000 cannot reach 17.3, so no bisect was run (the §8 bisect rule assumes gold moves the result; here it does not). If the owner wants A1 nearer A0, the lever is not gold.
 - **Flood levels: keep 1 / 1 / 2** (waves 8 / 13 / 15). Levels 1 and 3 on wave 15 change nothing; the shipped values are as good as any.
 - **Open point for the owner:** all bots lose by wave 18 on both maps, so "A1 near A0" is met in the sense that both are hard; the real balance question (the 15-17 wall, `light` and `demolition` being the only strategies to win) is separate from LT-239. Rerun at 20 seeds if a decision hangs on the 0.6 gap.
+
+## Owner decision (2026-12-12)
+
+- Numbers: "Оставить 1000 и 1/1/2 (Recommended)". Gold stays 1000; level floods stay 1/1/2 on waves 8/13/15.
+- Dam-off arm (A6): "Задачей в бэклог (Recommended)". It needs a dam switch and the bot's barricade policy; tracked as a backlog task.
