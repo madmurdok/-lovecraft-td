@@ -5,8 +5,9 @@ extends RefCounted
 ## tinted in game). Keys: a tower id of data/towers.json (or `<id>-l3a` / `<id>-l3b` for a
 ## level-3 branch, owner decision "30: плюс ветки 3-го уровня"), "barricade", "post_man",
 ## "post_lantern". A key without a sprite.json has no card: EntityLayer then draws today's
-## marker (the fallback), so code ships before the art. PNGs are read raw (as LT-238's map
-## art), mipmapped once and cached per key.
+## marker (the fallback), so code ships before the art. PNGs load through their import
+## (lossless texture; an export ships only the import, never the raw file), are mipmapped once
+## and cached per key.
 
 const DIR := "res://assets/buildings"
 const PX_PER_CELL := 160  ## the contract's scale: art pixels per cell (one hex, flat to flat)
@@ -186,13 +187,29 @@ static func _vec(v: Array) -> Vector2:
 	return Vector2(float(v[0]), float(v[1]))
 
 
+## LT-213/S13: the image of the PNG at `path`, or null. An imported PNG loads through
+## ResourceLoader (the import is lossless, so get_image() gives the art pixels): an exported
+## build has only `<png>.import` + the .ctex, not the raw file. A PNG without an import (added
+## while no editor ran) falls back to its raw bytes, which only works outside an export.
 static func _image(path: String) -> Image:
-	if not FileAccess.file_exists(path):
+	var img: Image = null
+	if ResourceLoader.exists(path, "Texture2D"):
+		var tex := ResourceLoader.load(path, "Texture2D", ResourceLoader.CACHE_MODE_IGNORE) \
+				as Texture2D
+		if tex != null:
+			img = tex.get_image()
+			if img != null:
+				img = img.duplicate() as Image  # mipmaps are added in place: not the texture's own
+	elif FileAccess.file_exists(path):
+		img = Image.new()
+		if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
+			return null
+	if img == null or img.is_empty():
 		return null
-	# the raw bytes (as LT-238's map art; export_presets includes them): no import resource
-	var img := Image.new()
-	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK or img.is_empty():
+	if img.is_compressed() and img.decompress() != OK:
 		return null
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
 	return img
 
 
