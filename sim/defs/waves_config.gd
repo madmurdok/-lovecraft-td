@@ -2,9 +2,13 @@ class_name WavesConfig
 extends RefCounted
 ## waves.json (GDD §8): build phase timer and the ordered wave list.
 
-const FIELDS := ["build_phase_seconds", "waves"]
+const FIELDS := ["build_phase_seconds", "waves", "town_walk_cells"]
 
 var build_phase_seconds: float  ## > 0
+## LT-244 (§4.1): optional, >= 0: the street cells a land enemy walks through Innsmouth before it
+## enters a town route (TownRules.walk_cells); -1 = absent (TownRules.DEPTH on a town map). 0
+## turns the walk off (the lab's control arm). Ignored on maps without a town.
+var town_walk_cells := -1
 var waves: Array[Wave] = []
 
 
@@ -14,6 +18,8 @@ static func parse(r: ConfigReader, root: Dictionary, enemy_ids: Variant) -> Wave
 	r.check_keys(root, FIELDS, "")
 	var c := WavesConfig.new()
 	c.build_phase_seconds = r.req_number(root, "build_phase_seconds", "", 0.0, INF, true)
+	if root.has("town_walk_cells"):
+		c.town_walk_cells = r.as_int(root["town_walk_cells"], "town_walk_cells", 0)
 	var waves: Variant = r.req_array(root, "waves", "")
 	if waves != null:
 		if waves.is_empty():

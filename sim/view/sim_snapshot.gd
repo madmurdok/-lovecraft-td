@@ -10,6 +10,8 @@ var enemies: Array[EnemyRecord] = []
 var towers: Array[TowerRecord] = []
 var allies: Array[AllyRecord] = []
 var barricades: Array[BarricadeRecord] = []  ## LT-176: standing barricades, id order
+## LT-244: enemies walking an Innsmouth street, not on the board yet, queue (spawn) order.
+var town_walkers: Array[TownWalkerRecord] = []
 
 # Scalars, copied from SimState.
 var tick := 0
@@ -105,3 +107,10 @@ func tower(id: int) -> TowerRecord:
 ## The tower standing on `cell` (built or building), or null: replaces state.tower_at.
 func tower_at(cell: Vector2i) -> TowerRecord:
 	return _tower_at.get(cell)
+
+
+## LT-244: appends a record of one queued town walker (TownWalkerRecord.make). Called by
+## Simulation.snapshot in queue order; the record type stays in sim/view (G17).
+func add_town_walker(def: EnemyDef, route_id: String, start_tick: int, due_tick: int,
+		points: PackedVector2Array) -> void:
+	town_walkers.append(TownWalkerRecord.make(def, route_id, start_tick, due_tick, points))

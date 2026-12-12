@@ -129,9 +129,10 @@ func step() -> void:
 	_sanity.horror_drain()
 	# 6b. Relic tokens (LT-27 §1.3): ghosts vanish, real tokens are credited on arrival.
 	_economy.settle_tokens()
-	# 7. Spawning: queued real pack members due now (LT-63), then the spawner, then fakes
-	# (LT-12) from the spawner's candidates.
+	# 7. Spawning: queued real pack members due now (LT-63), real town walkers due now
+	# (LT-244), then the spawner, then fakes (LT-12) from the spawner's candidates.
 	_spawn.release_pack_members(false)
+	_spawn.release_town_walkers(false)
 	if _spawner != null:
 		_spawner.tick(self)
 		_hallucinations.tick(self, _spawner, _ctx.sim_rng())
@@ -143,7 +144,9 @@ func step() -> void:
 		_spawner.end_tick(self)
 	# 8b. Queued fake pack members due now enter after the dawn check (LT-63), so one due on
 	# the dawn tick is dropped with the rest instead of entering and dissolving at once.
+	# LT-244: fake town walkers likewise.
 	_spawn.release_pack_members(true)
+	_spawn.release_town_walkers(true)
 	# 9. Outcome.
 	_check_outcome()
 
@@ -1002,6 +1005,7 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 		for a in state.allies:
 			if a.is_live():
 				snap.allies.append(AllyRecord.new(a))
+		_add_town_walkers(snap)
 	snap.tick = state.tick
 	snap.outcome = state.outcome
 	snap.phase = state.phase
@@ -1039,6 +1043,21 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	snap.rift_progress = _rift_progress()
 	snap.index(state.tower_at, in_order)
 	return snap
+
+
+## LT-244: one TownWalkerRecord per queued town walker (SpawnSystem.town_walkers), queue order;
+## each route's street (TownRules.street_points with the walk's cells) is built once per call.
+func _add_town_walkers(snap: SimSnapshot) -> void:
+	var queued := _spawn.town_walkers()
+	if queued.is_empty():
+		return
+	var cells := TownRules.walk_cells(config)
+	var streets: Dictionary[String, PackedVector2Array] = {}
+	for q: Array in queued:
+		var id: String = q[4]
+		if not streets.has(id):
+			streets[id] = TownRules.street_points(state.map, id, cells)
+		snap.add_town_walker(q[1], id, q[5], q[0], streets[id])
 
 
 ## LT-179: how far the flood is up, 0..1: RISING elapsed / ticks, FALLING 1 - elapsed / ticks

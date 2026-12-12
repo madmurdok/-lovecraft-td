@@ -31,6 +31,11 @@ var _compact_allies: Callable
 ## Sim only (fakes are queued too, LT-12 §1); real members enter in slot 7, fake ones in
 ## slot 8 after the dawn check (release_pack_members).
 var _pack_queue: Array = []
+## LT-244 (§4.1): town walkers not entered yet, queue order: [due_tick, EnemyDef, is_fake,
+## pack_of, route_id, start_tick]. A ground enemy spawned on a town route (TownRules) walks the
+## street first: it is in no state list (untouchable, not a target) and enters at the entry on
+## due_tick, real ones in slot 7, fakes in slot 8b (release_town_walkers).
+var _town_queue: Array = []
 ## LT-106: the trait API, set by the facade once (set_trait_host).
 var _host: TraitHost
 ## LT-176: stop_for / hit / breach_dps; null = no barricades (set_barricades).
@@ -64,14 +69,42 @@ func set_barricades(b: BarricadeSystem) -> void:
 ## and queues members 1..count-1 (queue_pack_member; LT-63: a real one enters in slot 7
 ## before the spawner's spawns, a fake one in slot 8 after the dawn check). Returns the
 ## first new id, or 0 if `def_id` is unknown or the outcome is set (then nothing changes and
-## no event is emitted).
+## no event is emitted). LT-244: a ground enemy on a town route while TownRules.walk_cells > 0
+## is queued as a town walker instead (_queue_town_walker; returns 0, no event): it enters
+## later, the pack roll and its on_spawn hooks then.
 func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
 	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0
 	if not _config.enemies.has(def_id):
 		push_error("Simulation.spawn_enemy: unknown enemy \"%s\"" % def_id)
 		return 0
-	return _enter(_config.enemies[def_id], is_fake, 0, true, route_id)
+	var def: EnemyDef = _config.enemies[def_id]
+	if _queue_town_walker(def, is_fake, route_id):
+		return 0
+	return _enter(def, is_fake, 0, true, route_id)
+
+
+## LT-244 (§4.1): queues `def` as a town walker when it is a ground enemy, the walk is on
+## (TownRules.walk_cells > 0) and its resolved route is a town route; returns whether it did.
+## due_tick = tick + ceil(walk_cells x UNITS_PER_CELL / base units per tick), the base units
+## exactly as _enter will set them (the wave's speed_mult, no slows). A speed of 0 never walks.
+@warning_ignore("integer_division")
+func _queue_town_walker(def: EnemyDef, is_fake: bool, route_id: String) -> bool:
+	if def.flying:
+		return false
+	var cells := TownRules.walk_cells(_config)
+	if cells <= 0:
+		return false
+	var id := _resolve_route_id(route_id)
+	if not TownRules.is_town_route(_config.map, id):
+		return false
+	var units := _base_units(def, _wave_mults())
+	if units <= 0:
+		return false
+	var walk := cells * SimTime.UNITS_PER_CELL
+	var ticks := (walk + units - 1) / units
+	_town_queue.append([_state.tick + ticks, def, is_fake, 0, id, _state.tick])
+	return true
 
 
 ## LT-179: one flood Deep One (any `def_id`) enters at the first of `cells` and walks them to
@@ -102,8 +135,12 @@ func queue_pack_member(due_tick: int, def: EnemyDef, is_fake: bool, pack_of: int
 
 ## LT-63: true while a real pack member is queued and not entered yet (a wave is not
 ## cleared and the run is not won before it has entered).
+## LT-244: real town walkers count too.
 func has_queued_real_members() -> bool:
 	for q: Array in _pack_queue:
+		if not q[2]:
+			return true
+	for q: Array in _town_queue:
 		if not q[2]:
 			return true
 	return false
@@ -128,9 +165,36 @@ func release_pack_members(fakes: bool) -> void:
 	_pack_queue = left
 
 
-## LT-67 (debug_end_night): the pack queue is emptied.
+## LT-244 (§4.1): every town walker with is_fake == `fakes` whose due tick has come enters at
+## its route's entry, queue order (slot 7 for real walkers after the pack members, slot 8b for
+## fakes), as the spawn event it came from: `from_event` true, so the pack roll and every other
+## draw happen here, at entry. Anything queued meanwhile goes after the walkers still waiting.
+func release_town_walkers(fakes: bool) -> void:
+	if _town_queue.is_empty():
+		return
+	var queued := _town_queue
+	_town_queue = []
+	var left: Array = []
+	for q: Array in queued:
+		if bool(q[2]) != fakes or int(q[0]) > _state.tick:
+			left.append(q)
+		else:
+			_enter(q[1], q[2], q[3], true, q[4])
+	left.append_array(_town_queue)
+	_town_queue = left
+
+
+## LT-244: the queued town walkers, queue order, each [due_tick, EnemyDef, is_fake, pack_of,
+## route_id, start_tick]. A copy of the queue; the entries are shared and read-only by contract
+## (Simulation.snapshot builds SimSnapshot.town_walkers from them).
+func town_walkers() -> Array:
+	return _town_queue.duplicate()
+
+
+## LT-67 (debug_end_night): the pack queue is emptied; LT-244: the town queue too.
 func clear_pack_queue() -> void:
 	_pack_queue.clear()
+	_town_queue.clear()
 
 
 ## One enemy of `def` enters at the start of route `route_id` (_route_for) on this tick, with a new id and
@@ -152,12 +216,7 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 	e.is_fake = is_fake
 	e.pack_of = pack_of
 	e.spawn_tick = _state.tick
-	# One rounding: units_per_tick of the scaled speed (LT-111 §3). A tiny speed_mult must
-	# not round a moving enemy down to 0 (it would never arrive and the wave never clear):
-	# floor at 1 unit/tick when the unscaled speed moves. At x1.0 scaled == unscaled, so
-	# the floor changes nothing there.
-	var units := SimTime.units_per_tick(def.speed * m[1])
-	e.base_units_per_tick = maxi(units, mini(SimTime.units_per_tick(def.speed), 1))
+	e.base_units_per_tick = _base_units(def, m)
 	# Flyers start at their route's start too (owner decision, §7 Q3) and fly straight to L.
 	if route != null:
 		e.route_id = route_id
@@ -173,6 +232,15 @@ func _enter(def: EnemyDef, is_fake: bool, pack_of: int, from_event: bool,
 			if tr.hooks() & EnemyTrait.ON_SPAWN:
 				tr.on_spawn(_host, e, def.hook_params[i], from_event)
 	return e.id
+
+
+## Base units per tick of `def` under wave multipliers `m` (_wave_mults). One rounding:
+## units_per_tick of the scaled speed (LT-111 §3). A tiny speed_mult must not round a moving
+## enemy down to 0 (it would never arrive and the wave never clear): floor at 1 unit/tick when
+## the unscaled speed moves. At x1.0 scaled == unscaled, so the floor changes nothing there.
+func _base_units(def: EnemyDef, m: Array[float]) -> int:
+	var units := SimTime.units_per_tick(def.speed * m[1])
+	return maxi(units, mini(SimTime.units_per_tick(def.speed), 1))
 
 
 ## LT-192/S4: the default route ("" route id) under `plan`: on a two-front map its first group
@@ -303,9 +371,10 @@ func leak() -> void:
 ## order, is marked dissolved with FAKE_DISSOLVED {reason}; then state.enemies is
 ## compacted again, so the build phase starts with no enemy in `state`. Fake pack members
 ## still queued (LT-63), due on this tick or later, are dropped without an event: they
-## never entered.
+## never entered. LT-244: so are fake town walkers.
 func dissolve_fakes(reason: String) -> void:
 	_pack_queue = _pack_queue.filter(func(q: Array) -> bool: return not q[2])
+	_town_queue = _town_queue.filter(func(q: Array) -> bool: return not q[2])
 	for e in _state.enemies:
 		if e.is_live() and e.is_fake:
 			e.dissolved = true
