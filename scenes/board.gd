@@ -249,12 +249,12 @@ func enemy_at_screen(p: Vector2) -> int:
 
 ## LT-128 §5 step 2: the cell of the (non-post) tower whose upright letter plate
 ## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn; LT-213: its
-## card and plinth, EntityLayer.building_box, when it has art) contains
+## card's opaque pixels and plinth, EntityLayer.building_hit, when it has art) contains
 ## screen point `p`; the nearest (largest depth, drawn last) wins. OFF_BOARD when none. On a
 ## far row the plate is taller than the cell, so without it a click on the glyph would pick
 ## the cell behind. LT-177: a
-## barricade's upright box (EntityLayer.barricade_pick_box: barricade_box scaled the same way,
-## or its card and HP bar) picks its cell too.
+## barricade's upright box (EntityLayer.barricade_hit: barricade_box scaled the same way,
+## or its card's opaque pixels and HP bar) picks its cell too.
 func tower_at_screen(p: Vector2) -> Vector2i:
 	if game == null or game.snapshot == null or view.grid == null:
 		return BoardView.OFF_BOARD
@@ -264,14 +264,14 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 	for t in game.snapshot.towers:
 		if t.post:
 			continue
-		if not entity_layer.building_box(t).has_point(local):  # LT-213: card, else the plate
+		if not entity_layer.building_hit(t, local):  # LT-213: opaque card/plinth, else the plate
 			continue
 		var dep := view.depth(t.centre)
 		if dep > best_depth:
 			best = t.cell
 			best_depth = dep
 	for b in game.snapshot.barricades:  # LT-177: stakes and HP bar (LT-213: or its card)
-		if not entity_layer.barricade_pick_box(b).has_point(local):
+		if not entity_layer.barricade_hit(b, local):
 			continue
 		var dep := view.depth(b.centre)
 		if dep > best_depth:

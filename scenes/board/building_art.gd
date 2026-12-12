@@ -15,6 +15,7 @@ const KEY_BARRICADE := "barricade"
 const KEY_BARRICADE_DAMAGED := "barricade-damaged"  ## optional, shown below 50 % HP
 const KEY_POST_MAN := "post_man"
 const KEY_POST_LANTERN := "post_lantern"
+const PICK_ALPHA := 0.25  ## a card pixel with at least this alpha takes a click (Card.mask)
 
 
 ## One building card: its textures and the art-pixel points the board places it by.
@@ -28,15 +29,28 @@ class Card:
 	var muzzle := NO_MUZZLE  ## sprite.json `muzzle`, art px; NO_MUZZLE when not given
 	var px_per_cell := float(PX_PER_CELL)
 	var placeholder := false
+	## LT-213/S10: the body's opaque pixels (alpha >= PICK_ALPHA), built once at load: a click
+	## on the transparent canvas round the building falls through to what is behind it.
+	var mask: BitMap
 
 	func has_muzzle() -> bool:
 		return muzzle != NO_MUZZLE
+
+	## Whether art pixel `q` (art px from the canvas top left) is an opaque body pixel.
+	func opaque_at(q: Vector2) -> bool:
+		var x := floori(q.x)
+		var y := floori(q.y)
+		if x < 0 or y < 0 or x >= int(size.x) or y >= int(size.y):
+			return false
+		return mask == null or mask.get_bit(x, y)
 
 
 static var _shared: BuildingArt
 
 var dir := DIR
 var _cards: Dictionary[String, Card] = {}  ## key -> card, or null when the key has none
+## LT-213/S10: tower id -> {branch -> resolved key_of}, so a frame's key_of formats no string
+var _tower_keys: Dictionary[String, Dictionary] = {}
 
 
 func _init(p_dir := DIR) -> void:
@@ -66,11 +80,17 @@ func key_of(t: TowerRecord) -> String:
 	if t == null or t.def == null:
 		return ""
 	var id := t.def.id
-	if not t.branch.is_empty():
-		var branch_key := "%s-l3%s" % [id, t.branch]
-		if card(branch_key) != null:
-			return branch_key
-	return id
+	if t.branch.is_empty():
+		return id
+	if not _tower_keys.has(id):
+		_tower_keys[id] = {}
+	var by_branch: Dictionary = _tower_keys[id]
+	if by_branch.has(t.branch):
+		return by_branch[t.branch]
+	var branch_key := "%s-l3%s" % [id, t.branch]
+	var key := branch_key if card(branch_key) != null else id
+	by_branch[t.branch] = key
+	return key
 
 
 ## The card of tower `t` (key_of), or null: the tower draws its marker.
@@ -89,15 +109,27 @@ func _load(key: String) -> Card:
 	if not err.is_empty():
 		push_error("BuildingArt %s: %s" % [meta_path, err])
 		return null
-	var tex := _texture(base.path_join(key + ".png"))
-	if tex == null:
+	var img := _image(base.path_join(key + ".png"))
+	if img == null:
 		push_error("BuildingArt %s: no readable %s.png" % [base, key])
 		return null
+	err = canvas_error(meta, img.get_size())
+	if not err.is_empty():
+		push_error("BuildingArt %s: %s.png %s" % [meta_path, key, err])
+		return null
+	var glow_img := _image(base.path_join(key + "-glow.png"))
+	if glow_img != null:
+		err = canvas_error(meta, glow_img.get_size())
+		if not err.is_empty():
+			push_error("BuildingArt %s: %s-glow.png %s" % [meta_path, key, err])
+			return null
 	var c := Card.new()
 	c.key = key
-	c.texture = tex
-	c.glow = _texture(base.path_join(key + "-glow.png"))
-	c.size = tex.get_size()
+	c.mask = BitMap.new()
+	c.mask.create_from_image_alpha(img, PICK_ALPHA)  # before the mipmaps: level 0 only
+	c.texture = _texture(img)
+	c.glow = _texture(glow_img) if glow_img != null else null
+	c.size = img.get_size()
 	c.foot = _vec(meta["anchor"])
 	c.px_per_cell = float(meta["px_per_cell"])
 	if meta.has("muzzle"):
@@ -107,8 +139,8 @@ func _load(key: String) -> Card:
 
 
 ## LT-213 §6 item 7: why the parsed sprite.json `meta` is not a usable card ("" when it is):
-## it must be an object with `px_per_cell` equal to PX_PER_CELL and an `anchor` [x, y];
-## `muzzle`, when present, must be [x, y] too.
+## it must be an object with `px_per_cell` equal to PX_PER_CELL, a `canvas` [w, h] of positive
+## whole numbers and an `anchor` [x, y]; `muzzle`, when present, must be [x, y] too.
 static func meta_error(meta: Variant) -> String:
 	if not meta is Dictionary:
 		return "not a JSON object"
@@ -118,6 +150,11 @@ static func meta_error(meta: Variant) -> String:
 	if not (d["px_per_cell"] is float or d["px_per_cell"] is int) \
 			or int(d["px_per_cell"]) != PX_PER_CELL or float(d["px_per_cell"]) != PX_PER_CELL:
 		return "px_per_cell is %s, the contract is %d" % [str(d["px_per_cell"]), PX_PER_CELL]
+	if not d.has("canvas"):
+		return "no canvas"
+	if not _is_point(d["canvas"]) or not _is_whole(d["canvas"][0]) \
+			or not _is_whole(d["canvas"][1]):
+		return "canvas is not [w, h] of positive whole numbers"
 	if not d.has("anchor"):
 		return "no anchor"
 	if not _is_point(d["anchor"]):
@@ -125,6 +162,19 @@ static func meta_error(meta: Variant) -> String:
 	if d.has("muzzle") and not _is_point(d["muzzle"]):
 		return "muzzle is not [x, y]"
 	return ""
+
+
+## LT-213/S10: why a PNG of `size` px does not fit the (meta_error-clean) `meta`'s `canvas`
+## ("" when it does): the art would be placed by anchors of another canvas.
+static func canvas_error(meta: Dictionary, size: Vector2i) -> String:
+	var want := Vector2i(int(meta["canvas"][0]), int(meta["canvas"][1]))
+	if size != want:
+		return "is %dx%d, sprite.json canvas is %dx%d" % [size.x, size.y, want.x, want.y]
+	return ""
+
+
+static func _is_whole(v: Variant) -> bool:
+	return float(v) >= 1.0 and float(v) == floorf(float(v))
 
 
 static func _is_point(v: Variant) -> bool:
@@ -136,12 +186,16 @@ static func _vec(v: Array) -> Vector2:
 	return Vector2(float(v[0]), float(v[1]))
 
 
-static func _texture(path: String) -> Texture2D:
+static func _image(path: String) -> Image:
 	if not FileAccess.file_exists(path):
 		return null
 	# the raw bytes (as LT-238's map art; export_presets includes them): no import resource
 	var img := Image.new()
 	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK or img.is_empty():
 		return null
+	return img
+
+
+static func _texture(img: Image) -> Texture2D:
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)

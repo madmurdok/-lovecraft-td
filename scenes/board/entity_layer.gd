@@ -149,6 +149,17 @@ var _fig_k := 1.0
 var _fig_a := Vector2.ZERO
 ## LT-213: the building cards; a key without art draws today's marker (tests may swap it).
 var art := BuildingArt.shared()
+## LT-213/S10: per cell [side faces, closed top ring] of the plinth in board px (plinth_faces,
+## plinth_top), valid for the camera and map in the _plinth_* fields; _plinth_entry clears it
+## when any of them changed, so a still camera builds no arrays per frame.
+var _plinth_cache: Dictionary[Vector2i, Array] = {}
+var _plinth_target := Vector2(INF, INF)
+var _plinth_distance := INF
+var _plinth_tilt := INF
+var _plinth_fov := INF
+var _plinth_viewport := Vector2.ZERO
+var _plinth_grid: GridTopology
+var _plinth_map: MapDef
 
 
 func _draw() -> void:
@@ -279,19 +290,49 @@ func plinth_ring(cell: Vector2i, h: float) -> PackedVector2Array:
 ## LT-213 §2: the plinth side faces of `cell` that face the camera, each [base a, base b,
 ## top b, top a] in board px: a face whose projected quad winds clockwise on screen (positive
 ## signed area, y down) is turned towards the viewer; an edge-on face (< PLINTH_FACE_MIN) is
-## skipped. Their order follows the polygon's corners.
+## skipped. Their order follows the polygon's corners. Cached per camera (_plinth_entry): the
+## caller must not modify the returned array.
 func plinth_faces(cell: Vector2i) -> Array[PackedVector2Array]:
+	return _plinth_entry(cell)[0]
+
+
+## LT-213 §2: the plinth top ring of `cell` (plinth_ring at cell_h + PLINTH_H) closed by its
+## first corner repeated at the end (draw_polyline's outline). Cached as plinth_faces.
+func plinth_top(cell: Vector2i) -> PackedVector2Array:
+	return _plinth_entry(cell)[1]
+
+
+func _plinth_entry(cell: Vector2i) -> Array:
+	var p := view.proj
+	if p.target != _plinth_target or p.distance != _plinth_distance \
+			or p.tilt_deg != _plinth_tilt or p.fov_deg != _plinth_fov \
+			or p.viewport_size != _plinth_viewport or view.grid != _plinth_grid \
+			or view.map != _plinth_map:
+		_plinth_cache.clear()
+		_plinth_target = p.target
+		_plinth_distance = p.distance
+		_plinth_tilt = p.tilt_deg
+		_plinth_fov = p.fov_deg
+		_plinth_viewport = p.viewport_size
+		_plinth_grid = view.grid
+		_plinth_map = view.map
+	elif _plinth_cache.has(cell):
+		return _plinth_cache[cell]
 	var base := view.cell_h(cell)
 	var lo := plinth_ring(cell, base)
 	var hi := plinth_ring(cell, base + PLINTH_H)
-	var out: Array[PackedVector2Array] = []
+	var faces: Array[PackedVector2Array] = []
 	var n := lo.size()
 	for i in n:
 		var j := (i + 1) % n
 		var face := PackedVector2Array([lo[i], lo[j], hi[j], hi[i]])
 		if _signed_area(face) > PLINTH_FACE_MIN:
-			out.append(face)
-	return out
+			faces.append(face)
+	var top := hi.duplicate()
+	top.append(hi[0])
+	var entry := [faces, top]
+	_plinth_cache[cell] = entry
+	return entry
 
 
 static func _signed_area(poly: PackedVector2Array) -> float:
@@ -312,9 +353,8 @@ func draw_plinth(ci: CanvasItem, cell: Vector2i, top_col: Color, rim: Color,
 		var mid := (face[0] + face[1]) * 0.5 - tower_anchor(cell)
 		ci.draw_colored_polygon(face, _shaded(PLINTH_SIDE if mid.x < 0.0 else PLINTH_SIDE_DARK,
 			gain))
-	var top := plinth_ring(cell, view.cell_h(cell) + PLINTH_H)
+	var top := plinth_top(cell)  # closed ring: the fill ignores the repeated corner
 	ci.draw_colored_polygon(top, _shaded(top_col, gain))
-	top.append(top[0])
 	ci.draw_polyline(top, Color(rim, rim.a * gain.a), PLINTH_RIM_W)
 	return faces.size() + 1
 
@@ -323,35 +363,48 @@ static func _shaded(c: Color, gain: Color) -> Color:
 	return Color(c.r * gain.r, c.g * gain.g, c.b * gain.b, c.a * gain.a)
 
 
-## LT-213 §6: the board-px pick box of the (non-post) tower `t` at its own figure scale (no
-## further scaling by the caller): with a card, the card rect on building_top joined with the
-## plinth's bbox; without, today's LETTER_PLATE scaled by figure_scale round tower_anchor.
-func building_box(t: TowerRecord) -> Rect2:
+## LT-213 §6 (S10: opaque area): whether board point `p` (px) hits the (non-post) tower `t`
+## as drawn at its own figure scale: with a card, an opaque pixel of the card on building_top
+## (BuildingArt.Card.mask) or the plinth's top or a drawn side face; the card's transparent
+## canvas does not take the click, so the hex, tower or enemy behind it stays clickable.
+## Without a card, today's LETTER_PLATE scaled by figure_scale round tower_anchor.
+func building_hit(t: TowerRecord, p: Vector2) -> bool:
 	var k := view.figure_scale(t.centre)
 	var c := art.tower_card(t)
 	if c == null:
 		var a := tower_anchor(t.cell)
-		return Rect2(a + LETTER_PLATE.position * k, LETTER_PLATE.size * k)
-	var r := card_rect(c, building_top(t.cell), k)
-	var base := view.cell_h(t.cell)
-	for ring in [plinth_ring(t.cell, base), plinth_ring(t.cell, base + PLINTH_H)]:
-		for p: Vector2 in ring:
-			r = r.expand(p)
-	return r
+		return Rect2(a + LETTER_PLATE.position * k, LETTER_PLATE.size * k).has_point(p)
+	if card_hit(c, card_rect(c, building_top(t.cell), k), p):
+		return true
+	if Geometry2D.is_point_in_polygon(p, plinth_top(t.cell)):
+		return true
+	for face in plinth_faces(t.cell):
+		if Geometry2D.is_point_in_polygon(p, face):
+			return true
+	return false
 
 
-## LT-213 §4: the board-px pick box of barricade `b` at its own figure scale: with a card, the
-## card rect joined with the HP bar above it; without, barricade_box scaled round tower_anchor.
-func barricade_pick_box(b: BarricadeRecord) -> Rect2:
+## LT-213/S10: whether board point `p` lies on an opaque pixel of card `c` drawn in `r`
+## (card_rect).
+static func card_hit(c: BuildingArt.Card, r: Rect2, p: Vector2) -> bool:
+	if not r.has_point(p) or r.size.x <= 0.0 or r.size.y <= 0.0:
+		return false
+	return c.opaque_at((p - r.position) * c.size / r.size)
+
+
+## LT-213 §4 (S10: opaque area): whether board point `p` (px) hits barricade `b` at its own
+## figure scale: with a card, an opaque card pixel or the HP bar above it; without,
+## barricade_box scaled round tower_anchor.
+func barricade_hit(b: BarricadeRecord, p: Vector2) -> bool:
 	var k := view.figure_scale(b.centre)
 	var c := art.card(BuildingArt.KEY_BARRICADE)
 	if c == null:
 		var a := tower_anchor(b.cell)
 		var box := barricade_box(b.cell)
-		return Rect2(a + (box.position - a) * k, box.size * k)
+		return Rect2(a + (box.position - a) * k, box.size * k).has_point(p)
 	var foot := _barricade_foot(b)
 	var r := card_rect(c, foot, k)
-	return r.merge(_barricade_bar(foot, r, k))
+	return card_hit(c, r, p) or _barricade_bar(foot, r, k).has_point(p)
 
 
 ## LT-213 §4: the hovered build-list tower `key` as a ghost on `cell` (OverlayLayer): its card

@@ -175,7 +175,7 @@ What the shots show [M]:
 | Level | `level + 1` notches on the plinth front, the branch letter after them (fallback when no level art) | — | — |
 | Lit / shadow dot | at the card's top right | — | beside the men |
 | HP bar | — | above the card | — |
-| Pick box | the card rect ∪ the plinth's screen bbox | the card rect ∪ the HP bar | not picked (as today) |
+| Pick area | the card's opaque pixels (alpha ≥ 0.25, a mask built at load) ∪ the plinth's top and drawn faces (S10: the transparent canvas does not pick, see the review LT-213/S7) | the card's opaque pixels ∪ the HP bar | not picked (as today) |
 | Shot origin | the art's `muzzle` point (if given), else the plinth top centre | — | the men's chest height |
 | Night tint | `FigureLight.gain` on body and plinth; glow untinted | gain | gain |
 
@@ -213,9 +213,9 @@ realistic ceiling is ~40 towers + 6 barricades + ~6 posts. The measured 38-tower
 | | `_draw_barricade` 419-443, `barricade_box` 407-414 | card → card + HP bar above it; the box from the card rect |
 | | `_draw_post` 446-478 | card → men + lantern (§4); else today's stick men |
 | | `tower_anchor` 179-181 | unchanged (cell centre on the surface: plinth, pick fallback); add `building_top(cell) -> Vector2` (plinth top centre) and `muzzle_anchor(t) -> Vector2` (art's muzzle, else `building_top`) |
-| | new `building_box(t) -> Rect2` | the card rect ∪ plinth bbox in board px at the figure's own scale (no further scaling by the caller) |
+| | new `building_hit(t, p) -> bool` (S10; was `building_box`) | `p` on an opaque card pixel (`BuildingArt.Card.mask`) or in the plinth top / a drawn face, board px at the figure's own scale |
 | | `plate_color` 317-319, `state_border` 337-350 | reused for the plinth top tint (weight 0.3) and rim |
-| `scenes/board.gd` | `tower_at_screen` 253-288 | towers with a card: `entity_layer.building_box(t)` instead of the scaled `LETTER_PLATE`; barricades: the card box |
+| `scenes/board.gd` | `tower_at_screen` 253-288 | towers with a card: `entity_layer.building_hit(t, p)` instead of the scaled `LETTER_PLATE`; barricades: `barricade_hit` |
 | `scenes/board/fx_layer.gd` | `_tower_end` 381-382 | `entity_layer.muzzle_anchor` of the tower on that cell |
 | `scenes/board/overlay_layer.gd` | `_draw` 19-31 | the hovered build-list tower: the card at alpha 0.55 on a ghost plinth, else the ghost letter |
 | `scenes/board.gd` | `_ready` near 124-127 (EntityLayer creation) | `entity_layer.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS` |
@@ -230,13 +230,16 @@ Tests (tests slice) must pin:
 1. The card's foot is drawn at `view.project(centre, cell_h + PLINTH_H)` (±1 px) on a flat and a
    raised cell.
 2. Only near-facing plinth faces are filled (a hex has 3; the count per tower is 4 polygons).
-3. `building_box` contains the card rect and the plinth; `tower_at_screen` on a point of the card
-   above the cell picks that tower, and of two overlapping boxes the nearer (larger depth) wins.
+3. `building_hit` is true on an opaque card pixel and on the plinth, false on the card's
+   transparent corners; `tower_at_screen` on an opaque point of the card above the cell picks
+   that tower, a click on the rear tower's plinth or card picks the rear tower, an empty cell's
+   centre is not taken by a neighbour's canvas, and of two overlapping opaque areas the nearer
+   (larger depth) wins.
 4. A key without art draws today's marker (no crash, the letter plate path runs).
 5. A post never gets a plinth; a barricade never gets a plinth and its HP bar is above its card.
 6. `muzzle_anchor` projects to the art's muzzle pixel (±2 px) at zoom 1 and 2.5.
-7. `BuildingArt` rejects a `sprite.json` without `anchor` or with a wrong `px_per_cell` (error, not
-   a silent default).
+7. `BuildingArt` rejects a `sprite.json` without `anchor` or `canvas`, with a wrong `px_per_cell`,
+   or whose `canvas` is not the PNG's (or glow PNG's) size (error, not a silent default).
 8. The figure order (`figure_before`) is unchanged: a tower and an enemy at equal depth draw
    tower first.
 
