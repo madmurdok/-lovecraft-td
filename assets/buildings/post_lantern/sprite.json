@@ -1,0 +1,12 @@
+{
+	"px_per_cell": 160,
+	"canvas": [
+		24,
+		96
+	],
+	"anchor": [
+		12,
+		92
+	],
+	"placeholder": true
+}

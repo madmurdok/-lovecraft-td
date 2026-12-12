@@ -129,6 +129,9 @@ func _ready() -> void:
 	ground_overlay = _add_ground(overlay_layer, "GroundOverlay")
 	_add_layer(rift_layer, "RiftLayer")
 	_add_layer(entity_layer, "EntityLayer")
+	# LT-213 §5: building cards are drawn at 31-78 px per cell from 160 px art
+	entity_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	overlay_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_add_layer(fx_layer, "FxLayer")
 	_add_layer(overlay_layer, "OverlayLayer")
 	selection.changed.connect(queue_redraw)
@@ -245,11 +248,13 @@ func enemy_at_screen(p: Vector2) -> int:
 
 
 ## LT-128 §5 step 2: the cell of the (non-post) tower whose upright letter plate
-## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn) contains
+## (EntityLayer.LETTER_PLATE scaled by figure_scale round tower_anchor, as drawn; LT-213: its
+## card and plinth, EntityLayer.building_box, when it has art) contains
 ## screen point `p`; the nearest (largest depth, drawn last) wins. OFF_BOARD when none. On a
 ## far row the plate is taller than the cell, so without it a click on the glyph would pick
 ## the cell behind. LT-177: a
-## barricade's upright box (EntityLayer.barricade_box, scaled the same way) picks its cell too.
+## barricade's upright box (EntityLayer.barricade_pick_box: barricade_box scaled the same way,
+## or its card and HP bar) picks its cell too.
 func tower_at_screen(p: Vector2) -> Vector2i:
 	if game == null or game.snapshot == null or view.grid == null:
 		return BoardView.OFF_BOARD
@@ -259,21 +264,14 @@ func tower_at_screen(p: Vector2) -> Vector2i:
 	for t in game.snapshot.towers:
 		if t.post:
 			continue
-		var k := view.figure_scale(t.centre)
-		var a := entity_layer.tower_anchor(t.cell)
-		var plate := Rect2(a + EntityLayer.LETTER_PLATE.position * k,
-			EntityLayer.LETTER_PLATE.size * k)
-		if not plate.has_point(local):
+		if not entity_layer.building_box(t).has_point(local):  # LT-213: card, else the plate
 			continue
 		var dep := view.depth(t.centre)
 		if dep > best_depth:
 			best = t.cell
 			best_depth = dep
-	for b in game.snapshot.barricades:  # LT-177: stakes and HP bar, as a tower's plate
-		var k := view.figure_scale(b.centre)
-		var a := entity_layer.tower_anchor(b.cell)
-		var box := entity_layer.barricade_box(b.cell)
-		if not Rect2(a + (box.position - a) * k, box.size * k).has_point(local):
+	for b in game.snapshot.barricades:  # LT-177: stakes and HP bar (LT-213: or its card)
+		if not entity_layer.barricade_pick_box(b).has_point(local):
 			continue
 		var dep := view.depth(b.centre)
 		if dep > best_depth:

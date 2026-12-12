@@ -16,12 +16,16 @@ const DEAD_ZONE_DASH := 5.0  ## px per dash of the selected tower's dead-zone ri
 
 ## Upright: the ghost letter of the hovered build-list tower, at a tile's centre as seen
 ## (view.cell_centre). LT-217: the lighthouse "L" is gone, Lighthouse3D marks the building.
+## LT-213 §6: a tower with a card shows the card at GHOST_GLYPH_ALPHA on a ghost plinth instead.
 func _draw() -> void:
 	if not has_sim():
 		return
 	var sel := board.selection
 	var m := game.snapshot.map
 	if m.grid.contains(sel.cell) and not sel.glyph.is_empty():
+		if board.entity_layer.draw_ghost_building(self, sel.cell, _glyph_tower(sel.glyph),
+				GHOST_GLYPH_ALPHA):
+			return
 		# LT-61 §7: placed like EntityLayer._draw_tower's letter (LT-128 §3.1, S11 F5: at the
 		# tower's figure scale k, offset k * GLYPH_OFFSET and its font size)
 		var k := view.figure_scale(view.grid.centre(sel.cell))
@@ -29,6 +33,14 @@ func _draw() -> void:
 			view.cell_centre(sel.cell) + EntityLayer.GLYPH_OFFSET * k, sel.glyph,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, EntityLayer.figure_font_size(16, k),
 			Color(COLOR_SELECT, GHOST_GLYPH_ALPHA))
+
+
+## LT-213: the id of the configured tower drawn with `glyph` (glyphs are unique, LT-47), or "".
+func _glyph_tower(glyph: String) -> String:
+	for id: String in game.reader.config.towers:
+		if game.reader.config.towers[id].glyph == glyph:
+			return id
+	return ""
 
 
 ## LT-128 §1: the ground half on `ci` (the GroundOverlay): the shown monster's foot ring, the

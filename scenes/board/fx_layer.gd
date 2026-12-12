@@ -377,9 +377,10 @@ func draw_ground(ci: CanvasItem) -> void:
 
 
 ## LT-128 I2: the tower end of a shot line, where the shooting tower's glyph is drawn
-## (EntityLayer.tower_anchor of the cell holding `from_cells`, the tower's centre).
+## (EntityLayer.tower_anchor of the cell holding `from_cells`, the tower's centre). LT-213:
+## the muzzle of its card (EntityLayer.muzzle_at), tower_anchor without art.
 func _tower_end(from_cells: Vector2) -> Vector2:
-	return board.entity_layer.tower_anchor(view.grid.cell_at(from_cells))
+	return board.entity_layer.muzzle_at(view.grid.cell_at(from_cells))
 
 
 ## LT-128 I2: the body end of a shot line at ground point `p` (cells), where the hit body is

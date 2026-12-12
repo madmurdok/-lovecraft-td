@@ -14,6 +14,8 @@ extends BoardLayer
 ## tower_anchor are the one place a body or a tower glyph is anchored, for draw and pick.
 ## LT-177: barricades (snapshot.barricades): a plank bed on the ground, stakes and an HP bar
 ## as a figure in the depth-sorted pass, anchored like a tower.
+## LT-213: a tower, barricade or post with a painted card (BuildingArt) draws the card instead
+## (towers on a hex plinth, draw_plinth; no ground plate); a key without art keeps the marker.
 
 const LIT_MARK_COLOR := Color(1.0, 0.95, 0.6)  ## LT-30: tower inside a beam
 ## LT-70 §5: the plate fill of a lit (amber) and a shadowed (violet) tower, and the weight
@@ -104,6 +106,29 @@ const BARRICADE_H_CELLS := 0.42  ## a stake's height above the anchor
 const BARRICADE_BAR_CELLS := 0.62  ## HP bar width; it sits above the stakes
 
 
+## LT-213 §4: a tower with a painted card (BuildingArt) stands on a hex plinth drawn here.
+const PLINTH_H := 0.14  ## cells above the cell surface
+const PLINTH_INSET := 0.88  ## the plinth hex vs the cell hex
+const PLINTH_TOP := Color("#2b4549")
+const PLINTH_SIDE := Color("#14262a")  ## faces turned left (towards the light)
+const PLINTH_SIDE_DARK := Color("#0b1618")  ## faces turned right
+const PLINTH_RIM_W := 1.5
+const PLINTH_STATE_WEIGHT := 0.3  ## plate_color's weight in a lit / shadowed / preview top
+const PLINTH_FACE_MIN := 0.5  ## px²: a face with a smaller screen area is not drawn (edge-on)
+const NOTCH_COLOR := Color(1.0, 0.85, 0.45)  ## level notches and the branch letter
+const NOTCH_FRONT_CELLS := 0.4  ## the notch row: this far in front of the centre
+const NOTCH_SIZE := 3.0  ## px at figure scale 1
+const NOTCH_STEP := 5.0
+const CARD_GLOW_DAY := 0.35  ## a card's glow layer alpha by day; 1.0 at full night
+const CARD_MARK_INSET := Vector2(-2, 6)  ## the lit / shadow dot from the card's top right
+const BARRICADE_FOOT_CELLS := 0.12  ## a barricade card's foot, south of the cell centre
+const BARRICADE_DAMAGED_AT := 0.5  ## hp fraction below which "barricade-damaged" shows
+const POST_MAN_STEP := 11.0  ## px between two post men at figure scale 1
+const POST_MAN_SHIFT := 4.0  ## px: the men right of the post's centre, the lantern left
+const POST_LANTERN_AT := Vector2(-13, -3)  ## px from the post's foot at figure scale 1
+const POST_MARK_RISE := 24.0  ## px: the post's dot above its foot
+const POST_CHEST := 0.5  ## a post's shot origin: this share of the man's height
+
 ## LT-126 (LT-64 §1.3): the kinds of the one depth-sorted figure pass, in their tie order:
 ## at equal depth towers are drawn first, then enemies, then allies (the top-down order, so
 ## equal depths keep the old draw order). LT-128: the summon leash ring left this
@@ -122,6 +147,8 @@ var _gain := Color.WHITE
 ## text (_figure_text) and 3D-placed parts read; set per figure in _draw_figures.
 var _fig_k := 1.0
 var _fig_a := Vector2.ZERO
+## LT-213: the building cards; a key without art draws today's marker (tests may swap it).
+var art := BuildingArt.shared()
 
 
 func _draw() -> void:
@@ -142,7 +169,7 @@ func draw_ground(ci: CanvasItem) -> void:
 	_draw_auras(s, ci)
 	_begin_figures()
 	for t in s.towers:
-		if not t.post:
+		if not t.post and art.tower_card(t) == null:  # LT-213: a card's plinth replaces the plate
 			_draw_tower_ground(ci, t)
 	for b in s.barricades:
 		_draw_barricade_ground(ci, b)
@@ -174,10 +201,170 @@ func figure_anchor(p: Vector2, flying: bool) -> Vector2:
 	return body_anchor(p) + view.project(p, view.flight_h()) - view.on_surface(p)
 
 
-## LT-128 I2: where the glyph and marks of the tower on `cell` are drawn, in board px; the
-## tower end of a shot line (FxLayer) starts there.
+## LT-128 I2: where the glyph and marks of the tower on `cell` are drawn, in board px (the
+## cell centre on its surface). LT-213: also a card building's plinth base and the shot origin
+## of a tower without art (muzzle_anchor).
 func tower_anchor(cell: Vector2i) -> Vector2:
 	return view.cell_centre(cell)
+
+
+## LT-213 §6: the plinth top centre of `cell` in board px, where a tower card's foot stands:
+## the cell centre projected at its surface height plus PLINTH_H.
+func building_top(cell: Vector2i) -> Vector2:
+	return view.project(view.grid.centre(cell), view.cell_h(cell) + PLINTH_H)
+
+
+## LT-213 §4: where a shot of tower `t` leaves, in board px: the art's muzzle point (scaled
+## from the card's foot on building_top), else building_top; a post's men's chest; a building
+## without art keeps tower_anchor (today's glyph).
+func muzzle_anchor(t: TowerRecord) -> Vector2:
+	var k := view.figure_scale(t.centre)
+	if t.post:
+		var man := art.card(BuildingArt.KEY_POST_MAN)
+		if man == null:
+			return tower_anchor(t.cell)
+		var foot := view.project(t.centre, view.cell_h(t.cell))
+		return foot + Vector2(POST_MAN_SHIFT * k, -man.foot.y * POST_CHEST * card_scale(man, k))
+	var c := art.tower_card(t)
+	if c == null:
+		return tower_anchor(t.cell)
+	var top := building_top(t.cell)
+	if not c.has_muzzle():
+		return top
+	return top + (c.muzzle - c.foot) * card_scale(c, k)
+
+
+## LT-213: muzzle_anchor of the tower (or post) on `cell`; tower_anchor when none stands there
+## (a shot line drawn after its tower was sold).
+func muzzle_at(cell: Vector2i) -> Vector2:
+	if has_sim():
+		for t in game.snapshot.towers:
+			if t.cell == cell:
+				return muzzle_anchor(t)
+	return tower_anchor(cell)
+
+
+## LT-213: the card a cell figure (tower, post or barricade record) is drawn with, or null:
+## the figure draws today's marker. A post needs the man's art, a barricade the barricade's.
+func figure_card(rec: Object) -> BuildingArt.Card:
+	if rec is BarricadeRecord:
+		return art.card(BuildingArt.KEY_BARRICADE)
+	var t := rec as TowerRecord
+	if t == null:
+		return null
+	return art.card(BuildingArt.KEY_POST_MAN) if t.post else art.tower_card(t)
+
+
+## LT-213: board px per art px of card `c` drawn at figure scale `k` (160 art px = one cell).
+func card_scale(c: BuildingArt.Card, k: float) -> float:
+	return view.cells_to_px(k) / c.px_per_cell
+
+
+## LT-213: the board-px rect of card `c` with its foot at `foot`, at figure scale `k`.
+func card_rect(c: BuildingArt.Card, foot: Vector2, k: float) -> Rect2:
+	var s := card_scale(c, k)
+	return Rect2(foot - c.foot * s, c.size * s)
+
+
+## LT-213 §2: the plinth hex of `cell` (GridTopology.polygon shrunk to PLINTH_INSET round the
+## centre) projected at height `h` (cells), in board px, in the polygon's corner order.
+func plinth_ring(cell: Vector2i, h: float) -> PackedVector2Array:
+	var c := view.grid.centre(cell)
+	var out := PackedVector2Array()
+	for p in view.grid.polygon(cell):
+		out.append(view.project(c + (p - c) * PLINTH_INSET, h))
+	return out
+
+
+## LT-213 §2: the plinth side faces of `cell` that face the camera, each [base a, base b,
+## top b, top a] in board px: a face whose projected quad winds clockwise on screen (positive
+## signed area, y down) is turned towards the viewer; an edge-on face (< PLINTH_FACE_MIN) is
+## skipped. Their order follows the polygon's corners.
+func plinth_faces(cell: Vector2i) -> Array[PackedVector2Array]:
+	var base := view.cell_h(cell)
+	var lo := plinth_ring(cell, base)
+	var hi := plinth_ring(cell, base + PLINTH_H)
+	var out: Array[PackedVector2Array] = []
+	var n := lo.size()
+	for i in n:
+		var j := (i + 1) % n
+		var face := PackedVector2Array([lo[i], lo[j], hi[j], hi[i]])
+		if _signed_area(face) > PLINTH_FACE_MIN:
+			out.append(face)
+	return out
+
+
+static func _signed_area(poly: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in poly.size():
+		a += poly[i].cross(poly[(i + 1) % poly.size()])
+	return a * 0.5
+
+
+## LT-213 §2: the plinth of `cell` on `ci`: the camera-facing side faces (left-turned ones
+## lighter), then the top in `top_col` and its rim (`rim`, PLINTH_RIM_W). Colours of the
+## faces and the top are multiplied by `gain` (rgb; its alpha is the plinth's alpha).
+## Returns the number of filled polygons (faces + top).
+func draw_plinth(ci: CanvasItem, cell: Vector2i, top_col: Color, rim: Color,
+		gain := Color.WHITE) -> int:
+	var faces := plinth_faces(cell)
+	for face in faces:
+		var mid := (face[0] + face[1]) * 0.5 - tower_anchor(cell)
+		ci.draw_colored_polygon(face, _shaded(PLINTH_SIDE if mid.x < 0.0 else PLINTH_SIDE_DARK,
+			gain))
+	var top := plinth_ring(cell, view.cell_h(cell) + PLINTH_H)
+	ci.draw_colored_polygon(top, _shaded(top_col, gain))
+	top.append(top[0])
+	ci.draw_polyline(top, Color(rim, rim.a * gain.a), PLINTH_RIM_W)
+	return faces.size() + 1
+
+
+static func _shaded(c: Color, gain: Color) -> Color:
+	return Color(c.r * gain.r, c.g * gain.g, c.b * gain.b, c.a * gain.a)
+
+
+## LT-213 §6: the board-px pick box of the (non-post) tower `t` at its own figure scale (no
+## further scaling by the caller): with a card, the card rect on building_top joined with the
+## plinth's bbox; without, today's LETTER_PLATE scaled by figure_scale round tower_anchor.
+func building_box(t: TowerRecord) -> Rect2:
+	var k := view.figure_scale(t.centre)
+	var c := art.tower_card(t)
+	if c == null:
+		var a := tower_anchor(t.cell)
+		return Rect2(a + LETTER_PLATE.position * k, LETTER_PLATE.size * k)
+	var r := card_rect(c, building_top(t.cell), k)
+	var base := view.cell_h(t.cell)
+	for ring in [plinth_ring(t.cell, base), plinth_ring(t.cell, base + PLINTH_H)]:
+		for p: Vector2 in ring:
+			r = r.expand(p)
+	return r
+
+
+## LT-213 §4: the board-px pick box of barricade `b` at its own figure scale: with a card, the
+## card rect joined with the HP bar above it; without, barricade_box scaled round tower_anchor.
+func barricade_pick_box(b: BarricadeRecord) -> Rect2:
+	var k := view.figure_scale(b.centre)
+	var c := art.card(BuildingArt.KEY_BARRICADE)
+	if c == null:
+		var a := tower_anchor(b.cell)
+		var box := barricade_box(b.cell)
+		return Rect2(a + (box.position - a) * k, box.size * k)
+	var foot := _barricade_foot(b)
+	var r := card_rect(c, foot, k)
+	return r.merge(_barricade_bar(foot, r, k))
+
+
+## LT-213 §4: the hovered build-list tower `key` as a ghost on `cell` (OverlayLayer): its card
+## at alpha `a` on a plinth of the same alpha. False (nothing drawn) when `key` has no art.
+func draw_ghost_building(ci: CanvasItem, cell: Vector2i, key: String, a: float) -> bool:
+	var c := art.card(key) if not key.is_empty() else null
+	if c == null:
+		return false
+	var fade := Color(1, 1, 1, a)
+	draw_plinth(ci, cell, PLINTH_TOP, Color.WHITE, fade)
+	var k := view.figure_scale(view.grid.centre(cell))
+	ci.draw_texture_rect(c.texture, card_rect(c, building_top(cell), k), false, fade)
+	return true
 
 
 ## The per-draw enemy state both halves read: flicker strength and madness grade.
@@ -224,8 +411,11 @@ func _draw_figures(s: SimSnapshot) -> void:
 		if _tint:
 			_gain = figure_light.gain(p)
 		var k := view.figure_scale(p)
+		# LT-213 §6: a building with a card projects its own points at scale k (no transform;
+		# _draw_tower / _draw_barricade dispatch to the card)
+		var own := cell_fig and figure_card(f[3]) != null
 		_fig_k = k
-		if k != 1.0:
+		if k != 1.0 and not own:
 			var a := tower_anchor(f[3].cell) if cell_fig else figure_anchor(p, _flies(f))
 			_fig_a = a
 			draw_set_transform(a * (1.0 - k), 0.0, Vector2(k, k))
@@ -238,7 +428,7 @@ func _draw_figures(s: SimSnapshot) -> void:
 				_draw_ally(f[3], f[4])
 			Fig.BARRICADE:
 				_draw_barricade(f[3])
-		if k != 1.0:
+		if k != 1.0 and not own:
 			draw_set_transform(Vector2.ZERO)
 	_tint = false
 	_fig_k = 1.0
@@ -372,6 +562,13 @@ func _draw_tower_ground(ci: CanvasItem, t: TowerRecord) -> void:
 ## The upright part of a tower (its plate and borders are ground, _draw_tower_ground): the
 ## letter plate, letter, corner mark, level pips and branch letter round tower_anchor.
 func _draw_tower(t: TowerRecord) -> void:
+	var card := figure_card(t)  # LT-213: a card building, drawn at its own scale (no transform)
+	if card != null:
+		if t.post:
+			_draw_post_card(t, card, view.figure_scale(t.centre))
+		else:
+			_draw_building(t, card, view.figure_scale(t.centre))
+		return
 	if t.post:
 		_draw_post(t)
 		return
@@ -417,6 +614,10 @@ func barricade_box(cell: Vector2i) -> Rect2:
 ## anchor as a tower's glyph): BARRICADE_STAKES pointed stakes with a cross rail, and an HP
 ## bar above them (hp / max_hp; amber on the enemies' dark back).
 func _draw_barricade(b: BarricadeRecord) -> void:
+	var card := figure_card(b)  # LT-213: the card, drawn at its own scale (no transform)
+	if card != null:
+		_draw_barricade_card(b, card, view.figure_scale(b.centre))
+		return
 	var at := tower_anchor(b.cell)
 	var w := view.cells_to_px(BARRICADE_W_CELLS)
 	var h := view.cells_to_px(BARRICADE_H_CELLS)
@@ -476,6 +677,114 @@ func _draw_post(t: TowerRecord) -> void:
 	elif t.shadowed:
 		draw_circle(mark, 3.5, _lit(SHADOW_MARK_COLOR))
 		draw_arc(mark, 3.5, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+
+
+## LT-213 §4: this figure's gain as a modulate colour (rgb gain, alpha 1); white by day.
+func _card_gain() -> Color:
+	return Color(_gain.r, _gain.g, _gain.b, 1.0) if _tint else Color.WHITE
+
+
+## LT-213 §4: the glow layer's modulate for attack colour `c`: the colour clamped to 1,
+## alpha CARD_GLOW_DAY by day rising to 1 at full night; untinted by the figure gain.
+func _glow_color(c: Color) -> Color:
+	var night := game.lighting.night if game != null and game.lighting != null else 0.0
+	return Color(minf(c.r, 1.0), minf(c.g, 1.0), minf(c.b, 1.0),
+		lerpf(CARD_GLOW_DAY, 1.0, clampf(night, 0.0, 1.0)))
+
+
+## LT-213: card `c` (body, then its glow layer in `glow` when it has one) with its foot at
+## `foot`, at figure scale `k`; returns the drawn rect.
+func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Rect2:
+	var r := card_rect(c, foot, k)
+	draw_texture_rect(c.texture, r, false, _card_gain())
+	if c.glow != null and glow.a > 0.0:
+		draw_texture_rect(c.glow, r, false, glow)
+	return r
+
+
+## LT-70 §5 / LT-30: the lit (bright) or shadowed (dark violet, pale rim) dot of `t` at `at`,
+## radius 3.5 * k; nothing when neither.
+func _draw_state_dot(t: TowerRecord, at: Vector2, k: float) -> void:
+	if t.lit:
+		draw_circle(at, 3.5 * k, _lit(LIT_MARK_COLOR))
+	elif t.shadowed:
+		draw_circle(at, 3.5 * k, _lit(SHADOW_MARK_COLOR))
+		draw_arc(at, 3.5 * k, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+
+
+## LT-213 §4: tower `t` with card `c` at figure scale `k`: the plinth (top tinted by the
+## lit / shadow / preview state at PLINTH_STATE_WEIGHT, darkened when disabled; rim in the
+## state colour while a state is on, else the attack colour), level + 1 notches on its front,
+## the L3 branch letter after them when the card is not the branch's own art, the card and
+## its glow on building_top, and the lit / shadow dot at the card's top right.
+func _draw_building(t: TowerRecord, c: BuildingArt.Card, k: float) -> void:
+	var atk := attack_color(Board.shot_kind(t))
+	var preview := board.overlay_layer.preview_cast(t)
+	var state := state_border(t, preview)
+	var tint := _plate_tint(t, preview)
+	var top_col := PLINTH_TOP if tint == COLOR_TOWER \
+		else PLINTH_TOP.lerp(tint, PLINTH_STATE_WEIGHT)
+	if t.disabled:
+		top_col = top_col.darkened(DISABLED_DIM)
+	draw_plinth(self, t.cell, top_col, state if state.a > 0.0 else atk, _card_gain())
+	var front := view.project(t.centre + Vector2(0, NOTCH_FRONT_CELLS),
+		view.cell_h(t.cell) + PLINTH_H * 0.5)
+	var size := NOTCH_SIZE * k
+	for i in t.level + 1:
+		var p := front + Vector2((i - t.level * 0.5) * NOTCH_STEP * k, 0)
+		draw_rect(Rect2(p - Vector2(size, size) * 0.5, Vector2(size, size)), _lit(NOTCH_COLOR))
+	if not t.branch.is_empty() and c.key == t.def.id:
+		draw_string(ThemeDB.fallback_font,
+			front + Vector2((t.level * 0.5 + 1.0) * NOTCH_STEP * k, size), t.branch,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, figure_font_size(9, k), _lit(NOTCH_COLOR))
+	var r := _draw_card(c, building_top(t.cell), k, _glow_color(atk))
+	_draw_state_dot(t, Vector2(r.end.x, r.position.y) + CARD_MARK_INSET * k, k)
+
+
+## LT-213: the foot of a barricade card: BARRICADE_FOOT_CELLS south of the cell centre, on
+## the surface.
+func _barricade_foot(b: BarricadeRecord) -> Vector2:
+	return view.project(b.centre + Vector2(0, BARRICADE_FOOT_CELLS), view.cell_h(b.cell))
+
+
+## LT-177 / LT-213: the HP bar of a barricade card drawn in `card` (board px) with its foot at
+## `foot`: BARRICADE_BAR_CELLS wide, 4 px tall, 3 px above the card, at figure scale `k`.
+func _barricade_bar(foot: Vector2, card: Rect2, k: float) -> Rect2:
+	var bw := view.cells_to_px(BARRICADE_BAR_CELLS) * k
+	return Rect2(Vector2(foot.x - bw * 0.5, card.position.y - 7.0 * k), Vector2(bw, 4.0 * k))
+
+
+## LT-213 §4: barricade `b` as card `c` (no plinth; "barricade-damaged" below
+## BARRICADE_DAMAGED_AT of its HP when painted) with its HP bar above the card.
+func _draw_barricade_card(b: BarricadeRecord, c: BuildingArt.Card, k: float) -> void:
+	var frac := clampf(b.hp / b.max_hp, 0.0, 1.0) if b.max_hp > 0.0 else 0.0
+	if frac < BARRICADE_DAMAGED_AT:
+		var damaged := art.card(BuildingArt.KEY_BARRICADE_DAMAGED)
+		if damaged != null:
+			c = damaged
+	var foot := _barricade_foot(b)
+	var r := _draw_card(c, foot, k, Color.TRANSPARENT)
+	var bar := _barricade_bar(foot, r, k)
+	draw_rect(bar, _lit(COLOR_HP_BACK))
+	bar.size.x *= frac
+	draw_rect(bar, _lit(BARRICADE_HP))
+
+
+## LT-213 §4 (owner: "Люди с фонарём"): post `t` as `t.crew` men (card `man`) side by side,
+## POST_MAN_STEP apart, and the field lantern (its glow in the attack colour) left of them; no
+## plinth. The lit / shadow dot beside the men.
+func _draw_post_card(t: TowerRecord, man: BuildingArt.Card, k: float) -> void:
+	var foot := view.project(t.centre, view.cell_h(t.cell))
+	var lantern := art.card(BuildingArt.KEY_POST_LANTERN)
+	if lantern != null:
+		_draw_card(lantern, foot + POST_LANTERN_AT * k, k,
+			_glow_color(attack_color(Board.shot_kind(t))))
+	var n := maxi(1, t.crew)
+	for i in n:
+		var x := (i - (n - 1) * 0.5) * POST_MAN_STEP + POST_MAN_SHIFT
+		_draw_card(man, foot + Vector2(x, 0) * k, k, Color.TRANSPARENT)
+	var right := ((n - 1) * 0.5 + 1.0) * POST_MAN_STEP + POST_MAN_SHIFT
+	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k)
 
 
 ## Elder Sign wards (LT-25 §1.3): a faint ring at the aura radius with 5 slowly turning
