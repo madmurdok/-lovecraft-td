@@ -91,19 +91,20 @@ func test_tower_lights_are_capped() -> void:
 
 ## LT-30 §3.2 (LT-33 boundary rule): the beam turns with the sim's ticks at night, its
 ## rotation is the sim's direction at tick + alpha; frames without a tick do not turn it.
+## LT-243: the axis angle is beam_angles (a sheared beam's rotation is not its axis).
 func test_beam_rotates_over_time() -> void:
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
 	await get_tree().process_frame
-	var before := _game.lighting.beam.rotation
+	var before := _game.lighting.beam_angles[0]
 	for i in 3:
 		await get_tree().process_frame
-	assert_float(_game.lighting.beam.rotation).is_equal(before)  # no sim tick: no turn
+	assert_float(_game.lighting.beam_angles[0]).is_equal(before)  # no sim tick: no turn
 	for i in 10:
 		_game.sim.step()
 	await get_tree().process_frame
 	var want := _game.sim.beam_directions(_game.clock.alpha())[0].angle()
-	assert_float(_game.lighting.beam.rotation).is_equal_approx(want, 1e-5)
-	assert_float(_game.lighting.beam.rotation).is_not_equal(before)
+	assert_float(_game.lighting.beam_angles[0]).is_equal_approx(want, 1e-5)
+	assert_float(_game.lighting.beam_angles[0]).is_not_equal(before)
 
 
 ## LT-27 §4 (behaviour 15): day colour in BUILD, the night colour once the fade has run in a

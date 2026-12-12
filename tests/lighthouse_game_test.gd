@@ -147,7 +147,7 @@ func test_one_lens_pivot_per_beam_turned_by_minus_the_beam_angle() -> void:
 	assert_int(_pivots().size()).is_equal(l.beams.size())
 	for i in l.beams.size():
 		assert_float((_pivots()[i] as Node3D).rotation.y) \
-			.is_equal_approx(-(l.beams[i] as PointLight2D).rotation, 1e-4)
+			.is_equal_approx(-l.beam_angles[i], 1e-4)  # LT-243: the axis, not the sheared rotation
 
 
 func _night_and_sync() -> void:

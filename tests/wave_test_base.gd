@@ -19,6 +19,7 @@ func wconfig(waves: Array, build_seconds := 1, hp := -1) -> GameConfig:
 		write_file(dir, "waves.json", JSON.stringify(
 			{"build_phase_seconds": build_seconds, "waves": packed}))
 		own_map_in(dir, ROWS)
+		pin_apex(dir, apex_north)  # LT-243: the unsheared cone unless a suite sets apex_north
 		if hp >= 0:
 			edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = hp))
 	assert_bool(r.ok).override_failure_message("config rejected:\n%s" % "\n".join(r.errors)) \

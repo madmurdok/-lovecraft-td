@@ -67,7 +67,8 @@ func _diamond_config() -> GameConfig:
 		write_file(dir, "map.json", FileAccess.get_file_as_string("%s/map.json" % FIXTURE))
 		write_file(dir, "waves.json", JSON.stringify({"build_phase_seconds": 1, "waves": [
 			{"side": "land",
-				"groups": [{"type": "cultist", "count": 1, "interval": 0.0, "delay": 0.0}]}]})))
+				"groups": [{"type": "cultist", "count": 1, "interval": 0.0, "delay": 0.0}]}]}))
+		pin_apex(dir, 0.0))  # LT-243: the lit test below is the unsheared cone (apex at the centre)
 	assert_bool(r.ok).override_failure_message("config rejected:\n%s" % "\n".join(r.errors)) \
 		.is_true()
 	return r.config

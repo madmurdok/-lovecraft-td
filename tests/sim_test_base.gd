@@ -11,6 +11,10 @@ var _real: GameConfig
 ## LT-30: make_config (tsim, ...) darkens the lighthouse beam (reach ~0) so suites about
 ## other mechanics are not lit in phase NONE, where the beam shines; a beam suite sets this.
 var lit_beam := false
+## LT-243: the beam apex's offset north (economy beam.apex_north_cells) every fixture config
+## gets. 0 = the unsheared LT-26 cone these suites' geometry is written for; data/economy.json
+## ships the painted lamp's value, which beam_apex_test covers with its own s.
+var apex_north := 0.0
 
 
 ## The unedited res://data config (loaded once per suite).
@@ -43,6 +47,7 @@ func _apply_edits(dir: String, rows: Array, hp: int, enemy_edits: Dictionary) ->
 		own_map_in(dir, rows)
 	if hp >= 0:
 		edit(dir, ECON, func(root: Dictionary) -> void: root["lighthouse"]["hp"] = hp)
+	pin_apex(dir, apex_north)
 	if not lit_beam:
 		dark_beam(dir)
 	for id: String in enemy_edits:
@@ -54,9 +59,17 @@ func _apply_edits(dir: String, rows: Array, hp: int, enemy_edits: Dictionary) ->
 
 ## LT-30: shrinks the beam's reach to ~0 in the copied economy.json: the beam lights
 ## nothing. LT-69: a fired flare still lights the whole map while it burns.
+## LT-243: and the apex back to 0 (the config needs apex_north_cells < reach_cells).
 func dark_beam(dir: String) -> void:
 	edit(dir, ECON, func(root: Dictionary) -> void:
-		root["lighthouse"]["beam"]["reach_cells"] = 0.0001)
+		root["lighthouse"]["beam"]["reach_cells"] = 0.0001
+		root["lighthouse"]["beam"]["apex_north_cells"] = 0.0)
+
+
+## LT-243: sets beam.apex_north_cells to `s` in the copied economy.json.
+func pin_apex(dir: String, s: float) -> void:
+	edit(dir, ECON, func(root: Dictionary) -> void:
+		root["lighthouse"]["beam"]["apex_north_cells"] = s)
 
 
 ## Route length in units of a ground path of `path_cells` cells (each step one cell).
