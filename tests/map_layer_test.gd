@@ -45,16 +45,14 @@ func _count_draws(item: CanvasItem) -> Array[int]:
 	return counter
 
 
-## A copy of `m` that is a different MapDef object with the same content.
+## A copy of `m` that is a different MapDef object with the same content. LT-244: every field,
+## so a map with a town keeps it (same ground size: the board redraws once, not twice).
 func _copy_map(m: MapDef) -> MapDef:
 	var c := MapDef.new()
-	c.width = m.width
-	c.height = m.height
-	c.grid = m.grid
-	c.spawn = m.spawn
-	c.lighthouse = m.lighthouse
-	c.path = m.path.duplicate()
-	c._kinds = m._kinds.duplicate()
+	for p in m.get_property_list():
+		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var v: Variant = m.get(p["name"])
+			c.set(p["name"], v.duplicate() if v is Array or v is PackedByteArray else v)
 	return c
 
 
@@ -119,9 +117,9 @@ func test_a_new_map_in_the_sim_redraws_the_layer_on_the_next_board_draw() -> voi
 	_game.board.queue_redraw()
 	await _frames(3)
 	assert_object(layer.map).is_same(fresh)
-	# LT-244: the copy is one-front, so the shipped map's town is gone: Board3D resizes its
-	# SubViewport to the smaller ground, which redraws the canvas once more
-	assert_int(map_draws[0]).is_between(1, 2)
+	assert_bool(TownRules.fits(fresh)).override_failure_message(
+		"the copy keeps the town, so the ground size does not change").is_true()
+	assert_int(map_draws[0]).is_equal(1)
 
 
 # --- 3. Build / sell / upgrade --------------------------------------------------------
