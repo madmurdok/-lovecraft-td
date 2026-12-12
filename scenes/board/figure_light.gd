@@ -27,6 +27,13 @@ var _beam_angles := PackedFloat32Array()
 var _beam_colors := PackedColorArray()
 var _beam_reach := 1.0
 var _beam_half := 1.0
+## LT-243: the beams' apex offset north (cells, Lighting.apex_north_cells) and whether they
+## have the 3D shaft (dark base) or are the flat beam from the lamp (lit from the apex).
+var _beam_apex_north := 0.0
+var _beam_shaft := true
+## Per visible beam: the inverse of its cone frame in cells (offset from the centre -> (u, v)
+## in units of the reach), the same shear Lighting.beam_transform draws.
+var _beam_inv: Array[Transform2D] = []
 var _flare_color := Color.BLACK
 var _flare_r := 1.0
 
@@ -45,12 +52,18 @@ func prepare(l) -> bool:
 	_sync_grid(l, m)
 	_beam_angles.clear()
 	_beam_colors.clear()
-	for b: PointLight2D in l.beams:
+	for i in l.beams.size():
+		var b: PointLight2D = l.beams[i]
 		if b.visible and b.energy > 0.0:
-			_beam_angles.append(b.rotation)
+			_beam_angles.append(l.beam_angles[i])  # LT-243: not b.rotation (sheared)
 			_beam_colors.append(b.color * b.energy)
 			_beam_reach = view.px_to_cells(b.texture_scale * LightLook.BEAM_TEX_SIZE * 0.5)
 	_beam_half = atan(l.game.reader.config.economy.beam.half_width_ratio)
+	_beam_apex_north = l.apex_north_cells()
+	_beam_shaft = l.game.board_3d.lighthouse.has_shaft()
+	_beam_inv.clear()
+	for a in _beam_angles:
+		_beam_inv.append(beam_frame(a, _beam_apex_north, _beam_reach).affine_inverse())
 	var f: PointLight2D = l.flare_light
 	_flare_color = f.color * f.energy if f.visible else Color.BLACK
 	_flare_r = view.px_to_cells(f.texture_scale * LightLook.FLARE_TEX_SIZE * 0.5)
@@ -63,8 +76,8 @@ func gain(p: Vector2) -> Color:
 	var lsum := _grid_at(p) * _night
 	var o := p - _lh
 	for i in _beam_angles.size():
-		var q := o.rotated(-_beam_angles[i]) / _beam_reach
-		var v := LightLook.beam_value(q.x, q.y, _beam_half)
+		var q := _beam_inv[i] * o
+		var v := LightLook.beam_value(q.x, q.y, _beam_half, _beam_shaft)
 		if v > 0.0:
 			lsum += _beam_colors[i] * (v * v)
 	if _flare_color.r > 0.0:
@@ -72,6 +85,16 @@ func gain(p: Vector2) -> Color:
 		lsum += _flare_color * (fv * fv)
 	return Color(1.0 + lsum.r / _ambient.r, 1.0 + lsum.g / _ambient.g,
 		1.0 + lsum.b / _ambient.b, 1.0)
+
+
+## LT-243: a beam's cone frame in cells, relative to the lighthouse centre: (u, v) in units
+## of `reach` (+u along the axis at `angle`, y down) -> the ground offset. The apex (u = 0)
+## is `apex_north` cells north, the far end (u = 1, v = 0) is `reach` along the axis: the shear
+## of Lighting.beam_transform. apex_north 0 is the rotation by `angle` scaled by `reach`.
+static func beam_frame(angle: float, apex_north: float, reach: float) -> Transform2D:
+	var d := Vector2.from_angle(angle)
+	var off := Vector2(0.0, -apex_north)
+	return Transform2D(d * reach - off, Vector2(-d.y, d.x) * reach, off)
 
 
 ## The static grid (glow + lamps at night 1, rgb) at `p`, read bilinearly; clamped at the edge.

@@ -78,7 +78,8 @@ func test_beams_follow_the_sim_directions_and_have_no_timer() -> void:
 func test_flare_keeps_the_cone_and_burns_a_whole_board_light() -> void:
 	var l := _game.lighting
 	var eco := _game.sim.config.economy
-	var normal := Lighting._beam_texture(atan(eco.beam.half_width_ratio))
+	var normal := Lighting._beam_texture(atan(eco.beam.half_width_ratio),
+		_game.board_3d.lighthouse.has_shaft())  # LT-243: the look picks the cone's base
 	assert_object(l.beam.texture).is_same(normal)
 	assert_bool(l.flare_light.visible).is_false()
 	_game.commands.call_wave()

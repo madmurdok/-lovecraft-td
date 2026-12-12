@@ -1,0 +1,8 @@
+{
+  "placeholder": true,
+  "note": "PLACEHOLDER art (LT-243) until brushwork BRU-125 lands; replace lighthouse.png, lighthouse-glow.png and this file (LT-242 §6). Then set lighthouse.beam.apex_north_cells in data/economy.json to Lighthouse3D.apex_north_cells().",
+  "canvas": [448, 450],
+  "anchor": [224, 418],
+  "lantern": [224, 55],
+  "px_per_cell": 160
+}

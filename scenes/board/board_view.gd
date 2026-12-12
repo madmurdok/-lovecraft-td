@@ -96,7 +96,7 @@ func lighthouse_top() -> float:
 		return 0.0
 	if map.lighthouse_centre().y >= LIGHTHOUSE_FAR_ROWS:
 		return 0.0
-	return LighthouseBuilder.top_h()
+	return Lighthouse3D.look_top_h()  # LT-243: the look's own top (the painted card's)
 
 
 ## LT-128 §4 (b2): stores the camera target (cells) and distance (callers clamp first) and

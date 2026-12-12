@@ -49,7 +49,7 @@ const WARM_COVER := 2.5  ## the light's texture spans this many times the rect's
 ## LT-123: the WarmLight was freed (both shader variant sets compiled); fires once.
 signal warm_up_done
 
-static var _beam_texs: Dictionary[int, ImageTexture] = {}  ## half angle (milli-rad) -> cone
+static var _beam_texs: Dictionary[int, ImageTexture] = {}  ## half angle (milli-rad) x 2 + shaft -> cone
 static var _glow_tex: GradientTexture2D
 static var _flare_tex: GradientTexture2D
 
@@ -60,6 +60,9 @@ var modulate_node: CanvasModulate
 var figure_darkness: CanvasModulate
 var beam: PointLight2D  ## the first beam (always present)
 var beams: Array[PointLight2D] = []  ## LT-30: one per sim.beam_count(), beam is beams[0]
+## LT-243: each beam's axis angle (board px, y down). A sheared beam's `rotation` is not its
+## axis (the transform's x column leans towards the apex), so readers take these.
+var beam_angles := PackedFloat32Array()
 var glow: PointLight2D
 var flare_light: PointLight2D  ## LT-69: the whole-board flare, visible only while one burns
 var fog: Node2D
@@ -211,36 +214,59 @@ func _apply_building(amb: Color) -> void:
 ## beams), rotation from beam_directions(alpha) (tick + alpha, no timer of its own; empty by
 ## day, then the last rotation stays), cone width from the config (a flare no longer
 ## widens it: LT-69 lights the whole board instead, _sync_flare).
+## LT-243 (LT-242 §4.2): each beam is sheared so its apex sits apex_north_cells() north of
+## the centre (under the painted lamp on screen) and its far end where the unsheared cone's
+## is: transform = Transform2D(d - off / R, perp(d), centre + off), off = (0, -s) px, R the
+## reach in px. s = 0 is the plain rotation of before. The flat beam (no 3D shaft) is lit
+## from its apex (LightLook.beam_value, shaft false).
 func _sync_beams() -> void:
 	var reader := game.reader
 	var view := game.board.view
 	var lh_center := view.ground(game.snapshot.map.lighthouse_centre())  # LT-234
 	var cfg := reader.config.economy
-	var tex := _beam_texture(atan(cfg.beam.half_width_ratio))
+	var lh := game.board_3d.lighthouse
+	var tex := _beam_texture(atan(cfg.beam.half_width_ratio), lh.has_shaft())
 	var tex_scale := view.cells_to_px(cfg.beam.reach_cells * 2.0) / LightLook.BEAM_TEX_SIZE
+	var reach_px := tex_scale * LightLook.BEAM_TEX_SIZE * 0.5
+	var off := Vector2(0.0, -view.cells_to_px(apex_north_cells()))
 	var want := reader.beam_count()
 	while beams.size() < want:
 		var b := _light("Beam%d" % beams.size(), tex, LightLook.BEAM_COLOR, BEAM_ENERGY * night,
 			tex_scale)
-		b.position = lh_center
-		b.rotation = PI  # starts pointing left (the sim's first direction)
 		b.visible = night > 0.0
 		beams.append(b)
+		beam_angles.append(PI)  # starts pointing left (the sim's first direction)
 	while beams.size() > want:
 		beams.pop_back().queue_free()
+	beam_angles.resize(beams.size())
 	var dirs := reader.beam_directions(game.clock.alpha())
 	for i in beams.size():
 		beams[i].texture = tex
 		beams[i].texture_scale = tex_scale
 		if i < dirs.size():
-			beams[i].rotation = dirs[i].angle()
-	var lh := game.board_3d.lighthouse
+			beam_angles[i] = dirs[i].angle()
+		beams[i].transform = beam_transform(beam_angles[i], lh_center, off, reach_px)
 	if lh.is_built():  # LT-217 §6: a lens bar and a light beam (S26) per beam, turned with it
 		lh.set_beam_size(cfg.beam.half_width_ratio, cfg.beam.reach_cells)
-		var angles := PackedFloat32Array()
-		for b: PointLight2D in beams:
-			angles.append(b.rotation)
-		lh.set_beam_angles(angles)
+		lh.set_beam_angles(beam_angles)
+
+
+## LT-243: the beam light's transform for axis angle `angle`: the texture's +x axis runs from
+## `centre + off` (the apex) to centre + reach_px along the axis (the far end), its y axis is
+## the axis turned +90° (unit, so the width at the far end is the unsheared cone's).
+## off = 0 is Transform2D(angle, centre).
+static func beam_transform(angle: float, centre: Vector2, off: Vector2,
+		reach_px: float) -> Transform2D:
+	var d := Vector2.from_angle(angle)
+	return Transform2D(d - off / reach_px, Vector2(-d.y, d.x), centre + off)
+
+
+## LT-243: the beam apex's offset north of the lighthouse centre, in cells: economy
+## lighthouse.beam.apex_north_cells, the value the sim's lit test reads too (so the drawn cone
+## and the lit cells agree). 0 (today's cone) while the config has no such field.
+func apex_north_cells() -> float:
+	var s: Variant = game.reader.config.economy.beam.get("apex_north_cells")
+	return float(s) if s != null else 0.0
 
 
 ## LT-69: the flare light's disc has a radius of flare_cover_cells() (the whole board inside
@@ -369,9 +395,10 @@ static func _flare_texture() -> GradientTexture2D:
 
 
 ## A cone of half angle `half_angle` (radians) pointing along +x from the texture centre
-## (the light's position), cached per angle, with soft edges and a falloff along its length. Built once on the CPU: no shader needed.
-static func _beam_texture(half_angle: float) -> ImageTexture:
-	var key := roundi(half_angle * 1000.0)
+## (the light's position), cached per angle and `shaft` (LightLook.beam_value), with soft
+## edges and a falloff along its length. Built once on the CPU: no shader needed.
+static func _beam_texture(half_angle: float, shaft := true) -> ImageTexture:
+	var key := roundi(half_angle * 1000.0) * 2 + (1 if shaft else 0)
 	if not _beam_texs.has(key):
 		var n := LightLook.BEAM_TEX_SIZE
 		var half := n * 0.5
@@ -379,7 +406,7 @@ static func _beam_texture(half_angle: float) -> ImageTexture:
 		for y in n:
 			for x in n:
 				var a := LightLook.beam_value((x + 0.5 - half) / half, (y + 0.5 - half) / half,
-					half_angle)
+					half_angle, shaft)
 				img.set_pixel(x, y, Color(a, a, a, a))
 		_beam_texs[key] = ImageTexture.create_from_image(img)
 	return _beam_texs[key]

@@ -293,6 +293,7 @@ func test_a_figure_in_the_beam_gains_the_beam_textures_value_squared() -> void:
 	for b: PointLight2D in l.beams:
 		b.visible = b == beam
 	beam.rotation = 0.7
+	l.beam_angles[0] = 0.7  # LT-243: FigureLight reads the axis here, not the rotation
 	var n := LightLook.BEAM_TEX_SIZE
 	var half_angle := atan(_game.sim.config.economy.beam.half_width_ratio)
 	var probes: Array[Vector2i] = [Vector2i(roundi(n * 0.65), n / 2),
