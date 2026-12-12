@@ -145,3 +145,50 @@ func test_the_key_is_stable_across_calls_and_empty_without_a_def() -> void:
 	assert_str(_art.key_of(TowerRecord.new())).is_empty()
 	assert_str(_art.key_of(null)).is_empty()
 	assert_object(_art.tower_card(TowerRecord.new())).is_null()
+
+
+# --- export-like: only the import ships, not the raw PNG (LT-213/S14) -----------------------------
+
+const EXPORT_DIR := "res://tests/fixtures/_export_like_tmp"
+
+
+func after_test() -> void:
+	var d := EXPORT_DIR.path_join("alpha_probe")
+	for f in DirAccess.get_files_at(d):
+		DirAccess.remove_absolute(d.path_join(f))
+	DirAccess.remove_absolute(d)
+	DirAccess.remove_absolute(EXPORT_DIR)
+
+
+## Builds, under res://, a card dir like an exported pck holds it: sprite.json and
+## alpha_probe.png.import (which points at the .ctex in .godot/imported) but NO raw PNG.
+func _export_like_dir() -> String:
+	var src := DIR.path_join("alpha_probe")
+	var dst := EXPORT_DIR.path_join("alpha_probe")
+	assert_int(DirAccess.make_dir_recursive_absolute(dst)).is_equal(OK)
+	for f in ["sprite.json", "alpha_probe.png.import"]:
+		assert_int(DirAccess.copy_absolute(src.path_join(f), dst.path_join(f))).is_equal(OK)
+	assert_bool(FileAccess.file_exists(dst.path_join("alpha_probe.png"))).is_false()
+	return EXPORT_DIR
+
+
+func test_art_loads_from_the_import_when_the_raw_png_is_absent() -> void:
+	var art := BuildingArt.new(_export_like_dir())
+	var c := art.card("alpha_probe")
+	assert_object(c).override_failure_message("card must load from the import alone").is_not_null()
+	assert_vector(c.size).is_equal(Vector2(4, 4))
+	assert_object(c.texture).is_not_null()
+
+
+func test_the_mask_from_the_import_matches_the_raw_fixture_mask() -> void:
+	var c := BuildingArt.new(_export_like_dir()).card("alpha_probe")
+	var ref := _art.card("alpha_probe")  # same fixture through the normal dir
+	assert_object(c).is_not_null()
+	for y in 4:
+		for x in 4:
+			var p := Vector2(x + 0.5, y + 0.5)
+			assert_bool(c.opaque_at(p)).override_failure_message("pixel %s" % p) \
+				.is_equal(ref.opaque_at(p))
+	# columns of alpha 1.0, 0.3, 0.2, 0.0: only the first two are from PICK_ALPHA (0.25) up
+	assert_bool(c.opaque_at(Vector2(1.5, 1.5))).is_true()
+	assert_bool(c.opaque_at(Vector2(2.5, 1.5))).is_false()
