@@ -10,3 +10,5 @@ maps/*/map_art/*.import
 
 # LT-213: Godot import sidecars of building cards (read raw by BuildingArt)
 assets/buildings/*/*.import
+# LT-213/S11: Godot import sidecars of the fixture cards (read raw by BuildingArt)
+tests/fixtures/buildings/*/*.import
