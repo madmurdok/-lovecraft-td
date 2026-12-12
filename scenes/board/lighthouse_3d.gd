@@ -37,6 +37,7 @@ const CARD_ALPHA_SCISSOR := 0.5
 static var _art: Dictionary = {}
 
 var look := LighthouseLook.DEFAULT
+var tilt_deg := BoardProjection.DEFAULT_TILT  ## the camera's tilt (Board3D copies view.proj.tilt_deg each frame)
 var _plinth: MeshInstance3D
 var _visual: Node3D
 var _lenses: Node3D  ## at lantern_point(), one pivot child per beam
@@ -251,20 +252,20 @@ func plinth_top() -> float:
 ## The roof tip's height (cells), for the camera fit. PAINTED: the height of the vertical
 ## point that projects onto the card's top edge (look_top_h).
 func top_h() -> float:
-	return look_top_h(look)
+	return look_top_h(look, tilt_deg)
 
 
 ## The lantern's world point (board x, height, board y), where the lens pivots turn.
 ## PAINTED: the vertical point above the centre that projects onto the painted lamp.
 func lantern_point() -> Vector3:
-	return position + look_lantern_point(look)
+	return position + look_lantern_point(look, tilt_deg)
 
 
 ## LT-243: how far north of the centre (cells) the flat 2D beam's apex must sit to lie under
 ## the lamp on screen (look_apex_north). economy lighthouse.beam.apex_north_cells holds the
 ## value the game uses (the sim's lit test reads it too); this is what the art asks for.
 func apex_north_cells() -> float:
-	return look_apex_north(look)
+	return look_apex_north(look, tilt_deg)
 
 
 static func look_plinth_top(p_look := LighthouseLook.DEFAULT) -> float:
