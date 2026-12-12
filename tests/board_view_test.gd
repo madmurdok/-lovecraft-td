@@ -23,6 +23,8 @@ func before_test() -> void:
 	var r := ConfigLoader.load_dir("res://data")
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	_config = r.config
+	# LT-244: an enemy this suite pokes onto the board enters at once (no town walk)
+	_config.waves.town_walk_cells = 0
 	_view = BoardView.new()
 	_view.grid = SquareGrid.new(W, H)
 

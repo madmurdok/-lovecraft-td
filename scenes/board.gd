@@ -59,6 +59,10 @@ const COLOR_PATH := Color(0.55, 0.48, 0.36)
 const COLOR_GRID := Color(0, 0, 0, 0.25)
 const COLOR_START := Color(0.45, 0.20, 0.20)
 const COLOR_LIGHTHOUSE := Color(0.95, 0.90, 0.55)
+## LT-244 (§2.1): the town ground. Streets are the land road (BoardPalette.COLOR_CHANNEL_LAND),
+## yards COLOR_BUILDABLE, lots (and the church lot) one shade darker, the heath a dull grey-green.
+const COLOR_TOWN_LOT := Color(0.26, 0.31, 0.24)
+const COLOR_TOWN_HEATH := Color(0.33, 0.35, 0.30)
 
 ## LT-14 visual tunables.
 @export var flicker_rate := 13.0  ## flicker steps per second
@@ -403,6 +407,8 @@ class MapLayer extends Node2D:
 	var art_dir := ""  ## LT-238: the map_art folder ("" = no painted tops)
 	## LT-238: [ImageTexture, Rect2 board units] per fitting painting; set_map loads them
 	var paintings: Array[Array] = []
+	## LT-244: the town of `map` (TownPlan.of; empty without a town or a look), drawn with it
+	var town: Dictionary[Vector2i, TownPlan.Role] = {}
 
 	## Rebuilds the triangles and redraws only when `m` is a different map from the one drawn.
 	func set_map(m: MapDef) -> void:
@@ -411,6 +417,9 @@ class MapLayer extends Node2D:
 		map = m
 		view.grid = m.grid
 		view.look = CellLook.for_map(m)  # LT-160: null on square, so square tiles are unchanged
+		town.clear()
+		if view.look != null:
+			town = TownPlan.of(m)  # LT-244: the town is drawn into the board texture
 		tris = build_tris()
 		paintings = load_paintings()
 		queue_redraw()
@@ -444,6 +453,8 @@ class MapLayer extends Node2D:
 				view.mesh_outline_cell(out, c, Board.COLOR_GRID, 1.0)
 			else:
 				view.mesh_fill_cell(out, c, view.look.tint(c, color))
+		for c in town:  # LT-244 §6: the town cells, tinted like board cells
+			view.mesh_fill_cell(out, c, view.look.tint(c, town_color(town[c])))
 		if view.look != null:
 			_add_seams(out)
 		var starts: Array[Vector2i] = [m.spawn]
@@ -454,6 +465,17 @@ class MapLayer extends Node2D:
 		for l in m.lighthouse_cells():  # LT-234: every cell of the building
 			view.mesh_fill_cell(out, l, Board.COLOR_LIGHTHOUSE, 4.0)
 		return out
+
+	## LT-244 (§2.1): the ground colour of a town cell of `role`.
+	static func town_color(role: TownPlan.Role) -> Color:
+		match role:
+			TownPlan.Role.STREET:
+				return BoardPalette.COLOR_CHANNEL_LAND
+			TownPlan.Role.YARD:
+				return Board.COLOR_BUILDABLE
+			TownPlan.Role.HEATH:
+				return Board.COLOR_TOWN_HEATH
+		return Board.COLOR_TOWN_LOT
 
 	## The tile colour of kind `k` on map `m`: water, land, path (v1) or channel (v2), rock.
 	## LT-194 §4: `side` (MapDef.side_of) gives a v2 land channel COLOR_CHANNEL_LAND and a
@@ -472,25 +494,46 @@ class MapLayer extends Node2D:
 
 	## LT-160 (LT-149 D3): every shared hex edge once (and each map-edge one), over all fills:
 	## faint between land cells, none inside water, a firm coast (CellLook.seam_of).
+	## LT-244 (§6): a town cell counts as its role's kind (TownPlan.kind_of), so column 0's west
+	## edges get the seam against the town cell (a faint one between land and a lot), not the
+	## map-edge coast; then the town's own edges once each (a town-town edge from its smaller
+	## id; an edge to the map was drawn from the map side), the town's rim a coast.
 	func _add_seams(out: BoardView.CellTris) -> void:
 		var m := map
 		var look := view.look
 		for c in m.grid.cells():
-			var poly := look.polygon(c)
-			for e in poly.size() >> 1:  # 12 points: corner, midpoint per hex edge
+			for e in look.polygon(c).size() >> 1:  # 12 points: corner, midpoint per hex edge
 				var n := look.edge_neighbour(c, e)
 				var on := m.grid.contains(n)
 				if on and m.grid.index(n) < m.grid.index(c):
 					continue
-				var seam := CellLook.seam_of(m.kind_at(c), m.kind_at(n) if on else -1)
-				if seam == CellLook.Seam.NONE:
+				_seam(out, c, e, m.kind_at(c), _kind(n))
+		for c in town:
+			for e in look.polygon(c).size() >> 1:
+				var n := look.edge_neighbour(c, e)
+				if m.grid.contains(n) or (town.has(n) and n < c):
 					continue
-				var faint := seam == CellLook.Seam.FAINT
-				var col := CellLook.SEAM_FAINT if faint else CellLook.SEAM_COAST
-				var w := CellLook.SEAM_FAINT_PX if faint else CellLook.SEAM_COAST_PX
-				for k in 2:
-					view.mesh_seam(out, poly[2 * e + k], poly[(2 * e + k + 1) % poly.size()], w,
-						col)
+				_seam(out, c, e, TownPlan.kind_of(town[c]), _kind(n))
+
+	## The kind across an edge: the map cell's, a town cell's role kind, else -1 (off the map).
+	func _kind(n: Vector2i) -> int:
+		if map.grid.contains(n):
+			return map.kind_at(n)
+		if town.has(n):
+			return TownPlan.kind_of(town[n])
+		return -1
+
+	## The seam (CellLook.seam_of `a` against `b`) along hex edge `e` of `c`, if any.
+	func _seam(out: BoardView.CellTris, c: Vector2i, e: int, a: int, b: int) -> void:
+		var seam := CellLook.seam_of(a, b)
+		if seam == CellLook.Seam.NONE:
+			return
+		var poly := view.look.polygon(c)
+		var faint := seam == CellLook.Seam.FAINT
+		var col := CellLook.SEAM_FAINT if faint else CellLook.SEAM_COAST
+		var w := CellLook.SEAM_FAINT_PX if faint else CellLook.SEAM_COAST_PX
+		for k in 2:
+			view.mesh_seam(out, poly[2 * e + k], poly[(2 * e + k + 1) % poly.size()], w, col)
 
 	func _draw() -> void:
 		if map == null:
@@ -498,7 +541,7 @@ class MapLayer extends Node2D:
 		var m := map
 		# LT-66 §3: a sea backdrop below the tiles, so a pan past the map's edge shows open
 		# sea, not the clear colour. LT-128 §1: only Board3D's margin; SeaPlane is past it.
-		var bounds := m.grid.bounds()
+		var bounds := TownPlan.ground_bounds(m)  # LT-244: the town's ground too
 		var sea := view.ground_rect(bounds).grow(view.cells_to_px(Board3D.SUB_MARGIN) + 1.0)
 		draw_rect(sea, BoardPalette.COLOR_WATER)
 		if tris != null:

@@ -108,7 +108,8 @@ func test_the_live_board_subviewport_has_no_more_px_than_the_flat_board() -> voi
 		var b3 := _game.board_3d
 		var st := b3.root_stretch()
 		var view := _game.board.view
-		var m := view.grid.bounds().size
+		# LT-244 §6: the board's ground is the map plus its town (view.ground_bounds)
+		var m := view.ground_bounds().size
 		var flat := view.cells_to_px(m.x) * view.cells_to_px(m.y) * st * st
 		var size := b3.viewport.size
 		# LT-198 P4: logical_px rounds the logical size (map + margin) up to whole px, less
@@ -116,7 +117,7 @@ func test_the_live_board_subviewport_has_no_more_px_than_the_flat_board() -> voi
 		# bound grows by that rounding's area ratio (0.01% on the 57x18 map at 1600x900).
 		var l := m + Vector2.ONE * 2.0 * Board3D.SUB_MARGIN
 		var exact := Vector2(view.cells_to_px(l.x), view.cells_to_px(l.y))
-		var logical := Vector2(b3.logical_px(view.grid.bounds()))
+		var logical := Vector2(b3.logical_px(view.ground_bounds()))
 		assert_float(logical.x - exact.x).is_between(0.0, 0.999)
 		assert_float(logical.y - exact.y).is_between(0.0, 0.999)
 		var bound := flat * (logical.x * logical.y) / (exact.x * exact.y)
@@ -126,7 +127,7 @@ func test_the_live_board_subviewport_has_no_more_px_than_the_flat_board() -> voi
 		assert_float((size.x - 0.5) * (size.y - 0.5)).override_failure_message(
 			"window %s stretch %s: SubViewport %s vs bound %s px (flat %s)" % [sizes[0], st,
 			size, bound, flat]).is_less_equal(bound)
-		assert_vector(b3.viewport.size_2d_override).is_equal(b3.logical_px(view.grid.bounds()))
+		assert_vector(b3.viewport.size_2d_override).is_equal(b3.logical_px(view.ground_bounds()))
 		_vp.free()
 
 
