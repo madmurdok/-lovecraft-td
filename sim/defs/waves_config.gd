@@ -3,11 +3,16 @@ extends RefCounted
 ## waves.json (GDD §8): build phase timer and the ordered wave list.
 
 const FIELDS := ["build_phase_seconds", "waves", "town_walk_cells"]
+## LT-244: the longest town walk, the town ground's width in text columns (TownRules.DEPTH +
+## TownRules.HEATH; defs may not name sim/rules, so the value is repeated here and pinned by a
+## test). A longer walk would start the walker on the sea west of the town.
+const TOWN_WALK_MAX := 4
 
 var build_phase_seconds: float  ## > 0
 ## LT-244 (§4.1): optional, >= 0: the street cells a land enemy walks through Innsmouth before it
 ## enters a town route (TownRules.walk_cells); -1 = absent (TownRules.DEPTH on a town map). 0
-## turns the walk off (the lab's control arm). Ignored on maps without a town.
+## turns the walk off (the lab's control arm); at most TOWN_WALK_MAX (a config error above).
+## Ignored on maps without a town.
 var town_walk_cells := -1
 var waves: Array[Wave] = []
 
@@ -19,7 +24,7 @@ static func parse(r: ConfigReader, root: Dictionary, enemy_ids: Variant) -> Wave
 	var c := WavesConfig.new()
 	c.build_phase_seconds = r.req_number(root, "build_phase_seconds", "", 0.0, INF, true)
 	if root.has("town_walk_cells"):
-		c.town_walk_cells = r.as_int(root["town_walk_cells"], "town_walk_cells", 0)
+		c.town_walk_cells = r.as_int(root["town_walk_cells"], "town_walk_cells", 0, TOWN_WALK_MAX)
 	var waves: Variant = r.req_array(root, "waves", "")
 	if waves != null:
 		if waves.is_empty():

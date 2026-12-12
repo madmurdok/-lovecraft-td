@@ -69,17 +69,19 @@ func set_barricades(b: BarricadeSystem) -> void:
 ## and queues members 1..count-1 (queue_pack_member; LT-63: a real one enters in slot 7
 ## before the spawner's spawns, a fake one in slot 8 after the dawn check). Returns the
 ## first new id, or 0 if `def_id` is unknown or the outcome is set (then nothing changes and
-## no event is emitted). LT-244: a ground enemy on a town route while TownRules.walk_cells > 0
-## is queued as a town walker instead (_queue_town_walker; returns 0, no event): it enters
-## later, the pack roll and its on_spawn hooks then.
-func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
+## no event is emitted). LT-244: with `walk` (the spawn-event callers: WaveDirector,
+## ScriptedSpawner, HallucinationSystem) a ground enemy on a town route while
+## TownRules.walk_cells > 0 is queued as a town walker instead (_queue_town_walker; returns 0,
+## no event): it enters later, the pack roll and its on_spawn hooks then. Without `walk` (a
+## direct call) it enters at once and its id is returned, as before LT-244.
+func spawn_enemy(def_id: String, is_fake := false, route_id := "", walk := false) -> int:
 	if _state.outcome != SimEnums.Outcome.NONE:
 		return 0
 	if not _config.enemies.has(def_id):
 		push_error("Simulation.spawn_enemy: unknown enemy \"%s\"" % def_id)
 		return 0
 	var def: EnemyDef = _config.enemies[def_id]
-	if _queue_town_walker(def, is_fake, route_id):
+	if walk and _queue_town_walker(def, is_fake, route_id):
 		return 0
 	return _enter(def, is_fake, 0, true, route_id)
 

@@ -136,7 +136,7 @@ func _spawn_due(sim: Simulation) -> void:
 		var interval := SimTime.ticks(g.interval)
 		while _fired[gi] < g.count and delay + _fired[gi] * interval <= _wave_tick:
 			_fired[gi] += 1
-			sim.spawn_enemy(g.enemy_id, false, routes[gi] if gi < routes.size() else "")
+			sim.spawn_enemy(g.enemy_id, false, routes[gi] if gi < routes.size() else "", true)
 	if _current_wave(sim.state).flood != null:
 		sim.flood_step(_wave_tick)  # LT-179: after the groups' spawns of this wave tick
 	if _current_wave(sim.state).rift != null:

@@ -152,9 +152,10 @@ func step() -> void:
 
 
 ## LT-83: SpawnSystem.spawn_enemy (pack rolls, queue, ids). LT-109: `route_id` "" = the
-## default route of the plan in force.
-func spawn_enemy(def_id: String, is_fake := false, route_id := "") -> int:
-	return _spawn.spawn_enemy(def_id, is_fake, route_id)
+## default route of the plan in force. LT-244: `walk` = a spawn event that walks through the
+## town first (SpawnSystem.spawn_enemy); a direct call enters at once and returns the id.
+func spawn_enemy(def_id: String, is_fake := false, route_id := "", walk := false) -> int:
+	return _spawn.spawn_enemy(def_id, is_fake, route_id, walk)
 
 
 ## LT-63: true while a real pack member is queued and not entered yet.

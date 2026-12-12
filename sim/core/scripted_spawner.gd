@@ -17,7 +17,7 @@ func tick(sim: Simulation) -> void:
 	var keep: Array = []
 	for entry: Array in _pending:
 		if int(entry[0]) <= now:
-			sim.spawn_enemy(String(entry[1]))
+			sim.spawn_enemy(String(entry[1]), false, "", true)
 		else:
 			keep.append(entry)
 	_pending = keep
