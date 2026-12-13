@@ -7,9 +7,11 @@ extends RefCounted
 ## is false. Every field is optional; an absent one takes the default below.
 
 const FIELDS := ["enabled", "cost", "hp", "weight_cells", "water_weight_cells", "max_count",
-	"per_lighthouse_level", "floor_cells", "breach"]
+	"per_lighthouse_level", "floor_cells", "dam_levels", "breach"]
 ## The `breach` key for every enemy id not listed in it.
 const BREACH_DEFAULT_KEY := "default"
+## LT-233 (LT-210 §4.1, owner D5): a barricade is a dam one step high (FloodRules.DAM_LEVELS).
+const DEFAULT_DAM_LEVELS := 1
 
 var enabled := true
 var cost := 40  ## build price, >= 0
@@ -19,6 +21,9 @@ var water_weight_cells := 4  ## flood weight of a fresh barricade, in cells (LT-
 var max_count := 3  ## live barricades allowed at lighthouse level L1, >= 0
 var per_lighthouse_level := 1  ## added per lighthouse level above L1, >= 0
 var floor_cells := 6  ## no barricade on a cell with base route cost < this many cells, >= 0
+## LT-245: sea levels a standing barricade adds to its cell's height in a level flood, >= 0;
+## 0 = barricades raise no dam (the lab's dam-off arm, LT-210 §8 A6).
+var dam_levels := DEFAULT_DAM_LEVELS
 ## Enemy id -> breach factor (breach DPS = leak_damage x factor), >= 0; file order.
 var breach: Dictionary[String, float] = {"hybrid": 2.0, "shoggoth": 4.0}
 var breach_default := 1.0  ## the factor of an enemy id not in `breach`
@@ -37,6 +42,7 @@ static func parse(r: ConfigReader, root: Dictionary, enemy_ids: Array) -> Barric
 	c.max_count = _opt_int(r, root, "max_count", c.max_count)
 	c.per_lighthouse_level = _opt_int(r, root, "per_lighthouse_level", c.per_lighthouse_level)
 	c.floor_cells = _opt_int(r, root, "floor_cells", c.floor_cells)
+	c.dam_levels = _opt_int(r, root, "dam_levels", c.dam_levels)
 	if root.has("breach"):
 		var bo: Variant = r.as_object(root["breach"], "breach")
 		if bo != null:

@@ -56,12 +56,14 @@ func plan_preview(wave: int) -> void:
 
 
 ## LT-233 (LT-210 §4.1): a sea-level flood's plan. The passable cells below `level` (a standing
-## barricade counts DAM_LEVELS higher), filled from the sea sources beside them with no volume
+## barricade counts dam_levels higher: barricades.json, else FloodRules.DAM_LEVELS), filled from the sea sources beside them with no volume
 ## limit; no water weight (water_extra is a volume idea), no pocket capacity.
 func _level_plan(level: int) -> FloodRules.Result:
 	var map := _config.map
-	var low := FloodRules.level_mask(map, _mask, level, _state.barricade_at,
-		FloodRules.DAM_LEVELS)
+	var dam := FloodRules.DAM_LEVELS
+	if _config.barricades != null:
+		dam = _config.barricades.dam_levels
+	var low := FloodRules.level_mask(map, _mask, level, _state.barricade_at, dam)
 	return FloodRules.compute(map, low, _cap, FloodRules.sources(map, low),
 		PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, _state.barricade_at)
 

@@ -68,7 +68,8 @@ All keys are optional (`baseline.json` has only a description).
   the variant, the file and the path, and nothing is run.
 - Exception: optional config keys that `data/` leaves out may be added (`OPTIONAL_KEYS` in
   `balance.py`): per-wave `hp_mult` / `speed_mult` in `waves.json` (LT-111), e.g.
-  `"waves.json": {"waves": {"4": {"hp_mult": 2}}}`. `"4"` is the 0-based index (wave 5).
+  `"waves.json": {"waves": {"4": {"hp_mult": 2}}}`. `"4"` is the 0-based index (wave 5);
+  `dam_levels` in `barricades.json` (LT-245, see *Barricades* below).
 - `flags` are passed to `tools/bot_runs.gd` (see its header): `--flare=0`, `--lighthouse=0`,
   `--upgrades=0`, `--branch=rifleman:b`. `--seeds`, `--data`, `--out`, `--strategies` and
   `--bot-strategies` belong to the runner and are refused.
@@ -79,6 +80,16 @@ All keys are optional (`baseline.json` has only a description).
 - Barricades (LT-182): the bot's barricade policy is off unless a `bot` patch sets
   `{"tunables": {"barricade_max": 3}}` (live barricades kept, default 0) and data has
   barricades; `barricade_min_cover` (default 2) is the acting towers that must cover a cell.
+- Dam height (LT-245, LT-210 §8 A6): in a sea-level flood a standing barricade counts
+  `dam_levels` sea levels higher (default 1, `BarricadeConfig.dam_levels`); `0` = barricades
+  raise no dam (the water passes a barricade cell without taking it). Set it with
+  `"patch": {"barricades.json": {"dam_levels": 0}}`, and turn the bot's barricade policy on in
+  both arms, or the arms are identical by construction: `lt245_dam_on` / `lt245_dam_off`
+  (shipped spit map, 20 waves, `barricade_max` 3, dam 1 / 0). On `spit_01` the dam can only
+  change the wave 15 flood (level 2), and only for a barricade on one of 9 height-1 channel
+  cells; the level-1 floods (waves 8, 13) are the same with or without a dam. The bot places
+  barricades by route fire, not by flood, so with 1 seed and `mundane`/`occult` (LT-245 dry
+  run) both arms played identically (7 / 11 barricades built).
 - Two-front look-ahead (LT-204): on a two-front map a day build scores each cell against the
   next `front_lookahead` waves (default 3, weights 4/2/1 by distance, so the next wave counts
   most); one-front maps ignore it. A variant returns to the next-wave-only bot with
