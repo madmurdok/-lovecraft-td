@@ -233,6 +233,62 @@ func test_beam_energy_is_beam_energy_times_night() -> void:
 		assert_float(b.energy).is_equal_approx(Lighting.BEAM_ENERGY * 0.5, 1e-5)
 
 
+## LT-152: the glow falloff as shipped (LightLook.GLOW_STOPS [0,1], [0.5,0.45], [1,0],
+## linear between), read through glow_value, which FigureLight and the glow texture share.
+func test_glow_value_follows_the_shipped_falloff() -> void:
+	var want := {0.0: 1.0, 0.25: 0.725, 0.5: 0.45, 0.75: 0.225, 1.0: 0.0, 1.5: 0.0}
+	for t: float in want:
+		assert_float(LightLook.glow_value(t)).override_failure_message("t %s" % t) \
+			.is_equal_approx(want[t], 1e-5)
+
+
+## LT-152: the drawn glow texture (the tower lights' and lighthouse glow's picture) is a radial
+## gradient whose offset is t = distance / radius (fill from the centre to the top edge): the
+## gradient has the falloff, 0.45 at half the radius. (A texture image is unavailable headless.)
+func test_glow_texture_gradient_follows_the_glow_stops() -> void:
+	var tex := Lighting._glow_texture()
+	assert_int(tex.fill).is_equal(GradientTexture2D.FILL_RADIAL)
+	assert_vector(tex.fill_from).is_equal(Vector2(0.5, 0.5))
+	assert_vector(tex.fill_to).is_equal(Vector2(0.5, 0.0))
+	var g := tex.gradient
+	for t: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		var px := g.sample(t)
+		assert_float(px.a).override_failure_message("t %s" % t) \
+			.is_equal_approx(LightLook.glow_value(t), 1e-4)
+		assert_float(px.r).is_equal_approx(px.a, 1e-4)
+	assert_float(g.sample(0.5).a).is_equal_approx(0.45, 1e-4)
+
+
+## LT-152: the tower lamp's tint: the light node carries the shipped warm colour, and the
+## figure lamp (FigureLight) adds that colour x energy: the channels of its extra gain at a
+## lamp are in the ratio of the colour (g/r = 0.78, b/r = 0.48), whatever the glow under it.
+func test_tower_lamp_colour_is_the_shipped_warm_tint_in_the_light_and_in_figure_light() -> void:
+	_game.sim.state.gold = 100000
+	var c := _buildable_cells(1)[0]
+	assert_int(_game.commands.build("rifleman", c)).is_equal(SimCommand.CommandResult.OK)
+	await get_tree().process_frame
+	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
+	_game.lighting.ease_night(10.0)
+	var lights: Dictionary = _game.lighting._tower_lights
+	assert_int(lights.size()).is_equal(1)
+	assert_that(lights.values()[0].color).is_equal(Color(1.0, 0.78, 0.48))
+	var p := _game.board.view.grid.centre(c)
+	var fl := FigureLight.new()
+	assert_bool(fl.prepare(_game.lighting)).is_true()
+	var with := fl.gain(p)
+	var saved := lights.duplicate()
+	lights.clear()  # the same scene with the lamp taken away; no frame runs in between
+	var base := FigureLight.new()
+	assert_bool(base.prepare(_game.lighting)).is_true()
+	var without := base.gain(p)
+	lights.merge(saved)
+	var amb := _game.lighting.modulate_node.color  # the gain is (ambient + sum L) / ambient
+	var dr := (with.r - without.r) * amb.r
+	assert_float(dr).is_greater(0.1)  # else the ratios below read noise
+	assert_float((with.g - without.g) * amb.g / dr).is_equal_approx(0.78, 0.01)
+	assert_float((with.b - without.b) * amb.b / dr).is_equal_approx(0.48, 0.01)
+
+
 # ---- LT-92: the WarmLight (docs/design/LT-92-startup-frames.md, edit map 2 and 4) --------
 
 
