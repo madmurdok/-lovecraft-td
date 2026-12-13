@@ -221,7 +221,9 @@ func test_the_drawn_beam_apex_lands_near_the_painted_lamp_at_zoom_1_and_the_maxi
 ## map) sits further off the screen centre than by day and the perspective offset grows. Measured
 ## in this fixture (default map, seed 7): 24.2 px at zoom 1, 60.7 px at zoom 2.5 (about 0.7 cell);
 ## in a real window, where the camera may stand panned toward the lighthouse, 16.4 and 44.7 px.
-## Owner, LT-243 2026-12-13: "Принять и ночное смещение (Recommended)". The bounds keep headroom
+## Owner, LT-243 2026-12-13: "Принять и ночное смещение (Recommended)" (shown 16.4 / 44.7 px in a
+## real window) and "Принять, посмотрим на настоящем маяке (Recommended)" (for the 24 / 61 px
+## fixture measurement; re-check with the real BRU-125 art). The bounds keep headroom
 ## over the fixture's numbers and still fail at s=0 (apex at the plinth centre, over two cells,
 ## ~100 px, below the lamp). Night framing as the game produces it: call the wave, let the night
 ## fall, V without the panel (GameUiContext.set_board_visible_rect), ease to the fit.
@@ -258,6 +260,8 @@ func test_the_drawn_beam_apex_lands_near_the_painted_lamp_in_the_night_framing()
 const PICK_ALPHA := 0.25  ## the shipped threshold (Lighthouse3D.PICK_ALPHA); pixels near it are skipped
 const PICK_SKIP := 0.1
 const NEIGHBOURS: Array[Vector2i] = [Vector2i(25, 6), Vector2i(25, 5), Vector2i(24, 7)]
+## Cells in front of the lighthouse (default map) whose ground the plinth's image would cover.
+const FRONT_NEIGHBOURS: Array[Vector2i] = [Vector2i(23, 9), Vector2i(24, 10)]
 
 
 ## The card's art as an image, loaded as the game loads it (the PNG is an imported resource).
@@ -353,6 +357,29 @@ func _check_neighbours(cover: Dictionary, tag: String) -> void:
 	_no_misses(bad, tag)
 
 
+## LT-243/S14 gate: ground of a cell IN FRONT of the lighthouse that the plinth's image would
+## cover (plinth_at) picks the cell, not the lighthouse.
+func _check_front_ground(cover: Dictionary, tag: String) -> void:
+	var view := _game.board.view
+	var lh: Vector2i = _game.snapshot.map.lighthouse
+	var node = _game.board_3d.lighthouse
+	var bad: Array[String] = []
+	for cell in FRONT_NEIGHBOURS:
+		var c := view.grid.centre(cell)
+		var n := 0
+		for i in range(-3, 4):
+			for j in range(-3, 4):
+				var g := c + Vector2(i, j) * 0.1
+				var p := view.proj.to_screen(Vector3(g.x, view.cell_h(cell), g.y))
+				if view.cell_at_screen(p) != cell or _near_card(cover, p) or not node.plinth_at(view.proj, p):
+					continue
+				n += 1
+				if _game.board.tower_at_screen(p) == lh:
+					bad.append("front ground of %s at %s picks the lighthouse" % [cell, p])
+		assert_int(n).override_failure_message("%s: plinth-covered samples of %s" % [tag, cell]).is_greater(0)
+	_no_misses(bad, tag)
+
+
 ## The plinth's top face, where the card does not cover it, picks the lighthouse.
 func _check_plinth(cover: Dictionary, tag: String) -> void:
 	var view := _game.board.view
@@ -384,4 +411,5 @@ func test_the_painted_lighthouse_is_picked_on_its_opaque_pixels_and_plinth_not_o
 		var cover := _card_cover(img)
 		_check_card_pixels(img, tag)
 		_check_neighbours(cover, tag)
+		_check_front_ground(cover, tag)
 		_check_plinth(cover, tag)
