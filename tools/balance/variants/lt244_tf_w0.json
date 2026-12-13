@@ -1,0 +1,7 @@
+{
+ "description": "LT-244: two_front_s1 map, town_walk_cells=0",
+ "files": {
+  "waves.json": "lt244_tf_w0.waves.json",
+  "map.json": "two_front_s1.map.json"
+ }
+}

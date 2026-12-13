@@ -1,0 +1,6 @@
+{
+ "description": "LT-244: shipped spit map, waves.json town_walk_cells=0",
+ "files": {
+  "waves.json": "lt244_spit_w0.waves.json"
+ }
+}

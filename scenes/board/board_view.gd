@@ -48,6 +48,8 @@ var look: CellLook  ## LT-160: hex tiles drawn as 12-gons; null on square; MapLa
 var map: MapDef
 var _levels_of: MapDef  ## LT-235: the map _levels_cache was built for
 var _levels_cache: Array[float] = [0.0]  ## LT-235: TerraceBuilder.levels(_levels_of)
+var _town_of: MapDef  ## LT-244: the map _town_h was built for
+var _town_h: Dictionary[Vector2i, float] = {}  ## LT-244: TownPlan heights of _town_of
 ## LT-128 §2: the b2 camera, never null (LT-203: the only view). The pan lives in
 ## proj.target (set_target, clamp_target); Game sets tilt, fov and viewport_size.
 var proj := BoardProjection.new()
@@ -83,7 +85,34 @@ func clamp_target(t: Vector2, visible: Rect2) -> Vector2:
 	if top > 0.0:
 		var c := map.lighthouse_centre()
 		roof = Vector3(c.x, top, c.y)
-	return proj.clamp_target(t, grid.bounds(), visible, px_to_cells(PAN_MARGIN), roof)
+	return proj.clamp_target(t, pan_bounds(), visible, px_to_cells(PAN_MARGIN), roof)
+
+
+## LT-244 (§5): the pan bounds (cells): the map grown west by the town (TownPlan.pan_bounds)
+## when the view's map has one, else the grid bounds. The same at every zoom.
+func pan_bounds() -> Rect2:
+	if not _raised():
+		return grid.bounds()
+	return TownPlan.pan_bounds(map)
+
+
+## LT-244 (§6): the ground the board texture covers (cells): the map plus the whole town
+## (TownPlan.ground_bounds) when the view's map has one, else the grid bounds.
+func ground_bounds() -> Rect2:
+	if not _raised():
+		return grid.bounds()
+	return TownPlan.ground_bounds(map)
+
+
+## LT-244 (§2.1): the surface height (cells) of off-map town cell `cell` (TownPlan.top_h,
+## cached per map), or -1 when it is not a town cell (or the view has no map).
+func town_h(cell: Vector2i) -> float:
+	if not _raised():
+		return -1.0
+	if _town_of != map:
+		_town_h = TownPlan.heights(map, TownPlan.of(map))
+		_town_of = map
+	return _town_h.get(cell, -1.0)
 
 
 ## LT-217 (§10, board_camera row): the lighthouse roof tip's height (cells) when the building
@@ -120,9 +149,12 @@ func cell_at_screen(screen_pos: Vector2) -> Vector2i:
 	if not _raised():
 		return cell_at_ground(unproject(screen_pos))
 	for lv: float in levels():
-		var c := cell_at_ground(proj.plane_hit(screen_pos, lv))
+		var hit := proj.plane_hit(screen_pos, lv)
+		var c := cell_at_ground(hit)
 		if lv <= 0.0 or (c != OFF_BOARD and cell_h(c) >= lv):
 			return c
+		if c == OFF_BOARD and town_h(grid.cell_at(hit)) >= lv:
+			return OFF_BOARD  # LT-244: a town top is in front; the town picks nothing
 	return OFF_BOARD
 
 
@@ -183,11 +215,15 @@ func levels() -> Array[float]:
 
 
 ## LT-163 (LT-149 §4.4): the surface height (cells) under ground point `p_cells`: the height of
-## the cell whose tile holds it (cell_at_ground), 0 in a view without its map.
+## the cell whose tile holds it (cell_at_ground), 0 in a view without its map. LT-244: off the
+## map, the town cell's top (town_h) where the town is, else 0.
 func surface_h(p_cells: Vector2) -> float:
 	if not _raised():
 		return 0.0
-	return cell_h(cell_at_ground(p_cells))
+	var c := cell_at_ground(p_cells)
+	if c == OFF_BOARD:  # LT-244: a town walker stands on its street, not at y 0
+		return maxf(0.0, town_h(grid.cell_at(p_cells)))
+	return cell_h(c)
 
 
 ## LT-163 (LT-149 §4.4): the highest surface of the map (cells): BoardProjection.fit bounds

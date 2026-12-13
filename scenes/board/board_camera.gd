@@ -137,9 +137,10 @@ func follow(r: Rect2, ease: bool, force := false) -> void:
 	_on_fit = true
 
 
-## LT-194 (b2): the rect zoom 1 fits: fit_rect when it has an area, else the whole map.
+## LT-194 (b2): the rect zoom 1 fits: fit_rect when it has an area, else the whole map
+## (LT-244: view.pan_bounds(), the map plus its town, as the overview fits).
 func _fit_bounds() -> Rect2:
-	return fit_rect if fit_rect.has_area() else view.grid.bounds()
+	return fit_rect if fit_rect.has_area() else view.pan_bounds()
 
 
 ## LT-128 §4 (b2): multiplies the zoom by `factor` (clamped to [1, ZOOM_MAX]) towards the
@@ -184,6 +185,8 @@ func _goal_target() -> Vector2:
 ## b2: d_fit for V (BoardProjection.fit); the target and distance are restored.
 ## LT-194: fits _fit_bounds() (fit_rect or the whole map) and keeps the target that centres
 ## it (_fit_target); zoom_min is d_fit over the whole map's fit distance (1 when the same).
+## LT-244 (§5): "the whole map" is view.pan_bounds(), the map plus its town, so the overview
+## shows the town and, like the pan clamp, does not change with the zoom.
 func _refit() -> void:
 	var p := view.proj
 	var keep_t := p.target
@@ -195,7 +198,7 @@ func _refit() -> void:
 	_fit_target = p.target
 	zoom_min = 1.0
 	if fit_rect.has_area():
-		p.fit(view.grid.bounds(), visible_rect, top)
+		p.fit(view.pan_bounds(), visible_rect, top)  # LT-244 §5: the map plus the town
 		zoom_min = minf(1.0, d_fit / p.distance)
 	p.target = keep_t
 	p.distance = keep_d

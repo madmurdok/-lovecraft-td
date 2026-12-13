@@ -40,13 +40,14 @@ func tick(sim: Simulation, spawner: SimSpawner, rng: SimRng) -> void:
 		return
 	_elapsed = 0
 	var pick := candidates[rng.randi_range(SimRng.Stream.SANITY, 0, candidates.size() - 1)]
-	spawn_fake(sim, pick)
+	spawn_fake(sim, pick, true)
 
 
 ## Spawns a fake `def_id` (a full pack for a pack enemy) like a real spawn; returns the
-## first new id, 0 if nothing spawned. Public for LT-13's madness effects.
-func spawn_fake(sim: Simulation, def_id: String) -> int:
-	return sim.spawn_enemy(def_id, true)
+## first new id, 0 if nothing spawned. Public for LT-13's madness effects. LT-244: `walk`
+## (the timed hallucination, a spawn event) walks through the town first like a real spawn.
+func spawn_fake(sim: Simulation, def_id: String, walk := false) -> int:
+	return sim.spawn_enemy(def_id, true, "", walk)
 
 
 func _mimicable(sim: Simulation, candidates: Array[String]) -> Array[String]:

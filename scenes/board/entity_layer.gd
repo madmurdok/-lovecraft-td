@@ -133,8 +133,8 @@ const POST_CHEST := 0.5  ## a post's shot origin: this share of the man's height
 ## at equal depth towers are drawn first, then enemies, then allies (the top-down order, so
 ## equal depths keep the old draw order). LT-128: the summon leash ring left this
 ## pass for the ground (draw_ground). LT-177: barricades last (appended, so the older tie
-## order is unchanged).
-enum Fig { TOWER, ENEMY, ALLY, BARRICADE }
+## order is unchanged). LT-244: town walkers (SimSnapshot.town_walkers) after them, likewise.
+enum Fig { TOWER, ENEMY, ALLY, BARRICADE, WALKER }
 
 var _flicker := 0.0  ## board.flicker_strength() for this draw's enemies (_draw_figures)
 var _madness := 0.0  ## the sanity madness grade for this draw's enemies (_draw_figures)
@@ -453,6 +453,10 @@ func _draw_figures(s: SimSnapshot) -> void:
 	for i in s.barricades.size():
 		var b := s.barricades[i]
 		figs.append([view.depth(b.centre), Fig.BARRICADE, i, b])
+	for i in s.town_walkers.size():  # LT-244: enemies on their way out of a town street
+		var w := s.town_walkers[i]
+		var p := w.position(s.tick, alpha)
+		figs.append([view.depth(p), Fig.WALKER, i, w, p])
 	figs.sort_custom(figure_before)
 	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
 	_tint = game.lighting != null and figure_light.prepare(game.lighting)
@@ -481,6 +485,8 @@ func _draw_figures(s: SimSnapshot) -> void:
 				_draw_ally(f[3], f[4])
 			Fig.BARRICADE:
 				_draw_barricade(f[3])
+			Fig.WALKER:
+				_draw_walker(f[3], f[4])
 		if k != 1.0 and not own:
 			draw_set_transform(Vector2.ZERO)
 	_tint = false
@@ -938,6 +944,22 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 	draw_rect(bar, _lit(Color(COLOR_HP_BACK, 1.0 - dip)))
 	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
 	draw_rect(bar, _lit(Color(COLOR_HP, 1.0 - dip)))
+
+
+## LT-244 (§4.1): a town walker `w` at street point `p` (cells), standing on the street's top
+## (body_anchor; BoardView.surface_h reads the town height): its kind's body, ring and madness
+## tint like an enemy, nothing else. It is on no board cell, so no tower reaches it: no HP bar,
+## no marks, no flicker, never revealed, not clickable (not in board.last_pos).
+func _draw_walker(w: TownWalkerRecord, p: Vector2) -> void:
+	var px := body_anchor(p)
+	var look := LookCatalog.enemy_row(LookCatalog.enemy_look_of(w.def))
+	var r := view.cells_to_px(float(look["radius"]))
+	var color := Color(look["color"]).lerp(COLOR_ENEMY_MAD, _madness)
+	draw_circle(px, r, _lit(color))
+	if look["ring"]:
+		draw_arc(px, r, 0, TAU, 24, _lit(COLOR_ENEMY_OUTLINE), 2.0)
+	if _madness > 0.0:
+		draw_arc(px, r, 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, _madness)), 3.0)
 
 
 ## The flicker dip of enemy `e` this draw (0 while lucid): both halves of an enemy fade by it.

@@ -171,10 +171,16 @@ static func tower_look(t: TowerRecord) -> String:
 
 ## The enemy's look: its looks.json override, else the derived one.
 static func enemy_look(e: EnemyRecord) -> String:
+	return enemy_look_of(e.def)
+
+
+## LT-244: the look of enemy kind `def` (enemy_look's rule), for a town walker, which has a
+## def but no EnemyRecord.
+static func enemy_look_of(def: EnemyDef) -> String:
 	if not _loaded:
 		table()
-	var o: String = _enemy_over.get(e.def.id, "")
-	return o if not o.is_empty() else derived_enemy_look(e.def)
+	var o: String = _enemy_over.get(def.id, "")
+	return o if not o.is_empty() else derived_enemy_look(def)
 
 
 ## The row of look `id` (built-in or variant); an unknown id has no fx, no area, BLACK.
