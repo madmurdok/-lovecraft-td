@@ -147,15 +147,23 @@ static func route_key(sim: SimDriver) -> Array:
 
 
 ## LT-182 §1 (LT-18 §8): the cells of `cells` a tower on `b` with L1 range `rng` and L1
-## min_range `min_rng` reaches: min_rng <= grid.distance(b, p) <= rng (centre distance in the
-## world frame, the ball of ChokepointMetric._within).
+## min_range `min_rng` reaches: the sim's rule, grid.within(rng) and not strictly inside
+## min_rng (LT-209; centre distance in the world frame, the ball of ChokepointMetric._within).
 static func exposure(grid: GridTopology, b: Vector2i, cells: Array, rng: float, min_rng: float) -> int:
 	var n := 0
 	for p: Vector2i in cells:
-		var d := grid.distance(b, p)
-		if d <= rng and d >= min_rng:
+		if _reaches(grid, b, p, rng, min_rng):
 			n += 1
 	return n
+
+
+## LT-209: whether a tower on `b` (range `rng`, dead zone `min_rng`) reaches the centre of `p`;
+## the same test as the sim's targeting (grid.within, TowerRules.in_dead_zone).
+static func _reaches(grid: GridTopology, b: Vector2i, p: Vector2i, rng: float,
+		min_rng: float) -> bool:
+	var cp := grid.centre(p)
+	var cb := grid.centre(b)
+	return grid.within(cb, rng, cp) and not (min_rng > 0.0 and grid.strictly_within(cb, min_rng, cp))
 
 
 ## LT-182 §2: acting real towers (not posts) whose current-level range covers `cell`
@@ -166,8 +174,7 @@ static func cover(sim: SimDriver, cell: Vector2i) -> int:
 	for t in sim.board_snapshot().towers:
 		if t.post or not t.stats.acts():
 			continue
-		var d := grid.distance(t.cell, cell)
-		if d <= t.stats.range_cells and d >= t.stats.min_range:
+		if _reaches(grid, t.cell, cell, t.stats.range_cells, t.stats.min_range):
 			n += 1
 	return n
 

@@ -240,25 +240,22 @@ func _settle_state() -> void:
 
 
 ## Slot 6: every live real enemy with horror_drain > 0 within sanity.horror_radius_cells of
-## any tower (same metric as enemies_in_range: enemy position to tower cell centre, boundary
-## included) drains horror_drain per second, i.e. horror_drain * DT per tick; counted once
+## any tower (same metric as enemies_near: GridTopology.within, enemy position to tower cell
+## centre, boundary included, LT-209) drains horror_drain per second, i.e. horror_drain * DT per tick; counted once
 ## per enemy however many towers are near. Fakes never drain (illusions, LT-12); flyers do.
 ## One SANITY_CHANGED "horror" per tick with the summed delta.
 func horror_drain() -> void:
 	if _state.towers.is_empty():
 		return
 	var r := _config.sanity.horror_radius_cells
-	var r2 := r * r
+	var grid := _state.map.grid
 	var total := 0.0
 	for e in _state.enemies:
 		if not e.is_live() or e.is_fake or e.def.horror_drain <= 0.0:
 			continue
 		var p := e.route.position_at(e.distance)
 		for t in _state.towers:
-			var c := t.centre()
-			var dx := float(p.x) - c.x
-			var dy := float(p.y) - c.y
-			if dx * dx + dy * dy <= r2:
+			if grid.within(t.centre(), r, p):
 				total += e.def.horror_drain * SimTime.DT
 				break
 	if total > 0.0:

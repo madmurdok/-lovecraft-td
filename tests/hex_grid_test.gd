@@ -209,3 +209,47 @@ func test_bounds_enclose_every_tile_tightly_and_kind_is_hex() -> void:
 	# one row: no odd row sticks out
 	assert_bool(_near(HexGrid.new(3, 1).bounds().size, Vector2(3.0, 2.0 * _rad))).is_true()
 	assert_str(_grid.kind()).is_equal("hex")
+
+
+# --- LT-209: the one within-radius rule --------------------------------------------------------
+
+## LT-209: (3,4) -> (3,7) is exactly 3 apart (d^2 = 9 in exact arithmetic) but float32 centres
+## give a hair more; the rule's slack keeps it inside. (3,4) -> (3,8) is sqrt(13) away.
+func test_within_counts_the_exact_edge_pair_and_not_the_next_cell_out() -> void:
+	var g := HexGrid.new(10, 10)
+	var a := Vector2i(3, 4)
+	assert_bool(g.within(g.centre(a), 3.0, g.centre(Vector2i(3, 7)))).is_true()
+	assert_bool(g.within(g.centre(a), 3.0, g.centre(Vector2i(3, 8)))).is_false()
+	assert_float(g.distance(a, Vector2i(3, 7))).is_less_equal(3.0 + 1e-9)
+	assert_float(g.distance(a, Vector2i(3, 8))).is_greater(3.0)
+
+
+func test_radius_slack_is_one_sixty_fourth_on_hex_and_zero_on_square() -> void:
+	assert_float(HexGrid.new(4, 4).radius_slack()).is_equal(1.0 / 64.0)
+	assert_float(SquareGrid.new(4, 4).radius_slack()).is_equal(0.0)
+
+
+## within / strictly_within equal the exact integer forms for every pair and radius
+## (4 d^2 = (2 dq + dr)^2 + 3 dr^2 on hex; r in half cells makes 4 r^2 an integer).
+func test_within_and_strictly_within_match_the_exact_integer_form_on_hex() -> void:
+	var g := HexGrid.new(12, 12)
+	var bad := 0
+	for r: float in [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 7.0, 8.0]:
+		for a: Vector2i in g.cells():
+			for b: Vector2i in g.cells():
+				var u := 2 * (b.x - a.x) + (b.y - a.y)
+				var d4 := u * u + 3 * (b.y - a.y) * (b.y - a.y)
+				if g.within(g.centre(a), r, g.centre(b)) != (d4 <= 4.0 * r * r):
+					bad += 1
+				if g.strictly_within(g.centre(a), r, g.centre(b)) != (d4 < 4.0 * r * r):
+					bad += 1
+	assert_int(bad).is_equal(0)
+
+
+func test_square_within_is_the_plain_inclusive_disc_and_strictly_within_the_open_one() -> void:
+	var g := SquareGrid.new(10, 10)
+	var c := g.centre(Vector2i(3, 3))
+	assert_bool(g.within(c, 3.0, g.centre(Vector2i(6, 3)))).is_true()
+	assert_bool(g.within(c, 3.0, g.centre(Vector2i(6, 4)))).is_false()
+	assert_bool(g.strictly_within(c, 3.0, g.centre(Vector2i(6, 3)))).is_false()
+	assert_bool(g.strictly_within(c, 3.0, g.centre(Vector2i(5, 3)))).is_true()
