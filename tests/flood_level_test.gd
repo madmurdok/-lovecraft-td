@@ -122,7 +122,8 @@ func test_dam_levels_0_lets_water_pass_a_barricade_that_dam_levels_1_holds() -> 
 		var sim := fsim(r.config)
 		assert_int(sim.build_barricade(DAM)).is_equal(SimCommand.CommandResult.OK)
 		# a barricade cell itself is never flooded; dam 0 only lets the water on past it
-		var open: Array[Vector2i] = AT_DAM + [Vector2i(20, 4), Vector2i(19, 4), Vector2i(18, 4)]
+		var open: Array[Vector2i] = AT_DAM.duplicate()
+		open.append_array(BEHIND_DAM)
 		_assert_set(sim.flood_preview(), AT_DAM if dam_levels == 1 else open,
 			"forecast, dam_levels %d" % dam_levels)
 
