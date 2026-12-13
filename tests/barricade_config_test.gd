@@ -125,6 +125,13 @@ func test_zero_values_are_allowed() -> void:
 	assert_float(cfg.barricades.breach_default).is_equal(0.0)
 
 
+func test_dam_levels_parses_defaults_to_one_and_rejects_negative() -> void:  # LT-245
+	assert_int(_ok(fix({})).barricades.dam_levels).is_equal(1)
+	assert_int(_ok(fix({"dam_levels": 0})).barricades.dam_levels).is_equal(0)
+	assert_int(_ok(fix({"dam_levels": 2})).barricades.dam_levels).is_equal(2)
+	assert_rejected(_load(fix({"dam_levels": -1})), BARRICADES, "dam_levels")
+
+
 # --- 4, 5: defaults and breach ---------------------------------------------------------------------
 
 func test_an_empty_file_takes_every_default() -> void:
