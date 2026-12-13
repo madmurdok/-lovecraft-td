@@ -11,7 +11,9 @@ extends RefCounted
 const BAND_CELLS := 2  ## water bands are 2 cells of water cost deep
 const POCKET_CAPACITY := 2  ## a dead-end (pocket) cell holds 2 cells of volume
 const DEFAULT_FLOOR_CELLS := 6  ## the floor without barricades.json (LT-176 Q5 (a))
-const DAM_LEVELS := 1  ## LT-233 (LT-210 §4.1, owner D5): a barricade is a dam one step high
+## LT-233 (LT-210 §4.1, owner D5): a barricade is a dam one step high. LT-245: the default;
+## the game reads BarricadeConfig.dam_levels (barricades.json `dam_levels`).
+const DAM_LEVELS := BarricadeConfig.DEFAULT_DAM_LEVELS
 ## LT-233: compute's volume for a level flood: never used up, every reachable low cell floods.
 const UNBOUNDED_VOLUME := 1 << 40
 const ENEMY := WavesConfig.Flood.ENEMY

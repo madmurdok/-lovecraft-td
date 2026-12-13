@@ -126,6 +126,15 @@ class OptionalKeysTest(unittest.TestCase):
         doc = self.apply({"waves": {"*": {"speed_mult": 1.25}}})
         self.assertEqual([w["speed_mult"] for w in doc["waves"]], [1.25, 1.25])
 
+    def test_barricades_dam_levels_is_accepted_and_other_keys_are_not(self):  # LT-245
+        doc = {"enabled": True, "cost": 40}
+        opt = balance.OPTIONAL_KEYS["barricades.json"]
+        balance.apply_patch(doc, {"dam_levels": 0}, optional=opt)
+        self.assertEqual(doc["dam_levels"], 0)
+        with self.assertRaises(PatchError) as cm:
+            balance.apply_patch(doc, {"walls": 3}, optional=opt)
+        self.assertIn("no such key", str(cm.exception))
+
     def test_an_added_multiplier_can_be_patched_again(self):
         doc = self.apply({"waves": {"0": {"hp_mult": 2}}})
         balance.apply_patch(doc, {"waves": {"0": {"hp_mult": 3}}},

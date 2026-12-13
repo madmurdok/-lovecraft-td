@@ -113,6 +113,21 @@ func test_level_3_water_overtops_a_barricade_but_never_floods_its_cell() -> void
 		assert_bool(cells.has(c)).override_failure_message("%s dry at level 3" % c).is_true()
 
 
+func test_dam_levels_0_lets_water_pass_a_barricade_that_dam_levels_1_holds() -> void:  # LT-245
+	for dam_levels: int in [1, 0]:
+		var r := _wave_cfg(_block(2), func(dir: String) -> void:
+			write_file(dir, "barricades.json", JSON.stringify(
+				{"enabled": true, "floor_cells": 6, "dam_levels": dam_levels})))
+		assert_bool(r.ok).override_failure_message("rejected: %s" % str(r.errors)).is_true()
+		var sim := fsim(r.config)
+		assert_int(sim.build_barricade(DAM)).is_equal(SimCommand.CommandResult.OK)
+		# a barricade cell itself is never flooded; dam 0 only lets the water on past it
+		var open: Array[Vector2i] = AT_DAM.duplicate()
+		open.append_array(BEHIND_DAM)
+		_assert_set(sim.flood_preview(), AT_DAM if dam_levels == 1 else open,
+			"forecast, dam_levels %d" % dam_levels)
+
+
 # --- 6: bands ---------------------------------------------------------------------------------
 
 func test_bands_follow_the_water_cost_from_the_sea() -> void:
