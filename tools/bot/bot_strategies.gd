@@ -121,7 +121,7 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 			if up.is_empty() or sim.issue("upgrade", [up[0], up[1]]) != SimCommand.CommandResult.OK:
 				break
 			continue
-		var cell := Vector2i(-1, -1)
+		var cell := Placement.NO_CELL
 		var short := short_side(sim, strat, build_first)
 		if short != "":
 			# LT-206: only cells where this tower would count as the short side's cover.
@@ -130,10 +130,10 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 				cell = Placement.best_cell_on(cfg, sim, id, side_cache, side_routes(sim, short), only)
 		# One side in the window, none short, or no free cell where `id` would cover the short
 		# side (LT-206: then the build goes where it scores best, as before LT-205).
-		if cell.x < 0:
+		if cell == Placement.NO_CELL:
 			cell = Placement.best_cell(cfg, sim, id, score_cache, table.front_lookahead)
 		var in_sign := cfg.towers[id].kind == "mundane" and Placement.in_shadow_radius(sim, cell)
-		if cell.x < 0 or sim.issue("build", [id, cell]) != SimCommand.CommandResult.OK:
+		if cell == Placement.NO_CELL or sim.issue("build", [id, cell]) != SimCommand.CommandResult.OK:
 			break
 		if in_sign:
 			shadowed_builds += 1
@@ -354,7 +354,7 @@ func night_posts(sim: SimDriver) -> void:
 	for kind: String in cfg.crew.crews:
 		while sim.crew_reserve().get(kind, 0) >= cfg.crew.post_of(kind).crew:
 			var cell := Placement.best_cell(cfg, sim, table.post_tower, score_cache)
-			if cell.x < 0 or sim.issue("deploy", [kind, cell]) != SimCommand.CommandResult.OK:
+			if cell == Placement.NO_CELL or sim.issue("deploy", [kind, cell]) != SimCommand.CommandResult.OK:
 				return
 
 
@@ -396,7 +396,7 @@ func day_barricades(sim: SimDriver) -> void:
 	if snap.barricades.size() >= mini(table.barricade_max, snap.barricade_cap):
 		return
 	var cell := Placement.barricade_cell(sim, table.barricade_min_cover, barricades_skip)
-	if cell.x < 0:
+	if cell == Placement.NO_CELL:
 		return
 	var routes_before := Placement.route_key(sim)
 	var fire_before := Placement.route_fire(sim)
