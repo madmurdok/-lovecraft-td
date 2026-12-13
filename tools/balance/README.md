@@ -251,7 +251,11 @@ any run (exit 1). Adding a row adds a strategy to the golden replay too
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tools/balance/tests -v   # balance.py, no Godot (stdlib only)
+python3 -m unittest discover -s tools/balance/tests -v   # balance.py (stdlib; some tests run Godot headless)
 scripts/test.sh tests/bot_upgrade_test.gd                 # the bot's --strategies= flag (gdUnit)
 scripts/test.sh tests/strategy_table_test.gd              # tools/bot/strategies.json loader, interpreter, run cap (gdUnit)
 ```
+
+The Python suite does not import the Godot project itself. In a fresh checkout or worktree
+(no `.godot/` cache) run `Godot --headless --path . --import` once first, or the tests that
+run Godot scripts (`test_promote_map.py`, `CheckMapCliTest`) fail with parse errors (LT-241).
