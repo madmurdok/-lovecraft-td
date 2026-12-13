@@ -23,7 +23,29 @@ extends RefCounted
 
 
 ## Euclidean distance between the centres of two cells, computed in 64-bit scalars.
+## A length, not the radius test: use `within` / `strictly_within` for "inside radius r"
+## (LT-209).
 @abstract func distance(a: Vector2i, b: Vector2i) -> float
+
+
+## LT-209: the one "within radius" test, |p - c|² <= r² + slack (boundary inclusive), in
+## 64-bit scalars.
+func within(c: Vector2, r: float, p: Vector2) -> bool:
+	var dx := float(p.x) - c.x
+	var dy := float(p.y) - c.y
+	return dx * dx + dy * dy <= r * r + radius_slack()
+
+
+## LT-209: strictly inside radius r (the dead zone): |p - c|² < r² - slack.
+func strictly_within(c: Vector2, r: float, p: Vector2) -> bool:
+	var dx := float(p.x) - c.x
+	var dy := float(p.y) - c.y
+	return dx * dx + dy * dy < r * r - radius_slack()
+
+
+## LT-209: float32 slack of centre-to-centre squared distances: square 0.0, hex 1.0 / 64.0.
+func radius_slack() -> float:
+	return 0.0
 
 
 ## Graph hops between two cells on an empty board.

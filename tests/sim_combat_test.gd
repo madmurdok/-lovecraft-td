@@ -216,6 +216,22 @@ func test_the_queries_find_live_enemies_by_id_range_and_radius() -> void:
 	assert_array(_combat.enemies_in_range(Vector2i(12, 1), 1.0)).is_empty()  # the dead are skipped
 
 
+## LT-209: enemies_near uses the grid's rule, so on a hex map an enemy standing exactly on the
+## radius (cell (3,7) from a centre on (3,4), r = 3) is found; one cell further (3,8) is not.
+func test_enemies_near_on_hex_includes_an_enemy_exactly_on_the_radius() -> void:
+	var g := HexGrid.new(10, 10)
+	var map := MapDef.new()
+	map.grid = g
+	_ctx.state.map = map
+	var edge := _enemy("hybrid", 7.0)
+	edge.route = SimRoute.from_cells(g, [Vector2i(3, 7), Vector2i(3, 7)] as Array[Vector2i])
+	var out := _enemy("hybrid", 7.0)
+	out.route = SimRoute.from_cells(g, [Vector2i(3, 8), Vector2i(3, 8)] as Array[Vector2i])
+	var ids := _combat.enemies_near(g.centre(Vector2i(3, 4)), 3.0) \
+		.map(func(e: SimEnemy) -> int: return e.id)
+	assert_array(ids).is_equal([edge.id])
+
+
 func test_an_aura_slows_and_exposes_only_the_enemies_inside() -> void:
 	var inside := _enemy("hybrid", 7.0)
 	var outside := _enemy("hybrid", 12.0)

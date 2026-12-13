@@ -802,8 +802,8 @@ func _window_score(sim: Simulation, c: Vector2i, lo: float, hi: float) -> int:
 	var n := 0
 	for r: Dictionary in sim.planned_routes():
 		for p: Vector2i in r["cells"]:
-			var d := grid.distance(c, p)
-			if d >= lo and d <= hi:
+			if grid.within(grid.centre(c), hi, grid.centre(p)) \
+					and not (lo > 0.0 and grid.strictly_within(grid.centre(c), lo, grid.centre(p))):
 				n += 1
 	return n
 

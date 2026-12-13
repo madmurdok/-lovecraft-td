@@ -194,9 +194,5 @@ static func dead_zone(s: TowerDef.Level) -> float:
 
 ## LT-48 (P4): whether the point p is inside the dead zone of radius `min_range` around the
 ## tower centre c: strictly closer than min_range. Never with no dead zone.
-static func in_dead_zone(c: Vector2, min_range: float, p: Vector2) -> bool:
-	if min_range <= 0.0:
-		return false
-	var dx := float(p.x) - float(c.x)
-	var dy := float(p.y) - float(c.y)
-	return dx * dx + dy * dy < min_range * min_range
+static func in_dead_zone(grid: GridTopology, c: Vector2, min_range: float, p: Vector2) -> bool:
+	return min_range > 0.0 and grid.strictly_within(c, min_range, p)

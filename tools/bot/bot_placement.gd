@@ -13,6 +13,9 @@ const CAST_WEIGHT := 3
 ## [K, lookahead_terms(sim, K)] instead, so a re-plan of a later wave's routes or another K
 ## empties it too.
 const ROUTE_CELLS_KEY := "@route_cells"
+## The "no cell" answer of best_cell, best_cell_on and barricade_cell. LT-208: test `== NO_CELL`,
+## never `.x < 0`: hex axial cells are real cells with a negative x.
+const NO_CELL := Vector2i(-1, -1)
 
 
 ## The free buildable cell with the highest exposure score, plus CAST_WEIGHT * cast_term;
@@ -47,7 +50,7 @@ static func best_cell(cfg: GameConfig, sim: SimDriver, id: String, score_cache: 
 				list.append([score, c])
 		list.sort_custom(func(a, b): return a[0] > b[0])  # stable enough: row-major kept
 		score_cache[id] = list
-	var best := Vector2i(-1, -1)
+	var best := NO_CELL
 	var best_score := -1000000
 	var snap := sim.board_snapshot()
 	for e in score_cache[id]:
@@ -107,7 +110,7 @@ static func _best_cell_terms(cfg: GameConfig, sim: SimDriver, id: String,
 				list.append([score, c])
 		list.sort_custom(func(a, b): return a[0] > b[0])  # stable enough: row-major kept
 		score_cache[id] = list
-	var best := Vector2i(-1, -1)
+	var best := NO_CELL
 	var best_score := -1000000
 	var snap := sim.board_snapshot()
 	for e in score_cache[id]:
@@ -144,15 +147,23 @@ static func route_key(sim: SimDriver) -> Array:
 
 
 ## LT-182 §1 (LT-18 §8): the cells of `cells` a tower on `b` with L1 range `rng` and L1
-## min_range `min_rng` reaches: min_rng <= grid.distance(b, p) <= rng (centre distance in the
-## world frame, the ball of ChokepointMetric._within).
+## min_range `min_rng` reaches: the sim's rule, grid.within(rng) and not strictly inside
+## min_rng (LT-209; centre distance in the world frame, the ball of ChokepointMetric._within).
 static func exposure(grid: GridTopology, b: Vector2i, cells: Array, rng: float, min_rng: float) -> int:
 	var n := 0
 	for p: Vector2i in cells:
-		var d := grid.distance(b, p)
-		if d <= rng and d >= min_rng:
+		if _reaches(grid, b, p, rng, min_rng):
 			n += 1
 	return n
+
+
+## LT-209: whether a tower on `b` (range `rng`, dead zone `min_rng`) reaches the centre of `p`;
+## the same test as the sim's targeting (grid.within, TowerRules.in_dead_zone).
+static func _reaches(grid: GridTopology, b: Vector2i, p: Vector2i, rng: float,
+		min_rng: float) -> bool:
+	var cp := grid.centre(p)
+	var cb := grid.centre(b)
+	return grid.within(cb, rng, cp) and not (min_rng > 0.0 and grid.strictly_within(cb, min_rng, cp))
 
 
 ## LT-182 §2: acting real towers (not posts) whose current-level range covers `cell`
@@ -163,8 +174,7 @@ static func cover(sim: SimDriver, cell: Vector2i) -> int:
 	for t in sim.board_snapshot().towers:
 		if t.post or not t.stats.acts():
 			continue
-		var d := grid.distance(t.cell, cell)
-		if d <= t.stats.range_cells and d >= t.stats.min_range:
+		if _reaches(grid, t.cell, cell, t.stats.range_cells, t.stats.min_range):
 			n += 1
 	return n
 
@@ -174,7 +184,7 @@ static func cover(sim: SimDriver, cell: Vector2i) -> int:
 ## accepts and `skip` does not hold (cells whose detour was reverted this run), the one with
 ## the most cover() when that is at least `min_cover`; ties keep the first candidate.
 static func barricade_cell(sim: SimDriver, min_cover: int, skip: Dictionary = {}) -> Vector2i:
-	var best := Vector2i(-1, -1)
+	var best := NO_CELL
 	var best_cover := -1
 	for c in sim.planned_route_cells():
 		if skip.has(c) or sim.can_build_barricade(c) != SimCommand.CommandResult.OK:
