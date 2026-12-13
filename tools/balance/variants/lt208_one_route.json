@@ -1,0 +1,7 @@
+{
+  "description": "LT-208: v2 small s1 with the LT-184 waves (wave 2 flood pick) and no group route, so every group walks entry_1; default bot (no barricade_max): the occult-bot one-route repro",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w2pick_noroute.waves.json"
+  }
+}
