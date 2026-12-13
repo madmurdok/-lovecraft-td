@@ -1,0 +1,4 @@
+{
+  "description": "LT-243: beam apex_north_cells 0 = the old beam (lit cells not shifted north)",
+  "patch": { "economy.json": { "lighthouse": { "beam": { "apex_north_cells": 0 } } } }
+}
