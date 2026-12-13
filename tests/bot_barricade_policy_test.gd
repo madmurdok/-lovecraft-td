@@ -70,14 +70,17 @@ func _fork(towers: Array, barricades: Variant = FIX) -> Simulation:
 	return sim
 
 
-## Spec oracle of cover(c): real acting towers t with min_range <= distance <= range.
+## Spec oracle of cover(c): real acting towers t with within range (grid.within), outside the strict dead zone (LT-209).
 func _cover(sim: Simulation, c: Vector2i) -> int:
 	var n := 0
 	for t in sim.state.towers:
 		if t.post or not t.stats().acts():
 			continue
-		var d := sim.config.map.grid.distance(t.cell, c)
-		if d >= t.stats().min_range and d <= t.stats().range_cells:
+		var g := sim.config.map.grid
+		var cb := g.centre(t.cell)
+		var cp := g.centre(c)
+		if g.within(cb, t.stats().range_cells, cp) \
+				and not (t.stats().min_range > 0.0 and g.strictly_within(cb, t.stats().min_range, cp)):
 			n += 1
 	return n
 
@@ -105,8 +108,11 @@ func _fire(sim: Simulation, cells: Array) -> int:
 		if t.post or not t.stats().acts():
 			continue
 		for p: Vector2i in cells:
-			var d := sim.config.map.grid.distance(t.cell, p)
-			if d >= t.stats().min_range and d <= t.stats().range_cells:
+			var g := sim.config.map.grid
+			var cb := g.centre(t.cell)
+			var cp := g.centre(p)
+			if g.within(cb, t.stats().range_cells, cp) \
+					and not (t.stats().min_range > 0.0 and g.strictly_within(cb, t.stats().min_range, cp)):
 				n += 1
 	return n
 
