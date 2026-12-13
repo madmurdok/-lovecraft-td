@@ -39,6 +39,7 @@ func _near_colour(a: Color, b: Color) -> bool:
 func _lighthouse() -> Lighthouse3D:
 	var cells := _diamond()
 	var lh := Lighthouse3D.new()
+	lh.look = LighthouseLook.PROCEDURAL  # LT-243: this suite pins look A (DEFAULT is PAINTED)
 	add_child(lh)
 	auto_free(lh)
 	lh.build(_grid, cells, _centre_of(cells))

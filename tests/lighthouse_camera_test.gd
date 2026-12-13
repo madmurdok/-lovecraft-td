@@ -75,7 +75,7 @@ func test_the_roof_is_taller_than_any_terrain() -> void:
 	var lh := Lighthouse3D.new()
 	var top := lh.top_h()
 	lh.free()
-	assert_float(top).is_equal_approx(4.40, 1e-3)
+	assert_float(top).is_equal_approx(Lighthouse3D.look_top_h(), 1e-3)  # LT-243: the look's
 	assert_float(top).is_greater(TerraceBuilder.levels(_diamond()).max())
 
 
@@ -138,7 +138,8 @@ func _assert_target(cam: BoardCamera, want: Vector2) -> void:
 
 func test_lighthouse_top_is_zero_off_a_hex_map_within_three_far_rows() -> void:
 	assert_float(_map(NEAR_FAR_EDGE).lighthouse_centre().y).is_less(3.0)
-	assert_float(_camera(_map(NEAR_FAR_EDGE)).view.lighthouse_top()).is_equal_approx(4.40, 1e-3)
+	assert_float(_camera(_map(NEAR_FAR_EDGE)).view.lighthouse_top()).is_equal_approx(
+		Lighthouse3D.look_top_h(), 1e-3)
 	assert_float(_camera(_map(NEAR_NEAR_EDGE)).view.lighthouse_top()).is_equal(0.0)
 	assert_float(_camera(_diamond()).view.lighthouse_top()).is_equal(0.0)
 	var square := _map(["~L~~", "~~~~", "~~~~", "S...", "~~~~"], "square")

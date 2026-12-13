@@ -202,6 +202,7 @@ func _look_fits() -> bool:
 func _sync_camera() -> void:
 	camera.transform = view.proj.camera_transform()
 	camera.fov = view.proj.fov_deg
+	lighthouse.tilt_deg = view.proj.tilt_deg  # the painted lamp / top / apex follow the camera
 
 
 ## Root stretch (screen px per base px), SanityFx.screen_scale's formula.

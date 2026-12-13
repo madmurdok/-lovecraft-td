@@ -271,15 +271,30 @@ func test_off_every_figure_the_click_is_the_ray_plane_ground_cell() -> void:
 
 # --- §3.2 FigureLight: one beam formula -----------------------------------------------------
 
-## The beam texture's value at texel (x, y) and the ground point it lights.
-func _texel(beam: PointLight2D, lh: Vector2, x: int, y: int) -> Array:
+## The beam texture's value at texel (x, y) and the ground point (cells) it lights: the texel's
+## light-local point (centred texture, texture_scale) through the light's drawn transform
+## (LT-243: sheared when apex_north_cells > 0), board px -> cells.
+func _texel(beam: PointLight2D, x: int, y: int) -> Array:
 	var img := beam.texture.get_image()
 	var half := img.get_width() * 0.5
-	var uv := Vector2(x + 0.5 - half, y + 0.5 - half) / half
-	var reach := _game.board.view.px_to_cells(beam.texture_scale * img.get_width() * 0.5)
-	return [img.get_pixel(x, y).a, lh + uv.rotated(beam.rotation) * reach]
+	var local := Vector2(x + 0.5 - half, y + 0.5 - half) * beam.texture_scale
+	return [img.get_pixel(x, y).a, beam.transform * local * _game.board.view.px_to_cells(1.0)]
 
 
+## Points the sim's base beam at `angle` (this and the previous tick) and redraws the beams.
+func _aim_beam(angle: float) -> void:
+	var d := Vector2.from_angle(angle)
+	var st := _game.sim.state
+	st.beam_dx = d.x
+	st.beam_dy = d.y
+	st.prev_beam_dx = d.x
+	st.prev_beam_dy = d.y
+	_game.lighting._sync_beams()
+
+
+## §3.2 + LT-243 (behaviour 7): FigureLight's gain at a ground point is the drawn texture's
+## value there, squared, for the unsheared beam (s = 0, as before LT-243) and the shipped
+## sheared one (the painted lamp's apex_north_cells).
 func test_a_figure_in_the_beam_gains_the_beam_textures_value_squared() -> void:
 	await _start_game()
 	var l := _game.lighting
@@ -288,37 +303,42 @@ func test_a_figure_in_the_beam_gains_the_beam_textures_value_squared() -> void:
 	_night()
 	l.ease_night(10.0)
 	assert_float(l.night).is_equal(1.0)
-	var m := _game.snapshot.map
-	var lh := m.grid.centre(m.lighthouse)
-	var beam: PointLight2D = l.beams[0]
-	for b: PointLight2D in l.beams:
-		b.visible = b == beam
-	beam.rotation = 0.7
+	var beam_cfg := _game.sim.config.economy.beam
+	var shipped := beam_cfg.apex_north_cells
+	assert_float(shipped).is_greater(0.5)  # else the sheared case below pins nothing
 	var n := LightLook.BEAM_TEX_SIZE
-	var half_angle := atan(_game.sim.config.economy.beam.half_width_ratio)
+	var half_angle := atan(beam_cfg.half_width_ratio)
 	var probes: Array[Vector2i] = [Vector2i(roundi(n * 0.65), n / 2),
 		Vector2i(roundi(n * 0.85), n / 2)]
 	var u := 0.4
 	probes.append(Vector2i(roundi(n * (0.5 + u * 0.5)),
 		roundi(n * 0.5 + tan(half_angle * 0.85) * u * n * 0.5)))  # in the soft edge
 	var amb := l.modulate_node.color
-	for t in probes:
-		var s := _texel(beam, lh, t.x, t.y)
-		var want: float = s[0]
-		var p: Vector2 = s[1]
-		beam.visible = true
-		assert_bool(fl.prepare(l)).is_true()
-		var lit := fl.gain(p)
-		beam.visible = false
-		fl.prepare(l)
-		var dark := fl.gain(p)
-		var e := beam.color.r * beam.energy
-		var v2 := (lit.r - dark.r) * amb.r / e
-		assert_float(want).override_failure_message("texel %s is dark" % t).is_greater(0.05)
-		assert_float(sqrt(maxf(v2, 0.0))).override_failure_message(
-			"texel %s at %s: gain says %s, texture %s" % [t, p, sqrt(maxf(v2, 0.0)), want]) \
-			.is_equal_approx(want, 0.01)
-		assert_float(lit.a).is_equal(1.0)
+	for apex: float in [0.0, shipped]:
+		beam_cfg.apex_north_cells = apex
+		_aim_beam(0.7)
+		assert_float(l.beam_angles[0]).is_equal_approx(0.7, 1e-5)
+		var beam: PointLight2D = l.beams[0]
+		for b: PointLight2D in l.beams:
+			b.visible = b == beam
+		for t in probes:
+			var s := _texel(beam, t.x, t.y)
+			var want: float = s[0]
+			var p: Vector2 = s[1]
+			beam.visible = true
+			assert_bool(fl.prepare(l)).is_true()
+			var lit := fl.gain(p)
+			beam.visible = false
+			fl.prepare(l)
+			var dark := fl.gain(p)
+			var e := beam.color.r * beam.energy
+			var v2 := (lit.r - dark.r) * amb.r / e
+			var msg := "s %s texel %s at %s" % [apex, t, p]
+			assert_float(want).override_failure_message(msg + " is dark").is_greater(0.05)
+			assert_float(sqrt(maxf(v2, 0.0))).override_failure_message(
+				"%s: gain says %s, texture %s" % [msg, sqrt(maxf(v2, 0.0)), want]) \
+				.is_equal_approx(want, 0.01)
+			assert_float(lit.a).is_equal(1.0)
 
 
 func test_the_beam_texture_is_built_from_the_shared_beam_formula() -> void:

@@ -10,7 +10,7 @@ const FIELDS := ["starting_gold", "wave_bonus", "sell_refund_ratio", "same_day_r
 const RELIC_FIELDS := ["name", "price", "color", "rare"]
 const LIGHTHOUSE_FIELDS := ["hp", "beam", "oil", "flare"]
 const BEAM_FIELDS := ["pattern", "turn_t", "reach_cells", "half_width_ratio", "sweep_edges",
-	"levels", "mundane", "occult", "enemy"]
+	"levels", "mundane", "occult", "enemy", "apex_north_cells"]
 const BEAM_PATTERNS: PackedStringArray = ["rotate", "sweep"]
 ## Beam counts the trig-free direction set supports (LT-26 §1.1).
 const BEAM_COUNTS: Array[int] = [1, 2, 4, 8]
@@ -64,6 +64,12 @@ class BeamConfig:
 	var turn_t: float
 	var reach_cells: float  ## > 0
 	var half_width_ratio: float  ## tan of the cone's half angle, > 0
+	## LT-243 (LT-242 §4.2, §8): the cone's apex offset north of the lighthouse centre, in
+	## cells, >= 0 and < reach_cells (optional, default 0 = the unsheared cone). The cone is
+	## sheared along its axis: apex s cells north, far end where the unsheared one's is. The
+	## sim's lit test (LightSystem._lit_by) and the drawn beam (Lighting.beam_transform) both
+	## follow it.
+	var apex_north_cells := 0.0
 	## "sweep" only: the land arc, from sweep_edges[0] counter-clockwise (positive turn)
 	## to sweep_edges[1]; each [x, y], 64-bit. Empty for "rotate".
 	var sweep_edges: Array = []
@@ -201,6 +207,10 @@ static func _parse_beam(r: ConfigReader, o: Dictionary, path: String) -> BeamCon
 	b.turn_t = r.req_number(o, "turn_t", path, -1.0, 1.0)
 	b.reach_cells = r.req_number(o, "reach_cells", path, 0.0, INF, true)
 	b.half_width_ratio = r.req_number(o, "half_width_ratio", path, 0.0, INF, true)
+	b.apex_north_cells = r.opt_number(o, "apex_north_cells", path, 0.0, 0.0)
+	if b.reach_cells > 0.0 and b.apex_north_cells >= b.reach_cells:
+		r.error(ConfigReader.join(path, "apex_north_cells"), "must be < reach_cells (%s), got %s"
+			% [b.reach_cells, b.apex_north_cells])
 	if b.pattern == "sweep" or o.has("sweep_edges"):
 		b.sweep_edges = _parse_edges(r, o, path)
 	var levels: Variant = r.req_array(o, "levels", path)
