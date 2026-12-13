@@ -415,7 +415,7 @@ class MapLayer extends Node2D:
 	var view := BoardView.new()  ## the board's view once added (tiles from GridTopology.polygon)
 	var tris: BoardView.CellTris  ## LT-143: tiles, grid lines, start, lighthouse; set_map builds
 	var art_dir := ""  ## LT-238: the map_art folder ("" = no painted tops)
-	## LT-238: [ImageTexture, Rect2 board units] per fitting painting; set_map loads them
+	## LT-238: [Texture2D, Rect2 board units] per fitting painting; set_map loads them
 	var paintings: Array[Array] = []
 	## LT-244: the town of `map` (TownPlan.of; empty without a town or a look), drawn with it
 	var town: Dictionary[Vector2i, TownPlan.Role] = {}
@@ -441,11 +441,11 @@ class MapLayer extends Node2D:
 		for e in IslandArt.paintings(map, art_dir):
 			if not e["ok"]:
 				continue
-			var img := Image.load_from_file(e["png"])
-			if img == null or img.is_empty():
+			var tex := IslandArt.load_texture(e["png"])  # LT-246: through the import (exports)
+			if tex == null:
 				push_error("MapLayer: cannot load %s" % e["png"])
 				continue
-			out.append([ImageTexture.create_from_image(img), e["bbox"]])
+			out.append([tex, e["bbox"]])
 		return out
 
 	## Per cell its fill, then its 1 px grid line (LT-108 §3 site 1), then the start and
