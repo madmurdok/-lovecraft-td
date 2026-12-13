@@ -1,0 +1,7 @@
+{
+  "description": "LT-208: control for lt208_one_route, same map and waves with groups on entry_1..3 (small_s1.flood_w2pick), default bot",
+  "files": {
+    "map.json": "small_s1.map.json",
+    "waves.json": "small_s1.flood_w2pick.waves.json"
+  }
+}
