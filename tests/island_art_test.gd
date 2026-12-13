@@ -466,3 +466,59 @@ func test_shipped_islands_svg_is_the_promoted_copy_of_the_maps_one() -> void:
 		"res://data/map.json")), errors)
 	assert_array(errors).is_empty()
 	assert_str(shipped.get_string_from_utf8()).is_equal(IslandArt.svg(def))
+
+
+## An export-like folder: `<name>.png.import` (and the like) only, no raw png.
+func _touch(path: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("x")
+	f.close()
+
+
+func test_png_names_lists_an_imported_png_by_its_import_file() -> void:
+	var dir := _tmp("png_names")
+	_touch(dir.path_join("a.png.import"))  # export: the raw png is absent
+	_touch(dir.path_join("b.png.remap"))
+	_touch(dir.path_join("c.png"))  # not imported: the raw file
+	_touch(dir.path_join("d.png"))  # both raw and import: once
+	_touch(dir.path_join("d.png.import"))
+	_touch(dir.path_join("e.json"))
+	_touch(dir.path_join("f.json.import"))
+	var names := IslandArt.png_names(dir)
+	names.sort()
+	assert_array(names).is_equal(["a.png", "b.png", "c.png", "d.png"] as Array[String])
+
+
+func test_load_texture_loads_an_imported_png_whose_raw_file_is_missing() -> void:
+	# Export-like: the import file points at an already imported .ctex of the project (its
+	# `path=` line, read here, not written from memory); the raw png does not exist.
+	var src := FileAccess.get_file_as_string("res://assets/lighthouse/lighthouse.png.import")
+	var ctex := ""
+	for line in src.split("\n"):
+		if line.begins_with("path=\""):
+			ctex = line.trim_prefix("path=\"").trim_suffix("\"")
+	assert_str(ctex).is_not_empty()
+	assert_bool(FileAccess.file_exists(ctex)).is_true()
+	var dir := _tmp("export_like")
+	var png := dir.path_join("gone.png")
+	var f := FileAccess.open(png + ".import", FileAccess.WRITE)
+	f.store_string("[remap]\n\nimporter=\"texture\"\ntype=\"CompressedTexture2D\"\npath=\"%s\"\n" % ctex)
+	f.close()
+	assert_bool(FileAccess.file_exists(png)).is_false()
+	var tex := IslandArt.load_texture(png)
+	assert_object(tex).is_not_null()
+	assert_bool(tex is Texture2D).is_true()
+	assert_int(tex.get_width()).is_greater(0)
+
+
+func test_load_texture_falls_back_to_the_raw_bytes_of_an_unimported_png() -> void:
+	var dir := _tmp("raw_png")
+	var img := Image.create(8, 4, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 0, 1, 1))
+	var png := dir.path_join("raw.png")
+	assert_int(img.save_png(png)).is_equal(OK)
+	var tex := IslandArt.load_texture(png)
+	assert_object(tex).is_not_null()
+	assert_int(tex.get_width()).is_equal(8)
+	assert_int(tex.get_height()).is_equal(4)
+	assert_object(IslandArt.load_texture(dir.path_join("nothing.png"))).is_null()
