@@ -20,6 +20,9 @@ const BEAM_FALLOFF_POWER := 0.5  ## brightness ~ (1 - d)^power along the length 
 ## Visual only: the sim's lit cells (the whole cone) do not change.
 const BEAM_LAND := 0.4
 const BEAM_LAND_FADE := 0.7
+## LT-243: the flat beam from the painted lamp (no 3D beam) is lit from its apex, with the
+## short fade at the base the cone had before S26.
+const BEAM_APEX_FADE := 0.04
 const TOWER_LIGHT_COLOR := Color(1.0, 0.78, 0.48)
 const TOWER_LIGHT_ENERGY := 0.9
 const TOWER_LIGHT_CELLS := 2.2  ## radius
@@ -60,9 +63,10 @@ static func _stops_value(stops: Array, t: float) -> float:
 ## LT-128 §3.2: the beam texture's value (rgb = alpha) at (u, v), the offset from the
 ## lighthouse in units of the reach, +u along the beam's axis: soft edges across the cone of
 ## half angle `half_angle` (radians), a falloff along its length, 0 outside or behind it
-## and dark short of where the 3D beam lands (BEAM_LAND).
+## and, with `shaft` (a 3D beam drawn from the lamp), dark short of where it lands
+## (BEAM_LAND); without it (LT-243, the flat beam) lit from BEAM_APEX_FADE of the reach.
 ## The texture (Lighting._beam_texture) and FigureLight both read it.
-static func beam_value(u: float, v: float, half_angle: float) -> float:
+static func beam_value(u: float, v: float, half_angle: float, shaft := true) -> float:
 	var q := Vector2(u, v)
 	var d := q.length()
 	var a := 0.0
@@ -70,5 +74,7 @@ static func beam_value(u: float, v: float, half_angle: float) -> float:
 		var t := absf(q.angle()) / half_angle  # 0 on the axis, 1 at the edge
 		var edge := 1.0 - smoothstep(BEAM_FILL_EDGE_START, 1.0, t)
 		var rim := smoothstep(BEAM_RIM_START, BEAM_RIM_PEAK, t) * edge * BEAM_RIM_GAIN
-		a = minf(edge + rim, 1.0) * pow(1.0 - d, BEAM_FALLOFF_POWER) * smoothstep(BEAM_LAND * BEAM_LAND_FADE, BEAM_LAND, d)
+		var base := smoothstep(BEAM_LAND * BEAM_LAND_FADE, BEAM_LAND, d) if shaft \
+			else smoothstep(0.0, BEAM_APEX_FADE, d)
+		a = minf(edge + rim, 1.0) * pow(1.0 - d, BEAM_FALLOFF_POWER) * base
 	return maxf(a, 0.0)

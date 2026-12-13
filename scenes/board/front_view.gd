@@ -35,7 +35,8 @@ static func active_side(s: SimSnapshot, waves: WavesConfig) -> int:
 
 ## The zoom-1 fit rect (cells) of `side` on `m`: the x-extent of every cell of that side and
 ## of the spine column (so L is in the fit), the full map depth in y. Rect2() (the whole map)
-## when `side` is 0 or the map is one-front.
+## when `side` is 0 or the map is one-front. LT-244 (§5): the land side grows west by
+## TownRules.FIT_CELLS when the map has a town (TownRules.fits); the sea side never does.
 static func fit_rect(m: MapDef, side: int) -> Rect2:
 	if side == 0 or m == null or not m.two_front:
 		return Rect2()
@@ -50,6 +51,8 @@ static func fit_rect(m: MapDef, side: int) -> Rect2:
 			hi = maxf(hi, p.x)
 	if lo > hi:
 		return Rect2()
+	if side < 0 and TownRules.fits(m):  # LT-244 §5: the street mouths and first houses
+		lo -= TownRules.FIT_CELLS
 	var b := m.grid.bounds()
 	return Rect2(lo, b.position.y, hi - lo, b.size.y)
 

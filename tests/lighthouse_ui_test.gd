@@ -55,21 +55,26 @@ func test_beams_follow_the_sim_directions_and_have_no_timer() -> void:
 	_game.sim.state.gold = 100000
 	_game.commands.upgrade_lighthouse()
 	await get_tree().process_frame
-	var day := [l.beams[0].rotation, l.beams[1].rotation]
+	var day := [l.beam_angles[0], l.beam_angles[1]]
 	_steps(5)  # by day the sim gives no directions: the rotation stays
 	await get_tree().process_frame
-	assert_array([l.beams[0].rotation, l.beams[1].rotation]).is_equal(day)
+	assert_array([l.beam_angles[0], l.beam_angles[1]]).is_equal(day)
 	_game.commands.call_wave()
 	_steps(5)
 	await get_tree().process_frame
 	var dirs := _game.sim.beam_directions(_game.clock.alpha())
 	assert_int(dirs.size()).is_equal(2)
 	for i in 2:
-		assert_float(l.beams[i].rotation).is_equal_approx(dirs[i].angle(), 1e-5)
-	var held := [l.beams[0].rotation, l.beams[1].rotation]
+		assert_float(l.beam_angles[i]).is_equal_approx(dirs[i].angle(), 1e-5)  # LT-243: the axis
+		# and the drawn light's far end (texture +x edge) lies along it from the centre
+		var b: PointLight2D = l.beams[i]
+		var far := b.transform * Vector2(b.texture_scale * LightLook.BEAM_TEX_SIZE * 0.5, 0.0)
+		var lh := _game.board.view.ground(_game.snapshot.map.lighthouse_centre())
+		assert_float(absf(angle_difference((far - lh).angle(), dirs[i].angle()))).is_less(1e-4)
+	var held := [l.beam_angles[0], l.beam_angles[1]]
 	for i in 3:
 		await get_tree().process_frame
-	assert_array([l.beams[0].rotation, l.beams[1].rotation]).is_equal(held)
+	assert_array([l.beam_angles[0], l.beam_angles[1]]).is_equal(held)
 	assert_bool(held[0] != day[0]).is_true()  # the night ticks did turn it
 
 
@@ -78,7 +83,8 @@ func test_beams_follow_the_sim_directions_and_have_no_timer() -> void:
 func test_flare_keeps_the_cone_and_burns_a_whole_board_light() -> void:
 	var l := _game.lighting
 	var eco := _game.sim.config.economy
-	var normal := Lighting._beam_texture(atan(eco.beam.half_width_ratio))
+	var normal := Lighting._beam_texture(atan(eco.beam.half_width_ratio),
+		_game.board_3d.lighthouse.has_shaft())  # LT-243: the look picks the cone's base
 	assert_object(l.beam.texture).is_same(normal)
 	assert_bool(l.flare_light.visible).is_false()
 	_game.commands.call_wave()

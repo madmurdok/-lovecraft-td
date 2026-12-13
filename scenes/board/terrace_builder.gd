@@ -68,13 +68,23 @@ static func uv_at(p: Vector2, rect: Rect2) -> Vector2:
 ## Mesh arrays (Mesh.ARRAY_MAX; vertices, UVs and colours, unindexed triangles) for map `m`
 ## drawn with `look` (null: plain grid polygons) under a plane covering `rect`, or [] when no
 ## cell of `m` is raised (the caller keeps BoardPlane).
-static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
+## LT-244 (§6): `town` (off-map cell id -> surface height, TownPlan.heights) adds those cells as
+## extra raised cells after the map's, by the same rule: a top at their height, a wall where
+## they are higher than the cell across (map, town or nothing); a map cell next to a town cell
+## reads the town height across that edge, so equal heights build no wall.
+static func build(m: MapDef, look: CellLook, rect: Rect2,
+		town: Dictionary[Vector2i, float] = {}) -> Array:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var cols := PackedColorArray()
 	var g := m.grid
-	for c in g.cells():
-		var hc := height_at(m, c)
+	var cells: Array[Vector2i] = g.cells().duplicate()  # the grid's own array: never append to it
+	var extra: Array[Vector2i] = []
+	extra.assign(town.keys())
+	extra.sort()  # a fixed order: the same town, the same vertex stream
+	cells.append_array(extra)
+	for c in cells:
+		var hc := _height(m, town, c)
 		if hc <= 0.0:
 			continue
 		var poly := look.polygon(c) if look != null else g.polygon(c)
@@ -86,7 +96,7 @@ static func build(m: MapDef, look: CellLook, rect: Rect2) -> Array:
 				_at(poly[i], hc), _at(poly[(i + 1) % n], hc)])
 		for e in n / segs:  # look: corner, midpoint per grid edge; plain: one corner per edge
 			var nb := _across(g, c, e)
-			var hn := height_at(m, nb)
+			var hn := _height(m, town, nb)
 			if hn >= hc:
 				continue
 			for k in segs:
@@ -111,6 +121,11 @@ static func triangle_count(arrays: Array) -> int:
 	if arrays.is_empty():
 		return 0
 	return (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+
+
+## LT-244: the surface height of `c`: its town height when `town` has it, else height_at.
+static func _height(m: MapDef, town: Dictionary[Vector2i, float], c: Vector2i) -> float:
+	return town.get(c, height_at(m, c))
 
 
 ## The cell across grid edge `e` of `c` (corner e -> e + 1 of g.polygon), maybe off the map:

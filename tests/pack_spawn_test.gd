@@ -59,7 +59,10 @@ func test_first_member_enters_at_once_and_member_k_k_spacings_later() -> void:
 
 
 func test_real_members_enter_before_the_spawners_spawns_of_that_tick() -> void:
-	var cfg := real_config()
+	# LT-244: ScriptedSpawner spawns walk through the town first, each for its own speed; this
+	# pins the slot order of entry, so a fresh copy (the suite's real_config is shared) walks 0.
+	var cfg := ConfigLoader.load_dir("res://data").config
+	cfg.waves.town_walk_cells = 0
 	var spacing := _spacing(cfg)
 	var sim := Simulation.new(cfg, 42)
 	sim.set_spawner(ScriptedSpawner.new([[10, "deep_one"], [10 + spacing, "cultist"]]))

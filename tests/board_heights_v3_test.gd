@@ -290,9 +290,10 @@ func test_camera_fits_at_the_top_surface() -> void:
 	cam.fit()
 	var p := BoardProjection.new()
 	p.viewport_size = v.proj.viewport_size
-	p.fit(t.grid.bounds(), cam.visible_rect, 0.62)
+	# LT-244 §5: with no side fit the camera fits the whole map plus its town (pan_bounds)
+	p.fit(v.pan_bounds(), cam.visible_rect, 0.62)
 	assert_float(cam.d_fit).is_equal_approx(p.distance, 1e-3)
-	p.fit(t.grid.bounds(), cam.visible_rect, 0.0)
+	p.fit(v.pan_bounds(), cam.visible_rect, 0.0)
 	assert_bool(absf(cam.d_fit - p.distance) > 1e-3).override_failure_message(
 		"the fit ignores the raised edge").is_true()
 
@@ -334,6 +335,17 @@ func _top_faces(m: MapDef, v: BoardView) -> Dictionary:
 			lo = lo.min(pt)
 			hi = hi.max(pt)
 		out[o] = [Rect2(lo, hi - lo), poly, v.cell_h(o)]
+	# LT-244: a raised town cell west of column 0 (off the map) occludes like a map cell
+	for o: Vector2i in TownPlan.of(m):
+		var poly := PackedVector2Array()
+		for q in m.grid.polygon(o):
+			poly.append(v.proj.to_screen(Vector3(q.x, v.town_h(o), q.y)))
+		var lo := Vector2.INF
+		var hi := -Vector2.INF
+		for pt in poly:
+			lo = lo.min(pt)
+			hi = hi.max(pt)
+		out[o] = [Rect2(lo, hi - lo), poly, v.town_h(o)]
 	return out
 
 

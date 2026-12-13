@@ -255,6 +255,8 @@ func test_fit_rect_holds_its_side_and_the_spine_and_no_cell_of_the_other_side() 
 				assert_bool(xr.x >= r.position.x - EPS and xr.y <= r.end.x + EPS) \
 					.override_failure_message("%s: cell %s (side %d) x %s outside" % [what, c,
 					s, xr]).is_true()
+			if side < 0 and TownRules.fits(m):  # LT-244 §5: the land fit shows the town's edge
+				lo -= TownRules.FIT_CELLS
 			assert_float(r.position.x).override_failure_message(what).is_equal_approx(lo, EPS)
 			assert_float(r.end.x).override_failure_message(what).is_equal_approx(hi, EPS)
 			# L (on the spine) is in the fit

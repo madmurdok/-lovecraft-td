@@ -74,6 +74,8 @@ func test_a_tower_plate_is_picked_where_it_is_drawn_on_the_raised_top() -> void:
 	assert_int(_game.commands.build("rifleman", cell) as int).is_equal(SimCommand.CommandResult.OK)
 	GameFixture.sync(_game)
 	var board := _game.board
+	# LT-213: the letter plate is the marker of a tower without art (a card picks by its box)
+	board.entity_layer.art = BuildingArt.new("res://tests/no_building_art")
 	var view := board.view
 	var o := view.origin()
 	var centre := view.grid.centre(cell)

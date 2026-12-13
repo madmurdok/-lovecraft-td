@@ -27,6 +27,7 @@ func before() -> void:
 func _econ(fn: Callable) -> GameConfig:
 	var r := load_edited(func(dir: String) -> void:
 		own_map_in(dir, ROWS)
+		pin_apex(dir, apex_north)  # LT-243: this suite's cone is the unsheared one
 		edit(dir, ECON, func(root: Dictionary) -> void: fn.call(root["lighthouse"])))
 	assert_bool(r.ok).override_failure_message("config rejected:\n%s" % "\n".join(r.errors)) \
 		.is_true()

@@ -133,6 +133,9 @@ func test_under_b2_a_click_on_the_stakes_over_another_cell_opens_the_barricade()
 	var view := board.view
 	view.proj.tilt_deg = 70.0  # steep: the upright stakes and bar reach over the row behind
 	board.camera.fit()
+	# LT-213/S10: barricade_box is the marker of a barricade without art (a card picks by its
+	# opaque pixels, not by this box)
+	board.entity_layer.art = BuildingArt.new("res://tests/no_building_art")
 	var c := SHORT_MID
 	assert_int(_game.commands.build_barricade(c)).is_equal(R.OK)
 	GameFixture.sync(_game)
@@ -165,6 +168,8 @@ func test_under_b2_the_nearer_of_a_tower_and_a_barricade_wins() -> void:
 	var view := board.view
 	view.proj.tilt_deg = 70.0
 	board.camera.fit()
+	# LT-213/S10: the marker plate and box (no art); a card picks by its opaque pixels
+	board.entity_layer.art = BuildingArt.new("res://tests/no_building_art")
 	var bc := SHORT_MID  # (3, 4)
 	var tc := Vector2i(3, 3)  # the island right behind it
 	assert_int(_game.commands.build(RIFLE_ID, tc)).is_equal(R.OK)

@@ -1,0 +1,14 @@
+town cells 84, triangles 2282
+visible_rect [P: (0.0, 48.0), S: (896.0, 560.0)], land fit_rect [P: (0.0, 0.0), S: (29.5, 15.87713)], top 0.62
+fit west +0.0 cells: distance 67.672, px/cell at (14.5, 8.5) 28.25 (+0.0%)
+saved fit_town_0_0.png
+fit west +1.0 cells: distance 69.809, px/cell at (14.5, 8.5) 27.39 (-3.1%)
+fit west +1.5 cells: distance 70.878, px/cell at (14.5, 8.5) 26.97 (-4.5%)
+saved fit_town_1_5.png
+fit west +2.0 cells: distance 71.947, px/cell at (14.5, 8.5) 26.57 (-5.9%)
+fit west +3.0 cells: distance 74.083, px/cell at (14.5, 8.5) 25.81 (-8.6%)
+fit west +4.0 cells: distance 76.220, px/cell at (14.5, 8.5) 25.09 (-11.2%)
+saved fit_town_4_0.png
+saved overview_with_town.png
+saved close_transition.png
+saved close_north.png

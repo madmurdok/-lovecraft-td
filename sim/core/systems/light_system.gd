@@ -435,6 +435,8 @@ func is_lit(px: float, py: float) -> bool:
 ## LT-26 §1.1 lit test against the lighthouse centre L (LT-234: MapDef.lighthouse_centre(),
 ## the cell centre on a 1-cell lighthouse), v = p - L: |v|² <= reach²,
 ## v·d > 0 and cross(v, d)² <= k² (v·d)² for some beam d. Overlaps do not stack.
+## LT-243 (LT-242 §4.2, §8 "the lit test follows the drawn cone"): with beam.apex_north_cells
+## s > 0 the cone is sheared like the drawn beam (Lighting.beam_transform), see _lit_sheared.
 func _lit_by(dirs: Array, k: float, px: float, py: float) -> bool:
 	if not _lh_read:
 		_lh = _config.map.lighthouse_centre()
@@ -443,6 +445,9 @@ func _lit_by(dirs: Array, k: float, px: float, py: float) -> bool:
 	var vx := px - lh.x
 	var vy := py - lh.y
 	var reach := _config.economy.beam.reach_cells
+	var s := _config.economy.beam.apex_north_cells
+	if s > 0.0:
+		return _lit_sheared(dirs, k, vx, vy, reach, s)
 	if vx * vx + vy * vy > reach * reach:
 		return false
 	for d: Array in dirs:
@@ -450,6 +455,29 @@ func _lit_by(dirs: Array, k: float, px: float, py: float) -> bool:
 		if dot <= 0.0:
 			continue
 		var cross: float = vx * d[1] - vy * d[0]
+		if cross * cross <= k * k * dot * dot:
+			return true
+	return false
+
+
+## LT-243 (LT-242 §5): the lit test of the cone sheared along each beam d (y down, north
+## = -y): ground offset v = (0, -s) + a·(R·d + (0, s)) + b·R·perp(d), where (a, b) is the
+## unsheared cone's frame in reach units (apex (0, -s), far end R·d unchanged). Inverting:
+## a·R = (v·d + s·d_y) / (1 + s·d_y / R) and the unsheared offset v' = v + (0, s·(1 - a)),
+## then the LT-26 test on v'. s < R (config) keeps 1 + s·d_y / R > 0.
+func _lit_sheared(dirs: Array, k: float, vx: float, vy: float, reach: float,
+		s: float) -> bool:
+	for d: Array in dirs:
+		var dy: float = d[1]
+		var a: float = (vx * d[0] + vy * dy + s * dy) / (reach + s * dy)
+		var wx := vx
+		var wy := vy + s * (1.0 - a)
+		if wx * wx + wy * wy > reach * reach:
+			continue
+		var dot: float = wx * d[0] + wy * dy
+		if dot <= 0.0:
+			continue
+		var cross: float = wx * dy - wy * d[0]
 		if cross * cross <= k * k * dot * dot:
 			return true
 	return false

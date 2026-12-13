@@ -7,3 +7,8 @@ References/
 # LT-238: Godot import sidecars of map art (read raw by IslandArt / MapLayer)
 data/map_art/*.import
 maps/*/map_art/*.import
+
+# LT-213: Godot import sidecars of building cards (regenerated on import; BuildingArt loads through them)
+assets/buildings/*/*.import
+# LT-213/S11: Godot import sidecars of the fixture cards (regenerated on import)
+tests/fixtures/buildings/*/*.import

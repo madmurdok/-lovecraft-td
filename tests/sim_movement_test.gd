@@ -16,7 +16,10 @@ func _real_route_cells(cfg: GameConfig) -> Array[Vector2i]:
 
 
 func test_cultist_on_real_map_leaks_on_its_route_length_not_earlier() -> void:
-	var cfg := real_config()
+	# LT-244: this pins route length and leak order, not the town walk (town_walk_test.gd does);
+	# a fresh copy (the suite's real_config is shared) walks 0 town cells.
+	var cfg := ConfigLoader.load_dir("res://data").config
+	cfg.waves.town_walk_cells = 0
 	var length := ground_length(_real_route_cells(cfg).size())
 	var upt := SimTime.units_per_tick(cfg.enemies["cultist"].speed)
 	var leak := expected_leak_tick(10, length, upt)
@@ -42,7 +45,10 @@ func test_cultist_on_real_map_leaks_on_its_route_length_not_earlier() -> void:
 
 ## LT-63: members enter one by one, so each leaks one route-walk after its own spawn tick.
 func test_deep_one_pack_on_real_map_leaks_member_by_member() -> void:
-	var cfg := real_config()
+	# LT-244: this pins route length and leak order, not the town walk (town_walk_test.gd does);
+	# a fresh copy (the suite's real_config is shared) walks 0 town cells.
+	var cfg := ConfigLoader.load_dir("res://data").config
+	cfg.waves.town_walk_cells = 0
 	var def: EnemyDef = cfg.enemies["deep_one"]
 	var upt := SimTime.units_per_tick(def.speed)
 	var length := ground_length(_real_route_cells(cfg).size())

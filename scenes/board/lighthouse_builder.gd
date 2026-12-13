@@ -44,10 +44,11 @@ const LIGHT_DIR := Vector3(-0.5, 0.8, 0.6)  ## the baked shade's fake sun (near-
 const SHADE_MIN := 0.45
 
 
-## The plinth: each centre's hex (pointy-top, as HexGrid.polygon) from y 0 to PLINTH_H. Walls
-## are built only on edges no other listed hex shares, so it is the union's outline.
+## The plinth: each centre's hex (pointy-top, as HexGrid.polygon) from y 0 to `h` (PLINTH_H;
+## LT-243: the painted look's is taller), coloured `col`. Walls are built only on edges no
+## other listed hex shares, so it is the union's outline.
 ## `centres` are cell centres in cells relative to the tower axis.
-static func build_plinth(centres: Array[Vector2]) -> Array:
+static func build_plinth(centres: Array[Vector2], h := PLINTH_H, col := PLINTH) -> Array:
 	var st := _Soup.new()
 	for c in centres:
 		var corners: Array[Vector2] = []
@@ -56,8 +57,8 @@ static func build_plinth(centres: Array[Vector2]) -> Array:
 			corners.append(c + Vector2(sin(a), -cos(a)) * HEX_R)
 		var top: Array[Vector3] = []
 		for p in corners:
-			top.append(Vector3(p.x, PLINTH_H, p.y))
-		st.fan(top, PLINTH)
+			top.append(Vector3(p.x, h, p.y))
+		st.fan(top, col)
 		for i in 6:
 			var p0 := corners[i]
 			var p1 := corners[(i + 1) % 6]
@@ -66,7 +67,7 @@ static func build_plinth(centres: Array[Vector2]) -> Array:
 				continue
 			var n := Vector3(mid.x - c.x, 0.0, mid.y - c.y).normalized()
 			st.quad(Vector3(p0.x, 0.0, p0.y), Vector3(p1.x, 0.0, p1.y),
-				Vector3(p1.x, PLINTH_H, p1.y), Vector3(p0.x, PLINTH_H, p0.y), n, PLINTH)
+				Vector3(p1.x, h, p1.y), Vector3(p0.x, h, p0.y), n, col)
 	return st.arrays()
 
 

@@ -11,6 +11,10 @@ extends Node3D
 ## draw calls stay the plane's. A map with nothing raised keeps BoardPlane.
 ## LT-237 (LT-210 §4.4): WaterSurface, the level flood's sea sheet (FloodLayer drives it);
 ## hidden unless a level flood shows, then one more draw call.
+## LT-244 (docs/design/LT-244-innsmouth-town.md §6): on a map with a town (TownRules.fits) the
+## ground (SubViewport, planes, terrace) covers the town too (view.ground_bounds(): the map grown
+## west by DEPTH + HEATH columns), the town cells are extra raised cells of the terrace, and
+## TownHouses (one more draw call) stands on the lots.
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -32,9 +36,10 @@ var terrace_tris := 0  ## triangles in board_terrace's mesh (0 while BoardPlane 
 var sea_plane: MeshInstance3D
 var lighthouse: Lighthouse3D  ## LT-217: the lighthouse building; built per map (hex grids only)
 var water: WaterSurface  ## LT-237: the level flood's sea sheet (tide line by day, water by night)
+var town_houses: TownHouses  ## LT-244: Innsmouth's houses; built per map (hidden without a town)
 var sea_material: StandardMaterial3D  ## Lighting sets its colour (COLOR_WATER * ambient)
 var camera: Camera3D
-var _bounds := Rect2()  ## the map bounds (cells) the planes and the viewport were sized for
+var _bounds := Rect2()  ## the ground bounds (cells) the planes and the viewport were sized for
 var _stretch := -1.0  ## the root stretch the viewport was sized for
 var _plane_rect := Rect2()  ## cells covered by BoardPlane (and BoardTerrace's floor)
 var _map: MapDef  ## the map and look the terrace was last built for
@@ -55,7 +60,8 @@ static func scale_policy(stretch: float, map_cells: Vector2, is_web: bool,
 	return minf(s, web_cap) if is_web else s
 
 
-## The SubViewport's logical size (board px, size_2d_override) for map bounds `b` (cells).
+## The SubViewport's logical size (board px, size_2d_override) for ground bounds `b` (cells:
+## the map bounds, LT-244: plus the town, view.ground_bounds()).
 func logical_px(b: Rect2) -> Vector2i:
 	var l := b.size + Vector2.ONE * 2.0 * SUB_MARGIN
 	return Vector2i(ceili(view.cells_to_px(l.x)), ceili(view.cells_to_px(l.y)))
@@ -122,6 +128,9 @@ func _ready() -> void:
 	water = WaterSurface.new()
 	add_child(water)
 
+	town_houses = TownHouses.new()
+	add_child(town_houses)
+
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -136,7 +145,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if view.grid != null and view.grid.bounds() != _bounds:
+	if view.grid != null and view.ground_bounds() != _bounds:
 		_resize()
 	_sync_terrace()
 	_sync_camera()
@@ -152,13 +161,15 @@ func _sync_terrace() -> void:
 	_look = view.look
 	_build_terrace()
 	_build_lighthouse()
+	town_houses.show_for(_map if _map != null and _look_fits() else null, _look)
 
 
 ## Shows BoardTerrace with a fresh mesh when the current map has a raised cell, else BoardPlane.
 func _build_terrace() -> void:
 	var arrays := []
 	if _map != null and _plane_rect.has_area() and _look_fits():
-		arrays = TerraceBuilder.build(_map, _look, _plane_rect)
+		arrays = TerraceBuilder.build(_map, _look, _plane_rect,
+			TownPlan.heights(_map, TownPlan.of(_map)))  # LT-244: the town's cells too
 	terrace_tris = TerraceBuilder.triangle_count(arrays)
 	var raised := terrace_tris > 0
 	if raised:
@@ -191,6 +202,7 @@ func _look_fits() -> bool:
 func _sync_camera() -> void:
 	camera.transform = view.proj.camera_transform()
 	camera.fov = view.proj.fov_deg
+	lighthouse.tilt_deg = view.proj.tilt_deg  # the painted lamp / top / apex follow the camera
 
 
 ## Root stretch (screen px per base px), SanityFx.screen_scale's formula.
@@ -203,7 +215,7 @@ func root_stretch() -> float:
 func _resize() -> void:
 	if view.grid == null:
 		return
-	var b := view.grid.bounds()
+	var b := view.ground_bounds()  # LT-244: the map plus its town
 	var st := root_stretch()
 	if b == _bounds and is_equal_approx(st, _stretch):
 		return
@@ -219,6 +231,6 @@ func _resize() -> void:
 	(board_plane.mesh as PlaneMesh).size = plane_cells
 	board_plane.position = Vector3(c.x, 0, c.y)
 	sea_plane.position = Vector3(c.x, -SEA_DROP, c.y)
-	ground_root.position = view.ground(-top_left)  # map top-left at SUB_MARGIN
+	ground_root.position = view.ground(-top_left)  # ground top-left at SUB_MARGIN
 	_plane_rect = Rect2(top_left, plane_cells)
 	_build_terrace()  # its UVs follow the plane rect
