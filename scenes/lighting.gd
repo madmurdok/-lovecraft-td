@@ -39,6 +39,10 @@ const FLARE_EASE_OUT := 0.5  ## the last seconds of the flare fade to 0
 ## FxLayer, SeaFog, whose shader no other item uses) to the frame after the free: an
 ## iteration-5 stall of 125-162 ms (LT-123). It must stay small: a board-covering one would
 ## make most of the board draw lit in its frames.
+## LT-159 (S9): TowerGlowLayer (ADD, UNSHADED) is hidden by day and draws nothing with no
+## towers, so its pipeline would compile on the first night frame with a tower. While the
+## WarmLight exists (all warm-up frames, from the first) the layer is shown and draws one
+## black rect over WARMUP_RECT: black adds nothing under ADD, and Godot culls only on alpha.
 const UNLIT_FRAMES := 1
 const WARM_FRAMES := 3
 const WARM_ENERGY := 0.0  ## invisible; a light at 0 still selects the lit variants (LT-92 S6, 2/2 runs)
@@ -150,6 +154,8 @@ func _add_warm_light() -> void:
 		maxf(r.size.x, r.size.y) * WARM_COVER / _glow_texture().get_width())
 	warm_light.position = r.get_center()
 	warm_light.visible = false
+	tower_glow.set_warm_up(true)
+	tower_glow.visible = true
 	_unlit_left = UNLIT_FRAMES
 	_warm_left = WARM_FRAMES
 
@@ -175,6 +181,8 @@ func _tick_warm_light() -> void:
 	remove_child(warm_light)
 	warm_light.queue_free()
 	warm_light = null
+	tower_glow.set_warm_up(false)
+	tower_glow.visible = night > 0.0
 	warm_up_done.emit()
 
 
@@ -202,7 +210,7 @@ func _apply_night() -> void:
 	glow.energy = night
 	glow.visible = night > 0.0
 	tower_glow.modulate = tower_glow_color(night)
-	tower_glow.visible = night > 0.0
+	tower_glow.visible = night > 0.0 or tower_glow.warm_up
 	fog.modulate.a = lerpf(FOG_DAY_ALPHA, 1.0, night)
 	_apply_building(amb)
 
@@ -458,6 +466,15 @@ class TowerGlowLayer extends Node2D:
 	var view: BoardView
 	var texture: Texture2D
 	var points := PackedVector2Array()  ## tower glow centres, board-plane px
+	## LT-159 (S9): during the boot warm-up, one black rect over FxLayer.WARMUP_RECT (not a
+	## point, so never in tower_light_cells) compiles this material's pipeline at boot.
+	var warm_up := false
+
+	func set_warm_up(on: bool) -> void:
+		if on == warm_up:
+			return
+		warm_up = on
+		queue_redraw()
 
 	## Redraws only when a point changed.
 	func set_points(p: PackedVector2Array) -> void:
@@ -467,6 +484,8 @@ class TowerGlowLayer extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		if warm_up:
+			draw_texture_rect(texture, FxLayer.WARMUP_RECT, false, Color.BLACK)
 		var half := view.cells_to_px(LightLook.TOWER_LIGHT_CELLS)
 		for p in points:
 			draw_texture_rect(texture, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0),

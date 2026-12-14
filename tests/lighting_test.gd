@@ -420,7 +420,9 @@ func test_warm_frames_leave_day_and_night_lighting_unchanged() -> void:
 		assert_float(l.night).is_equal(0.0)
 		assert_bool(l.beam.visible).is_false()
 		assert_bool(l.glow.visible).is_false()
-		assert_bool(l.tower_glow.visible).is_false()
+		# LT-159 (S9): the glow layer is shown only for its black warm-up rect, no glows
+		assert_bool(l.tower_glow.visible).is_equal(l.tower_glow.warm_up)
+		assert_array(l.tower_glow.points).is_empty()
 		assert_object(l.modulate_node.color).is_equal(Lighting.ambient(0.0))
 		l._process(0.0)
 	assert_float(l.night).is_equal(0.0)
