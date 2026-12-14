@@ -687,6 +687,17 @@ func flood_preview() -> Array[Vector2i]:
 	return out
 
 
+## LT-247 §2.1: BUILD only (else empty): the next wave's flood cells in take order if one more
+## barricade stood on `cell`, under the config's dam_levels (a sea-level flood; a volume flood
+## or none answers flood_preview()). A what-if for the bot's dam choice: pure (no state, draw,
+## event or command change), `cell` need not be buildable.
+func flood_preview_if_barricade(cell: Vector2i) -> Array[Vector2i]:
+	if state.phase != SimEnums.Phase.BUILD:
+		var none: Array[Vector2i] = []
+		return none
+	return _flood.preview_if_barricade(cell)
+
+
 ## LT-179: WaveDirector's flood hooks (FloodSystem.step / pending / debug_skip).
 func flood_step(wave_tick: int) -> void:
 	_flood.step(wave_tick)

@@ -1,0 +1,5 @@
+{
+ "description": "LT-247 (LT-210 §8 A6): shipped spit_01, 20 waves, barricades raise no dam (dam_levels 0), bot builds barricades; no cell keeps more than itself dry, so it plays as lt245_dam_off",
+ "bot": {"tunables": {"barricade_max": 3, "barricade_flood": 1}},
+ "patch": {"barricades.json": {"dam_levels": 0}}
+}

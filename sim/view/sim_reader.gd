@@ -191,6 +191,11 @@ func can_remove_barricade(id: int) -> SimCommand.CommandResult:
 	return _ask.call(&"can_remove_barricade", [id])
 
 
+# Flood (LT-247): the bot's dam what-if
+func flood_preview_if_barricade(cell: Vector2i) -> Array[Vector2i]:
+	return _ask.call(&"flood_preview_if_barricade", [cell])
+
+
 # Tower: upgrade, sell, targeting
 func upgrade_branches_of(tower_id: int) -> PackedStringArray:
 	return _ask.call(&"upgrade_branches_of", [tower_id])

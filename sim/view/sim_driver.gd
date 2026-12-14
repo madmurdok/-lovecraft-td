@@ -122,6 +122,12 @@ func can_build_barricade(cell: Vector2i) -> SimCommand.CommandResult:
 	return _reader.can_build_barricade(cell)
 
 
+## LT-247 §2.1: the next wave's flood cells if one more barricade stood on `cell` (BUILD only,
+## else empty; pure). The bot's dam score is flood_forecast.size() minus this size.
+func flood_preview_if_barricade(cell: Vector2i) -> Array[Vector2i]:
+	return _reader.flood_preview_if_barricade(cell)
+
+
 func light_at(p: Vector2, skip_id := -1) -> Dictionary:
 	return _reader.light_at(p, skip_id)
 

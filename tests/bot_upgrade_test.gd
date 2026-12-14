@@ -31,7 +31,8 @@ const LT27_KEYS := ["relics_sold", "drops", "star_stones", "wage"]
 const LT30_KEYS := ["lighthouse_level", "flares", "lifts", "oil_bought", "oil_gold", "lit_shots",
 	"lit_tower_ticks", "shadow_tower_ticks", "shadowed_mundane_builds",  # LT-70 §6 appended
 	"crew_hired", "crew_gold", "posts", "post_shots",  # LT-32 §5 appended
-	"madness_entries", "madness_exits"]  # LT-121 §4 appended
+	"madness_entries", "madness_exits",  # LT-121 §4 appended
+	"dams_built", "flood_cells"]  # LT-247 §3 appended
 ## RUN keys LT-139 appends to every line: the generic event tallies.
 const LT139_KEYS := ["events", "event_deltas", "event_flags"]
 

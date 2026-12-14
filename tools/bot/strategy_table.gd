@@ -2,7 +2,8 @@ extends RefCounted
 ## LT-101: the bot's strategies as data. Loads and validates tools/bot/strategies.json: the
 ## shared tunables (`build_first`, `flare_min_live`; optional `crew_reserve`, `post_min_live`,
 ## LT-32; optional `ticks_per_wave`, `post_tower`, LT-139; optional `barricade_max`,
-## `barricade_min_cover`, LT-182; optional `front_lookahead`, LT-204) and one row per strategy
+## `barricade_min_cover`, LT-182; optional `front_lookahead`, LT-204; optional `barricade_flood`,
+## `barricade_flood_min`, LT-247) and one row per strategy
 ## (build order as `prefix` + `cycle`, L3 `branches`, cap guard `cap_floor` with its
 ## `on_blocked` policy, `buy_sanity`). Read by tools/bot/bot_strategies.gd (the interpreter), tools/bot_runs.gd
 ## (the strategy list), tests/golden_runs.gd and tools/balance/balance.py (by json.load).
@@ -23,8 +24,12 @@ const TUNABLE_KEYS := ["build_first", "flare_min_live"]
 ## before the bot barricades it).
 ## LT-204 §1.2: `front_lookahead` (waves a build is scored against on a two-front map, weights
 ## 2^(K-1) .. 1; 1 = the next wave only; one-front maps ignore it); at least 1.
+## LT-247 §2.3: `barricade_flood` (dams the bot keeps at once on a sea-level flood eve; 0, the
+## default, is the rule off) and `barricade_flood_min` (cells a dam must keep dry, its own
+## included, to be built).
 const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4, "ticks_per_wave": 10800,
-	"barricade_max": 0, "barricade_min_cover": 2, "front_lookahead": 3}
+	"barricade_max": 0, "barricade_min_cover": 2, "front_lookahead": 3, "barricade_flood": 0,
+	"barricade_flood_min": 2}
 ## LT-139: optional tower-id tunables -> their default. `post_tower`: the tower whose best free
 ## cell a night post takes (a post fights as a rifleman); was a literal in bot_strategies.gd.
 const OPTIONAL_TOWER_TUNABLES := {"post_tower": "rifleman"}
@@ -56,6 +61,10 @@ var barricade_max := 0
 var barricade_min_cover := 2
 ## LT-204 §1.2: waves a day build looks ahead on a two-front map (Placement.best_cell); >= 1.
 var front_lookahead := 3
+## LT-247 §2.3: dams the bot keeps at once on a sea-level flood eve; 0: the rule is off.
+var barricade_flood := 0
+## LT-247 §2.1: cells a dam must keep dry (its own included) to be built.
+var barricade_flood_min := 2
 
 
 ## Parses and validates `text` (validation 1-5 of the design); `errors` lists every problem.

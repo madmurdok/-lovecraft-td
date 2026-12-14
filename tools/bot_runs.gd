@@ -39,7 +39,12 @@ extends SceneTree
 ## at most one on the planned-route cell covered by the most acting towers (at least
 ## `barricade_min_cover`, default 2), and removes it again the same day (full refund) only
 ## when it made the next wave detour onto routes with less tower fire. RUN lines add no key;
-## the events tallies (BARRICADE_*, GOLD_CHANGED:barricade*) carry it.
+## the events tallies (BARRICADE_*, GOLD_CHANGED:barricade*) carry it. LT-247 §2.2: with the
+## optional `barricade_flood` above 0 (default 0) the bot also dams a sea-level flood on its
+## eve (the forecast cell keeping the most cells dry, at least `barricade_flood_min`, default
+## 2), swapping out its weakest route-fire barricade at its limit, and removes its dams the
+## first day the next wave has no sea-level flood. RUN keys `dams_built` (dams the bot built)
+## and `flood_cells` (cells of every FLOOD_RISING summed, the flooded sets of the run's floods).
 ## Upgrades (LT-24 §5, "wide then deep"): while the board has fewer than build_first towers
 ## the next purchase is the next build; after that it is the cheapest upgrade (gold; ties
 ## -> lower tower id) among the towers, L3 branch from the row's branches. A tower whose picked
@@ -253,6 +258,9 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	_policy().barricades_built = 0
 	_policy().barricades_reverted = 0
 	_policy().barricades_skip = {}
+	_policy().dam_cells = {}
+	_policy().dams_built = 0
+	var flood_cells := 0
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
 	var tick_cap := _tick_cap()
@@ -310,6 +318,8 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 						lit_shots += 1
 				SimEvent.Type.POST_DEPLOYED:
 					post_ids[ev.id] = true
+				SimEvent.Type.FLOOD_RISING:
+					flood_cells += ev.data["cells"].size()
 				SimEvent.Type.SANITY_STATE_CHANGED:
 					if ev.data["new"] == SimEnums.SanityState.MADNESS:
 						madness_entries += 1
@@ -365,6 +375,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		"crew_gold": -event_deltas.get("GOLD_CHANGED:hire", 0),
 		"posts": events["POST_DEPLOYED"], "post_shots": post_shots,
 		"madness_entries": madness_entries, "madness_exits": madness_exits,
+		"dams_built": _policy().dams_built, "flood_cells": flood_cells,
 		"events": events, "event_deltas": _sorted_keys(event_deltas),
 		"event_flags": _sorted_keys(event_flags),
 	}
