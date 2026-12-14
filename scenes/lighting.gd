@@ -264,7 +264,9 @@ static func beam_transform(angle: float, centre: Vector2, off: Vector2,
 
 ## LT-243: the beam apex's offset north of the lighthouse centre, in cells: economy
 ## lighthouse.beam.apex_north_cells (default 0, today's cone), the value the sim's lit test
-## reads too (LightSystem._lit_sheared), so the drawn cone and the lit cells agree.
+## reads too (LightSystem._lit_sheared), so the drawn cone and the lit cells agree. LT-248: not
+## Lighthouse3D.apex_north_cells(view.surface_h) at runtime, which the sim cannot follow; the
+## shipped value is that one on the shipped map (PaintedLighthouseTest).
 func apex_north_cells() -> float:
 	return game.reader.config.economy.beam.apex_north_cells
 

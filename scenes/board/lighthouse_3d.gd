@@ -37,6 +37,7 @@ const PAINTED_PLINTH_H := LighthouseBuilder.PLINTH_H * 2.0  ## LT-242 §0: 0.68,
 const PAINTED_PLINTH := Color(0.16, 0.25, 0.27)  ## the lovecraft-flat teal (LT-242 §1)
 const CARD_ALPHA_SCISSOR := 0.5
 const PICK_ALPHA := 0.25  ## LT-243/S14: a card pixel with at least this alpha takes a click
+const APEX_GROUND_ITERS := 4  ## LT-248: look_apex_north refits s to the ground this many times at most
 
 ## sprite.json of the painted look, parsed once (art()).
 static var _art: Dictionary = {}
@@ -274,8 +275,9 @@ func lantern_point() -> Vector3:
 ## LT-243: how far north of the centre (cells) the flat 2D beam's apex must sit to lie under
 ## the lamp on screen (look_apex_north). economy lighthouse.beam.apex_north_cells holds the
 ## value the game uses (the sim's lit test reads it too); this is what the art asks for.
-func apex_north_cells() -> float:
-	return look_apex_north(look, tilt_deg)
+## LT-248: with `ground_h` (BoardView.surface_h) the apex lands on the terrain under it.
+func apex_north_cells(ground_h := Callable()) -> float:
+	return look_apex_north(look, tilt_deg, ground_h, Vector2(position.x, position.z))
 
 
 static func look_plinth_top(p_look := LighthouseLook.DEFAULT) -> float:
@@ -307,11 +309,29 @@ static func look_top_h(p_look := LighthouseLook.DEFAULT,
 ## LT-242 §4.2: the ground point under the lamp on screen is s = lamp height x tan(tilt) cells
 ## north of the centre (the camera looks north and down at the tilt from vertical). 0 for the
 ## procedural look: its 3D beams link the lamp and the ground (S26).
+## LT-248: the ground there is not at y 0 on a terraced map. With `ground_h` (cells -> surface
+## height, BoardView.surface_h) and the lighthouse `centre` (cells), s = (lamp height - h) x
+## tan(tilt), h the surface at centre - (0, s); repeated while the landing height changes (it
+## moves s, which may move the point onto another terrace), at most APEX_GROUND_ITERS times.
+## Without `ground_h` the ground is y 0.
 static func look_apex_north(p_look := LighthouseLook.DEFAULT,
-		tilt_deg := BoardProjection.DEFAULT_TILT) -> float:
+		tilt_deg := BoardProjection.DEFAULT_TILT, ground_h := Callable(),
+		centre := Vector2.ZERO) -> float:
 	if p_look != LighthouseLook.PAINTED:
 		return 0.0
-	return look_lantern_point(p_look, tilt_deg).y * tan(deg_to_rad(tilt_deg))
+	var lamp_y := look_lantern_point(p_look, tilt_deg).y
+	var t := tan(deg_to_rad(tilt_deg))
+	var s := lamp_y * t
+	if not ground_h.is_valid():
+		return s
+	var h := 0.0
+	for i in APEX_GROUND_ITERS:
+		var nh: float = ground_h.call(centre + Vector2(0.0, -s))
+		if is_equal_approx(nh, h):
+			break
+		h = nh
+		s = (lamp_y - h) * t
+	return s
 
 
 ## The painted look's sprite.json (LT-242 §6), parsed once: canvas, anchor and lantern as
