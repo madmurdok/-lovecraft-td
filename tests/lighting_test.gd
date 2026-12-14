@@ -153,6 +153,15 @@ func test_beam_texture_axis_is_bright_and_outside_the_cone_is_dark() -> void:
 	assert_float(img.get_pixel(20, 128).a).is_equal(0.0)  # behind the source (x < centre)
 
 
+## LT-248: the flat beam (no 3D shaft) is bright almost at its apex (fade over 0.01 of the reach),
+## the shaft beam stays dark short of the landing point.
+func test_flat_beam_is_bright_right_at_the_apex_and_the_shaft_beam_is_not() -> void:
+	var ha := 0.5
+	assert_float(LightLook.beam_value(0.01, 0.0, ha, false)).is_greater(0.5)
+	assert_float(LightLook.beam_value(0.0, 0.0, ha, false)).is_equal_approx(0.0, 1e-6)
+	assert_float(LightLook.beam_value(0.01, 0.0, ha, true)).is_equal_approx(0.0, 1e-6)
+
+
 ## LT-217 S26: the ground cone is dark at the base and full from the landing point (pure shape).
 func test_beam_value_is_dark_at_the_base_and_full_from_the_landing_point() -> void:
 	var ha := 0.5

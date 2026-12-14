@@ -86,3 +86,50 @@ func test_body_and_glow_pngs_are_the_canvas_size() -> void:
 	var m := Lighthouse3D.pick_mask()
 	assert_object(m).is_not_null()
 	assert_bool(Vector2(m.get_size()).is_equal_approx(canvas)).is_true()
+
+
+## LT-248: with a ground-height callable the apex is the lamp projected to the ground height
+## under it: s = (lamp - h) x tan(tilt), h read at centre - (0, s) (the flat value first).
+func test_apex_north_with_ground_is_the_lamp_height_above_the_ground_times_tan_tilt() -> void:
+	var tilt := BoardProjection.DEFAULT_TILT
+	var lamp_y := Lighthouse3D.look_lantern_point(LighthouseLook.PAINTED, tilt).y
+	var t := tan(deg_to_rad(tilt))
+	var centre := Vector2(10.0, 12.0)
+	var asked: Array[Vector2] = []
+	var ground := func(p: Vector2) -> float:
+		asked.append(p)
+		return 0.62
+	var s := Lighthouse3D.look_apex_north(LighthouseLook.PAINTED, tilt, ground, centre)
+	assert_float(s).is_equal_approx((lamp_y - 0.62) * t, EPS)
+	assert_float(s).is_less(Lighthouse3D.look_apex_north(LighthouseLook.PAINTED, tilt))
+	# the first height is read under the flat apex, from the given centre
+	assert_vector(asked[0]).is_equal_approx(centre + Vector2(0.0, -lamp_y * t), Vector2(EPS, EPS))
+	# a constant ground is settled by the second read: no further refits
+	assert_int(asked.size()).is_equal(2)
+
+
+## LT-248: a ground that moves s onto another terrace is refitted (the second height wins).
+func test_apex_north_refits_when_the_landing_cell_changes_height() -> void:
+	var tilt := 45.0  # tan = 1, so s = lamp - h
+	var lamp_y := Lighthouse3D.look_lantern_point(LighthouseLook.PAINTED, tilt).y
+	var centre := Vector2.ZERO
+	var s0 := lamp_y
+	# a low terrace (0.3) far from the tower, a high one (0.6) from 0.1 short of the flat apex on
+	var ground := func(p: Vector2) -> float:
+		return 0.3 if -p.y > s0 - 0.1 else 0.6
+	var s := Lighthouse3D.look_apex_north(LighthouseLook.PAINTED, tilt, ground, centre)
+	assert_float(s).is_equal_approx(lamp_y - 0.6, 1e-3)
+
+
+## LT-248: the instance form takes the lighthouse's own (x, z) as the centre.
+func test_instance_apex_north_cells_reads_the_ground_at_the_lighthouses_own_cell() -> void:
+	var lh: Lighthouse3D = auto_free(Lighthouse3D.new())
+	lh.look = LighthouseLook.PAINTED
+	lh.position = Vector3(26.0, 0.0, 9.0)
+	var asked: Array[Vector2] = []
+	var ground := func(p: Vector2) -> float:
+		asked.append(p)
+		return 0.0
+	lh.apex_north_cells(ground)
+	assert_float(asked[0].x).is_equal_approx(26.0, EPS)
+	assert_float(asked[0].y).is_less(9.0)
