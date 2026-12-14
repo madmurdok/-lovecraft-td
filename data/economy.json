@@ -20,7 +20,7 @@
       "turn_t": 0.0075,
       "reach_cells": 16,
       "half_width_ratio": 0.245,
-      "apex_north_cells": 3.246,
+      "apex_north_cells": 2.407,
       "sweep_edges": [[-1, 0], [0, -1]],
       "levels": [
         { "beams": 1 },

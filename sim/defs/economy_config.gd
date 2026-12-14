@@ -68,7 +68,10 @@ class BeamConfig:
 	## cells, >= 0 and < reach_cells (optional, default 0 = the unsheared cone). The cone is
 	## sheared along its axis: apex s cells north, far end where the unsheared one's is. The
 	## sim's lit test (LightSystem._lit_by) and the drawn beam (Lighting.beam_transform) both
-	## follow it.
+	## follow it. LT-248: the shipped value is the shipped map's (spit_01): the painted lamp's
+	## apex refitted to the terrace under it (Lighthouse3D.look_apex_north with the view's
+	## surface heights); the sim has no art or terrain heights, so it is set from the view and
+	## PaintedLighthouseTest pins the two equal.
 	var apex_north_cells := 0.0
 	## "sweep" only: the land arc, from sweep_edges[0] counter-clockwise (positive turn)
 	## to sweep_edges[1]; each [x, y], 64-bit. Empty for "rotate".

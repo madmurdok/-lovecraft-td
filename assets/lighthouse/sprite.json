@@ -1,8 +1,154 @@
 {
-  "placeholder": true,
-  "note": "PLACEHOLDER art (LT-243) until brushwork BRU-125 lands; replace lighthouse.png, lighthouse-glow.png and this file (LT-242 §6). Then set lighthouse.beam.apex_north_cells in data/economy.json to Lighthouse3D.apex_north_cells().",
-  "canvas": [448, 448],
-  "anchor": [224, 416],
-  "lantern": [224, 53],
-  "px_per_cell": 160
+  "kind": "brushwork-sprite",
+  "schema_version": 2,
+  "brushwork_version": "0.20.0",
+  "canvas": {
+    "width": 512,
+    "height": 576,
+    "margin": 64
+  },
+  "anchor": {
+    "x": 256,
+    "y": 480
+  },
+  "points": {
+    "lantern": {
+      "x": 256.0,
+      "y": 170.0,
+      "part": "building"
+    }
+  },
+  "scale": "px per 1024 units = size",
+  "svg": {
+    "path": "sprite.svg",
+    "sha256": "fddf7e446b6246171b747d1ce1c9010af0a79700d337ef4cc636966bb6c3a17e",
+    "trim": {
+      "x": 92,
+      "y": 86,
+      "width": 334,
+      "height": 396
+    },
+    "anchor": {
+      "x": 164,
+      "y": 394
+    },
+    "points": {
+      "lantern": [
+        164.0,
+        84.0
+      ]
+    }
+  },
+  "png": [
+    {
+      "size": 1024,
+      "path": "png/sprite-1024.png",
+      "px": [
+        334,
+        396
+      ],
+      "anchor_px": [
+        164.0,
+        394.0
+      ],
+      "points_px": {
+        "lantern": [
+          164.0,
+          84.0
+        ]
+      },
+      "sha256": "a17b03df0681c88cb9229b35e958cf64fd215c494c3b4d0a7356f702d856d701",
+      "rgba_sha256": "72be8cb225bcd586c8ece7423687fd43fc420e43b4c02497220578b03f8dc6c5"
+    }
+  ],
+  "layers": [
+    {
+      "id": "glow",
+      "parts": [
+        "glow"
+      ],
+      "png": [
+        {
+          "size": 1024,
+          "path": "png/glow-1024.png",
+          "px": [
+            334,
+            396
+          ],
+          "anchor_px": [
+            164.0,
+            394.0
+          ],
+          "points_px": {
+            "lantern": [
+              164.0,
+              84.0
+            ]
+          },
+          "sha256": "aa439ae89eddf747de32804db264aa23e13f5bcca963ddd85f64426f9aab1bb3",
+          "rgba_sha256": "c2bcd7e6b13f5678f9576983a8f1287cfe744b1bc56fc3fb5ba84861f16e15ac"
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "id": "building",
+      "z": 0,
+      "svg": "parts/building.svg",
+      "trim": {
+        "x": 92,
+        "y": 86,
+        "width": 334,
+        "height": 396
+      },
+      "pivot": null,
+      "parent": null,
+      "png": [
+        {
+          "size": 1024,
+          "path": "parts/png/building-1024.png",
+          "px": [
+            334,
+            396
+          ],
+          "offset_px": [
+            -164.0,
+            -394.0
+          ],
+          "sha256": "a17b03df0681c88cb9229b35e958cf64fd215c494c3b4d0a7356f702d856d701",
+          "rgba_sha256": "72be8cb225bcd586c8ece7423687fd43fc420e43b4c02497220578b03f8dc6c5"
+        }
+      ]
+    },
+    {
+      "id": "glow",
+      "z": 1,
+      "svg": "parts/glow.svg",
+      "trim": {
+        "x": 101,
+        "y": 88,
+        "width": 293,
+        "height": 392
+      },
+      "pivot": null,
+      "parent": null,
+      "png": [
+        {
+          "size": 1024,
+          "path": "parts/png/glow-1024.png",
+          "px": [
+            293,
+            392
+          ],
+          "offset_px": [
+            -155.0,
+            -392.0
+          ],
+          "sha256": "0f74107393c4fb4f8144b994fec80310468554c2f1b76ff0d241ff51855c38a5",
+          "rgba_sha256": "57836ec8907620592a8a8e9e4f0cfb285aca0fd6bb720a91daf443be2ca444aa"
+        }
+      ]
+    }
+  ]
 }
