@@ -49,7 +49,7 @@ func plan_preview(wave: int) -> void:
 		return
 	_build_terrain()
 	if f.level > 0:
-		_preview = _level_plan(f.level)
+		_preview = _level_plan(f.level, _state.barricade_at)
 		return
 	_preview = FloodRules.compute(_config.map, _mask, _cap, _sources,
 		_barricades.water_extra_cost(), f.volume, _state.barricade_at)
@@ -57,15 +57,16 @@ func plan_preview(wave: int) -> void:
 
 ## LT-233 (LT-210 §4.1): a sea-level flood's plan. The passable cells below `level` (a standing
 ## barricade counts dam_levels higher: barricades.json, else FloodRules.DAM_LEVELS), filled from the sea sources beside them with no volume
-## limit; no water weight (water_extra is a volume idea), no pocket capacity.
-func _level_plan(level: int) -> FloodRules.Result:
+## limit; no water weight (water_extra is a volume idea), no pocket capacity. LT-247: over the
+## barricade dict `barricades` (cell -> id): the standing ones, or a copy with one more.
+func _level_plan(level: int, barricades: Dictionary) -> FloodRules.Result:
 	var map := _config.map
 	var dam := FloodRules.DAM_LEVELS
 	if _config.barricades != null:
 		dam = _config.barricades.dam_levels
-	var low := FloodRules.level_mask(map, _mask, level, _state.barricade_at, dam)
+	var low := FloodRules.level_mask(map, _mask, level, barricades, dam)
 	return FloodRules.compute(map, low, _cap, FloodRules.sources(map, low),
-		PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, _state.barricade_at)
+		PackedInt64Array(), FloodRules.UNBOUNDED_VOLUME, barricades)
 
 
 ## LT-233: the sea level of the flood shown now: by day (`by_day`) the previewed wave's, by night
@@ -80,6 +81,21 @@ func preview_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if _preview != null:
 		out.assign(_preview.cells)
+	return out
+
+
+## LT-247 §2.1: the preview's cells (take order) if one more barricade stood on `cell`: for a
+## sea-level flood of the previewed wave, the level plan over a copy of the standing
+## barricades plus `cell` (the config's dam_levels); otherwise a copy of the preview (a volume
+## flood or none). Pure: the live barricade dict and the cached preview are not touched.
+func preview_if_barricade(cell: Vector2i) -> Array[Vector2i]:
+	var f := _flood_of(_preview_wave)
+	if f == null or f.level <= 0:
+		return preview_cells()
+	var with_cell := _state.barricade_at.duplicate()
+	with_cell[cell] = -1
+	var out: Array[Vector2i] = []
+	out.assign(_level_plan(f.level, with_cell).cells)
 	return out
 
 

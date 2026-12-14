@@ -1,0 +1,5 @@
+{
+ "description": "LT-247 (LT-210 §8 A6 control): shipped spit_01, 20 waves, dam 1 level (the default), bot builds barricades and dams a sea-level flood on its eve",
+ "bot": {"tunables": {"barricade_max": 3, "barricade_flood": 1}},
+ "patch": {"barricades.json": {"dam_levels": 1}}
+}
