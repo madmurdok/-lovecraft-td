@@ -266,8 +266,28 @@ Assets needed for the MVP:
 - Animation: cutout (parts + Skeleton2D) by default, so walk/death cycles do not need
   frame-by-frame drawing and work with any art source.
 - Milestones 1–3 use vector/procedural placeholders with the final silhouettes' sizes.
-- Art source (AI generation + cleanup, freelance artist, asset packs) is decided at the
-  style test. AI-generated content must be disclosed on Steam.
+- Art source (decided in LT-153, owner, 2026-11-29): brushwork is the source for game
+  sprites. Claude draws each sprite as SVG, brushwork's `sprite` mode (feet anchor, trim,
+  set composite, backdrop/tint preview) validates it and renders it to PNG at the game
+  sizes. First in-game use: the lighthouse c-1 sprite (brushwork 0.20.0 sprite mode,
+  LT-248). Scope: towers, enemies and other figure sprites. The board is not drawn
+  whole: LT-149 chooses only approximate islands; once the map formats are approved,
+  islands are exported from the game as tiles/sprites and refined in brushwork (tile
+  mode). The style test still judges the look (style 1 vs 4); it does not reopen the
+  source unless brushwork's SVG cannot reach the chosen style (then: freelance artist or
+  asset packs). Painterly styles (2, 4 background) are the part SVG cannot draw.
+- Steam AI disclosure: Steam requires the developer to disclose AI-generated content on
+  the store page (pre-generated content shipped in the game; and live-generated content,
+  of which this game has none). Everything above is pre-generated: sprites are drawn by AI
+  as SVG, then reviewed and accepted by the owner. Draft wording for the questionnaire and
+  store page (not final):
+  "Some of the game's visual art (character and tower sprites, some UI icons) was
+  pre-generated with an AI tool (Claude, via the brushwork vector pipeline) as SVG
+  drawings and rendered to images. Every asset was reviewed, iterated and accepted by the
+  developer before inclusion. The game generates no AI content while running."
+  Open points: the exact Steam form fields and wording must be checked against Steam's
+  current rules before the store page goes up; whether audio, text or code assistance
+  also need a line; whether hand-edited assets need a separate note.
 - Already excluded: pixel art, 1920s engraving.
 
 ### Candidate styles
