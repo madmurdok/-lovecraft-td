@@ -1,0 +1,13 @@
+{
+  "kind": "brushwork-sprite",
+  "schema_version": 2,
+  "png": [
+    {
+      "size": 1024,
+      "px": [200, 300],
+      "anchor_px": [90.0, 280.0],
+      "points_px": {"lantern": [95.0, 40.0]},
+      "px_per_cell": 999
+    }
+  ]
+}
