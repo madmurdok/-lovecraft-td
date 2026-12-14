@@ -3,12 +3,13 @@ extends Node2D
 ## LT-8 baseline lighting, drawn in board space (LT-128: child of the Board's GroundRoot, in
 ## the board SubViewport, so its fog lies under the upright figures): a CanvasModulate
 ## darkens the world canvas (the UI CanvasLayer is not affected), a rotating lighthouse
-## beam and glow, one small light per tower, and a sea fog shader over water cells.
+## beam and glow, a sea fog shader over water cells, and (LT-159) one additive glow sprite per
+## tower in a single TowerGlowLayer (the towers are not lights: no cap, one draw item).
 ## Visual only: reads `game.snapshot` (LT-85), never changes the sim. Nothing here depends on the
 ## enemy kind, so fake enemies (LT-12) render exactly like real ones.
 ## LT-27 §4 day/night: a render-only `night` factor (0 = day, 1 = night) eases toward 1 in
 ## a wave and 0 by day (BUILD, DONE); it blends the ambient from AMBIENT_DAY to
-## AMBIENT_NIGHT, scales the beam, the lighthouse glow and the tower lights (the lamp is
+## AMBIENT_NIGHT, scales the beam, the lighthouse glow and the tower glows (the lamp is
 ## dark by day) and thins the fog by day. It reads `snapshot.phase` only and keeps easing
 ## while paused.
 
@@ -22,9 +23,6 @@ const FOG_DAY_ALPHA := 0.45  ## fog opacity by day, relative to the night fog
 ## LT-151: the lights' colours, sizes and texture maths shared with FigureLight are LightLook's.
 const BEAM_ENERGY := 2.6  ## LT-58: was 1.6 ("readable but weak", LT-54 playtest)
 const LIGHTHOUSE_GLOW_CELLS := 3.0
-## Compatibility renderer: all lights hit the board's layer canvas items (LT-84; draw calls
-## measured unchanged vs one item), so keep the count small. Towers past the cap stay unlit.
-const MAX_TOWER_LIGHTS := 12
 ## LT-69: the flare light, a disc around the lighthouse whose bright core covers the board.
 const FLARE_ENERGY := 1.3
 const FLARE_EASE_IN := 0.15  ## seconds from the shot to full energy
@@ -41,6 +39,10 @@ const FLARE_EASE_OUT := 0.5  ## the last seconds of the flare fade to 0
 ## FxLayer, SeaFog, whose shader no other item uses) to the frame after the free: an
 ## iteration-5 stall of 125-162 ms (LT-123). It must stay small: a board-covering one would
 ## make most of the board draw lit in its frames.
+## LT-159 (S9): TowerGlowLayer (ADD, UNSHADED) is hidden by day and draws nothing with no
+## towers, so its pipeline would compile on the first night frame with a tower. While the
+## WarmLight exists (all warm-up frames, from the first) the layer is shown and draws one
+## black rect over WARMUP_RECT: black adds nothing under ADD, and Godot culls only on alpha.
 const UNLIT_FRAMES := 1
 const WARM_FRAMES := 3
 const WARM_ENERGY := 0.0  ## invisible; a light at 0 still selects the lit variants (LT-92 S6, 2/2 runs)
@@ -52,6 +54,7 @@ signal warm_up_done
 static var _beam_texs: Dictionary[int, ImageTexture] = {}  ## half angle (milli-rad) x 2 + shaft -> cone
 static var _glow_tex: GradientTexture2D
 static var _flare_tex: GradientTexture2D
+static var _glow_atlas: AtlasTexture  ## LT-159: the tower glow's one region of the glow texture
 
 var game: Game
 var modulate_node: CanvasModulate
@@ -66,7 +69,7 @@ var beam_angles := PackedFloat32Array()
 var glow: PointLight2D
 var flare_light: PointLight2D  ## LT-69: the whole-board flare, visible only while one burns
 var fog: Node2D
-var _tower_lights: Dictionary[int, PointLight2D] = {}  ## tower id -> light
+var tower_glow: TowerGlowLayer  ## LT-159: one additive sprite per tower, after SeaFog
 var night := 0.0  ## LT-27 §4: 0 = day, 1 = night; eases toward night_target()
 var warm_light: PointLight2D  ## LT-92: null once WARM_FRAMES frames have drawn it lit
 var _unlit_left := UNLIT_FRAMES
@@ -112,6 +115,16 @@ func _ready() -> void:
 	fog.material = mat
 	add_child(fog)
 
+	tower_glow = TowerGlowLayer.new()
+	tower_glow.name = "TowerGlowLayer"
+	tower_glow.view = view
+	tower_glow.texture = tower_glow_texture()
+	var gmat := CanvasItemMaterial.new()
+	gmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	gmat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	tower_glow.material = gmat
+	add_child(tower_glow)
+
 	glow = _light("LighthouseGlow", _glow_texture(), LightLook.BEAM_COLOR, 1.0,
 		view.cells_to_px(LIGHTHOUSE_GLOW_CELLS * 2.0) / 256.0)
 	glow.position = lh_center
@@ -141,6 +154,8 @@ func _add_warm_light() -> void:
 		maxf(r.size.x, r.size.y) * WARM_COVER / _glow_texture().get_width())
 	warm_light.position = r.get_center()
 	warm_light.visible = false
+	tower_glow.set_warm_up(true)
+	tower_glow.visible = true
 	_unlit_left = UNLIT_FRAMES
 	_warm_left = WARM_FRAMES
 
@@ -166,6 +181,8 @@ func _tick_warm_light() -> void:
 	remove_child(warm_light)
 	warm_light.queue_free()
 	warm_light = null
+	tower_glow.set_warm_up(false)
+	tower_glow.visible = night > 0.0
 	warm_up_done.emit()
 
 
@@ -192,9 +209,8 @@ func _apply_night() -> void:
 		b.visible = night > 0.0
 	glow.energy = night
 	glow.visible = night > 0.0
-	for l: PointLight2D in _tower_lights.values():
-		l.energy = LightLook.TOWER_LIGHT_ENERGY * night
-		l.visible = night > 0.0
+	tower_glow.modulate = tower_glow_color(night)
+	tower_glow.visible = night > 0.0 or tower_glow.warm_up
 	fog.modulate.a = lerpf(FOG_DAY_ALPHA, 1.0, night)
 	_apply_building(amb)
 
@@ -309,33 +325,41 @@ static func flare_strength(reader: SimReader) -> float:
 	return clampf(since / FLARE_EASE_IN, 0.0, 1.0) * clampf(until / FLARE_EASE_OUT, 0.0, 1.0)
 
 
+## LT-159: the glow sprite's colour: the lamp colour x energy x night x LightLook.TOWER_GLOW_GAIN
+## (alpha 1; the layer's ADD blend does the rest). Black by day.
+static func tower_glow_color(p_night: float) -> Color:
+	var c := LightLook.TOWER_LIGHT_COLOR * (LightLook.TOWER_LIGHT_ENERGY * p_night
+		* LightLook.TOWER_GLOW_GAIN)
+	c.a = 1.0
+	return c
+
+
+## LT-159: the glow atlas, one region (the whole glow texture) today; later art adds regions.
+static func tower_glow_texture() -> AtlasTexture:
+	if _glow_atlas == null:
+		var t := _glow_texture()
+		_glow_atlas = AtlasTexture.new()
+		_glow_atlas.atlas = t
+		_glow_atlas.region = Rect2(0, 0, t.width, t.height)
+	return _glow_atlas
+
+
+## Every tower's point on every sync (LT-117: a lifted tower's glow follows it); the layer
+## redraws only when the points change.
 func _sync_tower_lights() -> void:
-	var seen: Dictionary[int, bool] = {}
+	var pts := PackedVector2Array()
+	var grid := game.snapshot.map.grid
 	for t in game.snapshot.towers:
-		if seen.size() >= MAX_TOWER_LIGHTS:
-			break
-		seen[t.id] = true
-		if not _tower_lights.has(t.id):
-			var l := _light("TowerLight%d" % t.id, _glow_texture(), LightLook.TOWER_LIGHT_COLOR,
-				LightLook.TOWER_LIGHT_ENERGY * night,
-				game.board.view.cells_to_px(LightLook.TOWER_LIGHT_CELLS * 2.0) / 256.0)
-			l.visible = night > 0.0
-			_tower_lights[t.id] = l
-		# LT-117: placed on every sync, so a lifted tower's light follows it.
-		_tower_lights[t.id].position = \
-			game.board.view.ground(game.snapshot.map.grid.centre(t.cell))
-	for id in _tower_lights.keys():
-		if not seen.has(id):
-			_tower_lights[id].queue_free()
-			_tower_lights.erase(id)
+		pts.append(game.board.view.ground(grid.centre(t.cell)))
+	tower_glow.set_points(pts)
 
 
-## LT-128 §3.2: the ground points (cells) of the tower lights now (FigureLight's grid key).
+## LT-128 §3.2: the ground points (cells) of the tower glows now (FigureLight's grid key).
 func tower_light_cells() -> PackedVector2Array:
 	var view := game.board.view
 	var out := PackedVector2Array()
-	for l: PointLight2D in _tower_lights.values():
-		out.append(Vector2(view.px_to_cells(l.position.x), view.px_to_cells(l.position.y)))
+	for p in tower_glow.points:
+		out.append(Vector2(view.px_to_cells(p.x), view.px_to_cells(p.y)))
 	return out
 
 
@@ -436,3 +460,35 @@ class SeaFog extends Node2D:
 			if map.kind_at(c) == MapDef.Kind.WATER:
 				view.mesh_fill_cell(out, c, Color.WHITE)
 		return out
+
+
+## LT-159: the tower glows, one texture rect per tower (board-plane px), drawn after SeaFog.
+## Its material (ADD, UNSHADED) and its modulate (the colour x night) are set by Lighting.
+class TowerGlowLayer extends Node2D:
+	var view: BoardView
+	var texture: Texture2D
+	var points := PackedVector2Array()  ## tower glow centres, board-plane px
+	## LT-159 (S9): during the boot warm-up, one black rect over FxLayer.WARMUP_RECT (not a
+	## point, so never in tower_light_cells) compiles this material's pipeline at boot.
+	var warm_up := false
+
+	func set_warm_up(on: bool) -> void:
+		if on == warm_up:
+			return
+		warm_up = on
+		queue_redraw()
+
+	## Redraws only when a point changed.
+	func set_points(p: PackedVector2Array) -> void:
+		if p == points:
+			return
+		points = p
+		queue_redraw()
+
+	func _draw() -> void:
+		if warm_up:
+			draw_texture_rect(texture, FxLayer.WARMUP_RECT, false, Color.BLACK)
+		var half := view.cells_to_px(LightLook.TOWER_LIGHT_CELLS)
+		for p in points:
+			draw_texture_rect(texture, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0),
+				false)
