@@ -27,6 +27,10 @@ var barricades_reverted := 0
 ## Cells whose barricade was reverted (a fire-lowering detour) this run, cell -> true:
 ## barricade_cell skips them, so the next day tries the next candidate. Reset per run.
 var barricades_skip := {}
+## LT-247 §2.2: the standing dams the policy built (cell -> true; reset per run like
+## barricades_skip) and how many it built this run (a RUN key).
+var dam_cells := {}
+var dams_built := 0
 ## LT-205: best_cell_on's cache (a side's routes -> def id -> [score, cell] list) and
 ## side_cover's cache of the best buildable cell's exposure (key [routes, range, min_range]).
 ## Both are keyed by the routes, so they stay valid across runs of one harness.
@@ -382,6 +386,9 @@ func hire_reserve(sim: SimDriver) -> void:
 ## (a detour) and lowered Placement.route_fire, removes it the same day (full refund) and the
 ## policy is done for the day; that cell is never tried again this run (barricades_skip), so
 ## the next day's build tries the next candidate. Never removes a barricade otherwise.
+## LT-247 §2.2: with the table's barricade_flood > 0, day_dams runs between 1 and 2 (the dam
+## goes first on a flood eve); dams count toward barricade_max. With barricade_flood 0
+## (shipped) it is skipped before any call, so the commands are the LT-182 policy's.
 func day_barricades(sim: SimDriver) -> void:
 	if table.barricade_max <= 0 or not sim.barricades_on():
 		return
@@ -392,6 +399,8 @@ func day_barricades(sim: SimDriver) -> void:
 	for id in damaged:
 		if sim.issue("repair_barricade", [id]) != SimCommand.CommandResult.OK:
 			break  # refused (gold): no more repairs today
+	if table.barricade_flood > 0:
+		day_dams(sim)
 	var snap := sim.board_snapshot()
 	if snap.barricades.size() >= mini(table.barricade_max, snap.barricade_cap):
 		return
@@ -411,6 +420,62 @@ func day_barricades(sim: SimDriver) -> void:
 				barricades_reverted += 1
 				barricades_skip[cell] = true
 			return
+
+
+## LT-247 §2.2: the dams of a day. Forgets dams that no longer stand. 1. If the next wave has no
+## sea-level flood (flood_level 0), removes every standing dam (refund) and is done. 2. Else,
+## while standing dams are below barricade_flood and Placement.dam_cell finds a cell keeping at
+## least barricade_flood_min cells dry: builds it, re-scoring with it standing. At the bot's
+## limit min(barricade_max, the sim's cap) it first removes the route-fire barricade with the
+## least Placement.cover (ties: lowest id), only when a dam would qualify and gold is at least
+## the barricade cost. Dams never enter barricades_skip nor the detour revert.
+func day_dams(sim: SimDriver) -> void:
+	var standing := {}
+	for b in sim.board_snapshot().barricades:
+		if dam_cells.has(b.cell):
+			standing[b.cell] = b.id
+	dam_cells = {}
+	for c: Vector2i in standing:
+		dam_cells[c] = true
+	if sim.board_snapshot().flood_level <= 0:
+		for c: Vector2i in standing:
+			if sim.issue("remove_barricade", [standing[c]]) == SimCommand.CommandResult.OK:
+				dam_cells.erase(c)
+		return
+	while dam_cells.size() < table.barricade_flood:
+		var snap := sim.board_snapshot()
+		var full := snap.barricades.size() >= mini(table.barricade_max, snap.barricade_cap)
+		var cell := Placement.dam_cell(sim, table.barricade_flood_min,
+			snap.barricades.size() >= snap.barricade_cap)
+		if cell == Placement.NO_CELL:
+			return
+		if full:
+			if snap.gold < sim.config.barricades.cost or not _free_fire_slot(sim):
+				return
+			cell = Placement.dam_cell(sim, table.barricade_flood_min)
+			if cell == Placement.NO_CELL:
+				return
+		if sim.issue("build_barricade", [cell]) != SimCommand.CommandResult.OK:
+			return
+		dam_cells[cell] = true
+		dams_built += 1
+
+
+## LT-247 §2.2 (Q2 a): removes the route-fire (non-dam) barricade with the least Placement.cover,
+## ties the lowest id; false when there is none or the removal is refused.
+func _free_fire_slot(sim: SimDriver) -> bool:
+	var found := false
+	var weakest := 0
+	var weakest_cover := 0
+	for b in sim.board_snapshot().barricades:  # id order
+		if dam_cells.has(b.cell):
+			continue
+		var n := Placement.cover(sim, b.cell)
+		if not found or n < weakest_cover:
+			found = true
+			weakest = b.id
+			weakest_cover = n
+	return found and sim.issue("remove_barricade", [weakest]) == SimCommand.CommandResult.OK
 
 
 static func _reserve_total(sim: SimDriver) -> int:

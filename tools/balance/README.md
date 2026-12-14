@@ -90,6 +90,16 @@ All keys are optional (`baseline.json` has only a description).
   cells; the level-1 floods (waves 8, 13) are the same with or without a dam. The bot places
   barricades by route fire, not by flood, so with 1 seed and `mundane`/`occult` (LT-245 dry
   run) both arms played identically (7 / 11 barricades built).
+  LT-247 adds a flood-aware policy, off by default: `{"tunables": {"barricade_flood": 1}}`
+  (dams kept at once, default 0) makes the bot, on the day before a sea-level flood, build a
+  barricade on the forecast cell that keeps the most cells dry (at least `barricade_flood_min`,
+  default 2, its own cell included), swapping out its weakest route-fire barricade (least
+  covering towers) when at `barricade_max`; it removes its dams the first day the next wave
+  has no sea-level flood. With `dam_levels` 0 no cell keeps more than itself dry, so the bot
+  plays as the route-fire bot. RUN lines carry `dams_built` (dams built this run) and
+  `flood_cells` (flooded cells summed over the run's floods); balance.py prints no table for
+  them, read them from the logs. Variants `lt247_dam_on` / `lt247_dam_off`: `barricade_max` 3,
+  `barricade_flood` 1, dam 1 / 0 (each arm plays its own rules; LT-247 note §5).
 - Two-front look-ahead (LT-204): on a two-front map a day build scores each cell against the
   next `front_lookahead` waves (default 3, weights 4/2/1 by distance, so the next wave counts
   most); one-front maps ignore it. A variant returns to the next-wave-only bot with

@@ -196,6 +196,33 @@ static func barricade_cell(sim: SimDriver, min_cover: int, skip: Dictionary = {}
 	return best
 
 
+## LT-247 §2.1: the cell the bot dams on a sea-level flood eve, or NO_CELL: among the cells of
+## the day's flood_forecast (take order, sea first) that can_build_barricade accepts, the one
+## whose barricade keeps the most cells dry, saved(c) = flood_forecast.size() minus the size of
+## SimDriver.flood_preview_if_barricade(c), when that is at least `min_saved`; ties keep the
+## first candidate. NO_CELL when the next wave has no sea-level flood (flood_level 0). The flood
+## rule stays in the sim (LT-147 B): the what-if is the driver's query. `full`: the board is at
+## the sim's barricade cap and the caller frees a slot first, so a BARRICADE_CAP refusal (every
+## cell check passed, can_build_barricade's order) counts as accepted too.
+static func dam_cell(sim: SimDriver, min_saved: int, full := false) -> Vector2i:
+	var snap := sim.board_snapshot()
+	if snap.flood_level <= 0:
+		return NO_CELL
+	var total := snap.flood_forecast.size()
+	var best := NO_CELL
+	var best_saved := -1
+	for c in snap.flood_forecast:
+		var r := sim.can_build_barricade(c)
+		if r != SimCommand.CommandResult.OK \
+				and not (full and r == SimCommand.CommandResult.BARRICADE_CAP):
+			continue
+		var saved := total - sim.flood_preview_if_barricade(c).size()
+		if saved >= min_saved and saved > best_saved:
+			best_saved = saved
+			best = c
+	return best
+
+
 ## LT-182 §2: tower-cells of fire the next wave walks: the sum over acting real towers t and
 ## planned routes r of exposure(t.cell, r) with t's current-level range. The barricade
 ## revert check compares it before and after a build.

@@ -8,7 +8,9 @@
     "post_tower": "rifleman",
     "barricade_max": 0,
     "barricade_min_cover": 2,
-    "front_lookahead": 3
+    "front_lookahead": 3,
+    "barricade_flood": 0,
+    "barricade_flood_min": 2
   },
   "strategies": [
     {"name": "mundane", "about": "rifleman, rifleman, harpooner repeated; never builds occult",
