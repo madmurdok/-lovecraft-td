@@ -273,9 +273,7 @@ Assets needed for the MVP:
   LT-248). Scope: towers, enemies and other figure sprites. The board is not drawn
   whole: LT-149 chooses only approximate islands; once the map formats are approved,
   islands are exported from the game as tiles/sprites and refined in brushwork (tile
-  mode). The style test still judges the look (style 1 vs 4); it does not reopen the
-  source unless brushwork's SVG cannot reach the chosen style (then: freelance artist or
-  asset packs). Painterly styles (2, 4 background) are the part SVG cannot draw.
+  mode). Painterly styles (2, 4 background) are the part SVG cannot draw.
 - Steam AI disclosure: Steam requires the developer to disclose AI-generated content on
   the store page (pre-generated content shipped in the game; and live-generated content,
   of which this game has none). Everything above is pre-generated: sprites are drawn by AI
