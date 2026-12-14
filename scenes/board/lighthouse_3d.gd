@@ -29,6 +29,10 @@ const ART_DIR := "res://assets/lighthouse/"
 const ART_BODY := ART_DIR + "lighthouse.png"
 const ART_GLOW := ART_DIR + "lighthouse-glow.png"
 const ART_META := ART_DIR + "sprite.json"
+const ART_SCHEMA := 2  ## LT-248: brushwork's sprite.json schema_version the reader parses
+## LT-242 §6: the painting contract's scale (art px per cell, one hex flat to flat), the same as
+## the building cards'; brushwork's sprite.json carries no cell scale.
+const ART_PX_PER_CELL := float(BuildingArt.PX_PER_CELL)
 const PAINTED_PLINTH_H := LighthouseBuilder.PLINTH_H * 2.0  ## LT-242 §0: 0.68, stands out of the rocks
 const PAINTED_PLINTH := Color(0.16, 0.25, 0.27)  ## the lovecraft-flat teal (LT-242 §1)
 const CARD_ALPHA_SCISSOR := 0.5
@@ -311,13 +315,24 @@ static func look_apex_north(p_look := LighthouseLook.DEFAULT,
 
 
 ## The painted look's sprite.json (LT-242 §6), parsed once: canvas, anchor and lantern as
-## Vector2 (image px, y down), px_per_cell as float.
+## Vector2 (image px, y down), px_per_cell as float. LT-248: the file is brushwork's own export,
+## shipped unchanged (schema 2, sprite mode): the shipped PNG is its png[0] entry, so canvas =
+## png[0].px, anchor = png[0].anchor_px, lantern = png[0].points_px.lantern. Brushwork knows no
+## cells; the scale is the painting contract's ART_PX_PER_CELL.
 static func art() -> Dictionary:
 	if _art.is_empty():
-		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ART_META))
-		_art = {"canvas": _vec(d.canvas), "anchor": _vec(d.anchor),
-			"lantern": _vec(d.lantern), "px_per_cell": float(d.px_per_cell)}
+		_art = parse_art(JSON.parse_string(FileAccess.get_file_as_string(ART_META)))
 	return _art
+
+
+## LT-248: the art dictionary (as art()) of a parsed brushwork schema-2 sprite.json `d`.
+static func parse_art(d: Dictionary) -> Dictionary:
+	if int(d.get("schema_version", 0)) != ART_SCHEMA:
+		push_error("Lighthouse3D: %s is schema %s, the reader wants %d" % [ART_META,
+			d.get("schema_version"), ART_SCHEMA])
+	var png: Dictionary = d.png[0]
+	return {"canvas": _vec(png.px), "anchor": _vec(png.anchor_px),
+		"lantern": _vec(png.points_px.lantern), "px_per_cell": ART_PX_PER_CELL}
 
 
 static func _vec(a: Array) -> Vector2:

@@ -24,11 +24,15 @@ func after_test() -> void:
 	_game = null
 
 
-## sprite.json, read directly: canvas, anchor and lantern (px, y down), px_per_cell.
+## sprite.json (brushwork schema 2), read directly: the shipped PNG's png[0] entry gives canvas,
+## anchor and lantern (px, y down); px_per_cell is the painting contract's (LT-242 §6).
 func _art() -> Dictionary:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ART_META))
-	return {"canvas": Vector2(d.canvas[0], d.canvas[1]), "anchor": Vector2(d.anchor[0], d.anchor[1]),
-		"lantern": Vector2(d.lantern[0], d.lantern[1]), "ppc": float(d.px_per_cell)}
+	var png: Dictionary = d.png[0]
+	return {"canvas": Vector2(png.px[0], png.px[1]),
+		"anchor": Vector2(png.anchor_px[0], png.anchor_px[1]),
+		"lantern": Vector2(png.points_px.lantern[0], png.points_px.lantern[1]),
+		"ppc": float(BuildingArt.PX_PER_CELL)}
 
 
 ## §4.2: the apex (cells north of the centre) under the painted lamp at `tilt_deg`: the lamp is
@@ -336,10 +340,10 @@ func _check_neighbours(cover: Dictionary, tag: String) -> void:
 	var lh: Vector2i = _game.snapshot.map.lighthouse
 	var box: Rect2 = _game.board_3d.lighthouse.screen_box(view.proj)
 	var bad: Array[String] = []
+	var in_box := 0
 	for cell in NEIGHBOURS:
 		var c := view.grid.centre(cell)
 		var n := 0
-		var in_box := 0
 		for i in range(-3, 4):
 			for j in range(-3, 4):
 				var g := c + Vector2(i, j) * 0.1
@@ -351,9 +355,11 @@ func _check_neighbours(cover: Dictionary, tag: String) -> void:
 					in_box += 1
 				if _game.board.tower_at_screen(p) == lh:
 					bad.append("ground of %s at %s picks the lighthouse" % [cell, p])
-		# the cell shows ground beside the card, and the old rectangle covered part of it
+		# the cell shows ground beside the card
 		assert_int(n).override_failure_message("%s: samples of %s" % [tag, cell]).is_greater(8)
-		assert_int(in_box).override_failure_message("%s: %s samples inside the box" % [tag, cell]).is_greater(0)
+	# LT-248: the old rectangle covered ground of at least one neighbour (the trimmed c-1 card's
+	# box no longer reaches every one of them, the 448 px placeholder's did)
+	assert_int(in_box).override_failure_message("%s: neighbour samples inside the box" % tag).is_greater(0)
 	_no_misses(bad, tag)
 
 
