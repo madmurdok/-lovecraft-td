@@ -237,3 +237,38 @@ from?**
   pins the order only on a clean board.
 - **Cost.** At most ~30 plan recomputes (one Dijkstra each over 57x18 cells) per flood eve:
   negligible next to a wave.
+
+## 8. Results (LT-247/S6)
+
+Run 2026-12-14 22:33-23:34 on commit `1a8103f` (release-0.28.0 merged in), 3 Godot processes at a
+time, `real 3603 s / user 9794 s / sys 121 s`; load average 33 at start (falling after another
+session's job stopped), 4.8 at end. An earlier attempt the same evening at load 150-600 timed out
+three strategies and was discarded unread.
+
+**Dry run (guarantee).** `lt245_dam_off` vs `lt247_dam_off`, 1 seed, mundane + occult: 0 mismatches
+in every RUN field except the new `dams_built` / `flood_cells`, and `dams_built` 0. With no dam
+possible the bot plays exactly as before LT-247.
+
+**Arm A6.** `lt247_dam_on` vs `lt247_dam_off`, 20 seeds x 10 strategies, 0 timeouts.
+
+| metric | dam_on | dam_off |
+|---|---|---|
+| losses (of 200) | 199 | 199 |
+| mean wave reached | 16.8 | 16.8 |
+| lighthouse HP left, mean | 0.0-0.3 (demolition) | 0.0-0.8 (demolition) |
+| runs with a dam built | 198 / 200 (madness 18/20) | 0 / 200 |
+| dams per run | 1.0 | 0 |
+| flooded cells, mean per run | 48.8 | 59.7 |
+| barricades built / removed, per run | 6.2-13.3 / 2.5-9.1 | 4.7-12.2 / 1.1-9.1 |
+
+Per strategy, mean wave reached differs by at most 0.2 (battery 17.6 vs 17.8; every other strategy
+0.0-0.1), and the losses-by-wave rows move by one or two runs between adjacent waves.
+
+**Verdict: null result on outcome, with a working control.** The arms are told apart (198 runs with
+a dam against 0, flooded cells down 18 %), so the null is a measurement, not a blind spot: the bot
+dams the flood as designed, and keeping ~11 cells dry does not change how far it gets (difference
+in mean wave reached 0.0, under the 0.2 threshold of §5). Removing a route-fire barricade for a dam
+at full cap shows only as ~1-2 more removals per run in dam_on; the RUN line does not record why a
+barricade was removed, so "removed without a dam" is not measurable from these logs.
+
+Raw report: `.data/lovecraft-td/LT-247/a6.md` (outside git).
