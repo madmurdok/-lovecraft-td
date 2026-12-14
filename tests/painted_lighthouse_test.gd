@@ -24,11 +24,15 @@ func after_test() -> void:
 	_game = null
 
 
-## sprite.json, read directly: canvas, anchor and lantern (px, y down), px_per_cell.
+## sprite.json (brushwork schema 2), read directly: the shipped PNG's png[0] entry gives canvas,
+## anchor and lantern (px, y down); px_per_cell is the painting contract's (LT-242 §6).
 func _art() -> Dictionary:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ART_META))
-	return {"canvas": Vector2(d.canvas[0], d.canvas[1]), "anchor": Vector2(d.anchor[0], d.anchor[1]),
-		"lantern": Vector2(d.lantern[0], d.lantern[1]), "ppc": float(d.px_per_cell)}
+	var png: Dictionary = d.png[0]
+	return {"canvas": Vector2(png.px[0], png.px[1]),
+		"anchor": Vector2(png.anchor_px[0], png.anchor_px[1]),
+		"lantern": Vector2(png.points_px.lantern[0], png.points_px.lantern[1]),
+		"ppc": float(BuildingArt.PX_PER_CELL)}
 
 
 ## §4.2: the apex (cells north of the centre) under the painted lamp at `tilt_deg`: the lamp is
@@ -64,15 +68,31 @@ func _card_local(card: MeshInstance3D, px: Vector2) -> Vector2:
 
 # --- the shipped apex is the art's -----------------------------------------------------------
 
+## LT-248: the shipped value is the shipped map's: the apex lands on the terrace under it, so
+## s = (lamp height - h) x tan(tilt), h the surface height (TerraceBuilder.height_at) of the cell
+## at centre - (0, s), refitted until h stops changing.
 func test_the_shipped_apex_north_cells_is_the_value_the_art_asks_for() -> void:
 	var r := ConfigLoader.load_dir("res://data")
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
-	var want := _apex_from_art(BoardProjection.DEFAULT_TILT)
+	var tilt := BoardProjection.DEFAULT_TILT
+	var t := deg_to_rad(tilt)
+	var flat := _apex_from_art(tilt)
+	var m: MapDef = r.config.map
+	var centre := m.lighthouse_centre()
+	var ground := func(p: Vector2) -> float: return TerraceBuilder.height_at(m, m.grid.cell_at(p))
+	var want := flat
+	var h := 0.0
+	for i in 4:
+		h = ground.call(centre + Vector2(0.0, -want))
+		want = (flat / tan(t) - h) * tan(t)  # flat / tan(t): the lamp's height
+	assert_float(h).is_greater(0.1)  # the apex stands on a terrace, else this pins nothing new
 	assert_float(want).is_greater(0.5)
 	assert_float(r.config.economy.beam.apex_north_cells).override_failure_message(
-		"economy beam.apex_north_cells %s, sprite.json asks for %s: re-set it from the art" % [
+		"economy beam.apex_north_cells %s, sprite.json on the shipped map asks for %s: re-set it" % [
 			r.config.economy.beam.apex_north_cells, want]).is_equal_approx(want, 0.01)
-	assert_float(Lighthouse3D.look_apex_north(LighthouseLook.PAINTED)).is_equal_approx(want, EPS)
+	assert_float(Lighthouse3D.look_apex_north(LighthouseLook.PAINTED, tilt, ground, centre)) \
+		.is_equal_approx(want, EPS)
+	assert_float(Lighthouse3D.look_apex_north(LighthouseLook.PAINTED)).is_equal_approx(flat, EPS)
 	assert_float(Lighthouse3D.look_apex_north(LighthouseLook.PROCEDURAL)).is_equal(0.0)
 
 
@@ -151,7 +171,9 @@ func _apex_and_lamp() -> Array[Vector2]:
 	var b := proj.camera_transform().basis
 	var l := _card_local(card, _art().lantern)
 	var lamp := card.global_position + b.x * l.x + b.y * l.y
-	return [proj.to_screen(Vector3(apex.x, 0.0, apex.y)), proj.to_screen(lamp)]
+	# LT-248: the flat beam lies on the terrain, so its apex is drawn at the surface height there
+	var h := _game.board.view.surface_h(apex)
+	return [proj.to_screen(Vector3(apex.x, h, apex.y)), proj.to_screen(lamp)]
 
 
 func _start_game() -> void:
@@ -336,10 +358,10 @@ func _check_neighbours(cover: Dictionary, tag: String) -> void:
 	var lh: Vector2i = _game.snapshot.map.lighthouse
 	var box: Rect2 = _game.board_3d.lighthouse.screen_box(view.proj)
 	var bad: Array[String] = []
+	var in_box := 0
 	for cell in NEIGHBOURS:
 		var c := view.grid.centre(cell)
 		var n := 0
-		var in_box := 0
 		for i in range(-3, 4):
 			for j in range(-3, 4):
 				var g := c + Vector2(i, j) * 0.1
@@ -351,9 +373,11 @@ func _check_neighbours(cover: Dictionary, tag: String) -> void:
 					in_box += 1
 				if _game.board.tower_at_screen(p) == lh:
 					bad.append("ground of %s at %s picks the lighthouse" % [cell, p])
-		# the cell shows ground beside the card, and the old rectangle covered part of it
+		# the cell shows ground beside the card
 		assert_int(n).override_failure_message("%s: samples of %s" % [tag, cell]).is_greater(8)
-		assert_int(in_box).override_failure_message("%s: %s samples inside the box" % [tag, cell]).is_greater(0)
+	# LT-248: the old rectangle covered ground of at least one neighbour (the trimmed c-1 card's
+	# box no longer reaches every one of them, the 448 px placeholder's did)
+	assert_int(in_box).override_failure_message("%s: neighbour samples inside the box" % tag).is_greater(0)
 	_no_misses(bad, tag)
 
 

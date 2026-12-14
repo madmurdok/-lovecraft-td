@@ -63,30 +63,84 @@ func test_every_night_step_darkens_both_canvases_and_the_sea_past_the_board() ->
 			.override_failure_message("night %s" % n).is_equal(BoardPalette.COLOR_WATER * amb)
 
 
-func test_one_light_per_tower_added_and_removed_with_it() -> void:
+func test_one_glow_point_per_tower_added_and_removed_with_it() -> void:
 	_game.sim.state.gold = 100000
 	var cells := _buildable_cells(2)
 	for c in cells:
 		assert_int(_game.commands.build("rifleman", c)).is_equal(SimCommand.CommandResult.OK)
 	await get_tree().process_frame
-	assert_int(_game.lighting._tower_lights.size()).is_equal(2)
+	var pts := _game.lighting.tower_glow.points
+	assert_int(pts.size()).is_equal(2)
 	var t := _game.sim.tower_by_id(_game.sim.state.tower_at[cells[0]])
-	var light := _game.lighting._tower_lights[t.id]
-	assert_vector(light.position).is_equal(
-		_game.board.view.cell_to_world(_game.board.view.grid.centre(cells[0])))
+	var want := _game.board.view.ground(_game.board.view.grid.centre(cells[0]))
+	assert_bool(pts.has(want)).is_true()
 	_game.commands.sell(t.id)
 	await get_tree().process_frame
-	assert_int(_game.lighting._tower_lights.size()).is_equal(1)
-	assert_bool(_game.lighting._tower_lights.has(t.id)).is_false()
+	pts = _game.lighting.tower_glow.points
+	assert_int(pts.size()).is_equal(1)
+	assert_bool(pts.has(want)).is_false()
 
 
-func test_tower_lights_are_capped() -> void:
+func test_every_tower_glows() -> void:
 	_game.sim.state.gold = 1000000
-	for c in _buildable_cells(Lighting.MAX_TOWER_LIGHTS + 3):
+	var n := 15  # LT-159: more than the old 12-light cap
+	for c in _buildable_cells(n):
 		_game.commands.build("rifleman", c)
 	await get_tree().process_frame
-	assert_int(_game.sim.state.towers.size()).is_greater(Lighting.MAX_TOWER_LIGHTS)
-	assert_int(_game.lighting._tower_lights.size()).is_equal(Lighting.MAX_TOWER_LIGHTS)
+	assert_int(_game.sim.state.towers.size()).is_equal(n)
+	assert_int(_game.lighting.tower_glow.points.size()).is_equal(n)
+
+
+## LT-159: the glow colour scales with night: black by day, linear in night, alpha 1, the
+## warm lamp colour x energy x gain at full night; the layer wears it after every night step.
+func test_tower_glow_colour_scales_with_night() -> void:
+	var c0 := Lighting.tower_glow_color(0.0)
+	assert_float(c0.r).is_equal(0.0)
+	assert_float(c0.g).is_equal(0.0)
+	assert_float(c0.b).is_equal(0.0)
+	assert_float(c0.a).is_equal(1.0)
+	var c1 := Lighting.tower_glow_color(1.0)
+	var ch := Lighting.tower_glow_color(0.5)
+	assert_float(c1.r).is_greater(0.0)
+	assert_float(ch.r).is_equal_approx(c1.r * 0.5, 1e-5)
+	assert_float(ch.g).is_equal_approx(c1.g * 0.5, 1e-5)
+	assert_float(ch.b).is_equal_approx(c1.b * 0.5, 1e-5)
+	assert_float(c1.r).is_equal_approx(
+		LightLook.TOWER_LIGHT_COLOR.r * LightLook.TOWER_LIGHT_ENERGY * LightLook.TOWER_GLOW_GAIN, 1e-5)
+	for n in [0.0, 0.3, 1.0]:
+		_game.lighting.night = n
+		_game.lighting._apply_night()
+		assert_that(_game.lighting.tower_glow.modulate) \
+			.override_failure_message("night %s" % n).is_equal(Lighting.tower_glow_color(n))
+		if n > 0.0:  # by day it is also shown while the boot warm-up runs
+			assert_bool(_game.lighting.tower_glow.visible).is_true()
+
+
+## LT-159: the layer is the Lighting child right after SeaFog, with an ADD, UNSHADED material.
+func test_tower_glow_layer_follows_sea_fog_and_is_additive_and_unshaded() -> void:
+	var l := _game.lighting
+	assert_int(l.tower_glow.get_index()).is_equal(l.fog.get_index() + 1)
+	var m := l.tower_glow.material as CanvasItemMaterial
+	assert_object(m).is_not_null()
+	assert_int(m.blend_mode).is_equal(CanvasItemMaterial.BLEND_MODE_ADD)
+	assert_int(m.light_mode).is_equal(CanvasItemMaterial.LIGHT_MODE_UNSHADED)
+
+
+## LT-159: no cap, no per-tower light node: more towers than the old 12-light cap all glow,
+## and the night lights are the beams, the lighthouse glow and the flare only.
+func test_towers_add_no_point_lights_and_no_cap() -> void:
+	_game.sim.state.gold = 1000000
+	var n := 15
+	for c in _buildable_cells(n):
+		_game.commands.build("rifleman", c)
+	await get_tree().process_frame
+	assert_int(_game.lighting.tower_glow.points.size()).is_equal(n)
+	assert_int(_game.lighting.tower_light_cells().size()).is_equal(n)
+	var lights := 0
+	for node in _game.lighting.find_children("*", "PointLight2D", true, false):
+		lights += 1
+	# beams + lighthouse glow + flare light (+ the warm light while it lives): none per tower
+	assert_int(lights).is_equal(_game.lighting.beams.size() + 2 + (1 if _game.lighting.warm_light != null else 0))
 
 
 ## LT-30 §3.2 (LT-33 boundary rule): the beam turns with the sim's ticks at night, its
@@ -151,6 +205,15 @@ func test_beam_texture_axis_is_bright_and_outside_the_cone_is_dark() -> void:
 	assert_float(out["a"]).is_equal(0.0)
 	var img := tex.get_image()
 	assert_float(img.get_pixel(20, 128).a).is_equal(0.0)  # behind the source (x < centre)
+
+
+## LT-248: the flat beam (no 3D shaft) is bright almost at its apex (fade over 0.01 of the reach),
+## the shaft beam stays dark short of the landing point.
+func test_flat_beam_is_bright_right_at_the_apex_and_the_shaft_beam_is_not() -> void:
+	var ha := 0.5
+	assert_float(LightLook.beam_value(0.01, 0.0, ha, false)).is_greater(0.5)
+	assert_float(LightLook.beam_value(0.0, 0.0, ha, false)).is_equal_approx(0.0, 1e-6)
+	assert_float(LightLook.beam_value(0.01, 0.0, ha, true)).is_equal_approx(0.0, 1e-6)
 
 
 ## LT-217 S26: the ground cone is dark at the base and full from the landing point (pure shape).
@@ -269,19 +332,21 @@ func test_tower_lamp_colour_is_the_shipped_warm_tint_in_the_light_and_in_figure_
 	await get_tree().process_frame
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
 	_game.lighting.ease_night(10.0)
-	var lights: Dictionary = _game.lighting._tower_lights
-	assert_int(lights.size()).is_equal(1)
-	assert_that(lights.values()[0].color).is_equal(Color(1.0, 0.78, 0.48))
+	var layer := _game.lighting.tower_glow
+	assert_int(layer.points.size()).is_equal(1)
+	# LT-159: the glow sprite's colour carries the warm tint (x energy x night x gain)
+	assert_float(layer.modulate.g / layer.modulate.r).is_equal_approx(0.78, 0.001)
+	assert_float(layer.modulate.b / layer.modulate.r).is_equal_approx(0.48, 0.001)
 	var p := _game.board.view.grid.centre(c)
 	var fl := FigureLight.new()
 	assert_bool(fl.prepare(_game.lighting)).is_true()
 	var with := fl.gain(p)
-	var saved := lights.duplicate()
-	lights.clear()  # the same scene with the lamp taken away; no frame runs in between
+	var saved := layer.points.duplicate()
+	layer.points = PackedVector2Array()  # the same scene with the lamp taken away; no frame runs in between
 	var base := FigureLight.new()
 	assert_bool(base.prepare(_game.lighting)).is_true()
 	var without := base.gain(p)
-	lights.merge(saved)
+	layer.points = saved
 	var amb := _game.lighting.modulate_node.color  # the gain is (ambient + sum L) / ambient
 	var dr := (with.r - without.r) * amb.r
 	assert_float(dr).is_greater(0.1)  # else the ratios below read noise
@@ -416,8 +481,9 @@ func test_warm_frames_leave_day_and_night_lighting_unchanged() -> void:
 		assert_float(l.night).is_equal(0.0)
 		assert_bool(l.beam.visible).is_false()
 		assert_bool(l.glow.visible).is_false()
-		for tl: PointLight2D in l._tower_lights.values():
-			assert_bool(tl.visible).is_false()
+		# LT-159 (S9): the glow layer is shown only for its black warm-up rect, no glows
+		assert_bool(l.tower_glow.visible).is_equal(l.tower_glow.warm_up)
+		assert_array(l.tower_glow.points).is_empty()
 		assert_object(l.modulate_node.color).is_equal(Lighting.ambient(0.0))
 		l._process(0.0)
 	assert_float(l.night).is_equal(0.0)
@@ -469,3 +535,53 @@ func test_the_game_freed_in_the_first_frames_takes_the_warm_light_with_it() -> v
 		await get_tree().process_frame
 	assert_array(vp.find_children("WarmLight", "", true, false)).is_empty()
 	assert_int(vp.get_child_count()).is_equal(0)
+
+
+## LT-159 (S9): from the first warm frame to the WarmLight's free, the glow layer is shown and
+## warm, by day and with no towers; its material is the real ADD/UNSHADED one and its colour
+## is black (alpha 1) so the warm rect draws nothing; the rect is never a glow point.
+func test_warm_up_shows_the_glow_layer_black_and_never_as_a_tower() -> void:
+	var g := _fresh_game()
+	var l := g.lighting
+	for i in Lighting.UNLIT_FRAMES + Lighting.WARM_FRAMES:
+		assert_bool(l.tower_glow.warm_up).override_failure_message("frame %d" % i).is_true()
+		assert_bool(l.tower_glow.visible).is_true()
+		assert_float(l.night).is_equal(0.0)
+		assert_that(l.tower_glow.modulate).is_equal(Color(0, 0, 0, 1))
+		var m := l.tower_glow.material as CanvasItemMaterial
+		assert_int(m.blend_mode).is_equal(CanvasItemMaterial.BLEND_MODE_ADD)
+		assert_int(m.light_mode).is_equal(CanvasItemMaterial.LIGHT_MODE_UNSHADED)
+		assert_array(l.tower_glow.points).is_empty()
+		assert_array(l.tower_light_cells()).is_empty()
+		l._process(0.0)
+
+
+func test_warm_up_with_a_tower_built_counts_only_that_tower() -> void:
+	var g := _fresh_game()
+	var l := g.lighting
+	g.sim.state.gold = 100000
+	var m := g.sim.state.map
+	var cell := Vector2i.ZERO
+	for c in m.grid.cells():
+		if m.is_buildable(c):
+			cell = c
+			break
+	assert_int(g.commands.build("rifleman", cell)).is_equal(SimCommand.CommandResult.OK)
+	l._process(0.0)
+	assert_bool(l.tower_glow.warm_up).is_true()
+	assert_int(l.tower_glow.points.size()).is_equal(1)
+	assert_int(l.tower_light_cells().size()).is_equal(1)
+
+
+## Checked inside the signal handler: the same tick that frees the WarmLight ends the warm-up.
+func test_warm_up_done_finds_the_glow_layer_cold_and_hidden_by_day() -> void:
+	var g := _fresh_game()
+	var l := g.lighting
+	var seen := []
+	l.warm_up_done.connect(func() -> void:
+		seen.append([l.tower_glow.warm_up, l.tower_glow.visible]))
+	for i in Lighting.UNLIT_FRAMES + Lighting.WARM_FRAMES + 1:
+		l._process(0.0)
+	assert_int(seen.size()).is_equal(1)
+	assert_bool(seen[0][0]).is_false()
+	assert_bool(seen[0][1]).is_false()

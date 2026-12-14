@@ -21,11 +21,15 @@ const BEAM_FALLOFF_POWER := 0.5  ## brightness ~ (1 - d)^power along the length 
 const BEAM_LAND := 0.4
 const BEAM_LAND_FADE := 0.7
 ## LT-243: the flat beam from the painted lamp (no 3D beam) is lit from its apex, with the
-## short fade at the base the cone had before S26.
-const BEAM_APEX_FADE := 0.04
+## short fade at the base the cone had before S26. LT-248: 0.01 of the reach (was 0.04, which
+## left the first ~0.45 cell dark and the beam visibly started off the painted lamp).
+const BEAM_APEX_FADE := 0.01
 const TOWER_LIGHT_COLOR := Color(1.0, 0.78, 0.48)
 const TOWER_LIGHT_ENERGY := 0.9
 const TOWER_LIGHT_CELLS := 2.2  ## radius
+## LT-159: the additive tower glow cannot multiply the surface colour as a light does, so the
+## sprite's colour is scaled by this stand-in for a typical tile albedo (LT-144 §1, picked by eye).
+const TOWER_GLOW_GAIN := 0.4
 const BEAM_TEX_SIZE := 256
 const FLARE_TEX_SIZE := 256
 ## The flare texture's near-flat bright core ends at this fraction of its radius
