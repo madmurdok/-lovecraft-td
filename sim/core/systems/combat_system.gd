@@ -68,15 +68,12 @@ func enemies_in_range(cell: Vector2i, range_cells: float) -> Array[SimEnemy]:
 ## Live enemies (fakes included) whose position is within `radius` cells of `centre`
 ## (cell units), boundary included; id order.
 func enemies_near(centre: Vector2, radius: float) -> Array[SimEnemy]:
-	var r2 := radius * radius
+	var grid := _state.map.grid
 	var out: Array[SimEnemy] = []
 	for e in _state.enemies:
 		if not e.is_live():
 			continue
-		var p := e.route.position_at(e.distance)
-		var dx := float(p.x) - float(centre.x)
-		var dy := float(p.y) - float(centre.y)
-		if dx * dx + dy * dy <= r2:
+		if grid.within(centre, radius, e.route.position_at(e.distance)):
 			out.append(e)
 	return out
 
@@ -474,7 +471,7 @@ func _outside_dead_zone(t: SimTower, s: TowerDef.Level,
 	var c := t.centre()
 	var out: Array[SimEnemy] = []
 	for e in enemies:
-		if not TowerRules.in_dead_zone(c, s.min_range, e.route.position_at(e.distance)):
+		if not TowerRules.in_dead_zone(_state.map.grid, c, s.min_range, e.route.position_at(e.distance)):
 			out.append(e)
 	return out
 

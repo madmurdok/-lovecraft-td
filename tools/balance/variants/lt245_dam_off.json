@@ -1,0 +1,5 @@
+{
+ "description": "LT-245 (LT-210 §8 A6): shipped spit_01, 20 waves, barricades raise no dam (dam_levels 0), bot builds barricades",
+ "bot": {"tunables": {"barricade_max": 3}},
+ "patch": {"barricades.json": {"dam_levels": 0}}
+}

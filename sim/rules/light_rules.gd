@@ -5,7 +5,7 @@ extends RefCounted
 
 
 ## LT-70 §2.1: the aura / cast radius test, |p - c|² <= range² (boundary inclusive), in
-## 64-bit scalars.
+## 64-bit scalars. No grid slack: sim code uses `grid.within` (LT-209).
 static func in_cast_radius(c: Vector2, range_cells: float, p: Vector2) -> bool:
 	var dx := float(p.x) - c.x
 	var dy := float(p.y) - c.y
@@ -13,7 +13,7 @@ static func in_cast_radius(c: Vector2, range_cells: float, p: Vector2) -> bool:
 
 
 ## Whether a caster (aura, light or shadow tower) standing on `cell` with radius
-## `range_cells` covers the point p (cell units): in_cast_radius of the cell centre. Works
+## `range_cells` covers the point p (cell units): grid.within of the cell centre (LT-209). Works
 ## for a tower not built yet (the board's BUILD preview, the bot's placement score).
 static func covers(grid: GridTopology, cell: Vector2i, range_cells: float, p: Vector2) -> bool:
-	return in_cast_radius(grid.centre(cell), range_cells, p)
+	return grid.within(grid.centre(cell), range_cells, p)

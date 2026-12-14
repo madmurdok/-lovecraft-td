@@ -43,3 +43,14 @@ Notes on columns. HP left is the pooled mean over runs (lost runs count 0), so i
 
 - Numbers: "Оставить 1000 и 1/1/2 (Recommended)". Gold stays 1000; level floods stay 1/1/2 on waves 8/13/15.
 - Dam-off arm (A6): "Задачей в бэклог (Recommended)". It needs a dam switch and the bot's barricade policy; tracked as a backlog task.
+
+## LT-245 follow-up: dam-off arm (2026-12-14)
+
+The lab can now switch dam height per variant (`barricades.json` `dam_levels`, default 1;
+see tools/balance/README.md) and the variants `lt245_dam_on` / `lt245_dam_off` run spit_01
+(20 waves) with barricade-building bots (`barricade_max` 3). A one-seed dry run (mundane,
+occult) built 7 and 11 barricades, yet every RUN number matched between the arms. Reason: on
+spit_01 the dam changes only the wave-15 flood (level 2), and only for a barricade on one of
+9 height-1 cells; the bot picks barricade cells by route fire, not by flood. So dam height
+barely matters on this map, and arm A6 needs a flood-aware barricade bot first (LT-247).
+Owner decision: "Переключатель сейчас, замер потом (Recommended)".

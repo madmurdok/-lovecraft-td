@@ -45,6 +45,7 @@ VARIANT_KEYS = {"description", "patch", "flags", "bot", "files"}
 ## Every other unknown key stays an error, so a typo cannot slip through (LT-111).
 OPTIONAL_KEYS = {
     "waves.json": {("waves", "*"): {"hp_mult": 1.0, "speed_mult": 1.0}},
+    "barricades.json": {(): {"dam_levels": 1}},
 }
 ## The same for a variant's "bot" patch of tools/bot/strategies.json (LT-112): the optional row
 ## fields of the LT-101 schema, and any tower id in a row's `branches` ("*" as a key: any key,

@@ -58,8 +58,8 @@ func _one_route_sim() -> Simulation:
 func _count(grid: GridTopology, c: Vector2i, cells: Array, lo: float, hi: float) -> int:
 	var n := 0
 	for p: Vector2i in cells:
-		var d := grid.distance(c, p)
-		if d >= lo and d <= hi:
+		if grid.within(grid.centre(c), hi, grid.centre(p)) \
+				and not (lo > 0.0 and grid.strictly_within(grid.centre(c), lo, grid.centre(p))):
 			n += 1
 	return n
 
@@ -126,6 +126,16 @@ func test_exposure_counts_the_ring_with_inclusive_bounds() -> void:
 	assert_int(Placement.exposure(grid, b, [Vector2i(3, 1), Vector2i(2, 2)], 3.0, 0.0)) \
 		.is_equal(1)
 	assert_int(Placement.exposure(grid, b, [], 9.0, 0.0)).is_equal(0)
+
+
+## LT-209: the bot counts the cell the sim would fire at: on hex, distance exactly 2 and the
+## (3,4) -> (3,7) edge at range 3 are reachable, and the dead zone is strict.
+func test_exposure_on_hex_counts_exact_edge_distances_like_the_sim() -> void:
+	var g := HexGrid.new(10, 10)
+	assert_int(Placement.exposure(g, Vector2i(4, 2), [Vector2i(4, 4)], 7.0, 2.0)).is_equal(1)
+	assert_int(Placement.exposure(g, Vector2i(3, 4), [Vector2i(3, 7)], 3.0, 0.0)).is_equal(1)
+	assert_int(Placement.exposure(g, Vector2i(3, 4), [Vector2i(3, 8)], 3.0, 0.0)).is_equal(0)
+	assert_int(Placement.exposure(g, Vector2i(4, 2), [Vector2i(4, 3)], 7.0, 2.0)).is_equal(0)  # inside
 
 
 # --- v1 identity --------------------------------------------------------------------------

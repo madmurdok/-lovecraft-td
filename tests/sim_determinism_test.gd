@@ -26,7 +26,7 @@ func _circle_cell() -> Vector2i:
 			continue
 		var n := 0
 		for r in route:
-			if m.grid.distance(c, r) <= reach:
+			if m.grid.within(m.grid.centre(c), reach, m.grid.centre(r)):
 				n += 1
 		if n > best_n:
 			best_n = n

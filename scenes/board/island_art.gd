@@ -202,8 +202,8 @@ static func paintings(m: MapDef, dir: String) -> Array[Dictionary]:
 	if dir == "" or not DirAccess.dir_exists_absolute(dir):
 		return out
 	var pngs: Array[String] = []
-	for f in DirAccess.get_files_at(dir):
-		if f.begins_with("island_") and f.ends_with(".png"):
+	for f in png_names(dir):
+		if f.begins_with("island_"):
 			pngs.append(f)
 	if pngs.is_empty():
 		return out
@@ -242,6 +242,35 @@ static func paintings(m: MapDef, dir: String) -> Array[Dictionary]:
 				set[c] = true
 			e["bbox"] = loops_bbox(outline(m, look, set))
 	return out
+
+
+## LT-246: the .png file names in `dir`, each once. An exported build lists an imported PNG only
+## as `<name>.png.import` (and a remapped one as `<name>.png.remap`), never the raw file, so
+## those suffixes are stripped; a folder outside res:// (or not imported yet) lists the raw file.
+static func png_names(dir: String) -> Array[String]:
+	var seen := {}
+	for f in DirAccess.get_files_at(dir):
+		var name := f.trim_suffix(".import").trim_suffix(".remap")
+		if name.ends_with(".png"):
+			seen[name] = true
+	var out: Array[String] = []
+	out.assign(seen.keys())
+	return out
+
+
+## LT-246 (as LT-213/S13's BuildingArt._image): the texture of the painting at `path`, or null.
+## An imported PNG loads through ResourceLoader, the only way in an exported build (it ships
+## `<png>.import` + the .ctex, not the raw file); a PNG without an import (a user config folder,
+## or added while no editor ran) falls back to its raw bytes, which only works outside an export.
+static func load_texture(path: String) -> Texture2D:
+	if ResourceLoader.exists(path, "Texture2D"):
+		return ResourceLoader.load(path, "Texture2D") as Texture2D
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.new()
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
 
 
 ## check_map's §2.5 step 4 lines: one "WARN island <id>: ..." per painting that does not fit.

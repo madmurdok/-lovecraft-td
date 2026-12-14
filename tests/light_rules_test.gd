@@ -27,6 +27,19 @@ func test_covers_measures_from_the_cell_centre_not_its_corner() -> void:
 	assert_bool(LightRules.covers(_grid, cell, 3.0, Vector2(0.4, 1.5))).is_false()  # 3.1 from centre
 
 
+## LT-209: covers is grid.within, so on hex the exact edge pair (3,4) -> (3,7) is lit at r = 3
+## (the raw centre-squared test missed it by float32 noise); (3,8) is sqrt(13) away, dark.
+func test_covers_on_hex_agrees_with_grid_within_at_the_edge() -> void:
+	var g := HexGrid.new(10, 10)
+	var a := Vector2i(3, 4)
+	for b: Vector2i in [Vector2i(3, 7), Vector2i(3, 8), Vector2i(3, 6), Vector2i(6, 4)]:
+		assert_bool(LightRules.covers(g, a, 3.0, g.centre(b))) \
+			.override_failure_message("covers vs within at %s" % b) \
+			.is_equal(g.within(g.centre(a), 3.0, g.centre(b)))
+	assert_bool(LightRules.covers(g, a, 3.0, g.centre(Vector2i(3, 7)))).is_true()
+	assert_bool(LightRules.covers(g, a, 3.0, g.centre(Vector2i(3, 8)))).is_false()
+
+
 func test_beam_coverage_is_the_cone_share_capped_at_one() -> void:
 	# k = 1: each beam is 2 atan(1) = 90 degrees wide, a quarter of the circle.
 	assert_float(LighthousePanel.beam_coverage(1, 1.0)).is_equal_approx(0.25, EPS)

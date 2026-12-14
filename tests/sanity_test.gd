@@ -630,3 +630,43 @@ func test_a_wave_won_freezes_sanity_afterwards() -> void:
 	assert_float(sim.state.sanity).is_equal(s)
 	assert_float(sim.award_wave_sanity()).is_equal(0.0)
 	assert_float(sim.state.sanity).is_equal(s)
+
+
+## LT-209: on a hex map horror_drain uses the grid's inclusive radius rule. (3,4) -> (3,7) is
+## exactly 3 apart but the float32 centres give a hair more, so the raw dx*dx + dy*dy <= r*r
+## would miss it; one cell further out, (3,8), is sqrt(13) away and stays out.
+func _hex_horror_drain(enemy_cell: Vector2i) -> float:
+	var g := HexGrid.new(10, 10)
+	var ctx := SimContext.new(tconfig(), SEED)
+	var map := MapDef.new()
+	map.grid = g
+	ctx.state.map = map
+	var sanity := SanitySystem.new(ctx, EconomySystem.new(ctx))
+	var t := SimTower.new()
+	t.def = ctx.config.towers["rifleman"]
+	t.cell = Vector2i(3, 4)
+	t.pos = g.centre(t.cell)
+	ctx.state.towers.append(t)
+	var e := put(tsim(), "shoggoth", 7.0)
+	e.route = SimRoute.from_cells(g, [enemy_cell, enemy_cell] as Array[Vector2i])
+	ctx.state.enemies.append(e)
+	var before := ctx.state.sanity
+	sanity.horror_drain()
+	return before - ctx.state.sanity
+
+
+func test_hex_enemy_exactly_on_the_radius_drains_despite_float_error() -> void:
+	var g := HexGrid.new(10, 10)
+	assert_float(ctx_radius()).is_equal(3.0)
+	var d := g.centre(Vector2i(3, 7)) - g.centre(Vector2i(3, 4))
+	# precondition: the raw float formula excludes this pair, so the test tells the rules apart
+	assert_bool(d.x * d.x + d.y * d.y <= 3.0 * 3.0).is_false()
+	assert_float(_hex_horror_drain(Vector2i(3, 7))).is_greater(0.0)
+
+
+func test_hex_enemy_one_cell_beyond_the_radius_does_not_drain() -> void:
+	assert_float(_hex_horror_drain(Vector2i(3, 8))).is_equal(0.0)
+
+
+func ctx_radius() -> float:
+	return tconfig().sanity.horror_radius_cells

@@ -261,12 +261,19 @@ func test_gate_and_circle_ignore_interval_mult_in_ticks_and_effective() -> void:
 # --- dead zone ----------------------------------------------------------------------------
 
 func test_dead_zone_is_strictly_inside_the_min_range() -> void:
+	var g := SquareGrid.new(10, 10)
 	var c := Vector2(3.5, 1.5)
-	assert_bool(TowerRules.in_dead_zone(c, 2.0, Vector2(5.0, 1.5))).is_true()  # 1.5 away
-	assert_bool(TowerRules.in_dead_zone(c, 2.0, Vector2(5.49, 1.5))).is_true()
-	assert_bool(TowerRules.in_dead_zone(c, 2.0, Vector2(5.5, 1.5))).is_false()  # exactly 2
-	assert_bool(TowerRules.in_dead_zone(c, 2.0, Vector2(7.5, 1.5))).is_false()
-	assert_bool(TowerRules.in_dead_zone(c, 0.0, c)).is_false()  # no dead zone, even on top
+	assert_bool(TowerRules.in_dead_zone(g, c, 2.0, Vector2(5.0, 1.5))).is_true()  # 1.5 away
+	assert_bool(TowerRules.in_dead_zone(g, c, 2.0, Vector2(5.49, 1.5))).is_true()
+	assert_bool(TowerRules.in_dead_zone(g, c, 2.0, Vector2(5.5, 1.5))).is_false()  # exactly 2
+	assert_bool(TowerRules.in_dead_zone(g, c, 2.0, Vector2(7.5, 1.5))).is_false()
+	assert_bool(TowerRules.in_dead_zone(g, c, 0.0, c)).is_false()  # no dead zone, even on top
+	# LT-209: hex too; exactly min_range away is outside, just inside it is in.
+	var h := HexGrid.new(10, 10)
+	var hc := h.centre(Vector2i(3, 4))
+	assert_bool(TowerRules.in_dead_zone(h, hc, 3.0, h.centre(Vector2i(3, 7)))).is_false()  # exactly 3
+	assert_bool(TowerRules.in_dead_zone(h, hc, 3.0, h.centre(Vector2i(3, 6)))).is_true()  # 2
+	assert_bool(TowerRules.in_dead_zone(h, hc, 2.0, h.centre(Vector2i(3, 6)))).is_false()  # exactly 2
 	var battery: TowerDef = _cfg.towers["coast_battery"]
 	assert_float(TowerRules.dead_zone(battery.levels[0])).is_equal(battery.levels[0].min_range)
 	assert_float(TowerRules.dead_zone(_lvl(1.0, 1.0))).is_equal(0.0)

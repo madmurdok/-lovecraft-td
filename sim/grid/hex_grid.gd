@@ -52,6 +52,13 @@ func distance(a: Vector2i, b: Vector2i) -> float:
 	return sqrt(dx * dx + dy * dy)
 
 
+## LT-209: for two hex centres 4d² and 4r² are integers (r a multiple of 0.5), so a pair off
+## the boundary is at least 0.25 from r²; the float32 error of d² from absolute centres is
+## <= ~2.5e-4 (coordinates up to ~66, r <= 8). 1/64 is far above one and far below the other.
+func radius_slack() -> float:
+	return 1.0 / 64.0
+
+
 @warning_ignore("integer_division")
 func steps(a: Vector2i, b: Vector2i) -> int:
 	var dq := b.x - a.x
