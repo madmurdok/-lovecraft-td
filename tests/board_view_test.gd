@@ -362,16 +362,14 @@ func test_board_sits_at_the_view_origin_and_shares_one_grid_with_its_layer() -> 
 	assert_object(_game.board.map_layer.view).is_same(_game.board.view)
 
 
-func test_tower_lights_and_the_lighthouse_glow_sit_at_cell_centres_in_world() -> void:
+func test_tower_glows_and_the_lighthouse_glow_sit_at_cell_centres_in_world() -> void:
 	await _start_game()
 	_game.sim.state.gold = 100000
 	var c := _buildable_cell()
 	assert_int(_game.commands.build(RIFLE, c)).is_equal(SimCommand.CommandResult.OK)
 	await get_tree().process_frame
-	var t := _game.sim.tower_by_id(_game.sim.state.tower_at[c])
 	var grid := _game.sim.state.map.grid
-	assert_vector(_game.lighting._tower_lights[t.id].position).is_equal(
-		grid.centre(c) * TILE)  # world: no origin, 40 px per cell
+	assert_array(_game.lighting.tower_glow.points).contains([grid.centre(c) * TILE])  # world: no origin, 40 px per cell
 	# LT-228: the glow sits on the middle of the lighthouse cells (the L cell's centre on a
 	# v1/v2 map; the shipped spit_01's 4-cell diamond since LT-236).
 	assert_vector(_game.lighting.glow.position).is_equal(

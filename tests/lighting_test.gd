@@ -63,30 +63,32 @@ func test_every_night_step_darkens_both_canvases_and_the_sea_past_the_board() ->
 			.override_failure_message("night %s" % n).is_equal(BoardPalette.COLOR_WATER * amb)
 
 
-func test_one_light_per_tower_added_and_removed_with_it() -> void:
+func test_one_glow_point_per_tower_added_and_removed_with_it() -> void:
 	_game.sim.state.gold = 100000
 	var cells := _buildable_cells(2)
 	for c in cells:
 		assert_int(_game.commands.build("rifleman", c)).is_equal(SimCommand.CommandResult.OK)
 	await get_tree().process_frame
-	assert_int(_game.lighting._tower_lights.size()).is_equal(2)
+	var pts := _game.lighting.tower_glow.points
+	assert_int(pts.size()).is_equal(2)
 	var t := _game.sim.tower_by_id(_game.sim.state.tower_at[cells[0]])
-	var light := _game.lighting._tower_lights[t.id]
-	assert_vector(light.position).is_equal(
-		_game.board.view.cell_to_world(_game.board.view.grid.centre(cells[0])))
+	var want := _game.board.view.ground(_game.board.view.grid.centre(cells[0]))
+	assert_bool(pts.has(want)).is_true()
 	_game.commands.sell(t.id)
 	await get_tree().process_frame
-	assert_int(_game.lighting._tower_lights.size()).is_equal(1)
-	assert_bool(_game.lighting._tower_lights.has(t.id)).is_false()
+	pts = _game.lighting.tower_glow.points
+	assert_int(pts.size()).is_equal(1)
+	assert_bool(pts.has(want)).is_false()
 
 
-func test_tower_lights_are_capped() -> void:
+func test_every_tower_glows() -> void:
 	_game.sim.state.gold = 1000000
-	for c in _buildable_cells(Lighting.MAX_TOWER_LIGHTS + 3):
+	var n := 15  # LT-159: more than the old 12-light cap
+	for c in _buildable_cells(n):
 		_game.commands.build("rifleman", c)
 	await get_tree().process_frame
-	assert_int(_game.sim.state.towers.size()).is_greater(Lighting.MAX_TOWER_LIGHTS)
-	assert_int(_game.lighting._tower_lights.size()).is_equal(Lighting.MAX_TOWER_LIGHTS)
+	assert_int(_game.sim.state.towers.size()).is_equal(n)
+	assert_int(_game.lighting.tower_glow.points.size()).is_equal(n)
 
 
 ## LT-30 §3.2 (LT-33 boundary rule): the beam turns with the sim's ticks at night, its
@@ -269,19 +271,21 @@ func test_tower_lamp_colour_is_the_shipped_warm_tint_in_the_light_and_in_figure_
 	await get_tree().process_frame
 	assert_int(_game.commands.call_wave()).is_equal(SimCommand.CommandResult.OK)
 	_game.lighting.ease_night(10.0)
-	var lights: Dictionary = _game.lighting._tower_lights
-	assert_int(lights.size()).is_equal(1)
-	assert_that(lights.values()[0].color).is_equal(Color(1.0, 0.78, 0.48))
+	var layer := _game.lighting.tower_glow
+	assert_int(layer.points.size()).is_equal(1)
+	# LT-159: the glow sprite's colour carries the warm tint (x energy x night x gain)
+	assert_float(layer.modulate.g / layer.modulate.r).is_equal_approx(0.78, 0.001)
+	assert_float(layer.modulate.b / layer.modulate.r).is_equal_approx(0.48, 0.001)
 	var p := _game.board.view.grid.centre(c)
 	var fl := FigureLight.new()
 	assert_bool(fl.prepare(_game.lighting)).is_true()
 	var with := fl.gain(p)
-	var saved := lights.duplicate()
-	lights.clear()  # the same scene with the lamp taken away; no frame runs in between
+	var saved := layer.points.duplicate()
+	layer.points = PackedVector2Array()  # the same scene with the lamp taken away; no frame runs in between
 	var base := FigureLight.new()
 	assert_bool(base.prepare(_game.lighting)).is_true()
 	var without := base.gain(p)
-	lights.merge(saved)
+	layer.points = saved
 	var amb := _game.lighting.modulate_node.color  # the gain is (ambient + sum L) / ambient
 	var dr := (with.r - without.r) * amb.r
 	assert_float(dr).is_greater(0.1)  # else the ratios below read noise
@@ -416,8 +420,7 @@ func test_warm_frames_leave_day_and_night_lighting_unchanged() -> void:
 		assert_float(l.night).is_equal(0.0)
 		assert_bool(l.beam.visible).is_false()
 		assert_bool(l.glow.visible).is_false()
-		for tl: PointLight2D in l._tower_lights.values():
-			assert_bool(tl.visible).is_false()
+		assert_bool(l.tower_glow.visible).is_false()
 		assert_object(l.modulate_node.color).is_equal(Lighting.ambient(0.0))
 		l._process(0.0)
 	assert_float(l.night).is_equal(0.0)

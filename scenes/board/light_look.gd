@@ -26,6 +26,9 @@ const BEAM_APEX_FADE := 0.04
 const TOWER_LIGHT_COLOR := Color(1.0, 0.78, 0.48)
 const TOWER_LIGHT_ENERGY := 0.9
 const TOWER_LIGHT_CELLS := 2.2  ## radius
+## LT-159: the additive tower glow cannot multiply the surface colour as a light does, so the
+## sprite's colour is scaled by this stand-in for a typical tile albedo (LT-144 §1, picked by eye).
+const TOWER_GLOW_GAIN := 0.4
 const BEAM_TEX_SIZE := 256
 const FLARE_TEX_SIZE := 256
 ## The flare texture's near-flat bright core ends at this fraction of its radius
