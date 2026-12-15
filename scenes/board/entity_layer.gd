@@ -126,6 +126,12 @@ const BARRICADE_DAMAGED_AT := 0.5  ## hp fraction below which "barricade-damaged
 const POST_MAN_STEP := 11.0  ## px between two post men at figure scale 1
 const POST_MAN_SHIFT := 0.0  ## px: the men's offset from the post's centre (LT-251: centred)
 const POST_MARK_RISE := 24.0  ## px: the post's dot above its foot
+## LT-251 (owner: "Ореол игрой, в этом релизе"): a soft round halo of light round each post
+## man's hand lantern (Card.glow_point), additive, in the post's attack colour.
+const POST_HALO_CELLS := 0.3  ## halo radius in cells at figure scale 1
+const POST_HALO_DAY := 0.0  ## halo alpha by day; rises to 1.0 at full night
+const POST_HALO_GAIN := 0.6  ## the attack colour's share added at the halo's centre (picked by eye)
+const HALO_TEX_SIZE := 64  ## px across the halo's radial texture (drawn at 10-25 px radius)
 const POST_CHEST := 0.5  ## a post's shot origin: this share of the man's height
 
 ## LT-126 (LT-64 §1.3): the kinds of the one depth-sorted figure pass, in their tie order:
@@ -159,12 +165,36 @@ var _plinth_fov := INF
 var _plinth_viewport := Vector2.ZERO
 var _plinth_grid: GridTopology
 var _plinth_map: MapDef
+## LT-251: the post halos' canvas item, a child of this layer's (drawn after every figure) with
+## an ADD + UNSHADED material like Lighting's TowerGlowLayer, so a halo adds light instead of
+## covering what is under it. Cleared and refilled by each _draw (_draw_halo).
+var _halo_ci := RID()
+static var _halo_tex: GradientTexture2D
+var _halo_mat: CanvasItemMaterial
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _halo_ci.is_valid():
+		RenderingServer.free_rid(_halo_ci)
 
 
 func _draw() -> void:
+	_begin_halos()
 	if not has_sim():
 		return
 	_draw_figures(game.snapshot)
+
+
+## LT-251: creates the halo canvas item on first use, then clears last frame's halos.
+func _begin_halos() -> void:
+	if not _halo_ci.is_valid():
+		_halo_ci = RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(_halo_ci, get_canvas_item())
+		_halo_mat = CanvasItemMaterial.new()
+		_halo_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_halo_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		RenderingServer.canvas_item_set_material(_halo_ci, _halo_mat.get_rid())
+	RenderingServer.canvas_item_clear(_halo_ci)
 
 
 ## LT-128 §1 (LT-126 L1): the ground half, on `ci` (the GroundEntityLayer), under every
@@ -831,16 +861,62 @@ func _draw_barricade_card(b: BarricadeRecord, c: BuildingArt.Card, k: float) -> 
 ## LT-213 §4 (owner: "Люди с фонарём"): post `t` as `t.crew` men (card `man`) side by side,
 ## POST_MAN_STEP apart, each with his hand lantern: the man's glow layer in the attack colour,
 ## faded in at night like a tower's (LT-251: no pole lantern, owner "Убрать, хватит фонаря в
-## руках"); no plinth. The lit / shadow dot beside the men.
+## руках"), and a soft additive halo round it at night (_draw_halo); no plinth. The lit /
+## shadow dot beside the men.
 func _draw_post_card(t: TowerRecord, man: BuildingArt.Card, k: float) -> void:
 	var foot := view.project(t.centre, view.cell_h(t.cell))
 	var glow := _glow_color(attack_color(Board.shot_kind(t)))
+	var halo := _halo_color(attack_color(Board.shot_kind(t)))
 	var n := maxi(1, t.crew)
 	for i in n:
 		var x := (i - (n - 1) * 0.5) * POST_MAN_STEP + POST_MAN_SHIFT
 		_draw_card(man, foot + Vector2(x, 0) * k, k, glow)
+		if halo.a > 0.0 and man.glow_point() != BuildingArt.NO_GLOW:
+			_draw_halo(lantern_anchor(man, foot + Vector2(x, 0) * k, k),
+				view.cells_to_px(POST_HALO_CELLS * k), halo)
 	var right := ((n - 1) * 0.5 + 1.0) * POST_MAN_STEP + POST_MAN_SHIFT
 	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k)
+
+
+## LT-251: where the hand lantern of a man (card `man`) with his foot at `foot` is, at figure
+## scale `k`, in board px: the glow layer's centroid (Card.glow_point) placed like a muzzle.
+func lantern_anchor(man: BuildingArt.Card, foot: Vector2, k: float) -> Vector2:
+	return foot + (man.glow_point() - man.foot) * card_scale(man, k)
+
+
+## LT-251: the post halo's modulate for attack colour `c`: the colour clamped to 1 times
+## POST_HALO_GAIN, alpha POST_HALO_DAY by day rising to 1 at full night (ADD: alpha scales it).
+func _halo_color(c: Color) -> Color:
+	var night := game.lighting.night if game != null and game.lighting != null else 0.0
+	return Color(minf(c.r, 1.0) * POST_HALO_GAIN, minf(c.g, 1.0) * POST_HALO_GAIN,
+		minf(c.b, 1.0) * POST_HALO_GAIN, lerpf(POST_HALO_DAY, 1.0, clampf(night, 0.0, 1.0)))
+
+
+## LT-251: one halo of radius `radius` px centred on `at`, in colour `col`, on the additive
+## halo canvas item (halo_texture).
+func _draw_halo(at: Vector2, radius: float, col: Color) -> void:
+	RenderingServer.canvas_item_add_texture_rect(_halo_ci,
+		Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0),
+		halo_texture().get_rid(), false, col)
+
+
+## LT-251: the halo's soft radial falloff, the tower glows' LightLook.GLOW_STOPS (rgb = alpha
+## = value), HALO_TEX_SIZE px across; built once.
+static func halo_texture() -> GradientTexture2D:
+	if _halo_tex == null:
+		var g := Gradient.new()
+		var stops := LightLook.GLOW_STOPS
+		g.offsets = PackedFloat32Array(stops.map(func(st: Array) -> float: return st[0]))
+		g.colors = PackedColorArray(stops.map(
+			func(st: Array) -> Color: return Color(st[1], st[1], st[1], st[1])))
+		_halo_tex = GradientTexture2D.new()
+		_halo_tex.gradient = g
+		_halo_tex.fill = GradientTexture2D.FILL_RADIAL
+		_halo_tex.fill_from = Vector2(0.5, 0.5)
+		_halo_tex.fill_to = Vector2(0.5, 0.0)
+		_halo_tex.width = HALO_TEX_SIZE
+		_halo_tex.height = HALO_TEX_SIZE
+	return _halo_tex
 
 
 ## Elder Sign wards (LT-25 §1.3): a faint ring at the aura radius with 5 slowly turning

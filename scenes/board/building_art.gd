@@ -13,6 +13,7 @@ extends RefCounted
 const DIR := "res://assets/buildings"
 const PX_PER_CELL := 160  ## the contract's scale: art pixels per cell (one hex, flat to flat)
 const NO_MUZZLE := Vector2(-1, -1)
+const NO_GLOW := Vector2(-1, -1)  ## Card.glow_point() of a card with no (or an empty) glow layer
 const KEY_BARRICADE := "barricade"
 const KEY_BARRICADE_DAMAGED := "barricade-damaged"  ## optional, shown below 50 % HP
 const KEY_POST_MAN := "post_man"
@@ -33,9 +34,18 @@ class Card:
 	## LT-213/S10: the body's opaque pixels (alpha >= PICK_ALPHA), built once at load: a click
 	## on the transparent canvas round the building falls through to what is behind it.
 	var mask: BitMap
+	var _glow_point := Vector2(INF, INF)  ## glow_point()'s cache; INF until first asked
 
 	func has_muzzle() -> bool:
 		return muzzle != NO_MUZZLE
+
+	## LT-251: the alpha-weighted centre of the glow layer, art px (a post man's hand lantern),
+	## or NO_GLOW when the card has no glow layer or it is fully transparent. Derived from the
+	## glow PNG (no sprite.json point, so no art change), once on first use, then cached.
+	func glow_point() -> Vector2:
+		if _glow_point.x == INF:
+			_glow_point = BuildingArt.alpha_centroid(glow.get_image()) if glow != null else NO_GLOW
+		return _glow_point
 
 	## Whether art pixel `q` (art px from the canvas top left) is an opaque body pixel.
 	func opaque_at(q: Vector2) -> bool:
@@ -181,6 +191,22 @@ static func _is_whole(v: Variant) -> bool:
 static func _is_point(v: Variant) -> bool:
 	return v is Array and v.size() == 2 and (v[0] is float or v[0] is int) \
 		and (v[1] is float or v[1] is int)
+
+
+## LT-251: the alpha-weighted centroid of `img` (level 0), in pixels from its top left,
+## measured at pixel centres; NO_GLOW for a null or fully transparent image.
+static func alpha_centroid(img: Image) -> Vector2:
+	if img == null or img.is_empty():
+		return NO_GLOW
+	var sum := Vector2.ZERO
+	var total := 0.0
+	for y in img.get_height():
+		for x in img.get_width():
+			var a := img.get_pixel(x, y).a
+			if a > 0.0:
+				sum += Vector2(x + 0.5, y + 0.5) * a
+				total += a
+	return sum / total if total > 0.0 else NO_GLOW
 
 
 static func _vec(v: Array) -> Vector2:

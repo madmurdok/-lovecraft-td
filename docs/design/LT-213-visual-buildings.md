@@ -171,7 +171,7 @@ What the shots show [M]:
 | Base rim | attack colour, 1.5 px; state colour (lit amber / shadow violet / preview tint) replaces it while a state is on | — | — |
 | Plinth top | `plate_color` mixed into the top at 0.3 (disabled: darkened as today) | — | — |
 | Card | `<tower id>` (later `<id>-l2`, `<id>-l3a`, `<id>-l3b` if Q2 picks them), foot on the plinth top centre | `barricade` (and `barricade-damaged` below 50 % HP if painted), foot 0.12 cells south of the centre | `post_man` × `crew` side by side (11 px apart at scale 1) + `post_lantern` left of them |
-| Glow layer | `<key>-glow`, tinted by the attack colour, alpha 0.35 by day → 1.0 at night | none | the men's `post_man-glow` (hand lanterns), attack colour (LT-251; was a pole lantern) |
+| Glow layer | `<key>-glow`, tinted by the attack colour, alpha 0.35 by day → 1.0 at night | none | the men's `post_man-glow` (hand lanterns), attack colour (LT-251; was a pole lantern); plus a game-drawn additive halo of 0.3 cells round each lantern (the glow layer's alpha centroid), attack colour, none by day, full at night |
 | Level | `level + 1` notches on the plinth front, the branch letter after them (fallback when no level art) | — | — |
 | Lit / shadow dot | at the card's top right | — | beside the men |
 | HP bar | — | above the card | — |
@@ -268,7 +268,7 @@ Same contract as the lighthouse (LT-242 §6), so one sprite-mode setup paints al
 | Tower foot | bottom centre of the building, e.g. **(80, 216)**; it is placed on the plinth top centre |
 | Tower muzzle | the point a shot leaves from (gun muzzle, lamp lens, rune centre), in px; optional |
 | Barricade | canvas **160 x 96**, ≤ 150 px wide, ≤ 70 px tall, foot **(80, 90)**; optional `barricade-damaged` (same size) shown below 50 % HP |
-| Post | `post_man` canvas **48 x 88**, foot **(24, 84)**, one standing militia man with a long gun and a hand lantern, plus `post_man-glow` (the lantern, white; tinted by the attack colour, faded in at night like a tower's glow). LT-251 (owner, BRU-127 review): no `post_lantern`, "Убрать, хватит фонаря в руках" |
+| Post | `post_man` canvas **48 x 88**, foot **(24, 84)**, one standing militia man with a long gun and a hand lantern, plus `post_man-glow` (the lantern, white; tinted by the attack colour, faded in at night like a tower's glow). LT-251 (owner, BRU-127 review): no `post_lantern`, "Убрать, хватит фонаря в руках". The game draws the night halo round the lantern itself, centred on the glow layer's alpha centroid, so no lantern point is needed in `sprite.json` |
 | Identity | each tower's silhouette must differ at 30 px tall (default zoom): one dominant shape per kind (watchtower, harpoon gun, menhir, shrine, shed, cannon, lattice lamp, coil, arch, obelisks) — see `art-sheet.png` |
 | Layers | `<key>.png` (body, RGBA) and `<key>-glow.png` (the lit parts only — window, lens, rune, flame — in **white**, plus a soft halo ≤ 40 px radius; the game tints it with the tower's attack colour and fades it in at night); transparent elsewhere |
 | Levels | per Q2: `<id>.png` only (10 sets), or also `<id>-l3a.png` / `<id>-l3b.png` (30), or `<id>-l2.png` too (40); same canvas and foot as the base |
