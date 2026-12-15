@@ -36,7 +36,12 @@ static func parse() -> void:
 	if _parsed:
 		return
 	_parsed = true
-	for a in OS.get_cmdline_user_args():
+	var args: Array = Array(OS.get_cmdline_user_args())
+	if OS.has_feature("web"):  ## throwaway: ?view=b2&tilt=45 -> --view=b2 --tilt=45
+		var q := str(JavaScriptBridge.eval("window.location.search")).trim_prefix("?")
+		for kv in q.split("&", false):
+			args.append("--" + kv)
+	for a in args:
 		if a.begins_with("--view="):
 			mode = a.trim_prefix("--view=")
 		elif a.begins_with("--tilt="):
