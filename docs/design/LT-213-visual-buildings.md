@@ -171,7 +171,7 @@ What the shots show [M]:
 | Base rim | attack colour, 1.5 px; state colour (lit amber / shadow violet / preview tint) replaces it while a state is on | — | — |
 | Plinth top | `plate_color` mixed into the top at 0.3 (disabled: darkened as today) | — | — |
 | Card | `<tower id>` (later `<id>-l2`, `<id>-l3a`, `<id>-l3b` if Q2 picks them), foot on the plinth top centre | `barricade` (and `barricade-damaged` below 50 % HP if painted), foot 0.12 cells south of the centre | `post_man` × `crew` side by side (11 px apart at scale 1) + `post_lantern` left of them |
-| Glow layer | `<key>-glow`, tinted by the attack colour, alpha 0.35 by day → 1.0 at night | none | lantern glow, attack colour |
+| Glow layer | `<key>-glow`, tinted by the attack colour, alpha 0.35 by day → 1.0 at night | none | the men's `post_man-glow` (hand lanterns), attack colour (LT-251; was a pole lantern) |
 | Level | `level + 1` notches on the plinth front, the branch letter after them (fallback when no level art) | — | — |
 | Lit / shadow dot | at the card's top right | — | beside the men |
 | HP bar | — | above the card | — |
@@ -211,7 +211,7 @@ realistic ceiling is ~40 towers + 6 barricades + ~6 posts. The measured 38-tower
 | | `_draw_figures` 194-245 | towers / barricades with a card: draw through `_draw_building` / `_draw_barricade_card` without the figure transform (they project their own points; scale `k` passed in) |
 | | `_draw_tower` 374-396 | dispatch: card → new `_draw_building(t, k)` (plinth, card, glow, notches, branch, dot); no card → today's code (fallback) |
 | | `_draw_barricade` 419-443, `barricade_box` 407-414 | card → card + HP bar above it; the box from the card rect |
-| | `_draw_post` 446-478 | card → men + lantern (§4); else today's stick men |
+| | `_draw_post` 446-478 | card → men with their lantern glow (§4; LT-251: no pole lantern); else today's stick men |
 | | `tower_anchor` 179-181 | unchanged (cell centre on the surface: plinth, pick fallback); add `building_top(cell) -> Vector2` (plinth top centre) and `muzzle_anchor(t) -> Vector2` (art's muzzle, else `building_top`) |
 | | new `building_hit(t, p) -> bool` (S10; was `building_box`) | `p` on an opaque card pixel (`BuildingArt.Card.mask`) or in the plinth top / a drawn face, board px at the figure's own scale |
 | | `plate_color` 317-319, `state_border` 337-350 | reused for the plinth top tint (weight 0.3) and rim |
