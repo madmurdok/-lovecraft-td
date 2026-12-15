@@ -124,8 +124,7 @@ const CARD_MARK_INSET := Vector2(-2, 6)  ## the lit / shadow dot from the card's
 const BARRICADE_FOOT_CELLS := 0.12  ## a barricade card's foot, south of the cell centre
 const BARRICADE_DAMAGED_AT := 0.5  ## hp fraction below which "barricade-damaged" shows
 const POST_MAN_STEP := 11.0  ## px between two post men at figure scale 1
-const POST_MAN_SHIFT := 4.0  ## px: the men right of the post's centre, the lantern left
-const POST_LANTERN_AT := Vector2(-13, -3)  ## px from the post's foot at figure scale 1
+const POST_MAN_SHIFT := 0.0  ## px: the men's offset from the post's centre (LT-251: centred)
 const POST_MARK_RISE := 24.0  ## px: the post's dot above its foot
 const POST_CHEST := 0.5  ## a post's shot origin: this share of the man's height
 
@@ -830,18 +829,16 @@ func _draw_barricade_card(b: BarricadeRecord, c: BuildingArt.Card, k: float) -> 
 
 
 ## LT-213 §4 (owner: "Люди с фонарём"): post `t` as `t.crew` men (card `man`) side by side,
-## POST_MAN_STEP apart, and the field lantern (its glow in the attack colour) left of them; no
-## plinth. The lit / shadow dot beside the men.
+## POST_MAN_STEP apart, each with his hand lantern: the man's glow layer in the attack colour,
+## faded in at night like a tower's (LT-251: no pole lantern, owner "Убрать, хватит фонаря в
+## руках"); no plinth. The lit / shadow dot beside the men.
 func _draw_post_card(t: TowerRecord, man: BuildingArt.Card, k: float) -> void:
 	var foot := view.project(t.centre, view.cell_h(t.cell))
-	var lantern := art.card(BuildingArt.KEY_POST_LANTERN)
-	if lantern != null:
-		_draw_card(lantern, foot + POST_LANTERN_AT * k, k,
-			_glow_color(attack_color(Board.shot_kind(t))))
+	var glow := _glow_color(attack_color(Board.shot_kind(t)))
 	var n := maxi(1, t.crew)
 	for i in n:
 		var x := (i - (n - 1) * 0.5) * POST_MAN_STEP + POST_MAN_SHIFT
-		_draw_card(man, foot + Vector2(x, 0) * k, k, Color.TRANSPARENT)
+		_draw_card(man, foot + Vector2(x, 0) * k, k, glow)
 	var right := ((n - 1) * 0.5 + 1.0) * POST_MAN_STEP + POST_MAN_SHIFT
 	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k)
 

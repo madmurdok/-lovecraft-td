@@ -3,9 +3,10 @@ extends RefCounted
 ## LT-213 §6: the painted cards of towers, barricades and posts (the brushwork contract, §8):
 ## `<dir>/<key>/sprite.json` + `<key>.png` (body) + optional `<key>-glow.png` (white lit parts,
 ## tinted in game). Keys: a tower id of data/towers.json (or `<id>-l3a` / `<id>-l3b` for a
-## level-3 branch, owner decision "30: плюс ветки 3-го уровня"), "barricade", "post_man",
-## "post_lantern". A key without a sprite.json has no card: EntityLayer then draws today's
-## marker (the fallback), so code ships before the art. PNGs load through their import
+## level-3 branch, owner decision "30: плюс ветки 3-го уровня"), "barricade", "post_man"
+## (LT-251: its glow layer is the men's hand lanterns; no "post_lantern"). A key without a
+## sprite.json has no card: EntityLayer then draws today's marker (the fallback), so code
+## ships before the art. PNGs load through their import
 ## (lossless texture; an export ships only the import, never the raw file), are mipmapped once
 ## and cached per key.
 
@@ -15,7 +16,6 @@ const NO_MUZZLE := Vector2(-1, -1)
 const KEY_BARRICADE := "barricade"
 const KEY_BARRICADE_DAMAGED := "barricade-damaged"  ## optional, shown below 50 % HP
 const KEY_POST_MAN := "post_man"
-const KEY_POST_LANTERN := "post_lantern"
 const PICK_ALPHA := 0.25  ## a card pixel with at least this alpha takes a click (Card.mask)
 
 

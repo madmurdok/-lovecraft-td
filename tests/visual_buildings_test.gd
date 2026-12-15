@@ -392,8 +392,8 @@ func test_a_post_has_no_plinth_and_a_tower_beside_it_has() -> void:
 	post.crew = 2
 	var b := await _spy_board()
 	assert_array(b.spy.plinths).is_equal([tower_cell])
-	# the tower's card, the two men and the lantern: 1 + 2 + 1 cards
-	assert_int(b.spy.cards.size()).is_equal(4)
+	# the tower's card and the two men (LT-251: no pole lantern): 1 + 2 cards
+	assert_int(b.spy.cards.size()).is_equal(3)
 	var board := _game.board
 	assert_vector(Vector2(board.tower_at_screen(board.view.origin() + b.spy.building_top(post_cell)))) \
 		.is_equal(Vector2(BoardView.OFF_BOARD))  # posts are not picked as buildings

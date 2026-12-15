@@ -268,12 +268,12 @@ Same contract as the lighthouse (LT-242 §6), so one sprite-mode setup paints al
 | Tower foot | bottom centre of the building, e.g. **(80, 216)**; it is placed on the plinth top centre |
 | Tower muzzle | the point a shot leaves from (gun muzzle, lamp lens, rune centre), in px; optional |
 | Barricade | canvas **160 x 96**, ≤ 150 px wide, ≤ 70 px tall, foot **(80, 90)**; optional `barricade-damaged` (same size) shown below 50 % HP |
-| Post | `post_man` canvas **48 x 88**, foot **(24, 84)**, one standing man with a long gun; `post_lantern` canvas **24 x 96**, foot **(12, 92)** |
+| Post | `post_man` canvas **48 x 88**, foot **(24, 84)**, one standing militia man with a long gun and a hand lantern, plus `post_man-glow` (the lantern, white; tinted by the attack colour, faded in at night like a tower's glow). LT-251 (owner, BRU-127 review): no `post_lantern`, "Убрать, хватит фонаря в руках" |
 | Identity | each tower's silhouette must differ at 30 px tall (default zoom): one dominant shape per kind (watchtower, harpoon gun, menhir, shrine, shed, cannon, lattice lamp, coil, arch, obelisks) — see `art-sheet.png` |
 | Layers | `<key>.png` (body, RGBA) and `<key>-glow.png` (the lit parts only — window, lens, rune, flame — in **white**, plus a soft halo ≤ 40 px radius; the game tints it with the tower's attack colour and fades it in at night); transparent elsewhere |
 | Levels | per Q2: `<id>.png` only (10 sets), or also `<id>-l3a.png` / `<id>-l3b.png` (30), or `<id>-l2.png` too (40); same canvas and foot as the base |
 | Metadata | `sprite.json`: `{"px_per_cell": 160, "canvas": [w, h], "anchor": [x, y], "muzzle": [x, y]}` (muzzle optional) |
-| Paths | `assets/buildings/<key>/<key>.png`, `<key>-glow.png`, `sprite.json`; keys = tower ids of `data/towers.json`, `barricade`, `post_man`, `post_lantern` |
+| Paths | `assets/buildings/<key>/<key>.png`, `<key>-glow.png`, `sprite.json`; keys = tower ids of `data/towers.json`, `barricade`, `post_man` |
 | Import | lossless, mipmaps on, filter linear with mipmaps, 2 px transparent margin |
 | Check | the brushwork backdrop preview on a board crop at 31 px and 78 px per cell, day and night; the set side by side at 31 px (identity row) |
 
