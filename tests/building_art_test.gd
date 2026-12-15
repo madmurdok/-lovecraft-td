@@ -108,8 +108,10 @@ func test_the_shipped_post_has_the_men_with_a_glow_layer_and_no_lantern() -> voi
 func test_alpha_centroid_is_the_alpha_weighted_centre_at_pixel_centres() -> void:
 	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	img.set_pixel(2, 3, Color(1, 1, 1, 1.0))
-	img.set_pixel(6, 3, Color(1, 1, 1, 1.0))
-	assert_vector(BuildingArt.alpha_centroid(img)).is_equal_approx(Vector2(4.5, 3.5), Vector2(0.01, 0.01))
+	img.set_pixel(6, 3, Color(1, 1, 1, 0.2))  # unequal alphas: an unweighted centre would be x 4.5
+	var a := img.get_pixel(6, 3).a  # as stored (RGBA8)
+	var x := (2.5 * 1.0 + 6.5 * a) / (1.0 + a)
+	assert_vector(BuildingArt.alpha_centroid(img)).is_equal_approx(Vector2(x, 3.5), Vector2(0.01, 0.01))
 
 
 func test_alpha_centroid_of_nothing_is_no_glow() -> void:
