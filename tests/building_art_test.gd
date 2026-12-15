@@ -103,6 +103,38 @@ func test_the_shipped_post_has_the_men_with_a_glow_layer_and_no_lantern() -> voi
 	assert_object(man.glow).is_not_null()
 
 
+# --- LT-251: the glow point (a post man's hand lantern) ------------------------------------------------
+
+func test_alpha_centroid_is_the_alpha_weighted_centre_at_pixel_centres() -> void:
+	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	img.set_pixel(2, 3, Color(1, 1, 1, 1.0))
+	img.set_pixel(6, 3, Color(1, 1, 1, 1.0))
+	assert_vector(BuildingArt.alpha_centroid(img)).is_equal_approx(Vector2(4.5, 3.5), Vector2(0.01, 0.01))
+
+
+func test_alpha_centroid_of_nothing_is_no_glow() -> void:
+	assert_vector(BuildingArt.alpha_centroid(null)).is_equal(BuildingArt.NO_GLOW)
+	assert_vector(BuildingArt.alpha_centroid(Image.new())).is_equal(BuildingArt.NO_GLOW)
+	var clear := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	assert_vector(BuildingArt.alpha_centroid(clear)).is_equal(BuildingArt.NO_GLOW)
+
+
+func test_a_card_without_a_glow_layer_or_with_a_clear_one_has_no_glow_point() -> void:
+	var man := _art.card(BuildingArt.KEY_POST_MAN)
+	assert_object(man.glow).is_null()
+	assert_vector(man.glow_point()).is_equal(BuildingArt.NO_GLOW)
+	var c := BuildingArt.Card.new()
+	c.glow = ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGBA8))
+	assert_vector(c.glow_point()).is_equal(BuildingArt.NO_GLOW)
+
+
+func test_the_shipped_post_mans_glow_point_lies_inside_his_canvas() -> void:
+	var man := BuildingArt.new().card(BuildingArt.KEY_POST_MAN)
+	var p := man.glow_point()
+	assert_vector(p).is_not_equal(BuildingArt.NO_GLOW)
+	assert_bool(Rect2(Vector2.ZERO, man.size).has_point(p)).is_true()
+
+
 # --- pick mask: opaque pixels only (S10) ---------------------------------------------------------------
 
 func test_the_mask_is_the_pixels_with_alpha_from_a_quarter() -> void:
