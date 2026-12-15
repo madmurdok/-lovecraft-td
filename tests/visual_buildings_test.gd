@@ -19,8 +19,18 @@ class SpyLayer:
 	var plinths: Array[Vector2i] = []
 	var plinth_counts: Array[int] = []
 	var cards: Array[Rect2] = []
+	var glows: Array[Color] = []
+	var feet: Array[Vector2] = []
 	var letters: Array[String] = []
 	var plates: Array[int] = []
+	var halo_at: Array[Vector2] = []  ## LT-251: the halos asked for (centre, radius, colour)
+	var halo_radius: Array[float] = []
+	var halo_col: Array[Color] = []
+
+	func _draw_halo(at: Vector2, radius: float, col: Color) -> void:
+		halo_at.append(at)
+		halo_radius.append(radius)
+		halo_col.append(col)
 
 	func draw_plinth(ci: CanvasItem, cell: Vector2i, top_col: Color, rim: Color,
 			gain := Color.WHITE) -> int:
@@ -32,6 +42,8 @@ class SpyLayer:
 	func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Rect2:
 		var r := super(c, foot, k, glow)
 		cards.append(r)
+		glows.append(glow)
+		feet.append(foot)
 		return r
 
 	func _figure_text(pos: Vector2, text: String, size: int, color: Color) -> void:
@@ -48,7 +60,12 @@ class SpyLayer:
 		plinths.clear()
 		plinth_counts.clear()
 		cards.clear()
+		glows.clear()
+		feet.clear()
 		letters.clear()
+		halo_at.clear()
+		halo_radius.clear()
+		halo_col.clear()
 		super()
 
 	func draw_ground(ci: CanvasItem) -> void:
@@ -59,8 +76,13 @@ class SpyLayer:
 		plinths.clear()
 		plinth_counts.clear()
 		cards.clear()
+		glows.clear()
+		feet.clear()
 		letters.clear()
 		plates.clear()
+		halo_at.clear()
+		halo_radius.clear()
+		halo_col.clear()
 
 
 ## A Board over the running game's view whose entity layer is the spy.
@@ -150,6 +172,68 @@ func _spy_board() -> SpyBoard:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return b
+
+
+## LT-251: a reserve post of `crew` men on a fresh cell, one frame drawn at `night`.
+func _post_frame(crew: int, night: float) -> Array:
+	var post := _build(RIFLE, _land(0))
+	post.post = true
+	post.crew = crew
+	_game.lighting.night = night
+	var b := await _spy_board()
+	_game.lighting.night = night
+	b.spy.queue_redraw()
+	b.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [b, post]
+
+
+func test_a_post_draws_exactly_crew_men_and_no_lantern_card() -> void:
+	var r := await _post_frame(3, 0.0)
+	var b: SpyBoard = r[0]
+	assert_int(b.spy.cards.size()).is_equal(3)
+	var man := _art.card(BuildingArt.KEY_POST_MAN)
+	var k := _game.board.view.figure_scale((r[1] as TowerRecord).centre)
+	for rc in b.spy.cards:
+		assert_vector(rc.size).is_equal(man.size * b.spy.card_scale(man, k))
+
+
+func _assert_post_glows(night: float, alpha: float) -> void:
+	var r := await _post_frame(2, night)
+	var b: SpyBoard = r[0]
+	var col := EntityLayer.attack_color(Board.shot_kind(r[1]))
+	assert_int(b.spy.glows.size()).is_equal(2)
+	for g in b.spy.glows:
+		assert_float(g.r).is_equal_approx(minf(col.r, 1.0), 0.001)
+		assert_float(g.g).is_equal_approx(minf(col.g, 1.0), 0.001)
+		assert_float(g.b).is_equal_approx(minf(col.b, 1.0), 0.001)
+		assert_float(g.a).is_equal_approx(alpha, 0.001)
+
+
+func test_the_posts_men_glow_in_the_attack_colour_dim_by_day() -> void:
+	await _assert_post_glows(0.0, EntityLayer.CARD_GLOW_DAY)
+
+
+func test_the_posts_men_glow_in_the_attack_colour_at_full_alpha_at_night() -> void:
+	await _assert_post_glows(1.0, 1.0)
+
+
+func test_the_men_stand_symmetric_about_the_post_foot_and_the_muzzle_is_on_it() -> void:
+	for crew in [1, 2, 3]:
+		var r := await _post_frame(crew, 0.0)
+		var b: SpyBoard = r[0]
+		var t: TowerRecord = r[1]
+		var foot := _game.board.view.project(t.centre, _game.board.view.cell_h(t.cell))
+		assert_int(b.spy.feet.size()).is_equal(crew)
+		var sum := 0.0
+		for f in b.spy.feet:
+			sum += f.x - foot.x
+		assert_float(sum).is_equal_approx(0.0, 0.01)
+		assert_float(b.spy.muzzle_anchor(t).x).is_equal_approx(foot.x, 0.01)
+		b.queue_free()
+		await after_test()
+		await before_test()
 
 
 # --- 1. the card's foot -----------------------------------------------------------------------------------
@@ -392,8 +476,8 @@ func test_a_post_has_no_plinth_and_a_tower_beside_it_has() -> void:
 	post.crew = 2
 	var b := await _spy_board()
 	assert_array(b.spy.plinths).is_equal([tower_cell])
-	# the tower's card, the two men and the lantern: 1 + 2 + 1 cards
-	assert_int(b.spy.cards.size()).is_equal(4)
+	# the tower's card and the two men (LT-251: no pole lantern): 1 + 2 cards
+	assert_int(b.spy.cards.size()).is_equal(3)
 	var board := _game.board
 	assert_vector(Vector2(board.tower_at_screen(board.view.origin() + b.spy.building_top(post_cell)))) \
 		.is_equal(Vector2(BoardView.OFF_BOARD))  # posts are not picked as buildings
@@ -488,3 +572,89 @@ func test_plinth_faces_are_cached_while_the_camera_is_still_and_rebuilt_after_a_
 	# must not be served stale
 	assert_vector(el.plinth_faces(cell)[0][0]).is_not_equal(corner)
 	assert_vector(el.plinth_faces(other)[0][0]).is_not_equal(other_corner)
+
+
+# --- LT-251: the post men's night halo ---------------------------------------------------------------
+
+const LANTERN_PX := Vector2i(10, 20)  ## the lit pixel of the test glow layer (canvas 40x80)
+
+
+## The fixture post man has no glow layer: give him one lit pixel, so his lantern is LANTERN_PX.
+func _give_lantern() -> BuildingArt.Card:
+	var img := Image.create(40, 80, false, Image.FORMAT_RGBA8)
+	img.set_pixelv(LANTERN_PX, Color(1, 1, 1, 1))
+	var man := _art.card(BuildingArt.KEY_POST_MAN)
+	man.glow = ImageTexture.create_from_image(img)
+	man._glow_point = Vector2(INF, INF)
+	return man
+
+
+func test_the_halo_colour_is_the_attack_colour_clamped_to_one_times_the_gain() -> void:
+	_game.lighting.night = 1.0
+	var h := _game.board.entity_layer._halo_color(Color(2.0, 0.5, 0.0))
+	assert_float(h.r).is_equal_approx(1.0 * EntityLayer.POST_HALO_GAIN, 0.001)
+	assert_float(h.g).is_equal_approx(0.5 * EntityLayer.POST_HALO_GAIN, 0.001)
+	assert_float(h.b).is_equal_approx(0.0, 0.001)
+
+
+func test_the_halo_alpha_is_the_day_value_by_day_and_one_at_full_night() -> void:
+	var layer: EntityLayer = _game.board.entity_layer
+	_game.lighting.night = 0.0
+	assert_float(layer._halo_color(Color.WHITE).a).is_equal_approx(EntityLayer.POST_HALO_DAY, 0.001)
+	_game.lighting.night = 1.0
+	assert_float(layer._halo_color(Color.WHITE).a).is_equal_approx(1.0, 0.001)
+
+
+func test_each_man_gets_one_halo_at_night() -> void:
+	_give_lantern()
+	var night: Array = await _post_frame(3, 1.0)
+	assert_int((night[0] as SpyBoard).spy.halo_at.size()).is_equal(3)
+	for c in (night[0] as SpyBoard).spy.halo_col:
+		assert_float(c.a).is_equal_approx(1.0, 0.001)
+
+
+func test_no_man_gets_a_halo_by_day() -> void:
+	_give_lantern()
+	var day: Array = await _post_frame(3, 0.0)
+	assert_int((day[0] as SpyBoard).spy.cards.size()).is_equal(3)
+	assert_int((day[0] as SpyBoard).spy.halo_at.size()).is_equal(0)
+
+
+func test_the_halo_radius_is_the_cell_fraction_scaled_with_the_figure() -> void:
+	_give_lantern()
+	var r := await _post_frame(2, 1.0)
+	var b: SpyBoard = r[0]
+	var k := _game.board.view.figure_scale((r[1] as TowerRecord).centre)
+	var want := _game.board.view.cells_to_px(EntityLayer.POST_HALO_CELLS * k)
+	assert_int(b.spy.halo_radius.size()).is_equal(2)
+	for rad in b.spy.halo_radius:
+		assert_float(rad).is_equal_approx(want, 0.001)
+
+
+func test_the_halo_is_centred_on_the_lantern_of_each_man() -> void:
+	var man := _give_lantern()
+	var r := await _post_frame(2, 1.0)
+	var b: SpyBoard = r[0]
+	var k := _game.board.view.figure_scale((r[1] as TowerRecord).centre)
+	assert_int(b.spy.halo_at.size()).is_equal(2)
+	for i in 2:
+		var want: Vector2 = b.spy.feet[i] \
+			+ (Vector2(LANTERN_PX) + Vector2(0.5, 0.5) - man.foot) * b.spy.card_scale(man, k)
+		assert_vector(b.spy.halo_at[i]).is_equal_approx(want, Vector2(0.01, 0.01))
+
+
+func test_lantern_anchor_is_the_foot_plus_the_glow_offset_at_card_scale() -> void:
+	var man := _give_lantern()
+	var layer: EntityLayer = _game.board.entity_layer
+	var foot := Vector2(100, 200)
+	var k := 1.5
+	var want := foot + (man.glow_point() - man.foot) * layer.card_scale(man, k)
+	assert_vector(layer.lantern_anchor(man, foot, k)).is_equal_approx(want, Vector2(0.001, 0.001))
+	assert_vector(layer.lantern_anchor(man, foot, k)).is_not_equal(foot)
+
+
+func test_a_post_man_without_a_glow_layer_gets_no_halo() -> void:
+	assert_object(_art.card(BuildingArt.KEY_POST_MAN).glow).is_null()
+	var r := await _post_frame(2, 1.0)
+	assert_int((r[0] as SpyBoard).spy.cards.size()).is_equal(2)
+	assert_int((r[0] as SpyBoard).spy.halo_at.size()).is_equal(0)
