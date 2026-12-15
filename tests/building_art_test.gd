@@ -95,6 +95,14 @@ func test_a_good_fixture_loads_with_its_anchors() -> void:
 	assert_bool(_art.card("barricade").has_muzzle()).is_false()
 
 
+func test_the_shipped_post_has_the_men_with_a_glow_layer_and_no_lantern() -> void:
+	var shipped := BuildingArt.new()
+	assert_object(shipped.card("post_lantern")).is_null()
+	var man := shipped.card(BuildingArt.KEY_POST_MAN)
+	assert_object(man).is_not_null()
+	assert_object(man.glow).is_not_null()
+
+
 # --- pick mask: opaque pixels only (S10) ---------------------------------------------------------------
 
 func test_the_mask_is_the_pixels_with_alpha_from_a_quarter() -> void:

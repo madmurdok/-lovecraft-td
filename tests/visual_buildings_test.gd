@@ -19,6 +19,8 @@ class SpyLayer:
 	var plinths: Array[Vector2i] = []
 	var plinth_counts: Array[int] = []
 	var cards: Array[Rect2] = []
+	var glows: Array[Color] = []
+	var feet: Array[Vector2] = []
 	var letters: Array[String] = []
 	var plates: Array[int] = []
 
@@ -32,6 +34,8 @@ class SpyLayer:
 	func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Rect2:
 		var r := super(c, foot, k, glow)
 		cards.append(r)
+		glows.append(glow)
+		feet.append(foot)
 		return r
 
 	func _figure_text(pos: Vector2, text: String, size: int, color: Color) -> void:
@@ -48,6 +52,8 @@ class SpyLayer:
 		plinths.clear()
 		plinth_counts.clear()
 		cards.clear()
+		glows.clear()
+		feet.clear()
 		letters.clear()
 		super()
 
@@ -59,6 +65,8 @@ class SpyLayer:
 		plinths.clear()
 		plinth_counts.clear()
 		cards.clear()
+		glows.clear()
+		feet.clear()
 		letters.clear()
 		plates.clear()
 
@@ -150,6 +158,68 @@ func _spy_board() -> SpyBoard:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return b
+
+
+## LT-251: a reserve post of `crew` men on a fresh cell, one frame drawn at `night`.
+func _post_frame(crew: int, night: float) -> Array:
+	var post := _build(RIFLE, _land(0))
+	post.post = true
+	post.crew = crew
+	_game.lighting.night = night
+	var b := await _spy_board()
+	_game.lighting.night = night
+	b.spy.queue_redraw()
+	b.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [b, post]
+
+
+func test_a_post_draws_exactly_crew_men_and_no_lantern_card() -> void:
+	var r := await _post_frame(3, 0.0)
+	var b: SpyBoard = r[0]
+	assert_int(b.spy.cards.size()).is_equal(3)
+	var man := _art.card(BuildingArt.KEY_POST_MAN)
+	var k := _game.board.view.figure_scale((r[1] as TowerRecord).centre)
+	for rc in b.spy.cards:
+		assert_vector(rc.size).is_equal(man.size * b.spy.card_scale(man, k))
+
+
+func _assert_post_glows(night: float, alpha: float) -> void:
+	var r := await _post_frame(2, night)
+	var b: SpyBoard = r[0]
+	var col := EntityLayer.attack_color(Board.shot_kind(r[1]))
+	assert_int(b.spy.glows.size()).is_equal(2)
+	for g in b.spy.glows:
+		assert_float(g.r).is_equal_approx(minf(col.r, 1.0), 0.001)
+		assert_float(g.g).is_equal_approx(minf(col.g, 1.0), 0.001)
+		assert_float(g.b).is_equal_approx(minf(col.b, 1.0), 0.001)
+		assert_float(g.a).is_equal_approx(alpha, 0.001)
+
+
+func test_the_posts_men_glow_in_the_attack_colour_dim_by_day() -> void:
+	await _assert_post_glows(0.0, EntityLayer.CARD_GLOW_DAY)
+
+
+func test_the_posts_men_glow_in_the_attack_colour_at_full_alpha_at_night() -> void:
+	await _assert_post_glows(1.0, 1.0)
+
+
+func test_the_men_stand_symmetric_about_the_post_foot_and_the_muzzle_is_on_it() -> void:
+	for crew in [1, 2, 3]:
+		var r := await _post_frame(crew, 0.0)
+		var b: SpyBoard = r[0]
+		var t: TowerRecord = r[1]
+		var foot := _game.board.view.project(t.centre, _game.board.view.cell_h(t.cell))
+		assert_int(b.spy.feet.size()).is_equal(crew)
+		var sum := 0.0
+		for f in b.spy.feet:
+			sum += f.x - foot.x
+		assert_float(sum).is_equal_approx(0.0, 0.01)
+		assert_float(b.spy.muzzle_anchor(t).x).is_equal_approx(foot.x, 0.01)
+		b.queue_free()
+		await after_test()
+		await before_test()
 
 
 # --- 1. the card's foot -----------------------------------------------------------------------------------
