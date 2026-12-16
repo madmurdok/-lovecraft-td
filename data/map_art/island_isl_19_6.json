@@ -1,0 +1,16 @@
+{
+  "hash": "31ccbcb7ce23c24352c170b73e9c7a6360da2493",
+  "level": "4",
+  "id": "isl_19_6",
+  "bbox": [
+    17.53125,
+    5.265625,
+    4.625,
+    2.96875
+  ],
+  "px_per_unit": 64,
+  "bleed_px": 2,
+  "brushwork": {
+    "version": "0.22.0"
+  }
+}
