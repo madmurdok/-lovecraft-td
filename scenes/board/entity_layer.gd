@@ -120,6 +120,12 @@ const NOTCH_FRONT_CELLS := 0.4  ## the notch row: this far in front of the centr
 const NOTCH_SIZE := 3.0  ## px at figure scale 1
 const NOTCH_STEP := 5.0
 const CARD_GLOW_DAY := 0.35  ## a card's glow layer alpha by day; 1.0 at full night
+const ENEMY_CARD_MAD_WEIGHT := 0.5  ## LT-155 Q3: card colours' share moved to the red at full madness
+const ENEMY_CARD_RING_MAX := 0.5  ## LT-155 §5: cap of a card's overlay ring radius, cells
+const ENEMY_CARD_BAR_GAP := 2.0  ## px between a card's top edge and its HP bar
+const ENEMY_BAR_H := 4.0  ## the enemy HP bar's height, px
+const FLYER_SHADOW_CELLS := Vector2(0.6, 0.2)  ## LT-155 §3 (Q2): a card flyer's ground ellipse
+const FLYER_SHADOW_ALPHA := 0.35  ## its alpha, times the body alpha
 const CARD_MARK_INSET := Vector2(-2, 6)  ## the lit / shadow dot from the card's top right
 const BARRICADE_FOOT_CELLS := 0.12  ## a barricade card's foot, south of the cell centre
 const BARRICADE_DAMAGED_AT := 0.5  ## hp fraction below which "barricade-damaged" shows
@@ -154,6 +160,8 @@ var _fig_k := 1.0
 var _fig_a := Vector2.ZERO
 ## LT-213: the building cards; a key without art draws today's marker (tests may swap it).
 var art := BuildingArt.shared()
+## LT-154: the enemy cards, keyed by enemy def id; a kind without art draws today's circle.
+var enemy_art := BuildingArt.enemies()
 ## LT-213/S10: per cell [side faces, closed top ring] of the plinth in board px (plinth_faces,
 ## plinth_top), valid for the camera and map in the _plinth_* fields; _plinth_entry clears it
 ## when any of them changed, so a still camera builds no arrays per frame.
@@ -239,6 +247,23 @@ func figure_anchor(p: Vector2, flying: bool) -> Vector2:
 	if not flying:
 		return body_anchor(p)
 	return body_anchor(p) + view.project(p, view.flight_h()) - view.on_surface(p)
+
+
+## LT-154: the card enemy kind `def` is drawn with (key = def id), or null: a circle.
+func enemy_card(def: EnemyDef) -> BuildingArt.Card:
+	return enemy_art.card(def.id) if def != null else null
+
+
+## LT-154 (LT-155 §4, LT-128 I2): the body centre of an enemy of kind `def` at ground point
+## `p` (cells), in board px as drawn (figure scale included): figure_anchor plus the card's
+## `center` - `anchor`, or figure_anchor for a kind without a card. Draw (overlay rings),
+## pick (Board.enemy_at_screen) share it.
+func enemy_centre(def: EnemyDef, p: Vector2) -> Vector2:
+	var a := figure_anchor(p, def != null and def.flying)
+	var c := enemy_card(def)
+	if c == null:
+		return a
+	return a + (c.center - c.foot) * card_scale(c, view.figure_scale(p))
 
 
 ## LT-128 I2: where the glyph and marks of the tower on `cell` are drawn, in board px (the
@@ -973,47 +998,108 @@ func _draw_searchlight(ci: CanvasItem, t: TowerRecord, sc: Color) -> void:
 ## _draw_enemy_ground) and the HP bar sits at a height (H, view.project(p, h)). `p`: the
 ## drawn position (cells).
 func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
-	var mad := _madness
 	var px := figure_anchor(p, e.def.flying)
 	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
 	var body: float = look["radius"]
-	var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
 	var color := _enemy_color(e, look)
 	var dip := _enemy_dip(e)
+	var c := enemy_card(e.def)
+	if c != null:
+		_draw_enemy_card(e, c, px, body, look["ring"], color, dip)
+		return
+	var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
 	if dip > 0.5:  # a torn frame: a faint double a few pixels off
 		var ghost := color
 		# LT-40: fade the double in over dip 0.5..0.7 instead of popping in at full alpha.
-		ghost.a = 0.35 * clampf((dip - 0.5) / 0.2, 0.0, 1.0)
+		ghost.a = _ghost_alpha(dip)
 		draw_circle(px + Vector2(view.cells_to_px(0.15), 0), view.cells_to_px(body), _lit(ghost))
-	var marks := e.markers
 	draw_circle(px, view.cells_to_px(body), _lit(color))
-	if look["ring"]:  # LT-104: a dark rim (an enemy look's `ring`)
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a)), 2.0)
+	# LT-128 §3.1 (S11 F2): the bar is a local offset above the body, so the figure's scale
+	# places it (a 3D lift, project(p, h), would be scaled by k a second time)
+	var w := view.cells_to_px(0.6)
+	var bar := Rect2(px + Vector2(-w * 0.5, -view.cells_to_px(0.4 + dr)), Vector2(w, ENEMY_BAR_H))
+	_draw_enemy_marks(e, px, body, look["ring"], color, dip, px, 0.3 + dr, bar)
+
+
+## LT-154 (LT-155 §5): enemy `e` drawn with its card `c`, foot at `px` (local, figure scale
+## applied by the caller's transform, so k = 1): the torn-frame double and the body as the
+## card (modulate _enemy_card_modulate), then the marks of _draw_enemy round the card's
+## `center` with radius max(look radius `body`, half the card width) capped at
+## ENEMY_CARD_RING_MAX, bleed drops from the foot, the HP bar ENEMY_CARD_BAR_GAP above the
+## card's top edge.
+func _draw_enemy_card(e: EnemyRecord, c: BuildingArt.Card, px: Vector2, body: float,
+		look_ring: bool, color: Color, dip: float) -> void:
+	var mod := _enemy_card_modulate(e.revealed, color.a)
+	var mad := 0.0 if e.revealed else _card_madness()  # a revealed fake is grey, as the circle
+	var glow := _glow_color(Color.WHITE)
+	if dip > 0.5:  # the torn-frame double, as the circle's
+		var ga := _ghost_alpha(dip)
+		_draw_enemy_card_layers(c, px + Vector2(view.cells_to_px(0.15), 0),
+			Color(mod, ga), Color(glow, glow.a * ga), mad * ga)
+	var r := _draw_enemy_card_layers(c, px, mod, Color(glow, glow.a * color.a), mad * color.a)
+	var centre := px + (c.center - c.foot) * card_scale(c, 1.0)
+	var ring := minf(maxf(body, c.size.x * 0.5 / c.px_per_cell), ENEMY_CARD_RING_MAX)
+	var w := view.cells_to_px(0.6)
+	var bar := Rect2(centre.x - w * 0.5, r.position.y - ENEMY_CARD_BAR_GAP - ENEMY_BAR_H,
+		w, ENEMY_BAR_H)
+	_draw_enemy_marks(e, centre, ring, look_ring, color, dip, px, 0.05, bar)
+
+
+## LT-154: card `c`'s body (modulate `body`), its white silhouette in the lit madness red at
+## alpha `mad` (alpha-over blending: the art's colours move `mad` of the way to the red), and
+## its glow layer (modulate `glow`, untinted: an enemy's glow is painted in its own colour),
+## with its foot at `foot`, at k = 1 (inside the figure transform); returns the drawn rect.
+func _draw_enemy_card_layers(c: BuildingArt.Card, foot: Vector2, body: Color,
+		glow: Color, mad := 0.0) -> Rect2:
+	var r := card_rect(c, foot, 1.0)
+	draw_texture_rect(c.texture, r, false, body)
+	if mad > 0.0:
+		draw_texture_rect(c.silhouette(), r, false, _lit(Color(COLOR_ENEMY_MAD, mad)))
+	if c.glow != null and glow.a > 0.0:
+		draw_texture_rect(c.glow, r, false, glow)
+	return r
+
+
+## LT-40: the torn-frame double's alpha at flicker dip `dip` (> 0.5): faded in over 0.5..0.7.
+static func _ghost_alpha(dip: float) -> float:
+	return 0.35 * clampf((dip - 0.5) / 0.2, 0.0, 1.0)
+
+
+## The marks drawn over enemy `e`'s body (circle or card), centred on `centre` with radius
+## `r` (cells; the built-in look's marks are laid out for LookCatalog.ENEMY_RADIUS and grow
+## with r): the look `ring`, bleed drops below `bleed_at` (from `bleed_cells` down), the
+## madness outline, sealed lid, vuln outline, revealed ring and slash, debug fake ring, and
+## the HP bar (back `bar`, fill its hp share), all in body colour `color`'s alpha and
+## faded by the flicker `dip` as before LT-154.
+func _draw_enemy_marks(e: EnemyRecord, centre: Vector2, r: float, ring: bool, color: Color,
+		dip: float, bleed_at: Vector2, bleed_cells: float, bar: Rect2) -> void:
+	var mad := _madness
+	var dr := r - LookCatalog.ENEMY_RADIUS
+	var marks := e.markers
+	if ring:  # LT-104: a dark rim (an enemy look's `ring`)
+		draw_arc(centre, view.cells_to_px(r), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a)), 2.0)
 	if marks.has("bleed"):  # two red drops dripping below the body
 		for i in 2:
 			var ph := fposmod(board.time / BLEED_DROP_SECONDS + i * 0.5, 1.0)
 			var dc := Color(MARK_BLEED, color.a * (1.0 - ph * 0.7))
-			draw_circle(px + Vector2(view.cells_to_px(i - 0.5) * 0.22, view.cells_to_px(0.3 + dr + 0.2 * ph)),
-				view.cells_to_px(0.09), _lit(dc))
+			draw_circle(bleed_at + Vector2(view.cells_to_px(i - 0.5) * 0.22,
+				view.cells_to_px(bleed_cells + 0.2 * ph)), view.cells_to_px(0.09), _lit(dc))
 	if mad > 0.0:
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a * mad)), 3.0)
+		draw_arc(centre, view.cells_to_px(r), 0, TAU, 24, _lit(Color(COLOR_ENEMY_OUTLINE, color.a * mad)), 3.0)
 	if marks.has("sealed"):  # LT-51: a silver lid over the body while banish-immune
-		draw_arc(px, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
+		draw_arc(centre, view.cells_to_px(BANISH_LID_CELLS + dr), PI * 1.15, PI * 1.85, 10,
 			_lit(Color(LookCatalog.color("banish"), 0.85 * color.a)), 2.0)
 	if marks.has("vuln"):  # body outline
-		draw_arc(px, view.cells_to_px(body), 0, TAU, 24, _lit(Color(MARK_VULN, color.a)), 2.0)
+		draw_arc(centre, view.cells_to_px(r), 0, TAU, 24, _lit(Color(MARK_VULN, color.a)), 2.0)
 	if e.revealed:  # LT-49: amber ring outside the dashed slow mark, slash across the body
 		var mc := _lit(Color(REVEALED_MARK, 1.0 - dip))
-		draw_arc(px, view.cells_to_px(REVEALED_RING_CELLS + dr), 0, TAU, 24, mc, 3.0)
+		draw_arc(centre, view.cells_to_px(REVEALED_RING_CELLS + dr), 0, TAU, 24, mc, 3.0)
 		# U: the slash is a shape in screen px across the body
 		var d := Vector2(1, -1).normalized() * view.cells_to_px(REVEALED_SLASH_CELLS)
-		draw_line(px - d, px + d, mc, 3.0)
+		draw_line(centre - d, centre + d, mc, 3.0)
 	if game.reader.debug_is_fake_id(e.id):
-		draw_arc(px, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
-	# LT-128 §3.1 (S11 F2): the bar is a local offset above the body, so the figure's scale
-	# places it (a 3D lift, project(p, h), would be scaled by k a second time)
-	var w := view.cells_to_px(0.6)
-	var bar := Rect2(px + Vector2(-w * 0.5, -view.cells_to_px(0.4 + dr)), Vector2(w, 4))
+		draw_arc(centre, view.cells_to_px(0.3 + dr), 0, TAU, 24, _lit(COLOR_DEBUG_FAKE), 2.0)
+	var w := bar.size.x
 	draw_rect(bar, _lit(Color(COLOR_HP_BACK, 1.0 - dip)))
 	bar.size.x = w * clampf(e.hp / e.max_hp, 0.0, 1.0)
 	draw_rect(bar, _lit(Color(COLOR_HP, 1.0 - dip)))
@@ -1025,6 +1111,11 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 ## no marks, no flicker, never revealed, not clickable (not in board.last_pos).
 func _draw_walker(w: TownWalkerRecord, p: Vector2) -> void:
 	var px := body_anchor(p)
+	var c := enemy_card(w.def)
+	if c != null:  # LT-154: its kind's card, madness tint, no marks
+		_draw_enemy_card_layers(c, px, _enemy_card_modulate(false, 1.0), _glow_color(Color.WHITE),
+			_card_madness())
+		return
 	var look := LookCatalog.enemy_row(LookCatalog.enemy_look_of(w.def))
 	var r := view.cells_to_px(float(look["radius"]))
 	var color := Color(look["color"]).lerp(COLOR_ENEMY_MAD, _madness)
@@ -1051,17 +1142,62 @@ func _enemy_color(e: EnemyRecord, look: Dictionary) -> Color:
 	return color
 
 
+## LT-154 (LT-155 §5): a card's body modulate this draw: the figure's light gain (_card_gain),
+## times the revealed-fake grey for a revealed fake, at alpha `alpha` (the body alpha of
+## _enemy_color). The look colour does not tint a card; madness is a red overlay
+## (_card_madness), not a multiply, so dark art really moves toward red.
+func _enemy_card_modulate(revealed: bool, alpha: float) -> Color:
+	var tint := REVEALED_BODY if revealed else Color.WHITE
+	var g := _card_gain()
+	return Color(tint.r * g.r, tint.g * g.g, tint.b * g.b, alpha)
+
+
+## LT-154 (owner Q3 "Наполовину"): the share by which a card's colours move toward
+## COLOR_ENEMY_MAD this draw: ENEMY_CARD_MAD_WEIGHT at full madness, 0 while lucid.
+func _card_madness() -> float:
+	return _madness * ENEMY_CARD_MAD_WEIGHT
+
+
+## LT-154: how far a click may be from enemy kind `def`'s body centre (enemy_centre), in
+## cells at figure scale 1: the farthest canvas edge of its card from the card's `center`, or
+## 0 for a kind without a card (Board.enemy_at_screen floors it at PICK_RADIUS).
+func enemy_reach(def: EnemyDef) -> float:
+	var c := enemy_card(def)
+	if c == null:
+		return 0.0
+	var far := maxf(maxf(c.center.x, c.size.x - c.center.x), maxf(c.center.y, c.size.y - c.center.y))
+	return far / c.px_per_cell
+
+
 ## LT-128 (LT-126 L1): the ground part of enemy `e` at `p` (cells), on `ci`: the dashed slow
-## ring under the body, in the body's alpha (_enemy_color).
+## ring under the body, in the body's alpha (_enemy_color). LT-154 (LT-155 §3, Q2): a flyer
+## drawn with a card also casts a soft ground shadow under `p`.
 func _draw_enemy_ground(ci: CanvasItem, e: EnemyRecord, p: Vector2) -> void:
+	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
+	if e.def.flying and enemy_card(e.def) != null:
+		_draw_flyer_shadow(ci, p, FLYER_SHADOW_ALPHA * _enemy_color(e, look).a)
 	if not e.markers.has("slow"):
 		return
-	var look := LookCatalog.enemy_row(LookCatalog.enemy_look(e))
 	var dr: float = float(look["radius"]) - LookCatalog.ENEMY_RADIUS
 	var sc := Color(WARD_COLOR, _enemy_color(e, look).a)
 	for i in 6:
 		var st := i * TAU / 6.0
 		view.ring(ci, p, MARK_SLOW_CELLS + dr, sc, 2.0, 4, st, st + TAU / 12.0)
+
+
+## LT-154 (LT-155 §3): a soft dark ellipse FLYER_SHADOW_CELLS across on the ground at `p`
+## (cells), on `ci`: three nested fills, so the peak alpha is `alpha` and the rim is soft.
+func _draw_flyer_shadow(ci: CanvasItem, p: Vector2, alpha: float) -> void:
+	var o := view.ground(p)
+	for layer in 3:
+		var f := 1.0 - layer * 0.3
+		var half := Vector2(view.cells_to_px(FLYER_SHADOW_CELLS.x),
+				view.cells_to_px(FLYER_SHADOW_CELLS.y)) * 0.5 * f
+		var pts := PackedVector2Array()
+		for i in 20:
+			var a := i * TAU / 20.0
+			pts.append(o + Vector2(cos(a) * half.x, sin(a) * half.y))
+		ci.draw_colored_polygon(pts, Color(0, 0, 0, alpha / 3.0))
 
 
 ## LT-52 (P10): a Summoning Circle's leash ring (faint, ground: view.ring on `ci`; LT-128:

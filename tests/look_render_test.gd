@@ -295,7 +295,9 @@ func _func_body(src: String, name: String) -> String:
 
 func test_enemy_markers_and_hp_bar_move_out_by_the_body_radius_above_a_quarter_cell() -> void:
 	var src := FileAccess.get_file_as_string("res://scenes/board/entity_layer.gd")
-	var body := _func_body(src, "_draw_enemy")
+	# LT-154: the marks moved to _draw_enemy_marks (shared with card enemies); the circle
+	# passes its centre, radius and dr-based offsets to it
+	var body := _func_body(src, "_draw_enemy") + _func_body(src, "_draw_enemy_marks")
 	assert_str(body).contains("LookCatalog.enemy_row(LookCatalog.enemy_look(e))")
 	assert_str(body).contains("var body: float = look[\"radius\"]")
 	assert_str(body).contains("var dr := body - LookCatalog.ENEMY_RADIUS")
@@ -304,7 +306,8 @@ func test_enemy_markers_and_hp_bar_move_out_by_the_body_radius_above_a_quarter_c
 	assert_str(ground).contains("LookCatalog.enemy_row(LookCatalog.enemy_look(e))")
 	assert_str(ground).contains("float(look[\"radius\"]) - LookCatalog.ENEMY_RADIUS")
 	assert_str(ground).contains("view.ring(ci, p, MARK_SLOW_CELLS + dr")
-	for part: String in ["cells_to_px(0.3 + dr + 0.2 * ph)",
+	assert_str(body).contains("px, 0.3 + dr, bar)")  # bleed drops start 0.3 + dr below
+	for part: String in ["cells_to_px(bleed_cells + 0.2 * ph)",
 			"cells_to_px(BANISH_LID_CELLS + dr)", "cells_to_px(REVEALED_RING_CELLS + dr)",
 			"cells_to_px(0.3 + dr)", "view.cells_to_px(0.4 + dr)"]:
 		assert_str(body).override_failure_message(part).contains(part)

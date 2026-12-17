@@ -31,6 +31,7 @@ var _routes: RouteSystem  ## LT-109: writes state.route_now / route_next
 var _barricades: BarricadeSystem  ## LT-176: writes state.barricades / barricade_at
 var _flood: FloodSystem  ## LT-179: writes state.flood_*
 var _rift: RiftSystem  ## LT-192: writes state.rift_*
+var _rooms: RoomSystem  ## LT-220: writes state.rooms
 var _traits: TraitSystem
 var _hallucinations := HallucinationSystem.new()
 
@@ -46,6 +47,10 @@ func _init(p_config: GameConfig, run_seed: int) -> void:
 	_economy = EconomySystem.new(_ctx)
 	_crew = CrewSystem.new(_ctx, _economy)  # LT-32: the reserve (empty when crew is off)
 	_sanity = SanitySystem.new(_ctx, _economy)
+	# LT-220: built-in rooms into state.rooms; emits, draws and ids nothing. Crew asks it
+	# whether a kind can be hired (a method Callable, no reference cycle).
+	_rooms = RoomSystem.new(_ctx, _economy, _crew, _sanity)
+	_crew.set_room_hooks(_rooms.can_hire_kind)
 	_light = LightSystem.new(_ctx, _economy)
 	# LT-176: before Routes (its plans read the breach weight); emits, draws and ids nothing.
 	_barricades = BarricadeSystem.new(_ctx, _economy)
@@ -168,17 +173,24 @@ func apply_damage(enemy_id: int, amount: float, source: String, ignore_armor := 
 
 
 ## Whether `def_id` may be built on `cell` now; OK or the first failing reason, checked in
-## the order of SimCommand.CommandResult. Changes nothing.
+## the order of SimCommand.CommandResult, except LT-220's LOCKED (right after UNKNOWN_TOWER)
+## and NO_HIRE (right before NOT_ENOUGH_GOLD). Changes nothing.
 func can_build(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
 	if state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	if not config.towers.has(def_id):
 		return SimCommand.CommandResult.UNKNOWN_TOWER
+	# LT-220: right after UNKNOWN_TOWER, out of enum order on purpose (a locked tower must not
+	# read "not enough gold").
+	if _rooms.locked(RoomsConfig.tower_target(def_id)):
+		return SimCommand.CommandResult.LOCKED
 	var def: TowerDef = config.towers[def_id]
 	if not state.map.is_buildable(cell):
 		return SimCommand.CommandResult.NOT_BUILDABLE
 	if state.tower_at.has(cell):
 		return SimCommand.CommandResult.OCCUPIED
+	if _crew.no_hire_for_build(def_id):  # LT-220: kind not hireable, reserve short
+		return SimCommand.CommandResult.NO_HIRE
 	if state.gold < _crew.build_price(def_id):  # LT-32: def.cost with no crew or an empty reserve
 		return SimCommand.CommandResult.NOT_ENOUGH_GOLD
 	return _ctx.day_only()  # last: keeps "first failing reason in SimCommand.CommandResult order" (LT-27 §3)
@@ -277,7 +289,11 @@ func upgrade_branches(t: SimTower) -> PackedStringArray:
 	if t.post or t.level >= TowerDef.LEVEL_COUNT:
 		return PackedStringArray()
 	if t.level == TowerDef.LEVEL_COUNT - 1:
-		return TowerDef.BRANCH_IDS
+		var open := PackedStringArray()  # LT-220: a locked branch is not offered
+		for b in TowerDef.BRANCH_IDS:
+			if not _rooms.locked(RoomsConfig.branch_target(t.def.id, b)):
+				open.append(b)
+		return open
 	return PackedStringArray([""])
 
 
@@ -310,7 +326,7 @@ func upgrade_target_of(tower_id: int, branch := "") -> TowerDef.Level:
 
 ## Whether upgrade_tower(tower_id, branch) would be applied now; OK or the first failing
 ## reason in this order: OUTCOME_REACHED, NO_SUCH_TOWER, NOT_A_TOWER (LT-32: a post has one
-## level and no branches), MAX_LEVEL, NEED_BRANCH,
+## level and no branches), MAX_LEVEL, NEED_BRANCH, LOCKED (LT-220: a locked L3 branch),
 ## BAD_BRANCH, NOT_BUILD_PHASE (at night, _day_only), NOT_ENOUGH_GOLD. Only gold is checked,
 ## not the sanity cap. Changes nothing.
 func can_upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult:
@@ -325,6 +341,11 @@ func can_upgrade(tower_id: int, branch := "") -> SimCommand.CommandResult:
 		return SimCommand.CommandResult.MAX_LEVEL
 	if t.level == TowerDef.LEVEL_COUNT - 1 and branch.is_empty():
 		return SimCommand.CommandResult.NEED_BRANCH
+	# LT-220: before BAD_BRANCH, which a locked branch would otherwise hit (upgrade_branches
+	# hides it, so upgrade_target is null).
+	if t.level == TowerDef.LEVEL_COUNT - 1 and TowerDef.BRANCH_IDS.has(branch) \
+			and _rooms.locked(RoomsConfig.branch_target(t.def.id, branch)):
+		return SimCommand.CommandResult.LOCKED
 	var target := upgrade_target(t, branch)
 	if target == null:
 		return SimCommand.CommandResult.BAD_BRANCH
@@ -648,6 +669,7 @@ func on_dawn(n: int) -> int:
 	award_wave_sanity()  # LT-10: regen.between_waves, also for the last wave
 	auto_restore_sanity()  # LT-13: exit rule auto_restore; regen above is 0 in madness
 	_crew.on_dawn()  # LT-32 Q4: posts leave, their men return to the reserve
+	_rooms.on_dawn()  # LT-220 (LT-211 §4): arrivals, after the posts' men are back
 	_economy.end_same_day_refunds()  # LT-169: towers through the night sell at the sell ratio
 	_barricades.on_dawn()  # LT-176: barricades through the night refund at the sell ratio
 	_flood.on_dawn()  # LT-179: a flood still up recedes (cut)
@@ -829,6 +851,42 @@ func crew_reserve() -> Dictionary:
 
 func post_def(kind: String) -> TowerDef:
 	return _crew.post_def(kind)
+
+
+# --- LT-220: rooms (RoomSystem forwarders) --------------------------------------------------
+
+func rooms_on() -> bool:
+	return _rooms.rooms_on()
+
+
+## Whether an `opens` target ("tower:<id>" / "branch:<tower>.<a|b>") is locked now.
+func room_locked(target: String) -> bool:
+	return _rooms.locked(target)
+
+
+func can_build_room(id: String) -> SimCommand.CommandResult:
+	return _rooms.can_build_room(id)
+
+
+func build_room(id: String) -> SimCommand.CommandResult:
+	return _rooms.build_room(id)
+
+
+## The slot room `id` takes (or would take now): floor index int or annex cell Vector2i.
+func room_slot(id: String) -> Variant:
+	return _rooms.room_slot(id)
+
+
+func rooms_built() -> Dictionary:
+	return _rooms.rooms_built()
+
+
+func can_hire_kind(kind: String) -> bool:
+	return _rooms.can_hire_kind(kind)
+
+
+func would_drive_mad_room(id: String) -> bool:
+	return _rooms.would_drive_mad_room(id)
 
 
 # --- LT-176: barricades (BarricadeSystem forwarders) --------------------------------------
@@ -1039,6 +1097,7 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 	for b in state.barricades:
 		snap.add_barricade(b, state.map.grid.centre(b.cell))
 	snap.barricade_cap = _barricades.cap()
+	snap.rooms = state.rooms.duplicate()  # LT-220
 	if state.phase == SimEnums.Phase.BUILD:
 		snap.flood_forecast = flood_preview()
 	snap.flood_cells = state.flood_cells

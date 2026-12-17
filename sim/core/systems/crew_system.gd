@@ -11,6 +11,9 @@ var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
 var _economy: EconomySystem
+## LT-220 (LT-211 §4): `func(kind: String) -> bool`, whether `kind` can be hired for gold now
+## (RoomSystem.can_hire_kind, set by the facade); always true until set (rooms off).
+var _can_hire_kind: Callable = func(_k: String) -> bool: return true
 
 
 func _init(ctx: SimContext, economy: EconomySystem) -> void:
@@ -21,6 +24,11 @@ func _init(ctx: SimContext, economy: EconomySystem) -> void:
 	if _config.crew_on():
 		for kind: String in _config.crew.crews:
 			_state.crew[kind] = 0
+
+
+## LT-220: the hiring lock (RoomSystem.can_hire_kind, a method Callable: no reference cycle).
+func set_room_hooks(can_hire_kind: Callable) -> void:
+	_can_hire_kind = can_hire_kind
 
 
 ## Men a tower of `def_id` needs: the kind's per_tower when crewed, else 0 (also when off).
@@ -41,7 +49,9 @@ func frame_price(def_id: String) -> int:
 
 ## Money a build of `def_id` costs now: the frame plus the crew the reserve does not cover,
 ## hired on the spot; def.cost when the def needs no crew (or crew is off). With an empty
-## reserve this is def.cost exactly. 0 for an unknown def.
+## reserve this is def.cost exactly. 0 for an unknown def. LT-220: when the kind cannot be
+## hired (its room is not built) nobody is hired on the spot: the price is the frame and the
+## build needs the full crew in the reserve (no_hire_for_build).
 func build_price(def_id: String) -> int:
 	var def: TowerDef = _config.towers.get(def_id)
 	if def == null:
@@ -49,8 +59,18 @@ func build_price(def_id: String) -> int:
 	var k := _kind(def_id)
 	if k == null:
 		return def.cost
+	if not _can_hire_kind.call(def_id):
+		return frame_price(def_id)
 	var missing := maxi(0, k.per_tower - _state.crew.get(def_id, 0))
 	return frame_price(def_id) + missing * k.hire
+
+
+## LT-220 (LT-211 §4): a build of `def_id` is refused NO_HIRE: it needs crew, its kind
+## cannot be hired now, and the reserve is short of the need. False with crew off.
+func no_hire_for_build(def_id: String) -> bool:
+	var k := _kind(def_id)
+	return k != null and not _can_hire_kind.call(def_id) \
+		and _state.crew.get(def_id, 0) < k.per_tower
 
 
 ## Build hook (after the tower is placed and paid): the reserve of its kind gives what it
@@ -68,14 +88,17 @@ func take_for_build(t: SimTower) -> void:
 
 
 ## Whether hire(kind) would be applied now; OK or the first failing reason in this order:
-## OUTCOME_REACHED, NO_CREW (crew off or `kind` is no crew kind), NOT_ENOUGH_GOLD,
-## NOT_BUILD_PHASE (at night, SimContext.day_only, last). Changes nothing.
+## OUTCOME_REACHED, NO_CREW (crew off or `kind` is no crew kind), NO_HIRE (LT-220: the
+## kind's room is not built), NOT_ENOUGH_GOLD, NOT_BUILD_PHASE (at night,
+## SimContext.day_only, last). Changes nothing.
 func can_hire(kind: String) -> SimCommand.CommandResult:
 	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var k := _kind(kind)
 	if k == null:
 		return SimCommand.CommandResult.NO_CREW
+	if not _can_hire_kind.call(kind):
+		return SimCommand.CommandResult.NO_HIRE
 	if _state.gold < k.hire:
 		return SimCommand.CommandResult.NOT_ENOUGH_GOLD
 	return _ctx.day_only()
@@ -163,6 +186,26 @@ func on_dawn() -> void:
 		_ctx.emit(SimEvent.Type.POST_REMOVED, t.id, {"kind": t.crew_kind, "cell": t.cell,
 			"reason": "dawn"})
 		release(t, "dawn")
+
+
+## LT-220 (LT-211 §4): a room's dawn arrival, `n` men of `kind` join the reserve
+## (CREW_CHANGED "arrive"). No-op with crew off, an unknown kind or n <= 0.
+func arrive(kind: String, n: int) -> void:
+	if n <= 0 or _kind(kind) == null:
+		return
+	_change(kind, n, "arrive")
+
+
+## LT-220: the men of `kind`: the reserve plus the crew on its towers and posts; 0 with crew
+## off. The dawn arrivals fill up to a room's beds against this.
+func men_of(kind: String) -> int:
+	if _kind(kind) == null:
+		return 0
+	var men: int = _state.crew.get(kind, 0)
+	for t in _state.towers:
+		if (t.crew_kind if t.post else t.def.id) == kind:
+			men += t.crew
+	return men
 
 
 ## The reserve, crew kind -> men (a copy; empty when crew is off).

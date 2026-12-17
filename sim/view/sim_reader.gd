@@ -145,6 +145,35 @@ func post_def(kind: String) -> TowerDef:
 	return _ask.call(&"post_def", [kind])
 
 
+# Rooms (LT-220)
+func rooms_on() -> bool:
+	return _ask.call(&"rooms_on", [])
+
+
+func room_locked(target: String) -> bool:
+	return _ask.call(&"room_locked", [target])
+
+
+func can_build_room(id: String) -> SimCommand.CommandResult:
+	return _ask.call(&"can_build_room", [id])
+
+
+func room_slot(id: String) -> Variant:
+	return _ask.call(&"room_slot", [id])
+
+
+func rooms_built() -> Dictionary:
+	return _ask.call(&"rooms_built", [])
+
+
+func can_hire_kind(kind: String) -> bool:
+	return _ask.call(&"can_hire_kind", [kind])
+
+
+func would_drive_mad_room(id: String) -> bool:
+	return _ask.call(&"would_drive_mad_room", [id])
+
+
 # Build
 func can_build(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
 	return _ask.call(&"can_build", [def_id, cell])

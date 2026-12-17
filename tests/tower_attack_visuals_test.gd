@@ -542,7 +542,9 @@ func _func_body(src: String, name: String) -> String:
 func test_a_revealed_enemy_is_drawn_grey_with_an_amber_ring_and_slash_on_revealed_only() -> void:
 	# LT-128: the body colour (grey when revealed) lives in _enemy_color, shared by both halves
 	var src := FileAccess.get_file_as_string("res://scenes/board/entity_layer.gd")
-	var body := _func_body(src, "_draw_enemy") + _func_body(src, "_enemy_color")
+	# LT-154: the marks live in _draw_enemy_marks (shared by circle and card enemies)
+	var body := _func_body(src, "_draw_enemy") + _func_body(src, "_draw_enemy_marks") \
+		+ _func_body(src, "_enemy_color")
 	assert_bool(RegEx.create_from_string("\\bis_fake\\b").search(body) == null).is_true()
 	var gated := RegEx.create_from_string("(?m)^(\\t+)if e\\.revealed:.*\\n((?:\\1\\t.*\\n)+)")
 	var blocks := ""
