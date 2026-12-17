@@ -30,7 +30,7 @@ func _file_order(r: ConfigLoadResult) -> Array[String]:
 
 func test_registry_lists_every_config_file_once_in_load_order() -> void:
 	assert_array(_registry_files()).contains_exactly([E, T, W, EC, S, M, "crew.json",
-		"barricades.json"])
+		"barricades.json", "rooms.json"])  # LT-220: rooms.json appended last
 
 
 func test_errors_follow_registry_order_across_all_six_files() -> void:

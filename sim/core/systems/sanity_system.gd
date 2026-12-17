@@ -13,6 +13,8 @@ var _ctx: SimContext
 var _state: SimState
 var _config: GameConfig
 var _economy: EconomySystem
+## LT-220: the sanity cap the built rooms hold (sum of their sanity_reserve); 0 with rooms off.
+var _room_reserve := 0.0
 
 
 func _init(ctx: SimContext, economy: EconomySystem) -> void:
@@ -153,7 +155,23 @@ func reserve_delta(_def_id: String, from: TowerDef.Level, to: TowerDef.Level) ->
 func change_reserve(t: SimTower, delta: float, reason: String) -> void:
 	if delta == 0.0:
 		return
-	var reserved := 0.0
+	_recompute_cap(t.id, reason)
+
+
+## LT-220 (LT-211 §3.1): the built rooms now hold `delta` more cap (a room's sanity_reserve,
+## applied like an occult tower's): the cap is recomputed as in change_reserve, with the
+## rooms' reserve added to the towers', and SANITY_CAP_CHANGED (id 0) carries `reason`.
+func change_room_reserve(delta: float, reason: String) -> void:
+	if delta == 0.0:
+		return
+	_room_reserve += delta
+	_recompute_cap(0, reason)
+
+
+## The cap = sanity.max - every standing tower's reserve - the rooms' reserve, floored at 0;
+## emits SANITY_CAP_CHANGED (id `id`) when it moves, then pulls sanity down to it.
+func _recompute_cap(id: int, reason: String) -> void:
+	var reserved := _room_reserve
 	for tower in _state.towers:
 		reserved += reserve_of(tower)
 	var before := _state.sanity_cap
@@ -161,10 +179,10 @@ func change_reserve(t: SimTower, delta: float, reason: String) -> void:
 	var applied := _state.sanity_cap - before
 	if applied == 0.0:
 		return
-	_ctx.emit(SimEvent.Type.SANITY_CAP_CHANGED, t.id,
+	_ctx.emit(SimEvent.Type.SANITY_CAP_CHANGED, id,
 		{"delta": applied, "cap": _state.sanity_cap, "reason": reason})
 	if _state.sanity > _state.sanity_cap:
-		add(_state.sanity_cap - _state.sanity, "reserve", t.id)
+		add(_state.sanity_cap - _state.sanity, "reserve", id)
 	elif recover_applies():
 		# LT-121 F1: the cap fell to exactly the current sanity, so add() never runs, but
 		# exit_target() = min(exit_sanity, cap) fell with it and may now be reached.

@@ -175,8 +175,11 @@ func test_breach_dps_is_leak_damage_times_the_factor() -> void:
 
 func test_barricades_json_is_the_optional_last_registry_row() -> void:
 	var rows := GameConfig.section_files()
-	assert_str(rows[rows.size() - 1][0]).is_equal(BARRICADES)
-	assert_bool(rows[rows.size() - 1][1]).is_false()  # not required
+	# LT-220: rooms.json is appended after it; barricades.json is the last row before it.
+	var i := rows.size() - 2
+	assert_str(rows[rows.size() - 1][0]).is_equal(GameConfig.ROOMS_FILE)
+	assert_str(rows[i][0]).is_equal(BARRICADES)
+	assert_bool(rows[i][1]).is_false()  # not required
 	# absent is fine (behaviour 1); present and broken names the file
 	assert_bool(_load(null).ok).is_true()
 	var bad := _load("{ not json")

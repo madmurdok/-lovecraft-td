@@ -34,4 +34,7 @@ const COMMANDS: Dictionary[String, Dictionary] = {
 		"apply": &"repair_barricade", "text": ""},
 	"remove_barricade": {"args": [TYPE_INT], "can": &"can_remove_barricade",
 		"apply": &"remove_barricade", "text": ""},
+	# LT-220: rooms (RoomSystem through a Simulation forwarder)
+	"build_room": {"args": [TYPE_STRING], "can": &"can_build_room", "apply": &"build_room",
+		"text": ""},
 }
