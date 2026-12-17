@@ -44,4 +44,15 @@ enum CommandResult {
 	NO_SUCH_BARRICADE,  ## repair / remove_barricade: unknown or gone barricade id (LT-176)
 	FULL_HP,  ## repair_barricade: the barricade is at full HP (LT-176)
 	RIFT_SITE,  ## build_barricade: a rift of the next wave opens on the cell (LT-192)
+	UNKNOWN_ROOM,  ## build_room: rooms are off, or no such room id (LT-220)
+	ALREADY_BUILT,  ## build_room: the room stands already (built-in rooms always) (LT-220)
+	ROOM_NEEDS,  ## build_room: a room it needs is not built yet (LT-220)
+	NO_FREE_SLOT,  ## build_room: every floor slot is taken, or no free band cell of its side (LT-220)
+	## build / upgrade: no built room opens the tower or the L3 branch (LT-220). Checked right
+	## after UNKNOWN_TOWER / before BAD_BRANCH, an exception to "first in enum order", so a
+	## poor player is not told "not enough gold" for a locked tower.
+	LOCKED,
+	## build: the tower's crew kind cannot be hired (its room is not built) and the reserve is
+	## short of the crew; hire: the kind's room is not built (LT-220, LT-211 §4)
+	NO_HIRE,
 }

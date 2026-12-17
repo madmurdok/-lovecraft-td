@@ -42,6 +42,12 @@ const TEXT := {
 	SimCommand.CommandResult.NO_SUCH_BARRICADE: "barricade is gone",
 	SimCommand.CommandResult.FULL_HP: "not damaged",
 	SimCommand.CommandResult.RIFT_SITE: "a rift opens here",
+	SimCommand.CommandResult.UNKNOWN_ROOM: GENERIC,
+	SimCommand.CommandResult.ALREADY_BUILT: "already built",
+	SimCommand.CommandResult.ROOM_NEEDS: "needs another room first",
+	SimCommand.CommandResult.NO_FREE_SLOT: "no free place",
+	SimCommand.CommandResult.LOCKED: "locked: build its room",
+	SimCommand.CommandResult.NO_HIRE: "no one to hire",
 }
 
 ## LT-107: per-command overrides of TEXT, {CommandTable.COMMANDS[cmd].text: {CommandResult: text}}.

@@ -21,6 +21,7 @@ const SANITY_FILE := "sanity.json"
 const MAP_FILE := "map.json"
 const CREW_FILE := "crew.json"  ## LT-32: optional; absent = crew off
 const BARRICADES_FILE := "barricades.json"  ## LT-176: optional; absent = barricades off
+const ROOMS_FILE := "rooms.json"  ## LT-220: optional; absent = rooms off
 
 var towers: Dictionary[String, TowerDef] = {}
 var enemies: Dictionary[String, EnemyDef] = {}
@@ -34,6 +35,9 @@ var crew: CrewConfig
 ## LT-176: barricades.json, or null when the file is absent. Parsed (and validated) also with
 ## `enabled: false`; read barricades_on() for whether barricades are in play.
 var barricades: BarricadeConfig
+## LT-220 (LT-211): rooms.json, or null when the file is absent. Parsed (and validated) also
+## with `enabled: false`; read rooms_on() for whether rooms are in play.
+var rooms: RoomsConfig
 
 
 ## Builds and validates a config from already-parsed file roots (LT-102: the file IO is
@@ -115,6 +119,7 @@ static func _sections() -> Array[Array]:
 		[MAP_FILE, _parse_map, true],
 		[CREW_FILE, _parse_crew, false],  # LT-32: last, so the older files keep their error order
 		[BARRICADES_FILE, _parse_barricades, false],  # LT-176: last, same reason
+		[ROOMS_FILE, _parse_rooms, false],  # LT-220: last, same reason
 	]
 
 
@@ -196,6 +201,14 @@ static func _parse_barricades(r: ConfigReader, root: Dictionary, c: GameConfig,
 	c.barricades = BarricadeConfig.parse(r, root, ctx.get("enemy_ids", []))
 
 
+static func _parse_rooms(r: ConfigReader, root: Dictionary, c: GameConfig,
+		ctx: Dictionary) -> void:
+	c.rooms = RoomsConfig.parse(r, root)
+	var tr: ConfigReader = ctx.get("towers_reader")
+	if tr != null and tr.errors.is_empty():
+		_check_rooms(r, c)
+
+
 ## LT-176: true when barricades.json is present and `enabled`; false when the file is absent
 ## or `enabled: false`.
 func barricades_on() -> bool:
@@ -206,6 +219,13 @@ func barricades_on() -> bool:
 ## posts); false when the file is absent or `enabled: false`.
 func crew_on() -> bool:
 	return crew != null and crew.enabled
+
+
+## LT-220: true when rooms.json is present and `enabled` (towers locked behind rooms,
+## hiring only with the room, dawn arrivals); false when the file is absent or
+## `enabled: false`.
+func rooms_on() -> bool:
+	return rooms != null and rooms.enabled
 
 
 ## LT-67 (debug `--sandbox`, set by scenes/game.gd): a copy of this config whose
@@ -408,6 +428,39 @@ static func _check_crew(r: ConfigReader, c: GameConfig) -> void:
 		if def.cost - crew_price < 0:
 			r.error(path, "per_tower x hire (%d) exceeds the tower's cost (%d)"
 				% [crew_price, def.cost])
+
+
+## LT-220 (LT-211 §10) cross-file check, run by _parse_rooms (the rooms row is after towers
+## and crew) only when towers.json parsed without errors, also with `enabled: false`: every
+## `opens` target names a tower / an existing L3 branch of it, every tower is opened by some
+## room (a tower no room opens could never be built), and, only when crew is on (§4c of the
+## LT-220 edit map), every `people.kind` is a crew kind. Reports into `r`.
+static func _check_rooms(r: ConfigReader, c: GameConfig) -> void:
+	var opened := {}
+	for id: String in c.rooms.rooms:
+		var room: RoomsConfig.Room = c.rooms.rooms[id]
+		var path := ConfigReader.join("rooms", id)
+		for i in room.opens.size():
+			var t := room.opens[i]
+			var tp := ConfigReader.index(ConfigReader.join(path, "opens"), i)
+			if t.begins_with(RoomsConfig.TOWER_PREFIX):
+				var tid := t.trim_prefix(RoomsConfig.TOWER_PREFIX)
+				if not c.towers.has(tid):
+					r.error(tp, "unknown tower \"%s\"" % tid)
+				else:
+					opened[tid] = true
+			elif t.begins_with(RoomsConfig.BRANCH_PREFIX):
+				var parts := t.trim_prefix(RoomsConfig.BRANCH_PREFIX).split(".")
+				var def: TowerDef = c.towers.get(parts[0]) if parts.size() == 2 else null
+				if def == null or not def.branches.has(parts[1]):
+					r.error(tp, "unknown branch \"%s\" (expected <tower>.<a|b>)"
+						% t.trim_prefix(RoomsConfig.BRANCH_PREFIX))
+		if room.people != null and c.crew_on() and not c.crew.crews.has(room.people.kind):
+			r.error(ConfigReader.join(ConfigReader.join(path, "people"), "kind"),
+				"unknown crew kind \"%s\"" % room.people.kind)
+	for tid: String in c.towers:
+		if not opened.has(tid):
+			r.error("rooms", "no room opens tower \"%s\"" % tid)
 
 
 ## Root of towers/enemies.json: {"<key>": {"<id>": {...}, ...}}. Returns the id map
