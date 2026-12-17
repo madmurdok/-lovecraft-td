@@ -1191,7 +1191,8 @@ func _draw_flyer_shadow(ci: CanvasItem, p: Vector2, alpha: float) -> void:
 	var o := view.ground(p)
 	for layer in 3:
 		var f := 1.0 - layer * 0.3
-		var half := view.cells_to_px(1.0) * FLYER_SHADOW_CELLS * 0.5 * f
+		var half := Vector2(view.cells_to_px(FLYER_SHADOW_CELLS.x),
+				view.cells_to_px(FLYER_SHADOW_CELLS.y)) * 0.5 * f
 		var pts := PackedVector2Array()
 		for i in 20:
 			var a := i * TAU / 20.0
