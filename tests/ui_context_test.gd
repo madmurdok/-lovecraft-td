@@ -192,7 +192,7 @@ func test_sim_reader_bodies_are_one_line_forwards() -> void:
 		var next := lines[i + 2] if i + 2 < lines.size() else ""
 		assert_str(next.strip_edges()).override_failure_message(m.get_string(1) + " body").is_empty()
 		checked += 1
-	assert_int(checked).is_equal(55)
+	assert_int(checked).is_equal(62)  # LT-220: + 7 rooms queries
 
 
 func test_sim_reader_answers_equal_the_simulations_on_a_running_game() -> void:
