@@ -10,8 +10,9 @@ links here. GDD §9a points to both.
 Враги будут нарисованными картинками, как башни: каждая стоит «ногами» на точке пути, а
 всё, что игра рисует поверх (полоса здоровья, кольца, мерцание, красный оттенок безумия),
 остаётся. Ниже размеры каждого врага в пикселях, как рисовать летуна и что выгружать из
-brushwork. Три вопроса в конце: насколько крупными делать врагов, как показать высоту
-полёта ночного призрака и насколько сильно безумие окрашивает нарисованных врагов.
+brushwork. По вашим ответам (2026-12-17): враги в 1,5 раза крупнее первого предложения
+(культист почти в клетку ростом), ночной призрак висит на четверть клетки выше и отбрасывает
+тень, безумие окрашивает рисунок наполовину. Что проверить в игре — в конце, для LT-156.
 
 ## 0. Short answer
 
@@ -21,7 +22,8 @@ brushwork. Три вопроса в конце: насколько крупны�
 - Key = the enemy **def id** of `data/enemies.json` (`cultist`, `hybrid`, `deep_one`,
   `night_gaunt`, `shoggoth`). A fake has its real kind's def, so it draws the same card
   (GDD: fakes must be indistinguishable).
-- Four size classes (§2); the art carries its size, `data/enemies.json` gets no field.
+- Four size classes (§2, owner Q1: 1.5x the first proposal; S figure 96 x 144 px, 0.6 x
+  0.9 cell); the art carries its size, `data/enemies.json` gets no field.
 - Foot anchor = bottom centre between the feet; a flyer's anchor is a point **40 px below
   its talons** (§3), placed at the game's flight altitude.
 - New optional `sprite.json` field `center` [x, y]: where rings, HP bar, pick and shot ends
@@ -56,34 +58,40 @@ side (canvas = box + 4). On screen = height at default zoom (31 px per cell).
 
 | Class | Kinds | Figure box w x h (cells) | Max canvas | Anchor (walker) | On screen (default zoom) |
 |---|---|---|---|---|---|
-| S, man-size | `cultist`, `deep_one` | **64 x 96** (0.4 x 0.6) | 68 x 100 | (34, 98) | 12 x 19 px |
-| M, big | `hybrid` | **80 x 112** (0.5 x 0.7) | 84 x 116 | (42, 114) | 16 x 22 px |
-| F, flyer | `night_gaunt` | **128 x 80** (0.8 x 0.5), plus 40 px gap below (§3) | 132 x 124 | (66, 122) | 25 x 16 px |
-| L, boss | `shoggoth` | **160 x 128** (1.0 x 0.8) | 164 x 132 | (82, 130) | 31 x 25 px |
+| S, man-size | `cultist`, `deep_one` | **96 x 144** (0.6 x 0.9) | 100 x 148 | (50, 146) | 19 x 28 px |
+| M, big | `hybrid` | **120 x 168** (0.75 x 1.05) | 124 x 172 | (62, 170) | 23 x 33 px |
+| F, flyer | `night_gaunt` | **192 x 120** (1.2 x 0.75), plus 40 px gap below (§3) | 196 x 164 | (98, 162) | 37 x 23 px |
+| L, boss | `shoggoth` | **240 x 192** (1.5 x 1.2) | 244 x 196 | (122, 194) | 47 x 37 px |
 
 Rules:
 - The canvas may be smaller than the max (brushwork trims); `canvas` is always the PNG's
   own size and `anchor` the foot inside it.
-- S matches the militia man (0.55 cell), so a cultist reads as a person next to a post.
-  A Deep One pack (4-6) must stay apart at 0.5 s spacing: 0.4 cell wide keeps them
-  separable on the path.
-- Height ≤ 0.8 cell keeps an enemy from hiding the tower plinth on the hex behind (the
-  same reason LT-213 §8 caps a tower's upper part at 80 px wide).
-- Today's circle is 0.5 cell across (15.5 px); S is a little narrower and taller. Q1 asks
-  whether all classes should be 1.5x larger.
+- Owner Q1 ("В 1,5 раза крупнее"): every class is 1.5x the first proposal (S was 64 x 96,
+  the militia man's height). A cultist (0.9 cell) now stands taller than the militia man
+  (0.55 cell) and today's circle (0.5 cell); the silhouette reads at default zoom.
+- Accepted risks, for LT-156 to look at in the running game: (1) figures up to 1.2 cell
+  tall (L; a flyer reaches ~1.3 cell above the ground, §3) hide the plinth and lower part
+  of the tower on the hex behind (LT-213 §8 kept buildings narrow above 0.6 cell for the
+  reverse case); (2) a Deep One pack (4-6 at 0.5 s spacing, 0.6 cell wide each) may merge
+  into one dark mass on the path; (3) the shoggoth (1.5 cell wide) spills onto the
+  neighbouring cells, including tower hexes beside the path.
 
 ## 3. Anchor and flyers
 
 - **Walker anchor**: bottom centre of the figure on its contact line (between the feet;
   a shoggoth: the middle of its base). It is placed on `body_anchor(p)`, the path point on
   its surface, exactly where today's circle centre is.
-- **Flyer anchor** (Q2 recommended option): the canvas keeps a **40 px (0.25 cell)
+- **Flyer anchor** (owner Q2: "Выше + тень (Recommended)"): the canvas keeps a **40 px (0.25 cell)
   transparent gap** under the talons, and the anchor is at the bottom of that gap, centred
   on the body. The game places it at `figure_anchor(p, true)` (flight altitude 0.3 cell or
   the top map level, about 8 px up at default zoom); the gap adds about 0.25 cell more, so
   the flyer clearly floats above walkers, rocks and barricades. The gap is in the art, so
-  no new constant in code.
-- **Ground shadow** (Q2): a soft dark ellipse 0.4 x 0.15 cell at `body_anchor(p)` on the
+  no new constant in code. The gap stays 40 px (not scaled with Q1): it is a height above
+  the ground, not a part of the figure. At the larger size the flyer's top is about
+  0.3 + 0.25 + 0.75 = 1.3 cells above the ground; checked as fine for reading "it flies"
+  (body bottom 0.55 cell up, above an S walker's waist), but it is the tallest figure on the
+  board (accepted risk 1, §2).
+- **Ground shadow** (Q2): a soft dark ellipse 0.6 x 0.2 cell (half the 1.2-cell wingspan) at `body_anchor(p)` on the
   ground canvas (`_draw_enemy_ground`), alpha 0.35 times the body alpha, so the player sees
   which cell the flyer is over. Drawn by the game; never painted into the sprite.
 - View, light: as the board camera sees it (straight on, 35° tilt, LT-242 §2), one light
@@ -92,7 +100,7 @@ Rules:
 ## 4. `sprite.json` and layers
 
 ```json
-{"px_per_cell": 160, "canvas": [68, 100], "anchor": [34, 98], "center": [34, 52],
+{"px_per_cell": 160, "canvas": [100, 148], "anchor": [50, 146], "center": [50, 76],
  "placeholder": true}
 ```
 
@@ -141,12 +149,12 @@ Under every figure, on the ground canvas: the dashed slow ring (`_draw_enemy_gro
 
 With a card, the order stays; step 1 draws the card (offset, ghost alpha) instead of a
 circle, step 2 draws the card instead of the circle, steps 3-9 centre on `center` with
-radius `max(look radius, half the card width in cells)` capped at 0.5 (S, M: 0.25 as
-today; F: 0.4; L: 0.5), bleed drops start at the anchor, the HP bar sits 2 px above the
+radius `max(look radius, half the card width in cells)` capped at 0.5 (S: 0.3; M: 0.375;
+F, L: 0.5), bleed drops start at the anchor, the HP bar sits 2 px above the
 card's top edge (width 0.6 cell as today).
 
 Card modulate: `_card_gain()` (light) × madness tint `WHITE.lerp(COLOR_ENEMY_MAD, madness ×
-w)` (w per Q3) × alpha `1 - dip`; a revealed fake: `Color(REVEALED_BODY, REVEALED_ALPHA)`
+w)` with w = 0.5 (owner Q3: "Наполовину (Recommended)") × alpha `1 - dip`; a revealed fake: `Color(REVEALED_BODY, REVEALED_ALPHA)`
 instead of the madness tint. The look colour does not tint a card (it is the circle's
 colour, not the painting's).
 
@@ -161,10 +169,10 @@ colour, not the painting's).
 
 | Class | Figure box (units) | `--canvas` |
 |---|---|---|
-| S | 128 x 192 | `256x384` |
-| M | 160 x 224 | `320x384` |
-| F | 256 x 160 + 80 gap | `384x448` |
-| L | 320 x 256 | `448x448` |
+| S | 192 x 288 | `320x448` |
+| M | 240 x 336 | `384x512` |
+| F | 384 x 240 + 80 gap | `512x512` |
+| L | 480 x 384 | `640x576` |
 
 - Feet on brushwork's anchor line (`y = H - 96`, `x = W / 2`); a flyer's talons 80 units
   above it (the gap of §3).
@@ -198,7 +206,7 @@ Change:
 | `entity_layer.gd:1026` | `_draw_walker` | same card for a town walker (same kind, same picture), madness tint, no overlays |
 | `entity_layer.gd:1046` | `_enemy_color` | keep for circles; the card modulate is derived next to it |
 | `entity_layer.gd:1056` | `_draw_enemy_ground` | flyer ground shadow (Q2) |
-| `scenes/board.gd:232` | `enemy_at_screen` | distance to `enemy_centre`, reach `max(PICK_RADIUS, card radius)` × scale |
+| `scenes/board.gd:232` | `enemy_at_screen` | distance to `enemy_centre`, reach `max(PICK_RADIUS, card radius)` × scale (PICK_RADIUS 0.5 covers every class's overlay radius; a click on the top of a 1.2-cell boss is ~0.6 cell from its centre, so LT-154 may use the card rect, `card_hit` style, instead) |
 | `scenes/board/fx_layer.gd:388` | `_body_end` | optional in LT-154: aim shot ends at `enemy_centre` (callers pass position and `flying`; the def is known while the enemy is in the snapshot, else keep `figure_anchor`) |
 
 No change: `_draw_figures` (`entity_layer.gd:463`): enemies are not cell figures, so they
@@ -213,8 +221,8 @@ same scale), `BuildingArt._load` (113) and `canvas_error` (180), `Board.flicker_
 `tests/figure_order_test.gd`, `tests/golden_replay_test.gd` (must stay unchanged:
 drawing only).
 
-Placeholder card for LT-154: `deep_one`, class S, 68 x 100, anchor (34, 98), center
-(34, 52), `"placeholder": true`, green-teal hunched silhouette with two glow eyes.
+Placeholder card for LT-154: `deep_one`, class S, 100 x 148, anchor (50, 146), center
+(50, 76), `"placeholder": true`, green-teal hunched silhouette with two glow eyes.
 
 ## Owner questions
 
@@ -256,3 +264,12 @@ Placeholder card for LT-154: `deep_one`, class S, 68 x 100, anchor (34, 98), cen
   одинаковые красные силуэты, тип врага не разобрать.
 - **Не красить, только кольцо.** Плюс: рисунок не меняется. Минус: безумие почти не видно
   на врагах; остаются только экранные эффекты.
+
+## Owner decisions (2026-12-17)
+
+- Q1 size: "В 1,5 раза крупнее" (§2, §6 and §7 use the 1.5x sizes).
+- Q2 flyer: "Выше + тень (Recommended)" (§3: 40 px gap, ground shadow 0.6 x 0.2 cell).
+- Q3 madness: "Наполовину (Recommended)" (§5: madness tint weight 0.5, plus the ring).
+- For LT-156 (style test in the running game): check the three accepted risks of §2
+  (towers behind hidden, Deep One packs merging, the shoggoth over neighbouring cells) and
+  whether the flyer shadow reads in fog.
