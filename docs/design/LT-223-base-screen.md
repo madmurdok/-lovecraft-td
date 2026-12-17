@@ -321,3 +321,19 @@ everything else bought through rooms.
 - (b) Ship `data/rooms.json` now (the LT-211 table). Benefit: players get rooms at once.
   Risk: untuned prices (start gold is still $1000, LT-211 wants $300), and the bot/lab lack
   room support (task 6), so the balance lab cannot measure it yet.
+
+## 8. Owner decisions (2026-12-17)
+
+- **Q1: "Клик открывает базу"** (option b, not the recommended one). A click on the lighthouse
+  opens the base screen directly. The beam upgrade and lamp oil move into the base screen
+  (e.g. a lighthouse strip in the cut-away: beam level + Upgrade, oil + Buy); the small
+  lighthouse panel is no longer opened by the click. Footer "Base" button and key B stay.
+  With rooms off (shipped game) the click keeps opening today's lighthouse panel, since the
+  base screen does not exist then. §1 and the UI edit map are superseded where they disagree.
+- **Q2: "Запретить (Recommended)"**. `sell_room` is refused (`ROOM_IN_USE`, "In use: <name>")
+  while a tower it unlocked or a room that needs it stands.
+- **Q3: "Два скриншота (Recommended)"**. Acceptance = two screenshots: (1) Library built, one
+  empty "+", two locked floors, Watch gallery greyed "Needs: Shooting range"; (2) after a
+  third floor room, no "+", Watch gallery greyed "No free floor: upgrade the beam".
+- **Q4: "Пока выключены (Recommended)"**. No data/rooms.json ships in this release; the base
+  screen is checked with a test config.
