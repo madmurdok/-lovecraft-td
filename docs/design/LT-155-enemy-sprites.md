@@ -153,10 +153,16 @@ radius `max(look radius, half the card width in cells)` capped at 0.5 (S: 0.3; M
 F, L: 0.5), bleed drops start at the anchor, the HP bar sits 2 px above the
 card's top edge (width 0.6 cell as today).
 
-Card modulate: `_card_gain()` (light) × madness tint `WHITE.lerp(COLOR_ENEMY_MAD, madness ×
-w)` with w = 0.5 (owner Q3: "Наполовину (Recommended)") × alpha `1 - dip`; a revealed fake: `Color(REVEALED_BODY, REVEALED_ALPHA)`
-instead of the madness tint. The look colour does not tint a card (it is the circle's
-colour, not the painting's).
+Card colour: body modulate `_card_gain()` (light) × alpha `1 - dip`; then madness (owner Q3:
+"Наполовину (Recommended)") as a true blend toward red: the card's white silhouette (its body
+alpha, cached once per card, `Card.silhouette()`) drawn over the body in `_lit(COLOR_ENEMY_MAD)`
+at alpha `madness × w × body alpha`, w = 0.5, so every art colour becomes
+`lerp(art, red, madness × w)` (LT-154/S5: a multiplicative `WHITE.lerp(red, …)` modulate turned
+the dark teal art grey, not red). A revealed fake: modulate `Color(REVEALED_BODY,
+REVEALED_ALPHA)` and no red overlay. The look colour does not tint a card (it is the circle's
+colour, not the painting's); the look `ring`, when set, is drawn on a card too (step 3). Pick
+reach round `center`: `max(PICK_RADIUS, the farthest canvas edge from center)` (LT-154/S5), so a
+large card is clickable near its edges; a kind without a card keeps PICK_RADIUS.
 
 ## 6. brushwork export settings
 

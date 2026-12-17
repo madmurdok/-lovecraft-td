@@ -9,8 +9,12 @@ extends RefCounted
 ## ships before the art. PNGs load through their import
 ## (lossless texture; an export ships only the import, never the raw file), are mipmapped once
 ## and cached per key.
+## LT-154: enemy cards use the same contract under ENEMY_DIR (key = the enemy def id), plus an
+## optional `center` (the body's centre, art px; LT-155 §4). An enemy glow layer is painted in
+## its own colour and drawn untinted.
 
 const DIR := "res://assets/buildings"
+const ENEMY_DIR := "res://assets/enemies"
 const PX_PER_CELL := 160  ## the contract's scale: art pixels per cell (one hex, flat to flat)
 const NO_MUZZLE := Vector2(-1, -1)
 const NO_GLOW := Vector2(-1, -1)  ## Card.glow_point() of a card with no (or an empty) glow layer
@@ -29,12 +33,32 @@ class Card:
 	var size := Vector2.ZERO  ## canvas, art px
 	var foot := Vector2.ZERO  ## sprite.json `anchor`, art px: stands on the plinth top centre
 	var muzzle := NO_MUZZLE  ## sprite.json `muzzle`, art px; NO_MUZZLE when not given
+	## LT-154: sprite.json `center`, art px: the body's centre (enemy overlay rings, pick, shot
+	## ends); the canvas centre when not given
+	var center := Vector2.ZERO
 	var px_per_cell := float(PX_PER_CELL)
 	var placeholder := false
 	## LT-213/S10: the body's opaque pixels (alpha >= PICK_ALPHA), built once at load: a click
 	## on the transparent canvas round the building falls through to what is behind it.
 	var mask: BitMap
 	var _glow_point := Vector2(INF, INF)  ## glow_point()'s cache; INF until first asked
+	var _silhouette: Texture2D  ## silhouette()'s cache; null until first asked
+
+	## LT-154: the body's shape in white (the body PNG's alpha, rgb 1), mipmapped like the body;
+	## drawn over an enemy card with a colour modulate it blends the art toward that colour (the
+	## madness red). Built once on first use, then cached.
+	func silhouette() -> Texture2D:
+		if _silhouette == null and texture != null:
+			var img := texture.get_image().duplicate() as Image
+			img.clear_mipmaps()
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			for y in img.get_height():
+				for x in img.get_width():
+					img.set_pixel(x, y, Color(1, 1, 1, img.get_pixel(x, y).a))
+			_silhouette = BuildingArt._texture(img)
+		return _silhouette
 
 	func has_muzzle() -> bool:
 		return muzzle != NO_MUZZLE
@@ -57,6 +81,7 @@ class Card:
 
 
 static var _shared: BuildingArt
+static var _enemies: BuildingArt
 
 var dir := DIR
 var _cards: Dictionary[String, Card] = {}  ## key -> card, or null when the key has none
@@ -73,6 +98,13 @@ static func shared() -> BuildingArt:
 	if _shared == null:
 		_shared = BuildingArt.new()
 	return _shared
+
+
+## LT-154: the one catalogue of the shipped enemy art (keyed by enemy def id, cached).
+static func enemies() -> BuildingArt:
+	if _enemies == null:
+		_enemies = BuildingArt.new(ENEMY_DIR)
+	return _enemies
 
 
 ## The card of `key`, or null when it has no art (no sprite.json) or its files are broken
@@ -145,13 +177,14 @@ func _load(key: String) -> Card:
 	c.px_per_cell = float(meta["px_per_cell"])
 	if meta.has("muzzle"):
 		c.muzzle = _vec(meta["muzzle"])
+	c.center = _vec(meta["center"]) if meta.has("center") else c.size / 2.0
 	c.placeholder = bool(meta.get("placeholder", false))
 	return c
 
 
 ## LT-213 §6 item 7: why the parsed sprite.json `meta` is not a usable card ("" when it is):
 ## it must be an object with `px_per_cell` equal to PX_PER_CELL, a `canvas` [w, h] of positive
-## whole numbers and an `anchor` [x, y]; `muzzle`, when present, must be [x, y] too.
+## whole numbers and an `anchor` [x, y]; `muzzle` and `center`, when present, must be [x, y] too.
 static func meta_error(meta: Variant) -> String:
 	if not meta is Dictionary:
 		return "not a JSON object"
@@ -172,6 +205,8 @@ static func meta_error(meta: Variant) -> String:
 		return "anchor is not [x, y]"
 	if d.has("muzzle") and not _is_point(d["muzzle"]):
 		return "muzzle is not [x, y]"
+	if d.has("center") and not _is_point(d["center"]):
+		return "center is not [x, y]"
 	return ""
 
 

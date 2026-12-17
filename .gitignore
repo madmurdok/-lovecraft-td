@@ -12,3 +12,7 @@ maps/*/map_art/*.import
 assets/buildings/*/*.import
 # LT-213/S11: Godot import sidecars of the fixture cards (regenerated on import)
 tests/fixtures/buildings/*/*.import
+# LT-154: Godot import sidecars of enemy cards (regenerated on import)
+assets/enemies/*/*.import
+# LT-154/S6: Godot import sidecars of the enemy fixture cards (regenerated on import)
+tests/fixtures/enemies/*/*.import
