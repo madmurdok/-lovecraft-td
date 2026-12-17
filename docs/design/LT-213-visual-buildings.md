@@ -257,6 +257,7 @@ the look in the game. Real art replaces files, no code change.
 ## 8. brushwork handoff (towers, barricades, posts)
 
 Same contract as the lighthouse (LT-242 §6), so one sprite-mode setup paints all of them.
+Enemies: same scale and files, plus size classes and flyers, in `LT-155-enemy-sprites.md`.
 
 | Item | Value |
 |---|---|

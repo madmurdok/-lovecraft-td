@@ -274,6 +274,12 @@ Assets needed for the MVP:
   whole: LT-149 chooses only approximate islands; once the map formats are approved,
   islands are exported from the game as tiles/sprites and refined in brushwork (tile
   mode). Painterly styles (2, 4 background) are the part SVG cannot draw.
+- Sprite contracts (what a painted sprite must be for the game to draw it): buildings
+  (towers, barricades, posts) follow `docs/design/LT-213-visual-buildings.md` §8 and the
+  lighthouse `docs/design/LT-242-lighthouse-look.md` §6; enemies follow
+  `docs/design/LT-155-enemy-sprites.md` (size classes, foot anchor, flyer gap, `center`,
+  brushwork export at 320 units per cell, `--sizes 512`). All are 160 px per cell, with a
+  `<key>.png` body, an optional `<key>-glow.png` night layer and a `sprite.json`.
 - Steam AI disclosure: Steam requires the developer to disclose AI-generated content on
   the store page (pre-generated content shipped in the game; and live-generated content,
   of which this game has none). Everything above is pre-generated: sprites are drawn by AI
