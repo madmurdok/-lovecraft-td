@@ -4,7 +4,8 @@ extends SimSpawner
 ## -> DONE after the last wave is cleared. Writes SimState.phase / wave_index /
 ## waves_total / build_ticks_left and emits BUILD_STARTED, WAVE_STARTED, WAVE_CLEARED.
 ##
-## Timing, all in ticks: the run starts in BUILD with build_ticks_left = build phase ticks.
+## Timing, all in ticks: the run starts in BUILD with build_ticks_left = build phase ticks
+## (0 and no countdown when there is no day timer, LT-221: only call_wave ends that day).
 ## Each BUILD tick decrements it; the tick it reaches 0 starts the wave, and that same tick
 ## is wave tick 0. A wave called early (Simulation.call_wave, between ticks) makes the next
 ## tick wave tick 0. Spawn event k of a group fires on wave tick
@@ -35,6 +36,12 @@ func _init(waves: WavesConfig) -> void:
 	_build_ticks = SimTime.ticks(waves.build_phase_seconds)
 
 
+## LT-221 (LT-211 §6): whether the day has a timer (waves.json build_phase_seconds > 0).
+## Without one, BUILD lasts until Simulation.call_wave and build_ticks_left stays 0.
+func has_timer() -> bool:
+	return _build_ticks > 0
+
+
 ## Starts the run in the build phase before wave 1 (tick 0).
 func attach(sim: Simulation) -> void:
 	sim.state.waves_total = _waves.waves.size()
@@ -44,6 +51,8 @@ func attach(sim: Simulation) -> void:
 func tick(sim: Simulation) -> void:
 	var s := sim.state
 	if s.phase == SimEnums.Phase.BUILD:
+		if not has_timer():
+			return  # LT-221: no day timer, the day lasts until call_wave
 		s.build_ticks_left -= 1
 		if s.build_ticks_left > 0:
 			return
