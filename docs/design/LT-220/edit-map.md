@@ -230,3 +230,14 @@ test pins the Boathouse cell.
 
 What changes in the game: only where each annex is drawn; rooms have no HP and never block a
 route, so play is the same either way.
+
+## 6. Owner decisions (2026-12-17)
+
+- Q1 "nearest the lighthouse": **"Шаги по гексам (Recommended)"** (option A). An annex takes
+  the free band cell of its side with the fewest `grid.steps` to any lighthouse cell; ties by
+  lower row, then lower column. On spit_01 the Boathouse lands on (29,6).
+- §4d (same-day room refund, `sell_room`): orchestrator decision, carried into task 4 with the
+  base screen; not in LT-220.
+- §4a: append `LOCKED` and check it right after `UNKNOWN_TOWER` (the default above).
+- §4c: skip the `people.kind` cross-check when crew is absent or disabled.
+- §4e: `data/rooms.json` stays a test fixture in LT-220.
