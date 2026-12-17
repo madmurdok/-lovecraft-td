@@ -42,6 +42,23 @@ class Card:
 	## on the transparent canvas round the building falls through to what is behind it.
 	var mask: BitMap
 	var _glow_point := Vector2(INF, INF)  ## glow_point()'s cache; INF until first asked
+	var _silhouette: Texture2D  ## silhouette()'s cache; null until first asked
+
+	## LT-154: the body's shape in white (the body PNG's alpha, rgb 1), mipmapped like the body;
+	## drawn over an enemy card with a colour modulate it blends the art toward that colour (the
+	## madness red). Built once on first use, then cached.
+	func silhouette() -> Texture2D:
+		if _silhouette == null and texture != null:
+			var img := texture.get_image().duplicate() as Image
+			img.clear_mipmaps()
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			for y in img.get_height():
+				for x in img.get_width():
+					img.set_pixel(x, y, Color(1, 1, 1, img.get_pixel(x, y).a))
+			_silhouette = BuildingArt._texture(img)
+		return _silhouette
 
 	func has_muzzle() -> bool:
 		return muzzle != NO_MUZZLE

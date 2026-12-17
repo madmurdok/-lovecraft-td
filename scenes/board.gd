@@ -244,7 +244,9 @@ func enemy_at_screen(p: Vector2) -> int:
 		# LT-154: a card enemy round its body centre (EntityLayer.enemy_centre)
 		var d := p.distance_squared_to(o + entity_layer.enemy_centre(e.def, last_pos[id]))
 		# LT-128 §5: the drawn body's size, floored for far rows
-		var reach := maxf(base_reach * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
+		# LT-154: a card bigger than the pick circle reaches its farthest edge
+		var r := maxf(base_reach, view.cells_to_px(entity_layer.enemy_reach(e.def)))
+		var reach := maxf(r * view.figure_scale(last_pos[id]), PICK_FLOOR_PX)
 		if d > reach * reach or d > best_d or (d == best_d and best != 0 and id > best):
 			continue
 		best = id

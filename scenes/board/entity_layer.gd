@@ -120,7 +120,7 @@ const NOTCH_FRONT_CELLS := 0.4  ## the notch row: this far in front of the centr
 const NOTCH_SIZE := 3.0  ## px at figure scale 1
 const NOTCH_STEP := 5.0
 const CARD_GLOW_DAY := 0.35  ## a card's glow layer alpha by day; 1.0 at full night
-const ENEMY_CARD_MAD_WEIGHT := 0.5  ## LT-155 Q3: a card's madness tint, share of COLOR_ENEMY_MAD
+const ENEMY_CARD_MAD_WEIGHT := 0.5  ## LT-155 Q3: card colours' share moved to the red at full madness
 const ENEMY_CARD_RING_MAX := 0.5  ## LT-155 §5: cap of a card's overlay ring radius, cells
 const ENEMY_CARD_BAR_GAP := 2.0  ## px between a card's top edge and its HP bar
 const ENEMY_BAR_H := 4.0  ## the enemy HP bar's height, px
@@ -1005,7 +1005,7 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 	var dip := _enemy_dip(e)
 	var c := enemy_card(e.def)
 	if c != null:
-		_draw_enemy_card(e, c, px, body, color, dip)
+		_draw_enemy_card(e, c, px, body, look["ring"], color, dip)
 		return
 	var dr := body - LookCatalog.ENEMY_RADIUS  # 0 for the built-in look
 	if dip > 0.5:  # a torn frame: a faint double a few pixels off
@@ -1028,29 +1028,33 @@ func _draw_enemy(e: EnemyRecord, p: Vector2) -> void:
 ## ENEMY_CARD_RING_MAX, bleed drops from the foot, the HP bar ENEMY_CARD_BAR_GAP above the
 ## card's top edge.
 func _draw_enemy_card(e: EnemyRecord, c: BuildingArt.Card, px: Vector2, body: float,
-		color: Color, dip: float) -> void:
+		look_ring: bool, color: Color, dip: float) -> void:
 	var mod := _enemy_card_modulate(e.revealed, color.a)
+	var mad := 0.0 if e.revealed else _card_madness()  # a revealed fake is grey, as the circle
 	var glow := _glow_color(Color.WHITE)
 	if dip > 0.5:  # the torn-frame double, as the circle's
 		var ga := _ghost_alpha(dip)
 		_draw_enemy_card_layers(c, px + Vector2(view.cells_to_px(0.15), 0),
-			Color(mod, ga), Color(glow, glow.a * ga))
-	var r := _draw_enemy_card_layers(c, px, mod, Color(glow, glow.a * color.a))
+			Color(mod, ga), Color(glow, glow.a * ga), mad * ga)
+	var r := _draw_enemy_card_layers(c, px, mod, Color(glow, glow.a * color.a), mad * color.a)
 	var centre := px + (c.center - c.foot) * card_scale(c, 1.0)
 	var ring := minf(maxf(body, c.size.x * 0.5 / c.px_per_cell), ENEMY_CARD_RING_MAX)
 	var w := view.cells_to_px(0.6)
 	var bar := Rect2(centre.x - w * 0.5, r.position.y - ENEMY_CARD_BAR_GAP - ENEMY_BAR_H,
 		w, ENEMY_BAR_H)
-	_draw_enemy_marks(e, centre, ring, false, color, dip, px, 0.05, bar)
+	_draw_enemy_marks(e, centre, ring, look_ring, color, dip, px, 0.05, bar)
 
 
-## LT-154: card `c`'s body (modulate `body`) and glow layer (modulate `glow`, untinted: an
-## enemy's glow is painted in its own colour) with its foot at `foot`, at k = 1 (inside the
-## figure transform); returns the drawn rect.
+## LT-154: card `c`'s body (modulate `body`), its white silhouette in the lit madness red at
+## alpha `mad` (alpha-over blending: the art's colours move `mad` of the way to the red), and
+## its glow layer (modulate `glow`, untinted: an enemy's glow is painted in its own colour),
+## with its foot at `foot`, at k = 1 (inside the figure transform); returns the drawn rect.
 func _draw_enemy_card_layers(c: BuildingArt.Card, foot: Vector2, body: Color,
-		glow: Color) -> Rect2:
+		glow: Color, mad := 0.0) -> Rect2:
 	var r := card_rect(c, foot, 1.0)
 	draw_texture_rect(c.texture, r, false, body)
+	if mad > 0.0:
+		draw_texture_rect(c.silhouette(), r, false, _lit(Color(COLOR_ENEMY_MAD, mad)))
 	if c.glow != null and glow.a > 0.0:
 		draw_texture_rect(c.glow, r, false, glow)
 	return r
@@ -1109,7 +1113,8 @@ func _draw_walker(w: TownWalkerRecord, p: Vector2) -> void:
 	var px := body_anchor(p)
 	var c := enemy_card(w.def)
 	if c != null:  # LT-154: its kind's card, madness tint, no marks
-		_draw_enemy_card_layers(c, px, _enemy_card_modulate(false, 1.0), _glow_color(Color.WHITE))
+		_draw_enemy_card_layers(c, px, _enemy_card_modulate(false, 1.0), _glow_color(Color.WHITE),
+			_card_madness())
 		return
 	var look := LookCatalog.enemy_row(LookCatalog.enemy_look_of(w.def))
 	var r := view.cells_to_px(float(look["radius"]))
@@ -1137,15 +1142,31 @@ func _enemy_color(e: EnemyRecord, look: Dictionary) -> Color:
 	return color
 
 
-## LT-154 (LT-155 §5): a card's modulate this draw: the figure's light gain (_card_gain) times
-## the madness tint (half way to COLOR_ENEMY_MAD at full madness, owner Q3), or the
-## revealed-fake grey, at alpha `alpha` (the body alpha of _enemy_color). The look colour does
-## not tint a card.
+## LT-154 (LT-155 §5): a card's body modulate this draw: the figure's light gain (_card_gain),
+## times the revealed-fake grey for a revealed fake, at alpha `alpha` (the body alpha of
+## _enemy_color). The look colour does not tint a card; madness is a red overlay
+## (_card_madness), not a multiply, so dark art really moves toward red.
 func _enemy_card_modulate(revealed: bool, alpha: float) -> Color:
-	var tint := REVEALED_BODY if revealed \
-		else Color.WHITE.lerp(COLOR_ENEMY_MAD, _madness * ENEMY_CARD_MAD_WEIGHT)
+	var tint := REVEALED_BODY if revealed else Color.WHITE
 	var g := _card_gain()
 	return Color(tint.r * g.r, tint.g * g.g, tint.b * g.b, alpha)
+
+
+## LT-154 (owner Q3 "Наполовину"): the share by which a card's colours move toward
+## COLOR_ENEMY_MAD this draw: ENEMY_CARD_MAD_WEIGHT at full madness, 0 while lucid.
+func _card_madness() -> float:
+	return _madness * ENEMY_CARD_MAD_WEIGHT
+
+
+## LT-154: how far a click may be from enemy kind `def`'s body centre (enemy_centre), in
+## cells at figure scale 1: the farthest canvas edge of its card from the card's `center`, or
+## 0 for a kind without a card (Board.enemy_at_screen floors it at PICK_RADIUS).
+func enemy_reach(def: EnemyDef) -> float:
+	var c := enemy_card(def)
+	if c == null:
+		return 0.0
+	var far := maxf(maxf(c.center.x, c.size.x - c.center.x), maxf(c.center.y, c.size.y - c.center.y))
+	return far / c.px_per_cell
 
 
 ## LT-128 (LT-126 L1): the ground part of enemy `e` at `p` (cells), on `ci`: the dashed slow
