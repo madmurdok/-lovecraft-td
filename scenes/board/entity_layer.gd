@@ -1138,8 +1138,8 @@ func _enemy_color(e: EnemyRecord, look: Dictionary) -> Color:
 
 
 ## LT-154 (LT-155 §5): a card's modulate this draw: the figure's light gain (_card_gain) times
-## the madness tint (half way to COLOR_ENEMY_MAD at full madness, owner Q3), or REVEALED_BODY
-## for a revealed fake, at alpha `alpha` (the body alpha of _enemy_color). The look colour does
+## the madness tint (half way to COLOR_ENEMY_MAD at full madness, owner Q3), or the
+## revealed-fake grey, at alpha `alpha` (the body alpha of _enemy_color). The look colour does
 ## not tint a card.
 func _enemy_card_modulate(revealed: bool, alpha: float) -> Color:
 	var tint := REVEALED_BODY if revealed \
