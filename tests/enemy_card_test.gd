@@ -368,18 +368,20 @@ func test_the_card_marks_centre_on_the_body_centre_with_the_ring_radius_rule() -
 
 
 func test_the_card_hp_bar_is_centred_on_the_body_and_sits_just_above_the_card() -> void:
-	var cult := _enemy("cultist", 2.0)
+	var ids := {"cultist": _enemy("cultist", 2.0), "shoggoth": _enemy("shoggoth", 5.0)}
 	var b := await _spy_board()
 	var el := b.spy
-	var c := _art.card("cultist")
-	var m := el.mark_of(cult)
-	var foot := el.figure_anchor(b.last_pos[cult], false)
-	var top := el.card_rect(c, foot, 1.0).position.y
-	var bar: Rect2 = m["bar"]
-	assert_float(bar.size.x).is_equal_approx(_game.board.view.cells_to_px(0.6), 0.001)
-	assert_float(bar.size.y).is_equal(4.0)
-	assert_float(bar.get_center().x).is_equal_approx((m["centre"] as Vector2).x, 0.001)
-	assert_float(bar.end.y).is_equal_approx(top - 2.0, 0.001)
+	for key: String in ids:  # the tall shoggoth card puts its top far from the body centre
+		var id: int = ids[key]
+		var c := _art.card(key)
+		var m := el.mark_of(id)
+		var foot := el.figure_anchor(b.last_pos[id], false)
+		var top := el.card_rect(c, foot, 1.0).position.y
+		var bar: Rect2 = m["bar"]
+		assert_float(bar.size.x).is_equal_approx(_game.board.view.cells_to_px(0.6), 0.001)
+		assert_float(bar.size.y).is_equal(4.0)
+		assert_float(bar.get_center().x).is_equal_approx((m["centre"] as Vector2).x, 0.001)
+		assert_float(bar.end.y).override_failure_message(key).is_equal_approx(top - 2.0, 0.001)
 
 
 func test_an_uncarded_enemy_keeps_the_circle_marks_and_the_bar_at_04_above_its_centre() -> void:
