@@ -28,7 +28,8 @@ const SNAP_PROPS: Array[String] = ["enemies", "towers", "allies", "tick", "outco
 	"flood_forecast", "flood_cells", "flood_bands", "flood_phase", "flood_progress",  # LT-179
 	"flood_level",  # LT-233
 	"rifts", "rift_phase", "rift_progress",  # LT-192
-	"town_walkers"]  # LT-244
+	"town_walkers",  # LT-244
+	"rooms"]  # LT-220
 const SCALARS: Array[String] = ["tick", "outcome", "phase", "wave_index", "waves_total",
 	"build_ticks_left", "gold", "sanity", "sanity_cap", "sanity_state", "lighthouse_hp",
 	"lighthouse_level", "night_luck", "oil", "flare_ticks_left", "flare_cooldown_ticks", "map"]

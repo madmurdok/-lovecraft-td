@@ -328,12 +328,31 @@ func _barricades_on(sim: Simulation) -> void:
 	assert_bool(sim.config.barricades_on()).is_true()
 
 
+## LT-220: rooms on for a test sim (the wsim config has no rooms.json): a built-in "hall"
+## that opens every tower and brings riflemen (so hire still applies), already in
+## state.rooms, and a floor room "study" (cost 10) that build_room can apply.
+func _rooms_on(sim: Simulation) -> void:
+	var opens: Array = []
+	for id: String in sim.config.towers:
+		opens.append(RoomsConfig.tower_target(id))
+	var root := {"rooms": {
+		"hall": {"name": "Hall", "slot": "built_in", "cost": 0, "opens": opens,
+			"people": {"kind": RIFLE, "arrive": 1, "beds": 4}},
+		"study": {"name": "Study", "slot": "floor", "cost": 10}}}
+	var r := ConfigReader.new("rooms.json")
+	sim.config.rooms = RoomsConfig.parse(r, root)
+	assert_array(r.errors).is_empty()
+	assert_bool(sim.config.rooms_on()).is_true()
+	sim.state.rooms["hall"] = 0  # what RoomSystem's constructor writes for a built-in room
+
+
 func _twin() -> Array:
 	var pair: Array = []
 	for i in 2:
 		var sim := wsim([[group("deep_one", 1)]], 5)
 		_crew_on(sim)
 		_barricades_on(sim)
+		_rooms_on(sim)
 		sim.state.gold = 100000
 		sim.state.relics["star_stone"] = 2
 		sim.config.sanity.madness.exit_rule = "buyout"
@@ -492,7 +511,8 @@ func test_unknown_command_is_a_distinct_result() -> void:
 	assert_int(R2.NOT_NIGHT).is_equal(R2.BAD_ARGS + 1)
 	assert_int(R2.NO_BARRICADES).is_equal(R2.NOT_A_TOWER + 1)  # LT-176 appended six
 	assert_int(R2.RIFT_SITE).is_equal(R2.FULL_HP + 1)  # LT-192 appended one
-	assert_int(R2.RIFT_SITE).is_equal(R2.size() - 1)
+	assert_int(R2.UNKNOWN_ROOM).is_equal(R2.RIFT_SITE + 1)  # LT-220 appended six
+	assert_int(R2.NO_HIRE).is_equal(R2.size() - 1)
 	assert_int(R2.NO_CREW).is_equal(R2.OIL_FULL + 1)
 	assert_int(R2.OK).is_equal(0)
 
@@ -526,6 +546,7 @@ const BAD_ENTRIES := {
 		[0, "repair_barricade", 1, 2]],
 	"remove_barricade": [[0, "remove_barricade"], [0, "remove_barricade", 1.0],
 		[0, "remove_barricade", null]],
+	"build_room": [[0, "build_room"], [0, "build_room", 1], [0, "build_room", "study", 1]],
 }
 
 
@@ -542,6 +563,7 @@ func _ready_sim() -> Array:
 	_crew_on(sim)  # after the build: the tower is uncrewed; two riflemen wait in the reserve
 	sim.state.crew["rifleman"] = 2
 	_barricades_on(sim)
+	_rooms_on(sim)
 	assert_int(sim.build_barricade(BARRICADE)).is_equal(R2.OK)
 	var bid: int = sim.state.barricade_at[BARRICADE]
 	sim.state.barricades[0].hp = sim.state.barricades[0].max_hp / 2.0
@@ -692,7 +714,7 @@ func test_commands_keys_are_the_names_log_command_writes() -> void:
 	var want: Array = CommandTable.COMMANDS.keys()
 	want.sort()
 	assert_array(want).is_equal(got)
-	assert_int(want.size()).is_equal(17)  # LT-176: + three barricade commands
+	assert_int(want.size()).is_equal(18)  # LT-176: + three barricade commands; LT-220: build_room
 
 
 ## Each entry: exactly the four fields; args a list of Variant types; text a String; can and
@@ -740,7 +762,8 @@ func _calls(tid: int, bid := -1) -> Array:
 		["deploy", [RIFLE, Vector2i(9, 1)]], ["deploy", [RIFLE, Vector2i(5, 1)]],
 		["build_barricade", [Vector2i(3, 0)]], ["build_barricade", [BARRICADE]],
 		["repair_barricade", [bid]], ["repair_barricade", [9999]],
-		["remove_barricade", [bid]], ["remove_barricade", [9999]]]
+		["remove_barricade", [bid]], ["remove_barricade", [9999]],
+		["build_room", ["study"]], ["build_room", ["no_such_room"]]]
 
 
 ## A fresh _ready_sim in condition `st`: day, night (wave called), over (run lost), poor (no
@@ -831,7 +854,7 @@ func _issued_same_as_direct(pair: Array, name: String, args: Array, direct: Call
 		.is_equal(pair[1].state.command_log)
 
 
-## All 17 commands, OK and refused, through issue == the named method.
+## All 18 commands, OK and refused, through issue == the named method.
 func test_issue_equals_the_direct_call_for_every_command() -> void:
 	var p := _twin()
 	for s: Simulation in p:
@@ -889,6 +912,11 @@ func test_issue_equals_the_direct_call_for_every_command() -> void:
 		return s.remove_barricade(bid))
 	_issued_same_as_direct(p, "remove_barricade", [bid], func(s: Simulation) -> int:
 		return s.remove_barricade(bid))  # gone on both
+	# LT-220: build a room (OK, then ALREADY_BUILT).
+	_issued_same_as_direct(p, "build_room", ["study"], func(s: Simulation) -> int:
+		return s.build_room("study"))
+	_issued_same_as_direct(p, "build_room", ["study"], func(s: Simulation) -> int:
+		return s.build_room("study"))  # built on both
 	_issued_same_as_direct(p, "call_wave", [], func(s: Simulation) -> int: return s.call_wave())
 	_issued_same_as_direct(p, "hire", [RIFLE], func(s: Simulation) -> int: return s.hire(RIFLE))
 	_issued_same_as_direct(p, "deploy", [RIFLE, Vector2i(9, 1)], func(s: Simulation) -> int:

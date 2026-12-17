@@ -27,7 +27,7 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		## night-gaunt lifts it; to == from when no free cell was found (it stays, disabled)
 		TOWER_LIFTED,
 		## LT-32 §2.3, id 0: {kind, reserve, delta, reason: "hire" | "build" | "sell" |
-		## "deploy" | "dawn"} when a crew kind's reserve changes
+		## "deploy" | "dawn" | "arrive" (LT-220: a room's dawn arrivals)} when a crew kind's reserve changes
 		CREW_CHANGED,
 		## LT-32, id = the post: {kind, cell, crew} when deployed; {kind, cell, reason: "dawn"}
 		## when removed (posts never emit TOWER_BUILT / TOWER_SOLD)
@@ -58,7 +58,10 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		## {route: String, counts, lit: false}, the creatures entering on the wave's default route
 		RIFT_OPENED,
 		## LT-192, id 0: {wave, cut: bool} when the rifts close; cut = the dawn came first
-		RIFT_CLOSED}
+		RIFT_CLOSED,
+		## LT-220, id 0: {room, floor: int, cost} for a floor room, {room, cell: Vector2i, cost}
+		## for an annex, when build_room places a room
+		ROOM_BUILT}
 
 var type: Type
 var tick: int
