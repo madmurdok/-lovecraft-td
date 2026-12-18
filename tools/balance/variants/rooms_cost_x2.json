@@ -1,0 +1,52 @@
+{
+ "description": "LT-216 rooms on, every bought room costs x2",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "rooms.json": {
+   "rooms": {
+    "boathouse": {
+     "cost": 120
+    },
+    "shooting_range": {
+     "cost": 160
+    },
+    "lamp_shed": {
+     "cost": 120
+    },
+    "sigil_room": {
+     "cost": 160
+    },
+    "shrine": {
+     "cost": 240
+    },
+    "powder_store": {
+     "cost": 200
+    },
+    "watch_gallery": {
+     "cost": 200
+    },
+    "library": {
+     "cost": 200
+    },
+    "ritual_chamber": {
+     "cost": 300
+    },
+    "gun_yard": {
+     "cost": 300
+    },
+    "tillinghast_lab": {
+     "cost": 300
+    },
+    "observatory": {
+     "cost": 360
+    }
+   }
+  }
+ }
+}

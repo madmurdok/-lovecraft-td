@@ -1,0 +1,12 @@
+{
+ "description": "LT-216 rooms on, start $300 (LT-211 \u00a78 arm 2)",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  }
+ }
+}
