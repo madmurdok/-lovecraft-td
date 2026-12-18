@@ -50,7 +50,11 @@ OPTIONAL_KEYS = {
 ## The same for a variant's "bot" patch of tools/bot/strategies.json (LT-112): the optional row
 ## fields of the LT-101 schema, and any tower id in a row's `branches` ("*" as a key: any key,
 ## with a value of that type). The bot's loader still validates the patched file.
+## LT-216: data files a variant's "files" may add although data/ lacks them (rooms are off in
+## the shipped game; the lab keeps its own copy under tools/balance/maps/).
+OPTIONAL_DATA_FILES = {"rooms.json"}
 BOT_OPTIONAL_KEYS = {
+    ("tunables",): {"shrine_night": 0},
     ("strategies", "*"): {"about": "", "prefix": [], "branches": {}, "cap_floor": 0.0,
                           "on_blocked": "skip", "fallback": "", "fallback_max": 0,
                           "buy_sanity": False},
@@ -202,7 +206,8 @@ def _check_files(path, files):
         raise PatchError(f"{path}: 'files' must map a data file name to a path under "
                          f"tools/balance/maps/")
     for k, f in files.items():
-        if not os.path.isfile(os.path.join(DATA, k)) or os.path.basename(k) != k:
+        if os.path.basename(k) != k or not (
+                os.path.isfile(os.path.join(DATA, k)) or k in OPTIONAL_DATA_FILES):
             raise PatchError(f"{path}: files: no data file data/{k}")
         if os.path.isabs(f) or ".." in f.replace("\\", "/").split("/"):
             raise PatchError(f"{path}: files.{k}: {f} must be a path inside tools/balance/maps/")
@@ -231,7 +236,7 @@ def materialize(variant, dest):
     for f, src in sorted(variant.get("files", {}).items()):
         shutil.copyfile(_files_src(src)[1], os.path.join(dest, f))
     for f, p in variant["patch"].items():
-        if not os.path.isfile(os.path.join(DATA, f)):
+        if not os.path.isfile(os.path.join(dest, f)):
             raise PatchError(f"variant {variant['name']}: no data file data/{f}")
         doc = json.loads(_read(os.path.join(dest, f)))
         try:
@@ -417,6 +422,65 @@ def hp_table(variants, strategies, results):
     for v in variants:
         row = [hp_cell(results[(v["name"], s)]["runs"]) for s in strategies]
         lines.append(f"| {v['name']} | " + " | ".join(row) + " |")
+    return lines
+
+
+def _median(xs):
+    xs = sorted(xs)
+    mid = len(xs) // 2
+    return xs[mid] if len(xs) % 2 else (xs[mid - 1] + xs[mid]) / 2
+
+
+def _mean_key(runs, key):
+    """Mean of a numeric run key over the runs that carry it; '-' when none do."""
+    vals = [r[key] for r in runs if isinstance(r.get(key), (int, float))]
+    return f"{sum(vals) / len(vals):.1f}" if vals else "-"
+
+
+def rooms_table(variants, strategies, results):
+    """LT-216 §3: what the bot built with rooms on. Only runs carrying `rooms` count (rooms-off
+    runs have no such key); empty when none does. One row per variant x room built in any of its
+    runs (`k/N dM`: runs that built it of N, median day M; sorted by median day, then id), then
+    per variant the means of room gold, rooms built, locked waits, gold left, wave reached and
+    one row per `unlocks_used` key."""
+    def runs_of(v):
+        return [r for s in strategies for r in results[(v["name"], s)]["runs"]
+                if isinstance(r.get("rooms"), dict)]
+
+    if not any(runs_of(v) for v in variants):
+        return []
+    lines = [
+        "",
+        "Rooms (LT-216): `k/N dM` = runs that built the room of the N runs with rooms on, median "
+        "day M; other rows are means per run ('-' = no data).",
+        "",
+        "| variant | row | value |",
+        "|---|---|---|",
+    ]
+    for v in variants:
+        rs = runs_of(v)
+        if not rs:
+            continue
+        days = {}
+        for r in rs:
+            for room, day in r["rooms"].items():
+                days.setdefault(room, []).append(day)
+        order = sorted(days, key=lambda k: (_median(days[k]), k))
+        for room in order:
+            med = _median(days[room])
+            lines.append(f"| {v['name']} | {room} | {len(days[room])}/{len(rs)} d{med:g} |")
+        built = sum(len(r["rooms"]) for r in rs) / len(rs)
+        lines.append(f"| {v['name']} | rooms built | {built:.1f} |")
+        lines.append(f"| {v['name']} | room gold | {_mean_key(rs, 'room_gold')} |")
+        lines.append(f"| {v['name']} | locked waits | {_mean_key(rs, 'locked_waits')} |")
+        lines.append(f"| {v['name']} | gold left | {_mean_key(rs, 'gold')} |")
+        lines.append(f"| {v['name']} | wave reached | {wave_reached_cell(rs)} |")
+        keys = sorted({k for r in rs if isinstance(r.get("unlocks_used"), dict)
+                       for k in r["unlocks_used"]})
+        for k in keys:
+            tot = sum(r["unlocks_used"].get(k, 0) for r in rs
+                      if isinstance(r.get("unlocks_used"), dict))
+            lines.append(f"| {v['name']} | {k} | {tot / len(rs):.1f} |")
     return lines
 
 
@@ -610,6 +674,7 @@ def report(variants, strategies, results, seeds, target, meta):
                      + f" | {met}/{len(strategies)} | {spr} | {ur} |")
     lines += waves_table(variants, strategies, results)
     lines += hp_table(variants, strategies, results)
+    lines += rooms_table(variants, strategies, results)
     lines += front_table(variants, strategies, results)
     lines += madness_table(variants, strategies, results)
     lines += events_table(variants, strategies, results)

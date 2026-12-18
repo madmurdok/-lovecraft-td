@@ -27,9 +27,11 @@ const TUNABLE_KEYS := ["build_first", "flare_min_live"]
 ## LT-247 §2.3: `barricade_flood` (dams the bot keeps at once on a sea-level flood eve; 0, the
 ## default, is the rule off) and `barricade_flood_min` (cells a dam must keep dry, its own
 ## included, to be built).
+## LT-216 §1: `shrine_night` (the day from which the bot saves for the Shrine, the room that
+## sets the night luck, ahead of other purchases; 0 = never). Read only with rooms on.
 const OPTIONAL_TUNABLES := {"crew_reserve": 0, "post_min_live": 4, "ticks_per_wave": 10800,
 	"barricade_max": 0, "barricade_min_cover": 2, "front_lookahead": 3, "barricade_flood": 0,
-	"barricade_flood_min": 2}
+	"barricade_flood_min": 2, "shrine_night": 3}
 ## LT-139: optional tower-id tunables -> their default. `post_tower`: the tower whose best free
 ## cell a night post takes (a post fights as a rifleman); was a literal in bot_strategies.gd.
 const OPTIONAL_TOWER_TUNABLES := {"post_tower": "rifleman"}
@@ -65,6 +67,9 @@ var front_lookahead := 3
 var barricade_flood := 0
 ## LT-247 §2.1: cells a dam must keep dry (its own included) to be built.
 var barricade_flood_min := 2
+## LT-216 §1: with rooms on, the day (wave_index + 1) from which the bot saves for the Shrine
+## ahead of upgrades and builds; 0: never.
+var shrine_night := 3
 
 
 ## Parses and validates `text` (validation 1-5 of the design); `errors` lists every problem.
