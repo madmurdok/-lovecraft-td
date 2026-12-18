@@ -1,0 +1,15 @@
+{
+ "description": "LT-225 base: rooms on, start $300, no day timer (luck 1.0 until the Shrine, LT-211 §6)",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "waves.json": {
+   "build_phase_seconds": 0
+  }
+ }
+}

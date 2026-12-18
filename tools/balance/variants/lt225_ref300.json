@@ -1,0 +1,8 @@
+{
+ "description": "LT-225 rooms off, start $300, day timer 40 (bot calls at once: luck 1.8): same gold as the rooms arms, no rooms",
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  }
+ }
+}
