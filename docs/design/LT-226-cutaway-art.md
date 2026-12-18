@@ -195,3 +195,14 @@ Each floor is clickable and shows the room's name.
 
 Design decisions taken here (not owner questions): annex side from its real cell and nearest-first
 order (§4), daylight look (§2), text never painted (§5).
+
+## 8. Owner decisions (2026-12-18)
+
+- Q1: "Ждать картины brushwork" (option b). The cut-away is painted in brushwork first; no
+  procedural look is coded. The edit map in §6 drops the procedural drawing in `CutawayView`
+  (the loader stays); the code slice runs after the kit of §3 lands.
+- Q2: "Своя у каждой (Recommended)": one `room.png` per floor room and one card per annex (§3 rows 4-5).
+- Q3: "Тёмная полоса внизу (Recommended)": the name caption band at the foot of each row; the
+  bottom 36 px of every `room.png` stays low-detail.
+- Batch: "Вынести из батча, задача в brushwork (Recommended)". LT-226 leaves release 0.33.0 and
+  waits for a brushwork task that paints the §3 kit.
