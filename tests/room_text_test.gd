@@ -5,13 +5,15 @@ extends ConfigTestBase
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
+## LT-222: the shipped crew.json plus the Initiates row the fixture's Ritual chamber needs.
+const CREW_FIXTURE := "res://tests/fixtures/crew_rooms.json"
 
 var _config: GameConfig
 
 
 func before_test() -> void:
 	var dir := make_dir()
-	write_file(dir, "crew.json", FileAccess.get_file_as_string("res://data/crew.json"))
+	write_file(dir, "crew.json", FileAccess.get_file_as_string(CREW_FIXTURE))
 	write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 	var r := ConfigLoader.load_dir(dir)
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()

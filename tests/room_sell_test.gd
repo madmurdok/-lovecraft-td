@@ -7,12 +7,15 @@ extends ConfigTestBase
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
+## LT-222: the shipped crew.json plus the Initiates row the fixture's Ritual chamber needs.
+const CREW_FIXTURE := "res://tests/fixtures/crew_rooms.json"
 const SEED := 7
 
 
 func _cfg(fn := Callable(), with_rooms := true) -> GameConfig:
 	var dir := make_dir()
-	write_file(dir, "crew.json", FileAccess.get_file_as_string("res://data/crew.json"))
+	write_file(dir, "crew.json", FileAccess.get_file_as_string(
+		CREW_FIXTURE if with_rooms else "res://data/crew.json"))
 	if with_rooms:
 		write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 		if fn.is_valid():
@@ -73,7 +76,7 @@ func test_same_day_sale_refunds_full_cost_frees_the_cell_and_relocks_the_tower()
 
 func test_sale_refund_follows_the_same_day_ratio() -> void:
 	var dir := make_dir()
-	write_file(dir, "crew.json", FileAccess.get_file_as_string("res://data/crew.json"))
+	write_file(dir, "crew.json", FileAccess.get_file_as_string(CREW_FIXTURE))
 	write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 	edit(dir, "economy.json", func(root: Dictionary) -> void:
 		root["same_day_refund_ratio"] = 0.5)
@@ -336,7 +339,7 @@ func test_floor_slots_formula() -> void:
 
 func _rooms_result(fn: Callable) -> ConfigLoadResult:
 	var dir := make_dir()
-	write_file(dir, "crew.json", FileAccess.get_file_as_string("res://data/crew.json"))
+	write_file(dir, "crew.json", FileAccess.get_file_as_string(CREW_FIXTURE))
 	write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 	edit(dir, "rooms.json", fn)
 	return ConfigLoader.load_dir(dir)
