@@ -205,11 +205,17 @@ func _rebuild(mask: int) -> void:
 		_refresh_priority(t)
 	if mask & G_UPGRADE:
 		refresh_count += 1
-		upgrade_title.visible = not branches.is_empty()
-		max_label.visible = branches.is_empty() and not t.post
+		# LT-223 §3.2: max only at L3; an L2 tower whose branches are locked shows them
+		# disabled with the room they need
+		var locked := _locked_branches(t, branches)
+		upgrade_title.visible = not branches.is_empty() or not locked.is_empty()
+		max_label.visible = t.level >= TowerDef.LEVEL_COUNT and not t.post
 		for branch: String in upgrade_buttons:
 			var b := upgrade_buttons[branch]
 			var info := upgrade_infos[branch]
+			if locked.has(branch):
+				_refresh_locked(b, info, t, branch)
+				continue
 			var target: TowerDef.Level = ctx.reader.upgrade_target_of(t.id, branch) \
 				if branches.has(branch) else null
 			b.visible = target != null
@@ -250,6 +256,33 @@ func _refresh_upgrade(b: Button, info: Label, t: TowerRecord, s: TowerDef.Level,
 	elif ctx.reader.would_drive_mad_upgrade(t.id, branch):
 		text += MADNESS_WARNING
 	b.text = text
+	info.text = target.role
+	info.visible = not target.role.is_empty()
+
+
+## LT-223 §3.2: the L3 branches of L2 tower `t` the sim hides because a room locks them
+## (not in `branches`, reader.room_locked on its branch target).
+func _locked_branches(t: TowerRecord, branches: PackedStringArray) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if t.post or t.level != TowerDef.LEVEL_COUNT - 1:
+		return out
+	for branch: String in t.def.branches:
+		if not branches.has(branch) \
+				and ctx.reader.room_locked(RoomsConfig.branch_target(t.def.id, branch)):
+			out.append(branch)
+	return out
+
+
+## LT-223 §3.2: a locked branch's disabled button, "Marksman — $X (Needs: Watch gallery)".
+func _refresh_locked(b: Button, info: Label, t: TowerRecord, branch: String) -> void:
+	var target: TowerDef.Level = t.def.branches[branch]
+	var needs := RoomText.needs_for_target(ctx.config,
+		RoomsConfig.branch_target(t.def.id, branch))
+	b.visible = true
+	b.disabled = true
+	b.text = target.name + TowerText.DASH + TowerText.cost_text(target.upgrade_cost) \
+		+ " (%s)" % (needs if needs != "" else CommandText.reason(
+			SimCommand.CommandResult.LOCKED))
 	info.text = target.role
 	info.visible = not target.role.is_empty()
 

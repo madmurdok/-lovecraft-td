@@ -800,10 +800,9 @@ const G6_DRAIN_HOMES := ["res://scenes/game.gd", "res://sim/view/sim_driver.gd"]
 ## LT-177: the BARRICADE_* events (pinned by LT-176) are consumed by the BarricadePanel.
 ## LT-180: the FLOOD_* events (pinned by LT-179) are consumed by the board's FloodLayer.
 ## LT-194: the RIFT_* events (pinned by LT-192) are consumed by the board's RiftLayer.
-## LT-220: ROOM_BUILT until the base screen (LT-211 §11 task 4) consumes it; LT-223: ROOM_SOLD
-## likewise (the base screen lands in a later slice).
-const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE", "ROOM_BUILT",
-	"ROOM_SOLD"]
+## LT-223: ROOM_BUILT and ROOM_SOLD (pinned by LT-220 / LT-223 S6) are consumed by the
+## BaseScreen.
+const UNCONSUMED_OK: PackedStringArray = ["SPAWNED", "ALLY_SUMMONED", "ALLY_GONE"]
 const PROCESS_OK: PackedStringArray = ["res://ui/sanity_bar.gd"]
 const G6_PROCESS := "\\bfunc\\s+_(physics_)?process\\s*\\("
 const G6_REFRESH := "\\b(hud|picker|tower_panel|lighthouse_panel)\\.refresh\\(\\)"

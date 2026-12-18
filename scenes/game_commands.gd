@@ -121,3 +121,13 @@ func repair_barricade(id: int) -> SimCommand.CommandResult:
 ## LT-177: remove barricade `id` for its refund (by day).
 func remove_barricade(id: int) -> SimCommand.CommandResult:
 	return issue("remove_barricade", [id])
+
+
+## LT-223: build room `id` on its slot (by day).
+func build_room(id: String) -> SimCommand.CommandResult:
+	return issue("build_room", [id])
+
+
+## LT-223: sell room `id`, built today, for its refund (by day).
+func sell_room(id: String) -> SimCommand.CommandResult:
+	return issue("sell_room", [id])
