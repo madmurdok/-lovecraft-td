@@ -25,6 +25,9 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 }
 
 var ctx: UiContext  ## LT-136: set by SidePanel before the panel enters the tree
+## LT-223 (owner Q1): the base screen's copy (its lighthouse strip): no Cancel button; the
+## base screen shows it and calls refresh() instead of open().
+var embedded := false
 var title_label: Label
 var stats_label: Label
 var upgrade_button: Button
@@ -46,7 +49,8 @@ func _ready() -> void:
 	add_child(oil_label)
 	oil_button = SidePanel.make_button("BuyOilButton", ctx.buy_flare_oil)
 	add_child(oil_button)
-	add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
+	if not embedded:
+		add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
 
 
 func open() -> void:

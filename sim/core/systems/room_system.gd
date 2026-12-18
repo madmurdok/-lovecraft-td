@@ -76,8 +76,7 @@ func room_def(id: String) -> RoomsConfig.Room:
 func floor_slots() -> int:
 	if not rooms_on():
 		return 0
-	return _config.rooms.floors_base \
-		+ _config.rooms.floors_per_beam_level * _state.lighthouse_level
+	return _config.rooms.floor_slots_at(_state.lighthouse_level)
 
 
 ## Floor rooms built (built-in rooms not counted).
@@ -132,7 +131,8 @@ func annex_cell(side: String) -> Vector2i:
 	return best
 
 
-## The slot room `id` would take now: the next floor index (int) for a floor room, the annex
+## The slot room `id` would take now: the lowest free floor index >= 1 (int; LT-223: unique
+## after a same-day sell_room) for a floor room, the annex
 ## cell (Vector2i, (-1, -1) when none is free) for an annex; its slot when already built;
 ## null with rooms off or an unknown id.
 func room_slot(id: String) -> Variant:
@@ -144,7 +144,14 @@ func room_slot(id: String) -> Variant:
 	if room.slot == RoomsConfig.SLOT_ANNEX:
 		return annex_cell(room.side)
 	if room.slot == RoomsConfig.SLOT_FLOOR:
-		return floors_used() + 1
+		var taken := {}
+		for r: String in _state.rooms:
+			if _config.rooms.rooms[r].slot == RoomsConfig.SLOT_FLOOR:
+				taken[_state.rooms[r]] = true
+		var i := 1
+		while taken.has(i):
+			i += 1
+		return i
 	return 0
 
 
@@ -202,6 +209,7 @@ func build_room(id: String) -> SimCommand.CommandResult:
 	var room := room_def(id)
 	var slot: Variant = room_slot(id)
 	_state.rooms[id] = slot
+	_state.rooms_today[id] = true  # LT-223: sellable for a full refund until dawn
 	_ctx.log_command([_state.tick, "build_room", id])
 	var data := {"room": id, "cost": room.cost}
 	data["cell" if slot is Vector2i else "floor"] = slot
@@ -218,10 +226,93 @@ func would_drive_mad_room(id: String) -> bool:
 	return room != null and _sanity.reserve_drives_mad(room.sanity_reserve)
 
 
+## LT-223 (§3.1, owner Q2): what would be stranded if room `id` were sold now, as display
+## names: first the built rooms whose `needs` list it (rooms.json order), then each standing
+## tower whose tower or L3 branch it alone opens (no other built room opens the same target),
+## named by its L3 branch name or its tower name, once each, in tower order. Empty when
+## nothing depends on it, with rooms off, or for an unknown or unbuilt room.
+func room_users(id: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var room := room_def(id)
+	if room == null or not _state.rooms.has(id):
+		return out
+	for r: String in _config.rooms.rooms:
+		if r != id and _state.rooms.has(r) and _config.rooms.rooms[r].needs.has(id):
+			out.append(_config.rooms.rooms[r].name)
+	for t in _state.towers:
+		var name := ""
+		if _sole_opener(id, RoomsConfig.tower_target(t.def.id)):
+			name = t.def.name
+		elif t.branch != "" and _sole_opener(id, RoomsConfig.branch_target(t.def.id, t.branch)):
+			name = t.def.branches[t.branch].name
+		if name != "" and not out.has(name):
+			out.append(name)
+	return out
+
+
+## Whether built room `id` opens `target` and no other built room does.
+func _sole_opener(id: String, target: String) -> bool:
+	var openers := _config.rooms.openers_of(target)
+	if not openers.has(id):
+		return false
+	for o in openers:
+		if o != id and _state.rooms.has(o):
+			return false
+	return true
+
+
+## Whether sell_room(id) would be applied now; OK or the first failing reason in this order:
+## OUTCOME_REACHED, UNKNOWN_ROOM (rooms off or no such room), NOT_BUILT, ROOM_PERMANENT (built
+## before today's dawn; built-in rooms always), ROOM_IN_USE (room_users(id) is not empty),
+## NOT_BUILD_PHASE (at night). Changes nothing.
+func can_sell_room(id: String) -> SimCommand.CommandResult:
+	if _state.outcome != SimEnums.Outcome.NONE:
+		return SimCommand.CommandResult.OUTCOME_REACHED
+	if room_def(id) == null:
+		return SimCommand.CommandResult.UNKNOWN_ROOM
+	if not _state.rooms.has(id):
+		return SimCommand.CommandResult.NOT_BUILT
+	if not _state.rooms_today.has(id):
+		return SimCommand.CommandResult.ROOM_PERMANENT
+	if not room_users(id).is_empty():
+		return SimCommand.CommandResult.ROOM_IN_USE
+	return _ctx.day_only()
+
+
+## Player command (LT-223 §3.1, day only): sells room `id`, built today, for
+## roundi(cost x economy.same_day_refund_ratio) (LT-169, the tower rule) and frees its slot.
+## Logs [tick, "sell_room", id]; emits ROOM_SOLD (id 0) {room, floor | cell, refund}, then
+## GOLD_CHANGED "sell_room" (id 0); a sanity_reserve then raises the cap back
+## (SANITY_CAP_CHANGED "sell_room"). Men already hired stay in the reserve.
+func sell_room(id: String) -> SimCommand.CommandResult:
+	var result := can_sell_room(id)
+	if result != SimCommand.CommandResult.OK:
+		return result
+	var room := room_def(id)
+	var slot: Variant = _state.rooms[id]
+	var refund := roundi(room.cost * _config.economy.same_day_refund_ratio)
+	_state.rooms.erase(id)
+	_state.rooms_today.erase(id)
+	_ctx.log_command([_state.tick, "sell_room", id])
+	var data := {"room": id, "refund": refund}
+	data["cell" if slot is Vector2i else "floor"] = slot
+	_ctx.emit(SimEvent.Type.ROOM_SOLD, 0, data)
+	_economy.add_gold(refund, "sell_room", 0)
+	_sanity.change_room_reserve(-room.sanity_reserve, "sell_room")
+	return SimCommand.CommandResult.OK
+
+
+## LT-223: the ids of the rooms built today (sellable for a full refund), state order.
+func rooms_today() -> PackedStringArray:
+	return PackedStringArray(_state.rooms_today.keys())
+
+
 ## LT-211 §4, after the posts return: for each built room with people (rooms.json order),
 ## when the kind's men (reserve + on towers) are below its beds, min(arrive, beds - men) join
-## the reserve (CREW_CHANGED "arrive"). No RNG. No-op with rooms or crew off.
+## the reserve (CREW_CHANGED "arrive"). No RNG. No-op with rooms or crew off. LT-223: first
+## clears rooms_today (no room sells after its first dawn).
 func on_dawn() -> void:
+	_state.rooms_today.clear()  # LT-223: every room is permanent after dawn
 	if not rooms_on():
 		return
 	for id: String in _config.rooms.rooms:

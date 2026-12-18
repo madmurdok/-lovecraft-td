@@ -37,4 +37,7 @@ const COMMANDS: Dictionary[String, Dictionary] = {
 	# LT-220: rooms (RoomSystem through a Simulation forwarder)
 	"build_room": {"args": [TYPE_STRING], "can": &"can_build_room", "apply": &"build_room",
 		"text": ""},
+	# LT-223: same-day room sale
+	"sell_room": {"args": [TYPE_STRING], "can": &"can_sell_room", "apply": &"sell_room",
+		"text": ""},
 }

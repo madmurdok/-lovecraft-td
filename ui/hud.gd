@@ -22,6 +22,9 @@ var front_button: Button
 var call_wave_button: Button  ## "Light the lamp (luck ×1.62)": ends the day early
 var sell_relics_button: Button  ## LT-27 §1.4: sells the whole stash, by day only
 var crew_button: Button  ## LT-32 §4: "Crew: 6" (reserve total) in the footer, opens the crew view; crew on only
+## LT-223 §1: "Base" in the footer right of the crew button, opens the base screen; rooms on
+## only, disabled by night.
+var base_button: Button
 var luck_label: Label  ## LT-27 §1.2: "Luck ×1.62" at night while the night's luck > 1
 ## LT-237 (LT-210 §4.3): "Flood: the sea rises 2 steps" while the flood shown (the next wave's
 ## by day, the wave's by night) is a sea level; top-left of the board, off the full bar.
@@ -57,6 +60,7 @@ const SEPARATION := 10
 const MARGIN := 8  ## bar inset from the right edge
 const FPS_INTERVAL_MSEC := 250  ## LT-44: the readout Timer's period (FPS, frame stats)
 const CREW_X := 90.0  ## LT-32: the crew button's left edge in the footer strip, past the FPS
+const BASE_X := 200.0  ## LT-223: the base button's left edge, right of the crew button
 const RELIC_SLOT := 22.0  ## LT-28: left inset; relic tokens land in it, beside the counter
 ## LT-78 §1: field groups (bits of _dirty).
 const G_PURSE := 1  ## gold
@@ -128,6 +132,10 @@ func _ready() -> void:
 	if ctx.config.crew_on():
 		crew_button = _button(footer, "CrewButton", ctx.open_crew_view)
 		crew_button.position = Vector2(CREW_X, 2)
+	if ctx.reader.rooms_on():  # LT-223 §1
+		base_button = _button(footer, "BaseButton", ctx.open_base)
+		base_button.text = "Base"
+		base_button.position = Vector2(BASE_X, 2)
 	# LT-119: by day, "Buy oil" takes the flare's place at the footer's right end (placed by
 	# _refresh_flare), so the purchase is found without opening the lighthouse.
 	var eco := ctx.config.economy
@@ -292,6 +300,8 @@ func _rebuild(mask: int) -> void:
 		_refresh_flare()
 	if mask & G_CREW and crew_button != null:
 		_refresh_crew()
+	if mask & G_PHASE and base_button != null:
+		_refresh_base()
 
 
 func _refresh_purse() -> void:
@@ -312,6 +322,14 @@ func _refresh_crew() -> void:
 	refresh_count += 1
 	crew_button.text = crew_text(ctx.reader)
 	crew_button.tooltip_text = crew_tooltip(ctx.reader, ctx.snapshot)
+
+
+## LT-223 §1: the base screen opens by day only (and not after the outcome).
+func _refresh_base() -> void:
+	var s := ctx.snapshot
+	base_button.disabled = s.phase == SimEnums.Phase.WAVE or s.outcome != SimEnums.Outcome.NONE
+	base_button.tooltip_text = "Rooms, people and the lighthouse (B)" if not base_button.disabled \
+		else "By day only"
 
 
 func _refresh_hp() -> void:
