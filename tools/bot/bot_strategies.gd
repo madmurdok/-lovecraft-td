@@ -38,6 +38,9 @@ var dams_built := 0
 var locked_waits := 0
 var unreachable := {}
 var _waited_day := -1
+## LT-216 §8 (F1): the day a build found no cell while own_first held; own_first is false for
+## the rest of that day (cells can free up later: towers and barricades leave the board).
+var _own_no_cell_day := -1
 ## LT-205: best_cell_on's cache (a side's routes -> def id -> [score, cell] list) and
 ## side_cover's cache of the best buildable cell's exposure (key [routes, range, min_range]).
 ## Both are keyed by the routes, so they stay valid across runs of one harness.
@@ -88,13 +91,22 @@ func own_tower(strat: String) -> String:
 ## LT-216 (rooms on only): whether act puts the next build item (with its room chain, rule R)
 ## before the lighthouse and the tower upgrades: fronts_ready, and the row's own tower has not
 ## stood yet this run (`built`, the harness's build counts), is not unreachable and passes the
-## row's cap guard (a cap-blocked own tower would hold the upgrades back for good).
+## row's cap guard (a cap-blocked own tower would hold the upgrades back for good), nor does
+## the next room on its way (LT-216 §8, F1; nothing is marked unreachable, §1), and no build
+## found a free cell today while it held (_own_no_cell_day; retried the next day).
 func own_first(sim: SimDriver, strat: String, built: Dictionary, build_first: int) -> bool:
 	var own := own_tower(strat)
-	return own != "" and built.get(own, 0) == 0 \
-			and not unreachable.has(RoomsConfig.tower_target(own)) \
-			and cap_allows(sim, strat, cfg.towers[own].levels[0].sanity_reserve) \
-			and fronts_ready(sim, strat, build_first)
+	if own == "" or built.get(own, 0) > 0 or _own_no_cell_day == day_of(sim):
+		return false
+	var key := RoomsConfig.tower_target(own)
+	if unreachable.has(key) \
+			or not cap_allows(sim, strat, cfg.towers[own].levels[0].sanity_reserve):
+		return false
+	if sim.room_locked(key):
+		var room := room_to_buy(sim, key)
+		if room != "" and not cap_allows(sim, strat, cfg.rooms.rooms[room].sanity_reserve):
+			return false
+	return fronts_ready(sim, strat, build_first)
 
 
 ## The cap guard (LT-23 §4): true when `strat` has no `cap_floor`, or reserving `delta` more
@@ -215,6 +227,11 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 		# side (LT-206: then the build goes where it scores best, as before LT-205).
 		if cell == Placement.NO_CELL:
 			cell = Placement.best_cell(cfg, sim, id, score_cache, table.front_lookahead)
+		if cell == Placement.NO_CELL and own_pending:
+			# LT-216 §8 (F1): no cell for the build own_first put first: let the lighthouse
+			# and the upgrades through for the rest of the day.
+			_own_no_cell_day = day_of(sim)
+			continue
 		var in_sign := cfg.towers[id].kind == "mundane" and Placement.in_shadow_radius(sim, cell)
 		if cell == Placement.NO_CELL or sim.issue("build", [id, cell]) != SimCommand.CommandResult.OK:
 			break

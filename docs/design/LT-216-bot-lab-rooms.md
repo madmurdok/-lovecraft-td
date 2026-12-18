@@ -45,6 +45,9 @@ listed order, prerequisites first; the first unbuilt one is returned ("" when op
 1. Cap guard: rows with a `cap_floor` treat a room whose `sanity_reserve` fails `cap_allows`
    like a blocked occult item of that row (`skip` row: SKIP; `fallback` row: the fallback
    tower while under `fallback_max`, else SAVE).
+   Accepted deviation (verify F2, S15): a `fallback` row out of fallback towers sets the
+   build item to "" = "an upgrade that passes the cap guard if there is one, else SAVE", the
+   same as `order()`'s blocked occult item, not a plain SAVE.
 2. `can_build_room`: OK -> `build_room` -> BOUGHT. `NOT_ENOUGH_GOLD` -> SAVE.
    `NO_FREE_SLOT` on a floor room -> the next beam level (`upgrade_lighthouse`, when the
    `lighthouse` flag is on and a level is left): OK -> BOUGHT, refused for gold -> SAVE,
@@ -231,6 +234,12 @@ says "save", so after two riflemen it would build nothing until about day 4.
   saving fills days 4-8. Owner decision: "Сначала своя башня (Recommended)" - once `fronts_ready`,
   the row's next build item (with its room chain through rule R) comes before tower upgrades until
   the row's own tower has stood once. Early fill still ends at `fronts_ready`.
+- Verify F1 (S15, fixed in S17): `own_first` could hold the lighthouse and upgrades for the
+  whole run. Now it is also false (a) for the rest of a day on which a build it put first found
+  no cell (`_own_no_cell_day`; retried the next day, since towers and barricades leave the board
+  and free cells), and (b) while the next room on the own tower's way fails the row's cap guard
+  (checked live like the tower's own reserve; any row kind). Nothing is added to `unreachable`,
+  so the §1 rule that a cap-blocked room is not unreachable stays. Rooms off: unchanged.
 
 ## 9. Controls for verify (tests slice S14)
 

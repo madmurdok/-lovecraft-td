@@ -270,6 +270,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	_policy().locked_waits = 0
 	_policy().unreachable = {}
 	_policy()._waited_day = -1
+	_policy()._own_no_cell_day = -1
 	# LT-216: room metrics, only with rooms on.
 	var rooms_on := _cfg.rooms_on()
 	var rooms_day := {}  ## room id -> day built
