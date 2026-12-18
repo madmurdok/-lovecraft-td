@@ -91,12 +91,16 @@ func sell_relics(kind := "") -> SimCommand.CommandResult:
 
 ## The night luck call_wave() would set now (LT-27 §1.2): 1 +
 ## economy.early_night_luck_per_second x whole seconds left on the day timer (seconds
-## rounded down from ticks); 1.0 when call_wave() would be refused. Changes nothing.
-func early_night_luck(has_director: bool) -> float:
+## rounded down from ticks); LT-221 (LT-211 §6): `room_luck` (the built rooms' luck, 1.0
+## without the Shrine) when the day has no timer; 1.0 when call_wave() would be refused.
+## Changes nothing.
+func early_night_luck(has_director: bool, has_timer := true, room_luck := 1.0) -> float:
 	if _state.outcome != SimEnums.Outcome.NONE or _state.phase != SimEnums.Phase.BUILD:
 		return 1.0
 	if not has_director:
 		return 1.0
+	if not has_timer:
+		return room_luck
 	var seconds_left := SimTime.whole_seconds(_state.build_ticks_left)
 	return 1.0 + _config.economy.early_night_luck_per_second * seconds_left
 

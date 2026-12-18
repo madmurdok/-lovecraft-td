@@ -54,7 +54,7 @@ class Room:
 	var side := ""  ## annex only: SIDE_LAND / SIDE_SEA / SIDE_ANY; "" otherwise
 	var cost := 0  ## gold, >= 0
 	var sanity_reserve := 0.0  ## sanity cap held while the room stands, >= 0
-	var night_luck := 0.0  ## > 0 when set; 0 = the room sets no luck (task 2 reads it)
+	var night_luck := 0.0  ## >= 1.0 when set; 0 = the room sets no luck (task 2 reads it)
 	var needs: PackedStringArray = []  ## room ids that must be built first
 	var opens: PackedStringArray = []  ## "tower:<id>" / "branch:<tower>.<a|b>" targets
 	var people: People  ## null = brings none
@@ -95,9 +95,16 @@ static func _parse_room(r: ConfigReader, id: String, o: Dictionary, path: String
 		r.error(ConfigReader.join(path, "side"), "only an annex has a side")
 	m.cost = r.req_int(o, "cost", path, 0)
 	m.sanity_reserve = r.opt_number(o, "sanity_reserve", path, 0.0, 0.0)
+	# LT-223 §3.4: a built-in room is placed at construction, which emits nothing, so a cost or
+	# a reserve would never be charged: refuse it here instead of silently dropping it.
+	if m.slot == SLOT_BUILT_IN and m.cost > 0:
+		r.error(ConfigReader.join(path, "cost"), "a built-in room has no cost")
+	if m.slot == SLOT_BUILT_IN and m.sanity_reserve > 0.0:
+		r.error(ConfigReader.join(path, "sanity_reserve"), "a built-in room has no reserve")
 	if o.has("night_luck"):
+		# >= 1.0: a luck room below the no-room 1.0 would make the Shrine a penalty (LT-221 review)
 		m.night_luck = r.as_number(o["night_luck"], ConfigReader.join(path, "night_luck"),
-			0.0, INF, true, 0.0)
+			1.0, INF, false, 0.0)
 	m.needs = _string_list(r, o, "needs", path)
 	m.opens = _string_list(r, o, "opens", path)
 	for i in m.opens.size():
@@ -159,6 +166,13 @@ func openers_of(target: String) -> PackedStringArray:
 		if rooms[id].opens.has(target):
 			out.append(id)
 	return out
+
+
+## LT-223 §4: floor slots at lighthouse level `level` (state.lighthouse_level; 0 = L1):
+## floors_base + floors_per_beam_level x level. The one formula; RoomSystem.floor_slots and the
+## UI's locked-floor labels use it.
+func floor_slots_at(level: int) -> int:
+	return floors_base + floors_per_beam_level * level
 
 
 static func tower_target(tower_id: String) -> String:

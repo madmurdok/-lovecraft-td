@@ -27,6 +27,10 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 const TITLE_TEXT := "Crew reserve"
 
 var ctx: UiContext  ## LT-136: set by SidePanel before the panel enters the tree
+## LT-223 §2: the base screen's People copy: a beds line under each kind's count, no note and
+## no Cancel button; the base screen shows it and calls refresh() instead of open().
+var in_base := false
+var beds: Dictionary[String, Label] = {}  ## crew kind -> its beds line (in_base only)
 var title_label: Label
 var note_label: Label
 var counts: Dictionary[String, Label] = {}  ## crew kind -> its "in reserve, on duty" line
@@ -45,13 +49,19 @@ func _ready() -> void:
 			var line := SidePanel.make_label("Count_" + kind, SidePanel.COLOR_ROLE)
 			add_child(line)
 			counts[kind] = line
+			if in_base:
+				var bl := SidePanel.make_label("Beds_" + kind, SidePanel.COLOR_INFO)
+				add_child(bl)
+				beds[kind] = bl
 			var b := SidePanel.make_button("Hire_" + kind, _on_hire_pressed.bind(kind))
 			add_child(b)
 			hire_buttons[kind] = b
 	note_label = SidePanel.make_label("Note", SidePanel.COLOR_INFO)
 	note_label.add_theme_font_size_override("font_size", StatsTable.FONT_SIZE)
 	add_child(note_label)
-	add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
+	note_label.visible = not in_base
+	if not in_base:
+		add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
 
 
 func open() -> void:
@@ -105,6 +115,8 @@ func _rebuild(mask: int) -> void:
 	var reader := ctx.reader
 	for kind: String in hire_buttons:
 		counts[kind].text = count_text(reader, ctx.snapshot, kind)
+		if beds.has(kind):
+			beds[kind].text = RoomText.people_line(ctx.config, ctx.snapshot.rooms, kind)
 		var b := hire_buttons[kind]
 		var r := reader.can_hire(kind)
 		b.disabled = r != SimCommand.CommandResult.OK
@@ -114,8 +126,8 @@ func _rebuild(mask: int) -> void:
 	var post := ctx.config.crew.post if ctx.config.crew_on() else null
 	note_label.text = "" if post == null else (
 		"A crewed tower takes men from the reserve first; any it lacks are hired at build.\n"
-		+ "At night, click a free cell to deploy a reserve post: %d men of one kind,"
-		+ " fighting as riflemen. Posts return to the reserve at dawn.") % post.crew
+		+ "At night, click a free cell to deploy a reserve post: %d men of one kind"
+		+ " that stands posts, fighting as riflemen. Posts return to the reserve at dawn.") % post.crew
 
 
 func _on_hire_pressed(kind: String) -> void:

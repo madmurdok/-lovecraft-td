@@ -64,6 +64,8 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func build_barricade(cell: Vector2i) -> SimCommand.CommandResult  ## LT-177
 @abstract func repair_barricade(id: int) -> SimCommand.CommandResult  ## LT-177
 @abstract func remove_barricade(id: int) -> SimCommand.CommandResult  ## LT-177
+@abstract func build_room(id: String) -> SimCommand.CommandResult  ## LT-223
+@abstract func sell_room(id: String) -> SimCommand.CommandResult  ## LT-223
 
 
 # Views (LT-135's registry stays on the Game; widgets never register themselves).
@@ -79,6 +81,13 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func front_side() -> int
 ## The crew view replaces whatever the side panel shows (the HUD's crew button).
 @abstract func open_crew_view() -> void
+## LT-223: opens the base screen over the board (by day, rooms on, no outcome; else no-op).
+## `at_people` is the crew button's entry (the People section).
+@abstract func open_base(at_people := false) -> void
+## LT-223: closes the base screen; the board shows again.
+@abstract func close_base() -> void
+## LT-223: whether the base screen is shown.
+@abstract func base_open() -> bool
 
 
 # Session (the run's speed, pause and debug state; the HUD only).

@@ -61,7 +61,10 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		RIFT_CLOSED,
 		## LT-220, id 0: {room, floor: int, cost} for a floor room, {room, cell: Vector2i, cost}
 		## for an annex, when build_room places a room
-		ROOM_BUILT}
+		ROOM_BUILT,
+		## LT-223, id 0: {room, floor: int | cell: Vector2i, refund} when sell_room removes a
+		## room built today
+		ROOM_SOLD}
 
 var type: Type
 var tick: int

@@ -64,7 +64,6 @@ func test_missing_required_field() -> void:
 			func(d: Dictionary) -> void: d["towers"]["rifleman"]["levels"][0].erase("range")],
 		[W, "waves[0].groups[0].count",
 			func(d: Dictionary) -> void: d["waves"][0]["groups"][0].erase("count")],
-		[W, "build_phase_seconds", func(d: Dictionary) -> void: d.erase("build_phase_seconds")],
 		[EC, "starting_gold", func(d: Dictionary) -> void: d.erase("starting_gold")],
 		[EC, "lighthouse.hp", func(d: Dictionary) -> void: d["lighthouse"].erase("hp")],
 		[S, "madness.exit_rule", func(d: Dictionary) -> void: d["madness"].erase("exit_rule")],
@@ -148,7 +147,6 @@ func test_range_must_be_positive() -> void:
 			func(d: Dictionary) -> void: d["towers"]["rifleman"]["levels"][0]["range"] = 0],
 		[T, "towers.rifleman.levels[0].fire_interval",
 			func(d: Dictionary) -> void: d["towers"]["rifleman"]["levels"][0]["fire_interval"] = 0],
-		[W, "build_phase_seconds", func(d: Dictionary) -> void: d["build_phase_seconds"] = 0],
 		[S, "max", func(d: Dictionary) -> void: d["max"] = 0],
 		[S, "madness.damage_multiplier",
 			func(d: Dictionary) -> void: d["madness"]["damage_multiplier"] = 0],
@@ -166,6 +164,7 @@ func test_range_must_not_be_negative() -> void:
 		[E, "enemies.hybrid.armor", func(d: Dictionary) -> void: d["enemies"]["hybrid"]["armor"] = -5],
 		[E, "enemies.shoggoth.horror_drain",
 			func(d: Dictionary) -> void: d["enemies"]["shoggoth"]["horror_drain"] = -0.1],
+		[W, "build_phase_seconds", func(d: Dictionary) -> void: d["build_phase_seconds"] = -1],
 		[W, "waves[0].groups[0].interval",
 			func(d: Dictionary) -> void: d["waves"][0]["groups"][0]["interval"] = -1],
 		[W, "waves[10].groups[1].delay",
@@ -569,7 +568,7 @@ func test_errors_from_all_files_are_collected_in_file_order() -> void:
 	var dir := make_dir()
 	edit(dir, E, func(d: Dictionary) -> void: d["enemies"]["cultist"]["hp"] = 0)
 	edit(dir, T, func(d: Dictionary) -> void: d["towers"]["rifleman"]["cost"] = -1)
-	edit(dir, W, func(d: Dictionary) -> void: d["build_phase_seconds"] = 0)
+	edit(dir, W, func(d: Dictionary) -> void: d["build_phase_seconds"] = -1)
 	edit(dir, EC, func(d: Dictionary) -> void: d.erase("starting_gold"))
 	edit(dir, S, func(d: Dictionary) -> void: d["max"] = 0)
 	var r := ConfigLoader.load_dir(dir)

@@ -212,12 +212,15 @@ func _layout_rows() -> void:
 	_fit_names(bar_w)
 
 
-## LT-32 §4: the post section, one row per crew kind (crew.json order), hidden by day.
+## LT-32 §4: the post section, one row per crew kind that stands posts (crew.json order),
+## hidden by day.
 func _make_posts() -> void:
 	post_box = _vbox("Posts")
 	post_box.visible = false
 	add_child(post_box)
 	for kind: String in ctx.config.crew.crews:
+		if not ctx.config.crew.crews[kind].posts:
+			continue  # LT-222: a kind with `"post": false` (Initiates) gets no post row
 		var b := Button.new()
 		b.name = "Post_" + kind
 		b.focus_mode = Control.FOCUS_NONE
@@ -385,7 +388,10 @@ func refresh() -> void:
 		var b := buttons[id]
 		b.disabled = r != SimCommand.CommandResult.OK
 		var poor := r == SimCommand.CommandResult.NOT_ENOUGH_GOLD
-		if b.disabled and not poor and shared == SimCommand.CommandResult.OK:
+		# LT-223 §3.3: LOCKED and NO_HIRE are per row, like gold; never the title
+		var per_row := poor or r == SimCommand.CommandResult.LOCKED \
+			or r == SimCommand.CommandResult.NO_HIRE
+		if b.disabled and not per_row and shared == SimCommand.CommandResult.OK:
 			shared = r
 		any_ok = any_ok or not b.disabled
 		var cost := costs[id]
@@ -405,7 +411,10 @@ func refresh() -> void:
 		names[id].modulate = dim
 		cost.modulate = Color.WHITE if poor else dim
 		var tip := def.name + TowerText.DASH + TowerText.cost_text(price)
-		if b.disabled:
+		if r == SimCommand.CommandResult.LOCKED:  # LT-223 §3.3: the room it needs
+			var needs := RoomText.needs_for_target(ctx.config, RoomsConfig.tower_target(id))
+			tip += " (%s)" % (needs if needs != "" else CommandText.reason(r))
+		elif b.disabled:
 			tip += " (%s)" % CommandText.reason(r)
 		elif mad:
 			tip += TowerText.MADNESS_WARNING
