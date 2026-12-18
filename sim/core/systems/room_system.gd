@@ -155,6 +155,19 @@ func room_slot(id: String) -> Variant:
 	return 0
 
 
+## LT-221 (LT-211 §6): the night luck call_wave sets when the day has no timer: the highest
+## night_luck among built rooms that set one (rooms.json; the Shrine's 1.8), 1.0 when none
+## does or rooms are off. Changes nothing.
+func night_luck() -> float:
+	var luck := 0.0
+	if rooms_on():
+		for id: String in _state.rooms:
+			var room := room_def(id)
+			if room != null:
+				luck = maxf(luck, room.night_luck)
+	return luck if luck > 0.0 else 1.0
+
+
 ## The built rooms, id -> slot (a copy; empty with rooms off).
 func rooms_built() -> Dictionary:
 	return _state.rooms.duplicate()
