@@ -24,7 +24,7 @@
       "opens": ["tower:necronomicon_reader"], "story": true},
     "ritual_chamber": {"name": "Ritual chamber", "slot": "floor", "cost": 150,
       "sanity_reserve": 10, "needs": ["library"], "opens": ["tower:summoning_circle"],
-      "story": true},
+      "people": {"kind": "summoning_circle", "arrive": 1, "beds": 4}, "story": true},
     "gun_yard": {"name": "Gun yard", "slot": "annex", "side": "sea", "cost": 150,
       "needs": ["powder_store"], "opens": ["tower:coast_battery"],
       "people": {"kind": "coast_battery", "arrive": 1, "beds": 3}},

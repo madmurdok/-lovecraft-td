@@ -356,6 +356,8 @@ func night_posts(sim: SimDriver) -> void:
 	if live_count(sim) < table.post_min_live:
 		return
 	for kind: String in cfg.crew.crews:
+		if not cfg.crew.crews[kind].posts:
+			continue  # LT-222: Initiates (`"post": false`) stand no posts
 		while sim.crew_reserve().get(kind, 0) >= cfg.crew.post_of(kind).crew:
 			var cell := Placement.best_cell(cfg, sim, table.post_tower, score_cache)
 			if cell == Placement.NO_CELL or sim.issue("deploy", [kind, cell]) != SimCommand.CommandResult.OK:
