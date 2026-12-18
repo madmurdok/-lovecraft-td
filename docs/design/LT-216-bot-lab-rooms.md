@@ -220,3 +220,14 @@ says "save", so after two riflemen it would build nothing until about day 4.
   prices. Benefit: one table that later just gets switched on. Risk: the game ships a room
   file this release (inert, but your "rooms off" decision said no file), and every test that
   reads the game data now also parses it.
+
+## 8. Review S9 outcome (2026-12-18)
+
+- F1 (bug): `tools/bot_runs.gd` ROOM_BUILT handler logs the room day one day late (`call_wave`
+  runs in the same tick, so `wave_index` already moved). Fix: capture the act's day before
+  `act()` and use it for ROOM_BUILT.
+- Convergence (rooms on, two-front map): every strategy built 10 riflemen and no own tower, because
+  early fill lasts until `fronts_ready` (~10 towers here), upgrades come before builds, and Shrine
+  saving fills days 4-8. Owner decision: "Сначала своя башня (Recommended)" - once `fronts_ready`,
+  the row's next build item (with its room chain through rule R) comes before tower upgrades until
+  the row's own tower has stood once. Early fill still ends at `fronts_ready`.
