@@ -338,7 +338,8 @@ func _refresh_phase() -> void:
 	sea_label.text = sea_text(s.flood_level)
 	sea_label.visible = sea_label.text != ""
 	_day_secs = SimTime.whole_seconds(s.build_ticks_left)
-	_day_active = s.phase == SimEnums.Phase.BUILD and s.outcome == SimEnums.Outcome.NONE
+	_day_active = s.phase == SimEnums.Phase.BUILD and s.outcome == SimEnums.Outcome.NONE \
+		and s.build_ticks_left > 0
 
 
 func _refresh_speed() -> void:
@@ -469,10 +470,13 @@ func refresh_readouts() -> void:
 
 ## LT-27 §4: "Day 3 — night falls in 31 s" (day n comes before night n), "Night 3 of 5",
 ## "Dawn. All nights survived". The day timer shows whole seconds rounded down, the same
-## seconds the early-night luck is set from (Simulation.early_night_luck).
+## seconds the early-night luck is set from (Simulation.early_night_luck); a day with no
+## timer (build_ticks_left 0 by day, LT-221) is just "Day 3".
 static func phase_text(s: SimSnapshot) -> String:
 	match s.phase:
 		SimEnums.Phase.BUILD:
+			if s.build_ticks_left <= 0:
+				return "Day %d" % (s.wave_index + 1)  # LT-221: no day timer, no countdown
 			return "Day %d — night falls in %d s" % [s.wave_index + 1,
 				SimTime.whole_seconds(s.build_ticks_left)]
 		SimEnums.Phase.WAVE:

@@ -466,8 +466,9 @@ func can_call_wave() -> SimCommand.CommandResult:
 
 ## Player command ("Light the lamp", LT-27 §1.2): ends the day now; the next wave spawns
 ## from the next tick on. Sets state.night_luck to early_night_luck() (1 +
-## economy.early_night_luck_per_second x whole seconds left on the day timer) for this
-## night; pays no money. Emits WAVE_STARTED {early: true}.
+## economy.early_night_luck_per_second x whole seconds left on the day timer; LT-221: with
+## no day timer, RoomSystem.night_luck(), 1.0 without the Shrine) for this night; pays no
+## money. Emits WAVE_STARTED {early: true}.
 func call_wave() -> SimCommand.CommandResult:
 	var result := can_call_wave()
 	if result != SimCommand.CommandResult.OK:
@@ -950,9 +951,12 @@ func _replan_after(result: SimCommand.CommandResult) -> SimCommand.CommandResult
 	return result
 
 
-## 1.0 without a WaveDirector (the director is the facade's, so it is passed in).
+## 1.0 without a WaveDirector (the director is the facade's, so it is passed in). LT-221:
+## with no day timer, the rooms' night luck (RoomSystem.night_luck).
 func early_night_luck() -> float:
-	return _economy.early_night_luck(_spawner is WaveDirector)
+	var director := _spawner as WaveDirector
+	return _economy.early_night_luck(director != null,
+		director != null and director.has_timer(), _rooms.night_luck())
 
 
 func sell_refund(t: SimTower) -> int:
