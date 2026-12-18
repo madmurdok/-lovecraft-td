@@ -189,7 +189,7 @@ The RUN key contract in §3 is the only interface between them; S2b tests use fa
 16. `rooms_cost_x2`/`_d2` costs are exactly x2 / //2 of `rooms_v1.rooms.json` (computed in the test) - variants.
 17. `rooms_table`: `k/N dM`, unlock rows, empty without `rooms` - `rooms_table`, `report`.
 
-## 7. Owner questions
+## 7. Owner questions (answered 2026-12-18: Q1 "Копить с 3-го дня (Recommended)", Q2 "Стрелки до 5 башен (Recommended)", Q3 "Копия в лаборатории (Recommended)")
 
 **Q1. Should the bot save money for the Shrine?** The Shrine is the room that gives night
 luck: rare relics (sold for gold) drop about as often as for today's player who calls the
