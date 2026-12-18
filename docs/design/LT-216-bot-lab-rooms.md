@@ -244,7 +244,7 @@ says "save", so after two riflemen it would build nothing until about day 4.
 ## 9. Controls for verify (tests slice S14)
 
 Eight controls, one per behaviour or fix. Each is a code revert (never a test edit) that must make
-the named test fail. GD controls (G1-G5) go in one worktree build and run `--test` targets of
+the named test fail. GD controls (G1-G5, G8-G10) go in one worktree build and run `--test` targets of
 `tests/bot_rooms_test.gd` / `tests/strategy_table_test.gd`; Python controls (P1-P3) need no build
 (`python3 -m unittest discover -s tools/balance/tests`). Revert, run, `git checkout -- .`, next.
 
@@ -255,6 +255,9 @@ the named test fail. GD controls (G1-G5) go in one worktree build and run `--tes
 | G3 | GD | S13 F1 room day is the buying day | `tools/bot_runs.gd`: `_play`, ROOM_BUILT handler - `rooms_day[ev.data["room"]] = act_day` becomes `= st.wave_index + 1` | `bot_rooms_test.gd::test_run_keys_match_the_events_and_the_room_day_is_the_buying_day` |
 | G4 | GD | 5 floors full buys the beam level | `tools/bot/bot_strategies.gd`: `try_room` - delete the `if res == NO_FREE_SLOT and def.slot == SLOT_FLOOR ...` block (go straight to `_skip`) | `bot_rooms_test.gd::test_full_floors_buy_the_beam_level_before_the_floor_room` (also `..._no_gold_for_the_beam_level_save`) |
 | G5 | GD | 9 Shrine from `shrine_night` | `tools/bot/bot_strategies.gd`: `shrine_step` - `day_of(sim) < table.shrine_night` becomes `<=` | `bot_rooms_test.gd::test_shrine_chain_is_bought_from_shrine_night` |
+| G8 | GD | S17 F1 no-cell day (own tower retried next day, upgrades go on) | `tools/bot/bot_strategies.gd`: `act` - delete the `if cell == Placement.NO_CELL and own_pending:` block (the `_own_no_cell_day = day_of(sim)` / `continue` pair) | `bot_rooms_test.gd::test_own_first_is_false_on_the_no_cell_day_and_retries_the_next_day` (also `test_no_cell_day_goes_on_to_buy_an_upgrade`) |
+| G9 | GD | S17 F1 cap-blocked room does not hold upgrades | `tools/bot/bot_strategies.gd`: `own_first` - delete the `if sim.room_locked(key):` block (the room's `cap_allows` check) | `bot_rooms_test.gd::test_own_first_is_false_while_the_next_room_is_cap_blocked` |
+| G10 | GD | F3 exact RUN keys (`unlocks_used`) | `tools/bot_runs.gd`: `_play`, TOWER_UPGRADED handler - delete the `_count_unlock(RoomsConfig.branch_target(...))` line (or in TOWER_BUILT the `tower_target` one) | `bot_rooms_test.gd::test_run_unlocks_used_counts_an_unlocked_branch` (TOWER_BUILT variant: `test_run_unlocks_used_counts_the_own_tower_exactly`) |
 | P1 | Py | 15 patch target is the copy | `tools/balance/balance.py`: `materialize` - `os.path.join(dest, f)` in the patch-target check back to `os.path.join(DATA, f)` | `test_rooms.py::PatchTargetTest::test_patch_edits_the_copied_file_and_not_the_source` (and `OptionalRoomsFileTest` stays green) |
 | P2 | Py | 14 `rooms.json` optional in `files` | `tools/balance/balance.py`: `OPTIONAL_DATA_FILES = {"rooms.json"}` becomes `set()` | `test_rooms.py::OptionalRoomsFileTest::test_rooms_json_may_be_named_although_data_lacks_it` |
 | P3 | Py | 17 rooms rows sorted by median day, then id | `tools/balance/balance.py`: `rooms_table` - `order = sorted(days, key=lambda k: (_median(days[k]), k))` becomes `sorted(days)` | `test_rooms.py::RoomsTableTest::test_rows_sort_by_median_day_then_room_id` |

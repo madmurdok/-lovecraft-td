@@ -10,6 +10,7 @@ extends SimTestBase
 const BOT_PATH := "res://tools/bot_runs.gd"
 const Strategies := preload("res://tools/bot/bot_strategies.gd")
 const Table := preload("res://tools/bot/strategy_table.gd")
+const Placement := preload("res://tools/bot/bot_placement.gd")
 const R := SimCommand.CommandResult
 const ROOMS_FILE := "res://tests/fixtures/rooms_full.json"
 const CREW_FILE := "res://tests/fixtures/crew_rooms.json"
@@ -704,6 +705,104 @@ func test_upgrades_resume_when_the_own_tower_is_unreachable() -> void:
 	assert_array(levels).contains([1])
 
 
+## Fills every buildable cell with a free rifleman, so a build finds no cell (Placement.NO_CELL).
+func _fill_board(sim: Simulation) -> void:
+	var gold := sim.state.gold
+	sim.state.gold = 1000000
+	for c in sim.state.map.grid.cells():
+		if sim.state.map.is_buildable(c) and not sim.state.tower_at.has(c):
+			sim.build_tower(RIFLE, c)
+	sim.state.gold = gold
+	sim.drain_events()
+
+
+## A day's scene where the circle is the own tower and the board is full: [sim, strategies].
+func _no_cell_scene(cfg: GameConfig, extra_gold: int) -> Array:
+	var sim := _day(cfg, 0)
+	_fill_board(sim)
+	assert_bool(Placement.best_cell(cfg, _drv(sim), CIRCLE, {}, 1) == Placement.NO_CELL).is_true()
+	var chain := _room_cost(cfg, "sigil_room") + _room_cost(cfg, "library") \
+		+ _room_cost(cfg, "ritual_chamber")
+	sim.state.gold = chain + extra_gold
+	var st := _strat(cfg, _table([_circle_row()], {"build_first": 2}), true)
+	return [sim, st]
+
+
+## Own tower with no free cell: own_first is false for the rest of that day (act sets
+## _own_no_cell_day) and true again the next day (the retry).
+func test_own_first_is_false_on_the_no_cell_day_and_retries_the_next_day() -> void:
+	var cfg := _cfg()
+	var s := _no_cell_scene(cfg, cfg.towers[RIFLE].levels[1].upgrade_cost)
+	var sim: Simulation = s[0]
+	var st: Strategies = s[1]
+	var d := _drv(sim)
+	var built := {RIFLE: 2}
+	assert_bool(st.own_first(d, "circle", built, 2)).is_true()
+	var day := Strategies.day_of(d)
+	st.act(d, "circle", 2, built)  # ends by calling the wave: the sim is on day + 1 now
+	assert_int(_count(sim, CIRCLE)).is_equal(0)
+	assert_int(st._own_no_cell_day).is_equal(day)
+	# act's call_wave moved the sim on; put it back on the day the mark was set for.
+	sim.state.wave_index = day - 1
+	assert_bool(st.own_first(d, "circle", built, 2)).is_false()
+	st._own_no_cell_day = day - 1  # a mark of an earlier day: the retry
+	assert_bool(st.own_first(d, "circle", built, 2)).is_true()
+
+
+## On the no-cell day act goes on to buy a tower upgrade that same day (the chain of rooms is
+## bought, the circle finds no cell, the upgrade is not held back).
+func test_no_cell_day_goes_on_to_buy_an_upgrade() -> void:
+	var cfg := _cfg()
+	var s := _no_cell_scene(cfg, cfg.towers[RIFLE].levels[1].upgrade_cost)
+	var sim: Simulation = s[0]
+	(s[1] as Strategies).act(_drv(sim), "circle", 2, {RIFLE: 2})
+	assert_int(_count(sim, CIRCLE)).is_equal(0)
+	var levels := sim.state.towers.map(func(t: SimTower) -> int: return t.level)
+	assert_array(levels).contains([1])
+
+
+## The same day with the lighthouse flag: a lighthouse level is bought when it is the next
+## purchase (cheaper than any tower upgrade).
+func test_no_cell_day_goes_on_to_buy_the_lighthouse() -> void:
+	var cfg := _cfg()
+	var s := _no_cell_scene(cfg, 0)
+	var sim: Simulation = s[0]
+	var st: Strategies = s[1]
+	st.lighthouse = true
+	var d := _drv(sim)
+	var lh := d.lighthouse_upgrade_cost()
+	assert_int(lh).is_greater(0)
+	cfg.towers[RIFLE].levels[1].upgrade_cost = lh + 1  # the lighthouse is the cheaper purchase
+	assert_bool(st.lighthouse_next(d, "circle")).is_true()
+	sim.state.gold += lh
+	var level := sim.state.lighthouse_level
+	st.act(d, "circle", 2, {RIFLE: 2})
+	assert_int(_count(sim, CIRCLE)).is_equal(0)
+	assert_int(sim.state.lighthouse_level).is_equal(level + 1)
+
+
+## A cap-blocked room on the own tower's way: own_first is false (skip and fallback rows) and
+## nothing is marked unreachable.
+func test_own_first_is_false_while_the_next_room_is_cap_blocked() -> void:
+	var rows := [
+		{"name": "m", "cycle": [RIFLE, SIGN], "branches": {RIFLE: "a"},
+			"cap_floor": 30, "on_blocked": "skip"},
+		_occult_row()]
+	for row: Dictionary in rows:
+		var cfg := _cfg()
+		var sim := _day(cfg, 0)
+		_place(sim, RIFLE)
+		var name: String = row["name"]
+		var st := _strat(cfg, _table([row], {"build_first": 1}), true)
+		assert_bool(st.own_first(_drv(sim), name, {RIFLE: 1}, 1)).override_failure_message(name).is_true()
+		cfg.rooms.rooms["sigil_room"].sanity_reserve = sim.state.sanity_cap - 29.0  # cap < 30
+		assert_bool(st.own_first(_drv(sim), name, {RIFLE: 1}, 1)).override_failure_message(name).is_false()
+		sim.state.gold = 100000
+		st.act(_drv(sim), name, 1, {RIFLE: 1})
+		assert_bool(_drv(sim).rooms_built().has("sigil_room")).is_false()
+		assert_dict(st.unreachable).override_failure_message(name).is_empty()
+
+
 ## Rooms off: upgrades still come before the next build (unchanged behaviour).
 func test_rooms_off_upgrades_stay_before_builds() -> void:
 	var cfg := _cfg(false, 0)
@@ -779,3 +878,57 @@ func test_run_locked_waits_counts_saving_days() -> void:
 	var run: Dictionary = b.call("_play", "r", 1000)
 	assert_int(run["locked_waits"]).is_greater(0)
 	assert_int(run["room_gold"]).is_equal(0)
+
+
+# --- 12b. RUN keys, exact (verify F3) ------------------------------------------------------------
+
+## Collects what the run's events say, by its own count: TOWER_BUILT per def, TOWER_UPGRADED
+## per "<def>.<branch>" and dawn arrivals per crew kind.
+class EventTally:
+	var built := {}
+	var branched := {}
+	var arrived := {}
+
+	func sink(_sim, evs: Array) -> void:
+		for ev: SimEvent in evs:
+			if ev.type == SimEvent.Type.TOWER_BUILT:
+				built[ev.data["def"]] = built.get(ev.data["def"], 0) + 1
+			elif ev.type == SimEvent.Type.TOWER_UPGRADED and ev.data["branch"] != "":
+				var k: String = "%s.%s" % [ev.data["def"], ev.data["branch"]]
+				branched[k] = branched.get(k, 0) + 1
+			elif ev.type == SimEvent.Type.CREW_CHANGED and ev.data["reason"] == "arrive":
+				arrived[ev.data["kind"]] = arrived.get(ev.data["kind"], 0) + ev.data["delta"]
+
+
+## A harpooner-only row (the harpooner is the only room-opened tower it builds) with upgrades
+## off: unlocks_used is exactly {"tower:harpooner": N}, N = harpooners built; arrivals count the
+## men the events say arrived, per kind.
+func test_run_unlocks_used_counts_the_own_tower_exactly() -> void:
+	var cfg := _cfg()
+	var tally := EventTally.new()
+	var b := _harness(cfg, _table([_row([HARP])], {"build_first": 0}))
+	b.set("_upgrades", false)
+	b.set("_event_sink", tally.sink)
+	var run: Dictionary = b.call("_play", "r", 1000)
+	var n: int = tally.built.get(HARP, 0)
+	assert_int(n).is_greater(0)  # the row builds nothing else, so the run built harpooners
+	assert_dict(run["unlocks_used"]).is_equal({"tower:" + HARP: n})
+	assert_dict(run["arrivals"]).is_equal(tally.arrived)
+	assert_int(run["arrivals"].get(HARP, 0)).is_greater(0)
+
+
+## Riflemen with the pick "a" and gold for the rooms: the shooting range and gallery are bought and
+## the L3 branch comes; unlocks_used names "branch:rifleman.a" with the L3 upgrades counted by
+## the events (the rifleman is opened by a room too: its "tower:" key counts its builds).
+func test_run_unlocks_used_counts_an_unlocked_branch() -> void:
+	var cfg := _cfg(true, 3000)
+	var tally := EventTally.new()
+	var b := _harness(cfg, _table([_row([RIFLE])], {"build_first": 0}))
+	b.set("_upgrades", true)
+	b.set("_event_sink", tally.sink)
+	var run: Dictionary = b.call("_play", "r", 1000)
+	var l3: int = tally.branched.get("rifleman.a", 0)
+	assert_int(l3).is_greater(0)
+	assert_bool(run["rooms"].has("shooting_range")).is_true()
+	assert_dict(run["unlocks_used"]).is_equal(
+		{"branch:rifleman.a": l3, "tower:" + RIFLE: tally.built.get(RIFLE, 0)})
