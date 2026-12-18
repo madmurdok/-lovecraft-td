@@ -231,3 +231,27 @@ says "save", so after two riflemen it would build nothing until about day 4.
   saving fills days 4-8. Owner decision: "Сначала своя башня (Recommended)" - once `fronts_ready`,
   the row's next build item (with its room chain through rule R) comes before tower upgrades until
   the row's own tower has stood once. Early fill still ends at `fronts_ready`.
+
+## 9. Controls for verify (tests slice S14)
+
+Eight controls, one per behaviour or fix. Each is a code revert (never a test edit) that must make
+the named test fail. GD controls (G1-G5) go in one worktree build and run `--test` targets of
+`tests/bot_rooms_test.gd` / `tests/strategy_table_test.gd`; Python controls (P1-P3) need no build
+(`python3 -m unittest discover -s tools/balance/tests`). Revert, run, `git checkout -- .`, next.
+
+| id | lang | behaviour | revert (file: function) | test that must fail |
+|---|---|---|---|---|
+| G1 | GD | 3 chain, prerequisites first | `tools/bot/bot_strategies.gd`: `_first_unbuilt` - return `id` before the `for n in needs` loop (the room before its prerequisites) | `bot_rooms_test.gd::test_room_to_buy_returns_prerequisites_first` (also `..._follows_the_listed_order_of_needs`, `test_a_chain_is_bought_in_order_through_act`) |
+| G2 | GD | S13 own tower before upgrades | `tools/bot/bot_strategies.gd`: `act` - `var own_pending := rooms and own_first(...)` becomes `var own_pending := false` | `bot_rooms_test.gd::test_act_buys_the_own_tower_and_its_rooms_before_upgrades` |
+| G3 | GD | S13 F1 room day is the buying day | `tools/bot_runs.gd`: `_play`, ROOM_BUILT handler - `rooms_day[ev.data["room"]] = act_day` becomes `= st.wave_index + 1` | `bot_rooms_test.gd::test_run_keys_match_the_events_and_the_room_day_is_the_buying_day` |
+| G4 | GD | 5 floors full buys the beam level | `tools/bot/bot_strategies.gd`: `try_room` - delete the `if res == NO_FREE_SLOT and def.slot == SLOT_FLOOR ...` block (go straight to `_skip`) | `bot_rooms_test.gd::test_full_floors_buy_the_beam_level_before_the_floor_room` (also `..._no_gold_for_the_beam_level_save`) |
+| G5 | GD | 9 Shrine from `shrine_night` | `tools/bot/bot_strategies.gd`: `shrine_step` - `day_of(sim) < table.shrine_night` becomes `<=` | `bot_rooms_test.gd::test_shrine_chain_is_bought_from_shrine_night` |
+| P1 | Py | 15 patch target is the copy | `tools/balance/balance.py`: `materialize` - `os.path.join(dest, f)` in the patch-target check back to `os.path.join(DATA, f)` | `test_rooms.py::PatchTargetTest::test_patch_edits_the_copied_file_and_not_the_source` (and `OptionalRoomsFileTest` stays green) |
+| P2 | Py | 14 `rooms.json` optional in `files` | `tools/balance/balance.py`: `OPTIONAL_DATA_FILES = {"rooms.json"}` becomes `set()` | `test_rooms.py::OptionalRoomsFileTest::test_rooms_json_may_be_named_although_data_lacks_it` |
+| P3 | Py | 17 rooms rows sorted by median day, then id | `tools/balance/balance.py`: `rooms_table` - `order = sorted(days, key=lambda k: (_median(days[k]), k))` becomes `sorted(days)` | `test_rooms.py::RoomsTableTest::test_rows_sort_by_median_day_then_room_id` |
+
+Not controlled (pinned, but cheap to cover by the above): 11 `hire_reserve` (reverting its
+`can_hire_kind` skip fails `test_hire_reserve_hires_only_kinds_whose_room_stands`; verify may add it
+as G6), 13 `shrine_night` default (`OPTIONAL_TUNABLES` 3 -> 0 fails
+`strategy_table_test.gd::test_shrine_night_is_optional_default_three_and_read_from_the_file`; G7),
+16 variant costs (editing a number in a variant file fails `RoomVariantsTest`).
