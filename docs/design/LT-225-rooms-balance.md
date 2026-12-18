@@ -271,3 +271,13 @@ picture, not the game's numbers.
   layout once. Risk: players see the gallery at the bottom until then.
 - **(c) Drop the rule.** Benefit: nothing to build. Risk: the "gallery under the lamp" image of
   LT-211 is lost; floors read as plain slots.
+
+## 7. Owner decisions (2026-12-18)
+
+- Arm list and plan: "Утверждаю (Recommended)" (round 1b stays conditional).
+- Q1: "Отдельной задачей в этом батче (Recommended)": shipping rooms is a new task in 0.33.0
+  after LT-225's numbers are picked.
+- Q2: "Убрать вместе с комнатами (Recommended)": `build_phase_seconds` 0 in the same task that
+  ships rooms.
+- Q3: "В задаче «комнаты в игру» (Recommended)": the Watch gallery top-floor data field goes into
+  the ship-rooms task.
