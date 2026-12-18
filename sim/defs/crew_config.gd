@@ -37,6 +37,9 @@ class CrewKind:
 	var hire: int  ## money per man, >= 0
 	## Optional per-kind post (parsed, not shipped); null = the shared `post`.
 	var post: Post
+	## LT-222 (LT-211 §4): false = this kind stands no reserve posts (`"post": false`, the
+	## Summoning Circle's Initiates); deploy refuses it (NO_CREW). True by default.
+	var posts := true
 
 
 static func parse(r: ConfigReader, root: Dictionary) -> CrewConfig:
@@ -67,9 +70,13 @@ static func _parse_kind(r: ConfigReader, id: String, o: Dictionary, path: String
 	k.hire = r.req_int(o, "hire", path, 0)
 	if o.has("post"):
 		var pp := ConfigReader.join(path, "post")
-		var po: Variant = r.as_object(o["post"], pp)
-		if po != null:
-			k.post = _parse_post(r, po, pp)
+		if o["post"] is bool:
+			# LT-222: `"post": false` = no posts of this kind; `true` = the shared post.
+			k.posts = o["post"]
+		else:
+			var po: Variant = r.as_object(o["post"], pp)
+			if po != null:
+				k.post = _parse_post(r, po, pp)
 	return k
 
 

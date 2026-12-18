@@ -118,12 +118,14 @@ func hire(kind: String) -> SimCommand.CommandResult:
 
 
 ## Whether deploy(kind, cell) would be applied now; OK or the first failing reason in this
-## order: OUTCOME_REACHED, NO_CREW, NOT_BUILDABLE, OCCUPIED, RESERVE_SHORT (the kind's
-## reserve is below the post's crew), NOT_NIGHT (phase is not WAVE, last). Changes nothing.
+## order: OUTCOME_REACHED, NO_CREW (also a kind with `"post": false`, LT-222), NOT_BUILDABLE,
+## OCCUPIED, RESERVE_SHORT (the kind's reserve is below the post's crew), NOT_NIGHT (phase is
+## not WAVE, last). Changes nothing.
 func can_deploy(kind: String, cell: Vector2i) -> SimCommand.CommandResult:
 	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
-	if _kind(kind) == null:
+	var k := _kind(kind)
+	if k == null or not k.posts:
 		return SimCommand.CommandResult.NO_CREW
 	if not _state.map.is_buildable(cell):
 		return SimCommand.CommandResult.NOT_BUILDABLE
@@ -213,9 +215,11 @@ func reserve() -> Dictionary:
 	return _state.crew.duplicate()
 
 
-## The post def a deploy of `kind` would field; null when crew is off or `kind` has no crew.
+## The post def a deploy of `kind` would field; null when crew is off, `kind` has no crew
+## or stands no posts (LT-222).
 func post_def(kind: String) -> TowerDef:
-	if _kind(kind) == null:
+	var k := _kind(kind)
+	if k == null or not k.posts:
 		return null
 	return _config.crew.post_of(kind).def
 

@@ -212,12 +212,15 @@ func _layout_rows() -> void:
 	_fit_names(bar_w)
 
 
-## LT-32 §4: the post section, one row per crew kind (crew.json order), hidden by day.
+## LT-32 §4: the post section, one row per crew kind that stands posts (crew.json order),
+## hidden by day.
 func _make_posts() -> void:
 	post_box = _vbox("Posts")
 	post_box.visible = false
 	add_child(post_box)
 	for kind: String in ctx.config.crew.crews:
+		if not ctx.config.crew.crews[kind].posts:
+			continue  # LT-222: a kind with `"post": false` (Initiates) gets no post row
 		var b := Button.new()
 		b.name = "Post_" + kind
 		b.focus_mode = Control.FOCUS_NONE

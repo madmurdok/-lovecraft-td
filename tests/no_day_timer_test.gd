@@ -7,6 +7,8 @@ extends ConfigTestBase
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
+## LT-222: the shipped crew.json plus the Initiates row the fixture's Ritual chamber needs.
+const CREW_FIXTURE := "res://tests/fixtures/crew_rooms.json"
 const SEED := 7
 const IDLE_TICKS := 10000
 
@@ -16,7 +18,8 @@ var director: WaveDirector
 ## `seconds` null = key absent; `with_rooms` false leaves rooms.json out; `rooms_fn` edits it.
 func _load(seconds: Variant, with_rooms := true, rooms_fn := Callable()) -> ConfigLoadResult:
 	var dir := make_dir()
-	write_file(dir, "crew.json", FileAccess.get_file_as_string("res://data/crew.json"))
+	write_file(dir, "crew.json", FileAccess.get_file_as_string(
+		CREW_FIXTURE if with_rooms else "res://data/crew.json"))
 	if with_rooms:
 		write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 		if rooms_fn.is_valid():

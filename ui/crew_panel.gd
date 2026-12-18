@@ -126,8 +126,8 @@ func _rebuild(mask: int) -> void:
 	var post := ctx.config.crew.post if ctx.config.crew_on() else null
 	note_label.text = "" if post == null else (
 		"A crewed tower takes men from the reserve first; any it lacks are hired at build.\n"
-		+ "At night, click a free cell to deploy a reserve post: %d men of one kind,"
-		+ " fighting as riflemen. Posts return to the reserve at dawn.") % post.crew
+		+ "At night, click a free cell to deploy a reserve post: %d men of one kind"
+		+ " that stands posts, fighting as riflemen. Posts return to the reserve at dawn.") % post.crew
 
 
 func _on_hire_pressed(kind: String) -> void:

@@ -8,15 +8,18 @@ extends ConfigTestBase
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
+## LT-222: the shipped crew.json plus the Initiates row the fixture's Ritual chamber needs.
+const CREW_FIXTURE := "res://tests/fixtures/crew_rooms.json"
 const SEED := 7
 const BOATHOUSE_CELL := Vector2i(26, 6)  # edit-map §6: text (29,6), axial (26,6) on spit_01
 
 
-## A config dir: the shipped data + the shipped crew.json + the fixture rooms, `fn(root)`
-## may edit rooms.json; `with_rooms` false leaves rooms.json out.
+## A config dir: the shipped data + the crew fixture (the shipped crew.json without rooms) +
+## the fixture rooms, `fn(root)` may edit rooms.json; `with_rooms` false leaves rooms.json out.
 func _cfg(fn := Callable(), with_rooms := true) -> GameConfig:
 	var dir := make_dir()
-	write_file(dir, "crew.json", FileAccess.get_file_as_string("res://data/crew.json"))
+	write_file(dir, "crew.json", FileAccess.get_file_as_string(
+		CREW_FIXTURE if with_rooms else "res://data/crew.json"))
 	if with_rooms:
 		write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 		if fn.is_valid():
