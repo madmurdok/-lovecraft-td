@@ -74,6 +74,29 @@ func order(strat: String, i: int, sim: SimDriver, built: Dictionary) -> String:
 	return id
 
 
+## LT-216 (owner S9 "Сначала своя башня"): the row's own tower, the first item of its
+## `prefix` then `cycle` that is neither the table's post_tower (the rifleman) nor the row's
+## `fallback`; "" for a row with none (then own_first never holds).
+func own_tower(strat: String) -> String:
+	var r := table.row(strat)
+	for id: String in r.prefix + r.cycle:
+		if id != table.post_tower and id != r.fallback:
+			return id
+	return ""
+
+
+## LT-216 (rooms on only): whether act puts the next build item (with its room chain, rule R)
+## before the lighthouse and the tower upgrades: fronts_ready, and the row's own tower has not
+## stood yet this run (`built`, the harness's build counts), is not unreachable and passes the
+## row's cap guard (a cap-blocked own tower would hold the upgrades back for good).
+func own_first(sim: SimDriver, strat: String, built: Dictionary, build_first: int) -> bool:
+	var own := own_tower(strat)
+	return own != "" and built.get(own, 0) == 0 \
+			and not unreachable.has(RoomsConfig.tower_target(own)) \
+			and cap_allows(sim, strat, cfg.towers[own].levels[0].sanity_reserve) \
+			and fronts_ready(sim, strat, build_first)
+
+
 ## The cap guard (LT-23 §4): true when `strat` has no `cap_floor`, or reserving `delta` more
 ## leaves sanity_cap >= its floor (a delta <= 0 always passes).
 func cap_allows(sim: SimDriver, strat: String, delta: float) -> bool:
@@ -98,7 +121,9 @@ func cap_allows(sim: SimDriver, strat: String, delta: float) -> bool:
 ## room is bought only because something the row wants is locked. From day `shrine_night`,
 ## once fronts_ready, the Shrine chain comes right after the oil; a locked L3 pick goes through
 ## next_upgrade's room; a locked build item buys its room chain (try_room) or, before
-## fronts_ready, becomes the table's post_tower (early fill, owner Q2).
+## fronts_ready, becomes the table's post_tower (early fill, owner Q2). Until the row's own
+## tower has stood once (own_first, owner S9 "Сначала своя башня"), the next build item comes
+## before the lighthouse and the tower upgrades.
 func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 	if table.row(strat).buy_sanity:
 		sim.issue("buy_sanity", [])  # refused unless exit_rule is "buyout" and state is MADNESS
@@ -129,12 +154,13 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 			if step == ROOM_BOUGHT:
 				continue
 			shrine_done = step != -1  # -1: fronts not ready yet, ask again after the next build
-		if upgrades and lighthouse and not lighthouse_refused \
+		var own_pending := rooms and own_first(sim, strat, built, build_first)
+		if upgrades and lighthouse and not lighthouse_refused and not own_pending \
 				and fronts_ready(sim, strat, build_first) and lighthouse_next(sim, strat):
 			if sim.issue("upgrade_lighthouse", []) != SimCommand.CommandResult.OK:
 				lighthouse_refused = true
 			continue
-		if upgrades and fronts_ready(sim, strat, build_first):
+		if upgrades and not own_pending and fronts_ready(sim, strat, build_first):
 			var up := next_upgrade(sim, strat)
 			if not up.is_empty():
 				if not buy_upgrade(sim, strat, up):

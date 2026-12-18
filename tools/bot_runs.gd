@@ -107,10 +107,11 @@ extends SceneTree
 ## included) and the config's unhalved spawns total of the wave.
 ## LT-216 (rooms on only: `_cfg.rooms_on()`; rooms-off runs add no key): the bot buys rooms by
 ## rule R (tools/bot/bot_strategies.gd act). RUN lines add "rooms" (room id -> day built,
-## wave_index + 1; built-in rooms left out), "room_gold" ($ paid for rooms), "arrivals" (crew
-## kind -> men arrived at dawn), "unlocks_used" ("tower:<id>" -> builds, "branch:<t>.<b>" ->
-## L3 upgrades, only targets some room opens), "locked_waits" (days the purchases ended saving
-## for a room or its beam level) and "rooms_unreachable" (sorted targets the bot gave up on).
+## wave_index + 1 when the buying act ran; built-in rooms left out), "room_gold" ($ paid for
+## rooms), "arrivals" (crew kind -> men arrived at dawn), "unlocks_used" ("tower:<id>" ->
+## builds, "branch:<t>.<b>" -> L3 upgrades, only targets some room opens), "locked_waits" (days
+## the purchases ended saving for a room or its beam level) and "rooms_unreachable" (sorted
+## targets the bot gave up on).
 
 ## LT-86: the harness (this file: CLI args, seed loop, RUN lines) plays the strategies of
 ## tools/bot/bot_strategies.gd, which place towers with tools/bot/bot_placement.gd. LT-101:
@@ -278,8 +279,10 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
 	var tick_cap := _tick_cap()
+	var act_day := st.wave_index + 1  ## the day of the last act (its call_wave moves wave_index)
 	while st.outcome == SimEnums.Outcome.NONE and st.tick < tick_cap:
 		if st.tick % 30 == 0:
+			act_day = st.wave_index + 1
 			idx = _policy().act(sim, strat, idx, built)
 		sim.step()
 		st = sim.board_snapshot()
@@ -355,7 +358,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 						_count_unlock(RoomsConfig.tower_target(ev.data["def"]), unlocks_used)
 				SimEvent.Type.ROOM_BUILT:
 					if rooms_on:
-						rooms_day[ev.data["room"]] = st.wave_index + 1
+						rooms_day[ev.data["room"]] = act_day  # bought by act before its call_wave
 				SimEvent.Type.CREW_CHANGED:
 					if rooms_on and ev.data["reason"] == "arrive":
 						var kind: String = ev.data["kind"]
