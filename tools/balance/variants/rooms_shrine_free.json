@@ -1,0 +1,25 @@
+{
+ "description": "LT-216 rooms on, Shrine free with no prerequisite, bot buys it from day 1",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "rooms.json": {
+   "rooms": {
+    "shrine": {
+     "cost": 0,
+     "needs": []
+    }
+   }
+  }
+ },
+ "bot": {
+  "tunables": {
+   "shrine_night": 1
+  }
+ }
+}

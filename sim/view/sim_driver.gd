@@ -170,6 +170,27 @@ func crew_reserve() -> Dictionary:
 	return _reader.crew_reserve()
 
 
+# Rooms (LT-216: the bot's room strategy reads these)
+func rooms_on() -> bool:
+	return _reader.rooms_on()
+
+
+func room_locked(target: String) -> bool:
+	return _reader.room_locked(target)
+
+
+func can_build_room(id: String) -> SimCommand.CommandResult:
+	return _reader.can_build_room(id)
+
+
+func rooms_built() -> Dictionary:
+	return _reader.rooms_built()
+
+
+func can_hire_kind(kind: String) -> bool:
+	return _reader.can_hire_kind(kind)
+
+
 func reveals_fakes() -> bool:
 	return _sim.debug_reveal_fakes
 

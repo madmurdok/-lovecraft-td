@@ -26,8 +26,8 @@ func after_test() -> void:
 
 
 ## A running Game. `rooms` false = the shipped data (no rooms.json). `economy_fn` edits
-## economy.json's root.
-func _start(rooms := true, economy_fn := Callable()) -> void:
+## economy.json's root, `waves_fn` waves.json's.
+func _start(rooms := true, economy_fn := Callable(), waves_fn := Callable()) -> void:
 	var cfg: GameConfig
 	if rooms:
 		var dir := make_dir()
@@ -35,6 +35,8 @@ func _start(rooms := true, economy_fn := Callable()) -> void:
 		write_file(dir, "rooms.json", FileAccess.get_file_as_string(FIXTURE))
 		if economy_fn.is_valid():
 			edit(dir, "economy.json", economy_fn)
+		if waves_fn.is_valid():
+			edit(dir, "waves.json", waves_fn)
 		var r := ConfigLoader.load_dir(dir)
 		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 		cfg = r.config
@@ -88,6 +90,20 @@ func _buildable_cell() -> Vector2i:
 
 func _row(id: String) -> String:
 	return _screen.build_rows[id].text
+
+
+## LT-224: waves.json without build_phase_seconds = no day timer (LT-221), so only events refresh
+## the HUD by day.
+func _no_timer(d: Dictionary) -> void:
+	d.erase("build_phase_seconds")
+
+
+func _annex(id: String) -> Button:
+	return _screen.annexes.get_node("Annex_" + id) as Button
+
+
+func _plus(side: String) -> Button:
+	return _screen.annexes.get_node("AnnexPlus_" + side) as Button
 
 
 # --- open and close ----------------------------------------------------------------------------
@@ -492,3 +508,106 @@ func test_picker_unlocks_the_row_when_the_room_is_built() -> void:
 	_game.picker.open_for(_buildable_cell())
 	assert_bool(_game.picker.buttons["harpooner"].disabled).is_false()
 	assert_str(_game.picker.buttons["harpooner"].tooltip_text).not_contains("Needs")
+
+
+# --- LT-224: gaps found by the rooms test audit (docs/design/LT-224-gaps.md) --------------------
+
+## G1 (LT-211 §6): with no day timer the "Light the lamp" button shows the luck the night will
+## get, and follows the Shrine being built or sold.
+func test_hud_lamp_button_follows_the_shrine_built_and_sold_with_no_timer() -> void:
+	await _start(true, Callable(), _no_timer)
+	var button := _game.hud.call_wave_button
+	assert_str(button.text).is_equal("Light the lamp (luck %s)" % Hud.luck_text(1.0))
+	await _build("sigil_room")
+	await _build("shrine")
+	assert_str(button.text).is_equal("Light the lamp (luck %s)" % Hud.luck_text(1.8))
+	assert_int(_game.commands.sell_room("shrine")).is_equal(R.OK)
+	_game.advance(0.0)
+	assert_str(button.text).is_equal("Light the lamp (luck %s)" % Hud.luck_text(1.0))
+
+
+## G2 (LT-223 Q1): the beam and oil buttons inside the base act, and the strip shows the result.
+func test_base_strip_buttons_act_and_the_strip_shows_the_new_oil_and_level() -> void:
+	await _start()
+	_game.open_base()
+	var strip := _screen.lighthouse
+	var oil := _game.snapshot.oil
+	var gold := _game.sim.state.gold
+	assert_str(strip.oil_label.text).contains("Lamp oil: %d /" % oil)
+	strip.oil_button.pressed.emit()
+	_game.advance(0.0)
+	assert_int(_game.snapshot.oil).is_greater(oil)
+	assert_int(_game.sim.state.gold).is_less(gold)
+	assert_str(strip.oil_label.text).contains("Lamp oil: %d /" % _game.snapshot.oil)
+	var level := _game.snapshot.lighthouse_level
+	var shown := strip.upgrade_button.text
+	strip.upgrade_button.pressed.emit()
+	_game.advance(0.0)
+	assert_int(_game.snapshot.lighthouse_level).is_equal(level + 1)
+	assert_str(strip.upgrade_button.text).is_not_equal(shown)
+	assert_str(_screen.floors_label.text).is_equal("Floors 0 of %d used" % (3 + level + 1))
+
+
+## G3 (LT-211 §7): an annex "+" filters the list to its side; "any" rooms show on both.
+func test_annex_plus_filters_to_its_side_and_keeps_any_rooms() -> void:
+	await _start()
+	_game.open_base()
+	_plus("land").pressed.emit()
+	assert_str(_screen.filter).is_equal("land")
+	assert_str(_screen.build_title.text).is_equal("BUILD: land rock")
+	assert_bool(_screen.build_rows["shooting_range"].visible).is_true()
+	assert_bool(_screen.build_rows["lamp_shed"].visible).is_true()  # side "any"
+	assert_bool(_screen.build_rows["boathouse"].visible).is_false()
+	assert_bool(_screen.build_rows["sigil_room"].visible).is_false()
+	_plus("sea").pressed.emit()
+	assert_str(_screen.filter).is_equal("sea")
+	assert_bool(_screen.build_rows["boathouse"].visible).is_true()
+	assert_bool(_screen.build_rows["lamp_shed"].visible).is_true()
+	assert_bool(_screen.build_rows["shooting_range"].visible).is_false()
+
+
+## G4 (LT-211 §7): land annexes sit left of the tower, sea annexes right, "any" joins the side
+## with fewer boxes (land on a tie).
+func test_built_annexes_are_drawn_land_left_sea_right_and_any_balances() -> void:
+	await _start()
+	_game.open_base()
+	await _build("boathouse")
+	await _build("shooting_range")
+	var tower_left := BaseScreen.TOWER_X
+	var tower_right := BaseScreen.TOWER_X + BaseScreen.TOWER_W
+	assert_float(_annex("boathouse").position.x).is_greater_equal(tower_right)
+	assert_float(_annex("shooting_range").position.x + _annex("shooting_range").size.x) \
+		.is_less_equal(tower_left)
+	await _build("lamp_shed")  # land 1, sea 1: the tie goes to land
+	assert_float(_annex("lamp_shed").position.x + _annex("lamp_shed").size.x) \
+		.is_less_equal(tower_left)
+
+
+## G5 (LT-211 §4, §7): the People section's beds line and Hire follow a room built while open.
+func test_base_people_beds_and_hire_follow_a_room_built_while_open() -> void:
+	await _start()
+	_game.open_base()
+	var people := _screen.people
+	assert_str(people.beds["harpooner"].text).is_equal("no room: cannot hire")
+	assert_bool(people.hire_buttons["harpooner"].disabled).is_true()
+	_screen.build_rows["boathouse"].pressed.emit()
+	_game.advance(0.0)
+	assert_str(people.beds["harpooner"].text).is_equal("beds 4, +1 at dawn")
+	assert_bool(people.hire_buttons["harpooner"].disabled).is_false()
+	var gold := _game.sim.state.gold
+	var reserve: int = _game.sim.crew_reserve().get("harpooner", 0)
+	people.hire_buttons["harpooner"].pressed.emit()
+	_game.advance(0.0)
+	assert_int(_game.sim.crew_reserve().get("harpooner", 0)).is_equal(reserve + 1)
+	assert_int(_game.sim.state.gold).is_equal(
+		gold - _screen.ctx.config.crew.crews["harpooner"].hire)
+
+
+## G6 (LT-211 §3.1): a room whose sanity reserve would take the cap to 0 warns on its row.
+func test_a_room_reserve_that_would_drive_mad_warns_on_its_row() -> void:
+	await _start()
+	_game.sim.state.sanity_cap = 5.0  # the Sigil room reserves 5, the Boathouse reserves nothing
+	GameFixture.sync(_game)
+	_game.open_base()
+	assert_str(_row("sigil_room")).contains(TowerText.MADNESS_WARNING)
+	assert_str(_row("boathouse")).not_contains(TowerText.MADNESS_WARNING)

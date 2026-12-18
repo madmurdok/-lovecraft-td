@@ -95,6 +95,8 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 	SimEvent.Type.POST_REMOVED: G_CREW,
 	SimEvent.Type.TOWER_BUILT: G_CREW,
 	SimEvent.Type.TOWER_SOLD: G_CREW,
+	SimEvent.Type.ROOM_BUILT: G_PHASE,  # LT-224: the Shrine's night luck on "Light the lamp"
+	SimEvent.Type.ROOM_SOLD: G_PHASE,
 }
 
 

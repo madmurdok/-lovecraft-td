@@ -132,6 +132,12 @@ patch edits the replaced file). Use it for a different map and the waves that go
   `small_s1.map.json` (the generated v2 map) and `small_s1.waves.json` (`tests/fixtures/lab_waves_lt198.json`, the volume-flood waves the lab files were made from,
   with each wave's groups cycling `entry_1..n`). The default `data/waves.json` has `level` floods that only a v3 map (the spit preset) can load, so the exporter exits 2 on any other preset without `--waves`. Shipped: `lt182_v2_small` (small, seed 1, 3 entries).
 - The bot needs no flag: it plays the variant's data directory.
+- LT-216: `rooms.json` is the one key allowed although `data/` lacks it (rooms are off in the
+  shipped game). `maps/rooms_v1.rooms.json` / `rooms_v1.crew.json` are copies of
+  `tests/fixtures/rooms_full.json` / `crew_rooms.json` and do not follow later edits. A
+  `rooms.json` patch edits the copy (without `files` it is an error). Variants `rooms_v1`,
+  `rooms_cost_x2`, `rooms_cost_d2` (integer floor), `rooms_shrine_free` (Shrine $0, no
+  prerequisite, `bot.tunables.shrine_night` 1).
 
 ### Two-front variants (LT-196)
 
@@ -209,6 +215,12 @@ Shipped examples reproduce LT-30 S13 arms: `baseline` (A), `beam_off` (B), `flar
 `oil_price_1` (F), `lighthouse_half_cost` (H).
 
 ## Read the table
+
+- Rooms table (LT-216, only when RUN lines carry `rooms`): a row per room built, `k/N dM` =
+  runs that built it of N, median day M; then means per run: `rooms built`, `room gold`,
+  `locked waits`, `gold left`, `wave reached`, and one row per `unlocks_used` key
+  (`tower:<id>`, `branch:<t>.<b>`). RUN keys: `rooms`, `room_gold`, `arrivals`, `unlocks_used`,
+  `locked_waits`, `rooms_unreachable`.
 
 ```
 | variant | mundane | occult | ... | met | s/run | user/real |

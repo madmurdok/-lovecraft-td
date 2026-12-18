@@ -691,3 +691,31 @@ func test_empty_bot_strategies_path_exits_1_as_a_process() -> void:
 	assert_int(code).override_failure_message("exit %d:\n%s" % [code, text]).is_equal(1)
 	assert_str(text).contains("file not found")
 	assert_bool(text.contains("RUN ")).override_failure_message(text).is_false()
+
+
+# --- LT-216 §6.13: the optional shrine_night tunable ----------------------------------------------
+
+## shrine_night is optional: absent it is 3 (the day the bot starts saving for the Shrine), the
+## shipped file does not name it, and 0 (never) and larger counts are read as given.
+func test_shrine_night_is_optional_default_three_and_read_from_the_file() -> void:
+	var row := {"name": "a", "cycle": [RIFLE]}
+	assert_bool(_shipped_json().tunables.has("shrine_night")).is_false()
+	assert_int(Table.load_file().shrine_night).is_equal(3)
+	var absent := _parse([row])
+	assert_array(absent.errors).is_empty()
+	assert_int(absent.shrine_night).is_equal(3)
+	for v: int in [0, 1, 7]:
+		var t := _parse([row], {"build_first": 5, "flare_min_live": 4, "shrine_night": v})
+		assert_array(t.errors).is_empty()
+		assert_int(t.shrine_night).override_failure_message("shrine_night %d" % v).is_equal(v)
+	var whole := _parse([row], {"build_first": 5, "flare_min_live": 4, "shrine_night": 2.0})
+	assert_array(whole.errors).is_empty()
+	assert_int(whole.shrine_night).is_equal(2)
+
+
+## A negative, fractional or non-number shrine_night is an error naming the key.
+func test_a_bad_shrine_night_is_rejected() -> void:
+	var row := {"name": "a", "cycle": [RIFLE]}
+	for bad: Variant in [-1, 2.5, "3", true, null]:
+		_assert_error(_parse([row], {"build_first": 5, "flare_min_live": 4, "shrine_night": bad}),
+			"tunables.shrine_night: must be an integer >= 0", "shrine_night " + str(bad))
