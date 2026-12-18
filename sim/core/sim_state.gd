@@ -87,3 +87,6 @@ var rift_phase_ticks := 0  ## OPEN: the spawn window in ticks
 ## cell (Vector2i). Built-in rooms are here from the start. Empty when rooms are off. Written
 ## only by RoomSystem.
 var rooms: Dictionary[String, Variant] = {}
+## LT-223 (LT-211 §3.1): the rooms built this day, room id -> true; sell_room refunds only
+## these. Cleared at dawn. Written only by RoomSystem.
+var rooms_today: Dictionary[String, bool] = {}

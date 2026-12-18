@@ -124,6 +124,26 @@ func open_crew_view() -> void:
 	game.open_crew_panel()
 
 
+func open_base(at_people := false) -> void:
+	game.open_base(at_people)
+
+
+func close_base() -> void:
+	game.close_base()
+
+
+func base_open() -> bool:
+	return game.base_open()
+
+
+func build_room(id: String) -> SimCommand.CommandResult:
+	return game.commands.build_room(id)
+
+
+func sell_room(id: String) -> SimCommand.CommandResult:
+	return game.commands.sell_room(id)
+
+
 func toggle_speed() -> void:
 	game.toggle_speed()
 

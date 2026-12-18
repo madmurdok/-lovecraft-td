@@ -8,6 +8,7 @@ signal restart_requested
 signal speed_changed  ## LT-78: chosen_speed or paused changed (the HUD's speed group)
 
 const SKIP_KEY := KEY_N
+const BASE_KEY := KEY_B  ## LT-223 §1: toggles the base screen by day (rooms on)
 const UI_LAYER := 2  ## above SanityFx.SCREEN_LAYER, so the HUD is never distorted
 
 var sim: Simulation
@@ -55,6 +56,8 @@ var lighthouse_panel: LighthousePanel  ## LT-30: lighthouse view of side_panel
 var crew_panel: CrewPanel  ## LT-32 §4: crew view of side_panel (opened from the HUD)
 var monster_card: MonsterCard  ## LT-66 §5: monster view of side_panel (a night enemy click)
 var barricade_panel: BarricadePanel  ## LT-177: barricade view of side_panel (a channel click)
+## LT-223: the full-width base screen over the board; null with rooms off.
+var base_screen: BaseScreen
 var end_screen: EndScreen
 ## LT-135: what Game drives each view for. A view registers with the roles it serves, and
 ## Game calls every view of a role in registration order (see _register_views):
@@ -138,6 +141,12 @@ func _ready() -> void:
 	crew_panel = side_panel.crew_panel
 	monster_card = side_panel.monster_card
 	barricade_panel = side_panel.barricade_panel
+	if reader.rooms_on():  # LT-223 §1: under the end screen, over the side panel and HUD footer
+		base_screen = BaseScreen.new()
+		base_screen.name = "BaseScreen"
+		base_screen.ctx = ui_context
+		ui.add_child(base_screen)
+		base_screen.visibility_changed.connect(_on_base_visibility_changed)
 	end_screen = EndScreen.new()
 	end_screen.name = "EndScreen"
 	ui.add_child(end_screen)
@@ -162,6 +171,8 @@ func _register_views() -> void:
 	register_view(monster_card, ViewRole.EVENTS | ViewRole.CLOSE | ViewRole.STEPPED)
 	register_view(barricade_panel,
 		ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE | ViewRole.STEPPED)
+	if base_screen != null:  # LT-223: CLOSE, so dusk and the outcome close it too
+		register_view(base_screen, ViewRole.EVENTS | ViewRole.FLUSH | ViewRole.CLOSE)
 
 
 ## LT-135: appends `view` to every role in `roles` (a ViewRole bit mask), after the views
@@ -207,8 +218,16 @@ func _process(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if sandbox and k != null and k.pressed and not k.echo and k.keycode == SKIP_KEY:
+	if k == null or not k.pressed or k.echo:
+		return
+	if sandbox and k.keycode == SKIP_KEY:
 		commands.skip_ahead()
+		get_viewport().set_input_as_handled()
+	elif base_screen != null and k.keycode == BASE_KEY:  # LT-223 §1: B toggles the base
+		if base_open():
+			close_base()
+		else:
+			open_base()
 		get_viewport().set_input_as_handled()
 
 
@@ -331,10 +350,55 @@ func close_panels() -> void:
 
 
 ## LT-32 §4: the HUD's crew button: the crew view replaces whatever the side panel shows.
+## LT-223 §1: with rooms on, by day it opens the base screen at People instead.
 func open_crew_panel() -> void:
+	if can_open_base():
+		open_base(true)
+		return
 	close_panels()
 	if snapshot.outcome == SimEnums.Outcome.NONE:
 		crew_panel.open()
+
+
+## LT-223 §1: the base screen opens by day only, with rooms on, before the outcome.
+func can_open_base() -> bool:
+	return base_screen != null and snapshot.outcome == SimEnums.Outcome.NONE \
+		and snapshot.phase != SimEnums.Phase.WAVE
+
+
+## LT-223 §1: closes the side panel views and shows the base screen over the board (a no-op
+## when can_open_base() is false). The board hides with it (_on_base_visibility_changed).
+func open_base(at_people := false) -> void:
+	if not can_open_base():
+		return
+	close_panels()
+	base_screen.open(at_people)
+
+
+## LT-223 §1: hides the base screen; the board shows again.
+func close_base() -> void:
+	if base_screen != null:
+		base_screen.close()
+
+
+func base_open() -> bool:
+	return base_screen != null and base_screen.visible
+
+
+## LT-223 §1: while the base screen shows, the board is neither drawn nor takes input (WASD
+## would pan a hidden camera) and the side panel hides; on close they come back. The board
+## keeps receiving events, so it is current when shown.
+func _on_base_visibility_changed() -> void:
+	var shown := base_screen.visible
+	board.visible = not shown
+	board_3d.visible = not shown
+	board.set_process_unhandled_input(not shown)
+	board.set_process_unhandled_key_input(not shown)
+	if shown:
+		side_panel.visible = false
+		board.camera.release_all()  # a WASD key released while the base shows never arrives
+	else:
+		side_panel.sync_visible()
 
 
 func _on_cell_clicked(cell: Vector2i) -> void:
@@ -342,6 +406,9 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 	if snapshot.outcome != SimEnums.Outcome.NONE:
 		return
 	if snapshot.map.lighthouse_cells().has(cell):  # LT-234: any cell of the building
+		if can_open_base():  # LT-223 owner Q1: with rooms on, by day, the base screen
+			open_base()
+			return
 		lighthouse_panel.open()
 	elif snapshot.tower_at(cell) != null:
 		tower_panel.open_for(snapshot.tower_at(cell).id)

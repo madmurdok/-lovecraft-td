@@ -890,6 +890,32 @@ func would_drive_mad_room(id: String) -> bool:
 	return _rooms.would_drive_mad_room(id)
 
 
+## LT-223: same-day room sale (RoomSystem.can_sell_room / sell_room).
+func can_sell_room(id: String) -> SimCommand.CommandResult:
+	return _rooms.can_sell_room(id)
+
+
+func sell_room(id: String) -> SimCommand.CommandResult:
+	return _rooms.sell_room(id)
+
+
+## Display names of what selling room `id` would strand (rooms needing it, towers it opens).
+func room_users(id: String) -> PackedStringArray:
+	return _rooms.room_users(id)
+
+
+func rooms_today() -> PackedStringArray:
+	return _rooms.rooms_today()
+
+
+func floor_slots() -> int:
+	return _rooms.floor_slots()
+
+
+func floors_used() -> int:
+	return _rooms.floors_used()
+
+
 # --- LT-176: barricades (BarricadeSystem forwarders) --------------------------------------
 # Every OK build / repair / remove re-plans the next wave's routes (LT-18 §3.1 a); all three
 # are day only, so the frozen route_now never changes at night.
