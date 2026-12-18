@@ -174,6 +174,27 @@ func would_drive_mad_room(id: String) -> bool:
 	return _ask.call(&"would_drive_mad_room", [id])
 
 
+# Rooms (LT-223)
+func can_sell_room(id: String) -> SimCommand.CommandResult:
+	return _ask.call(&"can_sell_room", [id])
+
+
+func room_users(id: String) -> PackedStringArray:
+	return _ask.call(&"room_users", [id])
+
+
+func rooms_today() -> PackedStringArray:
+	return _ask.call(&"rooms_today", [])
+
+
+func floor_slots() -> int:
+	return _ask.call(&"floor_slots", [])
+
+
+func floors_used() -> int:
+	return _ask.call(&"floors_used", [])
+
+
 # Build
 func can_build(def_id: String, cell: Vector2i) -> SimCommand.CommandResult:
 	return _ask.call(&"can_build", [def_id, cell])

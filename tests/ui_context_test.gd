@@ -36,6 +36,9 @@ const READER_QUERIES_LT247: Array[String] = ["flood_preview_if_barricade"]
 ## LT-220: the rooms queries.
 const READER_QUERIES_LT220: Array[String] = ["rooms_on", "room_locked", "can_build_room",
 	"room_slot", "rooms_built", "can_hire_kind", "would_drive_mad_room"]
+## LT-223: the base screen's room queries.
+const READER_QUERIES_LT223: Array[String] = ["can_sell_room", "room_users", "rooms_today",
+	"floor_slots", "floors_used"]
 
 var _vp: SubViewport
 var _game: Game
@@ -157,6 +160,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	want.append_array(READER_QUERIES_LT204)
 	want.append_array(READER_QUERIES_LT247)
 	want.append_array(READER_QUERIES_LT220)
+	want.append_array(READER_QUERIES_LT223)
 	want.append("_init")
 	want.append("@config_getter")  # the `config` property getter
 	names.sort()
@@ -172,6 +176,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	assert_int(READER_QUERIES_LT204.size()).is_equal(1)
 	assert_int(READER_QUERIES_LT247.size()).is_equal(1)
 	assert_int(READER_QUERIES_LT220.size()).is_equal(7)
+	assert_int(READER_QUERIES_LT223.size()).is_equal(5)
 
 
 ## Each body is the one-line forward `return _ask.call(&"<same name>", [<its own parameters>])`
@@ -192,7 +197,7 @@ func test_sim_reader_bodies_are_one_line_forwards() -> void:
 		var next := lines[i + 2] if i + 2 < lines.size() else ""
 		assert_str(next.strip_edges()).override_failure_message(m.get_string(1) + " body").is_empty()
 		checked += 1
-	assert_int(checked).is_equal(62)  # LT-220: + 7 rooms queries
+	assert_int(checked).is_equal(67)  # LT-220: + 7 rooms queries; LT-223: + 5
 
 
 func test_sim_reader_answers_equal_the_simulations_on_a_running_game() -> void:

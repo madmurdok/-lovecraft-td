@@ -55,4 +55,7 @@ enum CommandResult {
 	## build: the tower's crew kind cannot be hired (its room is not built) and the reserve is
 	## short of the crew; hire: the kind's room is not built (LT-220, LT-211 §4)
 	NO_HIRE,
+	NOT_BUILT,  ## sell_room: the room is not built (LT-223)
+	ROOM_PERMANENT,  ## sell_room: built before today's dawn, or a built-in room (LT-223)
+	ROOM_IN_USE,  ## sell_room: a built room needs it, or a standing tower needs what it opens (LT-223)
 }
