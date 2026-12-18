@@ -49,3 +49,21 @@ base_screen_test run, judged by exit 100 with its named test failed. If the G1 f
 approved, drop C1 and add C7 (G7: `_side_has_room` returns true) to keep six.
 
 Full list with test sketches: scratchpad LT-224-gaps-full.md (S1 hand-back).
+
+## Controls for verify
+
+The G1 HUD fix is commit d39e670 (ui/hud.gd REFRESH_ON: ROOM_BUILT and ROOM_SOLD -> G_PHASE).
+Owner decision: G8 (HUD `_day_active`) gets no test and the code stays; G7 not chosen. Six
+behaviours, six controls, all in tests/base_screen_test.gd (frame-driven: ran 5x in the tests
+slice). Each control: apply the revert in the throwaway worktree, run
+`scripts/test.sh tests/base_screen_test.gd`, expect exit 100 with exactly the named test failed,
+`git checkout -- .`. One suite, so one build serves all six.
+
+| # | behaviour | revert (production code) | test that must fail |
+|---|---|---|---|
+| C1 | HUD luck follows the Shrine built/sold, no timer | remove both `SimEvent.Type.ROOM_BUILT` and `SimEvent.Type.ROOM_SOLD` entries from ui/hud.gd REFRESH_ON (the x1.8 assert fails; removing ROOM_SOLD alone fails the last assert) | test_hud_lamp_button_follows_the_shrine_built_and_sold_with_no_timer |
+| C2 | base strip shows new oil / level | delete `lighthouse.refresh()` in BaseScreen._rebuild (ui/base_screen.gd:289) | test_base_strip_buttons_act_and_the_strip_shows_the_new_oil_and_level |
+| C3 | annex "+" filter keeps "any" rooms | drop `or room.side == RoomsConfig.SIDE_ANY` in _matches_filter (ui/base_screen.gd:423) | test_annex_plus_filters_to_its_side_and_keeps_any_rooms |
+| C4 | land annexes left, sea right | swap the dir arguments of the two _place_annexes calls (ui/base_screen.gd:370-371) | test_built_annexes_are_drawn_land_left_sea_right_and_any_balances |
+| C5 | People beds/Hire follow a build | delete `people.refresh()` in BaseScreen._rebuild (ui/base_screen.gd:290) | test_base_people_beds_and_hire_follow_a_room_built_while_open |
+| C6 | row warns when the reserve drives mad | RoomSystem.would_drive_mad_room returns `false` (sim/core/systems/room_system.gd:226) | test_a_room_reserve_that_would_drive_mad_warns_on_its_row |
