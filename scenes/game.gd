@@ -396,6 +396,7 @@ func _on_base_visibility_changed() -> void:
 	board.set_process_unhandled_key_input(not shown)
 	if shown:
 		side_panel.visible = false
+		board.camera.release_all()  # a WASD key released while the base shows never arrives
 	else:
 		side_panel.sync_visible()
 

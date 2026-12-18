@@ -462,8 +462,9 @@ func _refresh_info(built: Dictionary) -> void:
 		return
 	var r := ctx.reader.can_sell_room(selected)
 	sell_button.disabled = r != SimCommand.CommandResult.OK
-	# The refund is the cost (same_day_refund_ratio 1.0; S6 adds no refund query).
-	sell_button.text = "Sell (+%s)" % TowerText.money(room.cost)
+	# Same rule as RoomSystem.sell_room: roundi(cost x economy.same_day_refund_ratio).
+	var refund := roundi(room.cost * ctx.config.economy.same_day_refund_ratio)
+	sell_button.text = "Sell (+%s)" % TowerText.money(refund)
 	if sell_button.disabled:
 		sell_button.text += "\n" + RoomText.sell_refusal(r, ctx.reader.room_users(selected))
 
