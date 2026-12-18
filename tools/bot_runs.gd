@@ -105,6 +105,12 @@ extends SceneTree
 ## generator's centre overlap, which instead means cells within R of both trunks). A kill nobody hit (and a fake's or a debug kill) counts nowhere.
 ## Rifts are counted at RIFT_OPENED: sites, sites lit at the freeze, creatures spawned (route_row
 ## included) and the config's unhalved spawns total of the wave.
+## LT-216 (rooms on only: `_cfg.rooms_on()`; rooms-off runs add no key): the bot buys rooms by
+## rule R (tools/bot/bot_strategies.gd act). RUN lines add "rooms" (room id -> day built,
+## wave_index + 1; built-in rooms left out), "room_gold" ($ paid for rooms), "arrivals" (crew
+## kind -> men arrived at dawn), "unlocks_used" ("tower:<id>" -> builds, "branch:<t>.<b>" ->
+## L3 upgrades, only targets some room opens), "locked_waits" (days the purchases ended saving
+## for a room or its beam level) and "rooms_unreachable" (sorted targets the bot gave up on).
 
 ## LT-86: the harness (this file: CLI args, seed loop, RUN lines) plays the strategies of
 ## tools/bot/bot_strategies.gd, which place towers with tools/bot/bot_placement.gd. LT-101:
@@ -260,6 +266,14 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	_policy().barricades_skip = {}
 	_policy().dam_cells = {}
 	_policy().dams_built = 0
+	_policy().locked_waits = 0
+	_policy().unreachable = {}
+	_policy()._waited_day = -1
+	# LT-216: room metrics, only with rooms on.
+	var rooms_on := _cfg.rooms_on()
+	var rooms_day := {}  ## room id -> day built
+	var arrivals := {}  ## crew kind -> men arrived at dawn
+	var unlocks_used := {}  ## opens target -> builds / L3 upgrades
 	var flood_cells := 0
 	for kind in _cfg.economy.relic_ids():
 		drops[kind] = 0
@@ -334,6 +348,18 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 						b if b != "" else "L%d" % (ev.data["level"] + 1)]
 					upgrades[key] = upgrades.get(key, 0) + 1
 					upgrade_gold += ev.data["cost"]
+					if rooms_on and b != "":
+						_count_unlock(RoomsConfig.branch_target(ev.data["def"], b), unlocks_used)
+				SimEvent.Type.TOWER_BUILT:
+					if rooms_on:
+						_count_unlock(RoomsConfig.tower_target(ev.data["def"]), unlocks_used)
+				SimEvent.Type.ROOM_BUILT:
+					if rooms_on:
+						rooms_day[ev.data["room"]] = st.wave_index + 1
+				SimEvent.Type.CREW_CHANGED:
+					if rooms_on and ev.data["reason"] == "arrive":
+						var kind: String = ev.data["kind"]
+						arrivals[kind] = arrivals.get(kind, 0) + ev.data["delta"]
 	var outcome := "timeout"
 	if st.outcome == SimEnums.Outcome.WON:
 		outcome = "won"
@@ -382,10 +408,25 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	if two_front:
 		for key in FRONT_KEYS:
 			run[key] = front.get(key, 0)
+	if rooms_on:
+		var unreachable: Array = _policy().unreachable.keys()
+		unreachable.sort()
+		run["rooms"] = rooms_day
+		run["room_gold"] = -event_deltas.get("GOLD_CHANGED:room", 0)
+		run["arrivals"] = arrivals
+		run["unlocks_used"] = unlocks_used
+		run["locked_waits"] = _policy().locked_waits
+		run["rooms_unreachable"] = unreachable
 	if _upgrades:
 		run["upgrades"] = upgrades
 		run["upgrade_gold"] = upgrade_gold
 	return run
+
+
+## LT-216: counts one use of opens target `target` when some room opens it.
+func _count_unlock(target: String, used: Dictionary) -> void:
+	if not _cfg.rooms.openers_of(target).is_empty():
+		used[target] = used.get(target, 0) + 1
 
 
 ## The run cap in ticks: `_max_ticks` when set (golden cuts), else the strategy table's

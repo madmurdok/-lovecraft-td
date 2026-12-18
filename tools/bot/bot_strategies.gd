@@ -31,6 +31,13 @@ var barricades_skip := {}
 ## barricades_skip) and how many it built this run (a RUN key).
 var dam_cells := {}
 var dams_built := 0
+## LT-216 §1 (rooms on only): days the purchases ended saving for a room or its beam level
+## (a RUN key), the targets ("tower:<id>", "branch:<t>.<b>", "room:<id>" for the Shrine) the
+## bot found unreachable (target -> true; a RUN key), and the day locked_waits last counted.
+## Reset per run like barricades_skip.
+var locked_waits := 0
+var unreachable := {}
+var _waited_day := -1
 ## LT-205: best_cell_on's cache (a side's routes -> def id -> [score, cell] list) and
 ## side_cover's cache of the best buildable cell's exposure (key [routes, range, min_range]).
 ## Both are keyed by the routes, so they stay valid across runs of one harness.
@@ -44,6 +51,10 @@ var _cover_sets := {}  ## cover_set's cache, key [side, routes, def id]
 ## LT-197 trace's land towers next to L reach 2 sea route cells against 18-28 for the best sea
 ## cell, so they do not count for the sea; a rifleman at the centre (6 against ~18) neither.
 const COVER_SHARE_DIV := 2
+
+## LT-216 §1: try_room's results. BLOCKED: the room's sanity_reserve fails the row's cap guard
+## (the caller treats it like a blocked occult item of the row).
+enum { ROOM_BOUGHT, ROOM_SAVE, ROOM_SKIP, ROOM_BLOCKED }
 
 ## The next build of `strat` at order index `i`: its row's `prefix`, then its `cycle`
 ## repeated. A "fallback" row (occult) whose cap guard blocks an occult cycle item returns
@@ -83,6 +94,11 @@ func cap_allows(sim: SimDriver, strat: String, delta: float) -> bool:
 ## would add cover, see short_side) before barricades, oil,
 ## the lighthouse and upgrades, and while a side is short the next build goes to that side's
 ## routes (short_side, Placement.best_cell_on).
+## LT-216 §1 (rooms on only; rooms off issues exactly the commands it did before): rule R, a
+## room is bought only because something the row wants is locked. From day `shrine_night`,
+## once fronts_ready, the Shrine chain comes right after the oil; a locked L3 pick goes through
+## next_upgrade's room; a locked build item buys its room chain (try_room) or, before
+## fronts_ready, becomes the table's post_tower (early fill, owner Q2).
 func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 	if table.row(strat).buy_sanity:
 		sim.issue("buy_sanity", [])  # refused unless exit_rule is "buyout" and state is MADNESS
@@ -96,12 +112,23 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 	if fronts_ready(sim, strat, build_first):
 		day_barricades(sim)
 	var topped := not flare  # LT-57: the oil reserve comes after the build_first towers
+	var rooms := sim.rooms_on()
+	var r := table.row(strat)
+	var shrine_done := not rooms  # LT-216: the Shrine step is over for today
+	var room_skips := 0  # LT-216: build items passed over today for a room (loop guard)
 	while true:
 		if not topped and fronts_ready(sim, strat, build_first):
 			topped = true
 			while sim.board_snapshot().oil < bot_oil_target(sim) \
 					and sim.issue("buy_oil", []) == SimCommand.CommandResult.OK:
 				pass  # refused: no oil block, full, or too poor
+		if not shrine_done:
+			var step := shrine_step(sim, strat, build_first)
+			if step == ROOM_SAVE:
+				break
+			if step == ROOM_BOUGHT:
+				continue
+			shrine_done = step != -1  # -1: fronts not ready yet, ask again after the next build
 		if upgrades and lighthouse and not lighthouse_refused \
 				and fronts_ready(sim, strat, build_first) and lighthouse_next(sim, strat):
 			if sim.issue("upgrade_lighthouse", []) != SimCommand.CommandResult.OK:
@@ -110,7 +137,7 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 		if upgrades and fronts_ready(sim, strat, build_first):
 			var up := next_upgrade(sim, strat)
 			if not up.is_empty():
-				if sim.issue("upgrade", [up[0], up[1]]) != SimCommand.CommandResult.OK:
+				if not buy_upgrade(sim, strat, up):
 					break
 				continue
 		var id := order(strat, idx, sim, built)
@@ -118,11 +145,37 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 				and not cap_allows(sim, strat, cfg.towers[id].levels[0].sanity_reserve):
 			idx += 1  # blocked occult item: skip to the next one in the order
 			continue
+		if rooms and id != "" and sim.room_locked(RoomsConfig.tower_target(id)):
+			# LT-216 §1 rule R: the item is locked behind a room.
+			var key := RoomsConfig.tower_target(id)
+			var step := ROOM_SKIP
+			if not fronts_ready(sim, strat, build_first):
+				# Early fill (owner Q2): the table's post_tower (the rifleman) instead.
+				id = table.post_tower
+				if sim.room_locked(RoomsConfig.tower_target(id)):
+					break
+				step = -1
+			elif not unreachable.has(key):
+				step = try_room(sim, strat, room_to_buy(sim, key), key)
+			if step == ROOM_BOUGHT:
+				continue  # the build is tried again
+			if step == ROOM_SAVE:
+				break
+			if step == ROOM_BLOCKED and r.on_blocked == "fallback":
+				# Like order()'s blocked occult item: the fallback tower while under
+				# fallback_max, else upgrade-or-save below.
+				id = r.fallback if built.get(r.fallback, 0) < r.fallback_max else ""
+			elif step != -1:
+				idx += 1  # unreachable, skipped or (a "skip" row) cap-blocked: next item
+				room_skips += 1
+				if room_skips > r.prefix.size() + r.cycle.size():
+					break  # every item of the order is out of reach today
+				continue
 		if id == "":
 			# A "fallback" row (occult), blocked and out of fallback towers: any upgrade that
 			# passes the cap guard if there is one (even below build_first towers), else save.
 			var up := next_upgrade(sim, strat) if upgrades else []
-			if up.is_empty() or sim.issue("upgrade", [up[0], up[1]]) != SimCommand.CommandResult.OK:
+			if up.is_empty() or not buy_upgrade(sim, strat, up):
 				break
 			continue
 		var cell := Placement.NO_CELL
@@ -150,13 +203,38 @@ func act(sim: SimDriver, strat: String, idx: int, built: Dictionary) -> int:
 
 
 ## Whether the lighthouse level is the next purchase: one is left and its cost is at most
-## the cheapest tower upgrade's (or no tower upgrade is left).
+## the cheapest tower upgrade's (or no tower upgrade is left). LT-216: a locked L3 pick
+## (next_upgrade's room) compares the branch's upgrade_cost; the room's cost is not counted.
 func lighthouse_next(sim: SimDriver, strat: String) -> bool:
 	var cost := sim.lighthouse_upgrade_cost()
 	if cost == 0:
 		return false
 	var up := next_upgrade(sim, strat)
-	return up.is_empty() or cost <= sim.upgrade_target_of(up[0], up[1]).upgrade_cost
+	return up.is_empty() or cost <= _upgrade_cost(sim, up)
+
+
+## The gold of next_upgrade's pick `up`: the target level's upgrade_cost; for a locked L3
+## pick (LT-216, upgrade_target_of is null) the tower def's branch level's.
+func _upgrade_cost(sim: SimDriver, up: Array) -> int:
+	if up.size() > 2 and up[2] != "":
+		var t := sim.board_snapshot().tower(up[0])
+		return t.def.branches[up[1]].upgrade_cost
+	return sim.upgrade_target_of(up[0], up[1]).upgrade_cost
+
+
+## LT-216: buys next_upgrade's pick `up`; true when the day's loop goes on. Rooms off (or an
+## open pick): the upgrade command, true when accepted. A locked L3 pick (up[2] = its room):
+## try_room; BOUGHT goes on (the upgrade is picked again), SKIP goes on with the branch marked
+## unreachable (next_upgrade then passes it over), SAVE ends the day's purchases.
+func buy_upgrade(sim: SimDriver, strat: String, up: Array) -> bool:
+	if up.size() < 3 or up[2] == "":
+		return sim.issue("upgrade", [up[0], up[1]]) == SimCommand.CommandResult.OK
+	var t := sim.board_snapshot().tower(up[0])
+	var key := RoomsConfig.branch_target(t.def.id, up[1])
+	var step := try_room(sim, strat, up[2], key)
+	if step == ROOM_BLOCKED:
+		return false  # next_upgrade already passes cap-blocked rooms over; defensive
+	return step != ROOM_SAVE
 
 
 ## LT-57 §5: oil the bot keeps by day: one flare (Simulation.flare_cost_oil), 0 without a
@@ -367,11 +445,15 @@ func night_posts(sim: SimDriver) -> void:
 ## LT-32 §5, day (after the purchases): hires the cheapest crew kind (ties: crew.json order;
 ## a post is the same whoever stands there) while the whole reserve is below the table's
 ## `crew_reserve` and the hire is accepted. No-op with crew off or crew_reserve 0.
+## LT-216: only kinds the sim lets hire now (can_hire_kind: rooms off, every kind; rooms on,
+## the kinds whose room stands).
 func hire_reserve(sim: SimDriver) -> void:
 	if table.crew_reserve <= 0 or not cfg.crew_on():
 		return
 	var cheapest := ""
 	for kind: String in cfg.crew.crews:
+		if not sim.can_hire_kind(kind):
+			continue
 		if cheapest == "" or cfg.crew.crews[kind].hire < cfg.crew.crews[cheapest].hire:
 			cheapest = kind
 	if cheapest == "":
@@ -491,30 +573,158 @@ static func _reserve_total(sim: SimDriver) -> int:
 ## the cheapest target (gold) over the towers in id order, ties -> lower id. Skips a tower
 ## whose L3 pick is missing from the row's `branches` (and `branch_override`) or has_pending(),
 ## and (rows with a `cap_floor`) an upgrade whose reserve delta fails the cap guard.
+## LT-216 (rooms on only): [tower_id, branch, room]. An L2 tower whose pick is locked is a
+## candidate at the branch's upgrade_cost, with room = room_to_buy of the branch (unless the
+## branch is unreachable or the room fails the cap guard); room is "" for an open upgrade.
+## Rooms off keeps the two-element form.
 func next_upgrade(sim: SimDriver, strat: String) -> Array:
 	var picks: Dictionary = table.row(strat).get("branches", {}).duplicate()
 	picks.merge(branch_override, true)
+	var rooms := sim.rooms_on()
 	var best: Array = []
 	var best_cost := 0
 	for t in sim.board_snapshot().towers:
 		if t.post:
 			continue  # LT-32: a reserve post is not a tower (none stand by day)
 		var branches := sim.upgrade_branches_of(t.id)
-		if branches.is_empty():
-			continue
-		var branch := ""
-		if branches[0] != "":
-			branch = picks.get(t.def.id, "")
-			if branch == "":
+		var room := ""
+		var target: TowerDef.Level = null
+		if rooms and t.level == TowerDef.LEVEL_COUNT - 1:
+			# L2 with rooms on: upgrade_branches_of hides a locked branch.
+			var pick: String = picks.get(t.def.id, "")
+			if pick == "":
 				continue
-		var target := sim.upgrade_target_of(t.id, branch)
+			if not branches.has(pick):
+				var key := RoomsConfig.branch_target(t.def.id, pick)
+				if unreachable.has(key) or not sim.room_locked(key):
+					continue
+				room = room_to_buy(sim, key)
+				if room == "" or not cap_allows(sim, strat, cfg.rooms.rooms[room].sanity_reserve):
+					continue
+				target = t.def.branches.get(pick)
+			else:
+				target = sim.upgrade_target_of(t.id, pick)
+			branches = PackedStringArray([pick])
+		else:
+			if branches.is_empty():
+				continue
+			var b := ""
+			if branches[0] != "":
+				b = picks.get(t.def.id, "")
+				if b == "":
+					continue
+			branches = PackedStringArray([b])
+			target = sim.upgrade_target_of(t.id, b)
+		var branch: String = branches[0]
 		if target == null or target.has_pending():
 			continue
 		if not cap_allows(sim, strat, sim.reserve_delta(t.def.id, t.stats, target)):
 			continue
 		if best.is_empty() or target.upgrade_cost < best_cost \
 				or (target.upgrade_cost == best_cost and t.id < best[0]):
-			best = [t.id, branch]
+			best = [t.id, branch, room] if rooms else [t.id, branch]
 			best_cost = target.upgrade_cost
 	return best
+
+
+## LT-216 §1: the day of the board: the build phase before wave d is day d (wave_index + 1).
+static func day_of(sim: SimDriver) -> int:
+	return sim.board_snapshot().wave_index + 1
+
+
+## LT-216 §1: the next unbuilt room on the way to opening `target` ("tower:<id>" or
+## "branch:<tower>.<a|b>"): the first of cfg.rooms.openers_of(target) (rooms.json order), its
+## chain = its `needs` depth-first in the listed order, prerequisites first. "" when the target
+## is open (some opener stands) or nothing opens it.
+func room_to_buy(sim: SimDriver, target: String) -> String:
+	var openers := cfg.rooms.openers_of(target)
+	if openers.is_empty():
+		return ""
+	var built := sim.rooms_built()
+	for id in openers:
+		if built.has(id):
+			return ""
+	return _first_unbuilt(openers[0], built, {})
+
+
+## The first unbuilt room of `id`'s chain (its needs depth-first, then itself); "" when the
+## whole chain stands. `seen` guards a shared prerequisite (config rejects cycles).
+func _first_unbuilt(id: String, built: Dictionary, seen: Dictionary) -> String:
+	if built.has(id) or seen.has(id):
+		return ""
+	seen[id] = true
+	for n in cfg.rooms.rooms[id].needs:
+		var first := _first_unbuilt(n, built, seen)
+		if first != "":
+			return first
+	return id
+
+
+## LT-216 §1: one step toward `room` (for `target`, marked unreachable on SKIP). Returns
+## ROOM_BLOCKED when the room's sanity_reserve fails the row's cap guard (nothing issued);
+## else issues build_room when can_build_room is OK -> ROOM_BOUGHT; NOT_ENOUGH_GOLD ->
+## ROOM_SAVE; NO_FREE_SLOT on a floor room -> the next beam level (lighthouse flag on, a
+## level left): accepted -> ROOM_BOUGHT, refused for gold -> ROOM_SAVE, else ROOM_SKIP;
+## NO_FREE_SLOT on an annex, any other refusal or room "" -> ROOM_SKIP. ROOM_SAVE adds 1 to
+## locked_waits once per day.
+func try_room(sim: SimDriver, strat: String, room: String, target: String) -> int:
+	if room == "":
+		return _skip(target)
+	var def: RoomsConfig.Room = cfg.rooms.rooms[room]
+	if not cap_allows(sim, strat, def.sanity_reserve):
+		return ROOM_BLOCKED
+	var res := sim.can_build_room(room)
+	if res == SimCommand.CommandResult.OK:
+		res = sim.issue("build_room", [room])
+		if res == SimCommand.CommandResult.OK:
+			return ROOM_BOUGHT
+	if res == SimCommand.CommandResult.NOT_ENOUGH_GOLD:
+		return _save(sim)
+	if res == SimCommand.CommandResult.NO_FREE_SLOT and def.slot == RoomsConfig.SLOT_FLOOR \
+			and lighthouse and sim.lighthouse_upgrade_cost() > 0:
+		var beam := sim.issue("upgrade_lighthouse", [])
+		if beam == SimCommand.CommandResult.OK:
+			return ROOM_BOUGHT
+		if beam == SimCommand.CommandResult.NOT_ENOUGH_GOLD:
+			return _save(sim)
+	return _skip(target)
+
+
+func _save(sim: SimDriver) -> int:
+	var day := day_of(sim)
+	if _waited_day != day:
+		_waited_day = day
+		locked_waits += 1
+	return ROOM_SAVE
+
+
+func _skip(target: String) -> int:
+	unreachable[target] = true
+	return ROOM_SKIP
+
+
+## LT-216 §1 (owner Q1): the Shrine step of act. -1 while fronts_ready is false (asked again
+## later the same day); ROOM_SKIP (nothing to do) when shrine_night is 0, the day is before
+## it, the table has no Shrine, it stands, or it is unreachable or cap-blocked; else try_room
+## on the next room of its chain (ROOM_BOUGHT / ROOM_SAVE / ROOM_SKIP, target "room:<id>").
+func shrine_step(sim: SimDriver, strat: String, build_first: int) -> int:
+	var shrine := _shrine_id()
+	if table.shrine_night <= 0 or shrine == "" or day_of(sim) < table.shrine_night:
+		return ROOM_SKIP
+	var key := "room:" + shrine
+	var built := sim.rooms_built()
+	if built.has(shrine) or unreachable.has(key):
+		return ROOM_SKIP
+	if not fronts_ready(sim, strat, build_first):
+		return -1
+	var step := try_room(sim, strat, _first_unbuilt(shrine, built, {}), key)
+	return ROOM_SKIP if step == ROOM_BLOCKED else step
+
+
+## The Shrine: the first room (rooms.json order) that sets the night luck; "" when none.
+func _shrine_id() -> String:
+	for id: String in cfg.rooms.rooms:
+		if cfg.rooms.rooms[id].night_luck > 0.0:
+			return id
+	return ""
 
