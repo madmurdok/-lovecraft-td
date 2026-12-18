@@ -34,6 +34,8 @@ var _fired: Array[int] = []  ## per group of the current wave: spawn events alre
 func _init(waves: WavesConfig) -> void:
 	_waves = waves
 	_build_ticks = SimTime.ticks(waves.build_phase_seconds)
+	if waves.build_phase_seconds > 0.0:
+		_build_ticks = maxi(_build_ticks, 1)  # a positive setting keeps a timer, never rounds to none
 
 
 ## LT-221 (LT-211 §6): whether the day has a timer (waves.json build_phase_seconds > 0).
