@@ -355,10 +355,13 @@ func test_restart_button_creates_a_fresh_game() -> void:
 	assert_bool(fresh != old).is_true()
 	assert_bool(is_instance_valid(old)).is_false()
 	assert_int(fresh.sim.state.outcome).is_equal(SimEnums.Outcome.NONE)
-	assert_int(fresh.sim.state.lighthouse_hp).is_equal(_config.economy.lighthouse_hp)
+	# main.tscn always plays the shipped res://data (rooms on since LT-256), not this suite's
+	# open profile: compare with the fresh game's own config.
+	var shipped := fresh.sim.config
+	assert_int(fresh.sim.state.lighthouse_hp).is_equal(shipped.economy.lighthouse_hp)
 	assert_int(fresh.sim.state.towers.size()).is_equal(0)
 	assert_bool(fresh.end_screen.visible).is_false()
-	assert_int(fresh.sim.state.gold).is_greater_equal(_config.economy.starting_gold)
+	assert_int(fresh.sim.state.gold).is_greater_equal(shipped.economy.starting_gold)
 
 
 func _click_cell_of(g: Game, cell: Vector2i) -> void:

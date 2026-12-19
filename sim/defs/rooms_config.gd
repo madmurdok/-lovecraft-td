@@ -14,7 +14,7 @@ extends RefCounted
 
 const FIELDS := ["enabled", "floors_base", "floors_per_beam_level", "rooms"]
 const ROOM_FIELDS := ["name", "slot", "side", "cost", "sanity_reserve", "night_luck", "needs",
-	"opens", "people", "story"]
+	"opens", "people", "story", "pin"]
 const PEOPLE_FIELDS := ["kind", "arrive", "beds"]
 const SLOT_FLOOR := "floor"
 const SLOT_ANNEX := "annex"
@@ -24,6 +24,10 @@ const SIDE_LAND := "land"
 const SIDE_SEA := "sea"
 const SIDE_ANY := "any"
 const SIDES: PackedStringArray = [SIDE_LAND, SIDE_SEA, SIDE_ANY]
+## LT-256 §4: `pin` places a floor room's drawn row on the base screen; "top" = the highest
+## unlocked floor row. Presentation only: the sim's floor index ignores it.
+const PIN_TOP := "top"
+const PINS: PackedStringArray = [PIN_TOP]
 ## `opens` target prefixes: "tower:<tower id>", "branch:<tower id>.<a|b>".
 const TOWER_PREFIX := "tower:"
 const BRANCH_PREFIX := "branch:"
@@ -59,6 +63,7 @@ class Room:
 	var opens: PackedStringArray = []  ## "tower:<id>" / "branch:<tower>.<a|b>" targets
 	var people: People  ## null = brings none
 	var story := false  ## marker only in v1
+	var pin := ""  ## floor only: PIN_TOP or "" (none); where the base screen draws it, not a sim rule
 
 
 static func parse(r: ConfigReader, root: Dictionary) -> RoomsConfig:
@@ -124,6 +129,12 @@ static func _parse_room(r: ConfigReader, id: String, o: Dictionary, path: String
 			p.beds = r.req_int(po, "beds", pp, 1)
 			m.people = p
 	m.story = r.opt_bool(o, "story", path, false)
+	if o.has("pin"):
+		var kp := ConfigReader.join(path, "pin")
+		if m.slot != SLOT_FLOOR:
+			r.error(kp, "only a floor room can be pinned")
+		else:
+			m.pin = r.as_string(o["pin"], kp, PINS)
 	return m
 
 

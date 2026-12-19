@@ -2,9 +2,10 @@ class_name RoomsCoreTest
 extends ConfigTestBase
 ## LT-220 (docs/design/LT-211-base-building.md §1-§4, §11 task 1; docs/design/LT-220/edit-map.md
 ## §6): the rooms core on the shipped board (spit_01) with the full room table of
-## tests/fixtures/rooms_full.json (data/rooms.json is not shipped, so every rooms-on sim here
-## builds its config from that fixture). Expected values come from the spec and the fixture,
-## and the annex cell is checked against an independent recomputation of the owner's rule.
+## tests/fixtures/rooms_full.json (every rooms-on sim here builds its config from that fixture,
+## not from data/rooms.json, which ships since LT-256 at other prices). Expected values come
+## from the spec and the fixture, and the annex cell is checked against an independent
+## recomputation of the owner's rule.
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"

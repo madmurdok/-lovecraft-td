@@ -1,9 +1,9 @@
 class_name InitiatesTest
 extends ConfigTestBase
 ## LT-222 (docs/design/LT-211-base-building.md §4): Initiates crew the Summoning Circle, a
-## kind with `"post": false`, supplied by the Ritual chamber (1 per dawn, 4 beds). Data lives
-## only in fixtures (tests/fixtures/crew_rooms.json + rooms_full.json): the shipped crew.json
-## is unchanged because rooms are off this release. Expected numbers come from the spec and
+## kind with `"post": false`, supplied by the Ritual chamber (1 per dawn, 4 beds). Data lives in
+## fixtures (tests/fixtures/crew_rooms.json + rooms_full.json); the shipped crew.json carries
+## the same row since rooms ship (LT-256). Expected numbers come from the spec and
 ## the fixtures: circle frame $100 (tower $160 = frame + 2 men x $30), 2 men per circle.
 
 const R := SimCommand.CommandResult
@@ -191,15 +191,20 @@ func test_post_false_parses_and_other_forms_still_work() -> void:
 			.override_failure_message("\n".join(b.errors)).is_true()
 
 
-## Rooms off this release: the shipped crew.json has no Initiates row.
-func test_shipped_crew_json_is_unchanged() -> void:
+## LT-256: rooms ship, so the shipped crew.json has the Initiates row (post-less, 2 men per
+## circle at $30); every other kind keeps its night post.
+func test_shipped_crew_json_has_the_initiates_row() -> void:
 	var shipped: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crew.json"))
-	assert_bool(shipped["crews"].has(CIRCLE)).is_false()
+	assert_bool(shipped["crews"].has(CIRCLE)).is_true()
 	var r := ConfigLoader.load_dir("res://data")
 	assert_bool(r.ok).is_true()
-	assert_bool(r.config.crew.crews.has(CIRCLE)).is_false()
+	var circle: CrewConfig.CrewKind = r.config.crew.crews[CIRCLE]
+	assert_bool(circle.posts).is_false()
+	assert_int(circle.per_tower).is_equal(2)
+	assert_int(circle.hire).is_equal(30)
 	for kind: String in r.config.crew.crews:
-		assert_bool(r.config.crew.crews[kind].posts).is_true()
+		if kind != CIRCLE:
+			assert_bool(r.config.crew.crews[kind].posts).is_true()
 
 
 # --- bot -----------------------------------------------------------------------------------------
