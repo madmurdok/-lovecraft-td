@@ -1799,3 +1799,17 @@ func test_g19_catches_planted_id_literals_and_passes_near_misses() -> void:
 	scan.free()
 	assert_int(planted.size()).is_equal(3)
 	assert_array(near).is_empty()
+
+
+## LT-256 §7: room ids are scanned too (the pin made `ui/` the place a "watch_gallery" literal
+## would be tempting): the id list holds the shipped rooms and a planted room id is a hit.
+func test_g19_scans_room_ids_and_catches_a_planted_one() -> void:
+	var scan := SimBoundaryTest.new()
+	var ids := _g19_ids()
+	var planted := _g19_hits(scan, "ui/p.gd",
+		"if id == \"watch_gallery\":\n\tvar k := 'sigil_room'\n", ids)
+	var near := _g19_hits(scan, "ui/p.gd", "# \"watch_gallery\"\nvar a := \"watch_gallery_x\"\n", ids)
+	scan.free()
+	assert_array(ids).contains(["watch_gallery", "sigil_room", "keepers_quarters"])
+	assert_int(planted.size()).is_equal(2)
+	assert_array(near).is_empty()
