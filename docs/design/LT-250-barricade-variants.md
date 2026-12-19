@@ -10,9 +10,9 @@ LT-257 (annexes next to the lighthouse); see §2 for the exact functions this ta
 разных картинок «завала из хлама» (телега, бочки и сети, двери и скамьи…), и игра сама выбирает,
 какую поставить. Предложение: картинку выбирает **место** (клетка), по простому правилу, которое
 гарантирует, что **две соседние баррикады никогда не одинаковые**, а картинка на клетке **не
-меняется**, пока баррикада стоит (ничего не «мигает», когда рядом строят или продают). Нужно
-3 картинки; пока брашворк их не нарисовал, игра работает с тем, что есть (сегодня одна картинка,
-выглядит как сейчас). Вопросы — в §5.
+меняется**, пока баррикада стоит (ничего не «мигает», когда рядом строят или продают). Решено
+(§6): 6 картинок, у каждой своя «повреждённая» версия (ниже половины прочности); пока брашворк их
+не нарисовал, игра работает с тем, что есть (сегодня одна картинка, выглядит как сейчас).
 
 ## 0. What exists [read]
 
@@ -39,8 +39,10 @@ LT-257 (annexes next to the lighthouse); see §2 for the exact functions this ta
 **D1. The rule: a fixed colouring of the cell, no neighbour or route input.**
 `index = posmod(cell.x - cell.y, n)` where `n` = the number of barricade variants that exist.
 - Hex: a neighbour differs by `x - y` in {±1, ±2}, never 0 mod n for n >= 3, so **two adjacent
-  barricades never share a variant when n >= 3** (n = 3 is the hex grid's 3-colouring). Square:
-  neighbours differ by ±1, distinct for n >= 2.
+  barricades never share a variant when n >= 3**. Shipped n = 6 (owner Q1): ±1, ±2 mod 6 are
+  1, 5, 2, 4, all non-zero, so all 6 hex neighbours differ from the cell; the nearest repeat
+  is 3 steps along the NE-SW line (offset (1,-1): x - y changes by 2 per step) and 6 steps along
+  a row or the other diagonal (x - y changes by 1 per step). Square: neighbours differ by ±1, distinct for n >= 2 (n = 6 included).
 - Pure arithmetic on the cell id: deterministic, replay-safe, no RNG, no `hash()` (its value is
   not promised stable across Godot versions), no sim state read. Same cell on any map, any run,
   any save/load gives the same variant.
@@ -56,7 +58,7 @@ stands: not on a neighbour's build/sell, HP change, day/night, re-plan or zoom. 
 today's damaged swap (D4). Rebuilding on the same cell shows the same variant.
 
 **D3. Keys and files.** Variant 0 is today's `barricade` (unchanged path, so the shipped art and
-the LT-213 contract stay valid); further variants are `barricade-2`, `barricade-3`, ... each its
+the LT-213 contract stay valid); further variants are `barricade-2` ... `barricade-6` (owner Q1: 6), each its
 own folder by the existing contract: `assets/buildings/barricade-2/barricade-2.png` +
 `sprite.json`. No new `sprite.json` field, no loader change. Same canvas 160x96 and foot
 (80, 90) for all (the HP bar sits on the card's top edge, so it already follows each card; a
@@ -64,7 +66,8 @@ same canvas keeps the bar height steady across a row).
 
 **D4. Damaged.** Variant key `k` uses `k + "-damaged"` below 50 % HP when it exists
 (`barricade-damaged`, `barricade-2-damaged`, ...), else the variant's own body. Never another
-variant's damaged card (that would swap the junk pile at half HP).
+variant's damaged card (that would swap the junk pile at half HP). Owner Q3: every variant
+gets its own damaged picture (6 + 6 = 12 files); the fallback stays for a missing one.
 
 **D5. Discovery and fallback.** `BuildingArt` probes `barricade`, then `barricade-2`,
 `barricade-3`, ... and stops at the first missing key (a gap ends the list; no error, a gap is
@@ -83,12 +86,24 @@ click mask is always the drawn picture's (also fixes the damaged-mask mismatch i
 byte-identical with any number of variants. `BuildingArt` reads only the record's `cell`.
 
 **D8. Placeholders until BRU-133.** The acceptance needs the owner to see the rule in the game
-window before the art exists, so the code slice ships two throwaway variants made from today's
-placeholder `barricade.png` (both `"placeholder": true`, same canvas and foot):
-`barricade-2` = the image mirrored left-right; `barricade-3` = the image with the right stake
-frame cleared (alpha 0 for x >= 84), a narrower single-frame pile. Made once with a short
-one-off script (not shipped), imported with the editor (`--headless --import`) so the `.import`
-files are committed. BRU-133 overwrites all three folders.
+window before the art exists, so the code slice ships throwaway cards made from today's
+placeholder `barricade.png` (all `"placeholder": true`, canvas 160x96, foot (80, 90)), by pixel
+operations only (no drawing), in one one-off script (not shipped):
+
+| Key | Body = `barricade.png` ... |
+|---|---|
+| `barricade` | as is (today's file, untouched) |
+| `barricade-2` | mirrored left-right |
+| `barricade-3` | right stake frame cleared (alpha 0 for x >= 84) |
+| `barricade-4` | left stake frame cleared (alpha 0 for x < 76) |
+| `barricade-5` | squashed to 60 % height toward the foot (low pile) |
+| `barricade-6` | stakes cleared, only the sandbag row kept (alpha 0 for y < 60) |
+
+Each `<key>-damaged` = that variant's body with its top-right triangle cleared (alpha 0 above
+the line from (40, 0) to (160, 70)) and rgb x 0.7 (darker, broken), so the half-HP swap is
+visible. Six distinct silhouettes are enough to see "neighbours differ" and "fixed per cell" in
+the window. Imported with the editor (`--headless --import`) so the `.import` files are
+committed. BRU-133 overwrites all twelve.
 
 ## 2. Edit map (code slice)
 
@@ -123,8 +138,8 @@ Steps:
 5. `barricade_hit`: `var c := barricade_card(b)` instead of the constant key.
 6. `KEY_BARRICADE_DAMAGED` stays (still the damaged key of variant 0); grep its users after
    step 4 and remove it only if none remain.
-7. Placeholders (D8): `assets/buildings/barricade-2/`, `assets/buildings/barricade-3/`, then
-   the editor import; launch the game window with `-- --mute` to see them.
+7. Placeholders (D8): `assets/buildings/barricade-2/` ... `barricade-6/`, plus `barricade-damaged`
+   and `barricade-N-damaged` folders (12 cards in all), then the editor import; launch the game window with `-- --mute` to see them.
 8. Tests: `tests/building_art_test.gd` (fixture catalogue `tests/fixtures/buildings`: add
    `barricade-2` with a different opaque area than the existing `barricade` fixture, and
    `barricade-4` with no `barricade-3` for the gap case), `tests/visual_buildings_test.gd` for
@@ -138,8 +153,8 @@ Read for context: `BuildingArt.card`/`_load` (`:112-185`), `EntityLayer.card_rec
 
 1. `variant_index` is pure: same `(cell, n)` gives the same index on repeated calls and in a
    fresh `BuildingArt`; result in `[0, n)` for negative coordinates too.
-2. Hex, n = 3 (and n = 4): every cell of a `HexGrid` differs from each of its neighbours.
-3. Square, n = 2 and n = 3: every cell differs from each of its 4 neighbours.
+2. Hex, n = 3 and n = 6: every cell of a `HexGrid` differs from each of its neighbours.
+3. Square, n = 2 and n = 6: every cell differs from each of its 4 neighbours.
 4. Discovery: `barricade` + `barricade-2` present, `barricade-3` missing, `barricade-4`
    present -> keys are exactly `["barricade", "barricade-2"]`.
 5. No `barricade` card -> `barricade_card` is null and the barricade draws today's stakes, even
@@ -156,16 +171,25 @@ Read for context: `BuildingArt.card`/`_load` (`:112-185`), `EntityLayer.card_rec
 
 ## 4. Brushwork handoff (BRU-133, ready to paste)
 
-> **BRU-133: barricade variants (lovecraft-td LT-250).** Paint **3 barricade pictures**; the
-> game shows a different one on neighbouring cells (fixed per cell, never changes while the
-> barricade stands), so they must read as the same kind of object (a heaped barricade with an
-> HP bar) and differ clearly in silhouette at 31 px per cell.
+> **BRU-133: barricade variants (lovecraft-td LT-250).** Paint **6 barricade pictures, each with
+> its own damaged version (12 files)**. The game shows a different picture on neighbouring cells
+> (fixed per cell, never changes while the barricade stands; the damaged version replaces its
+> own picture below half HP). All six must read as the same kind of object (a heaped barricade
+> under an HP bar) with **the same visual weight**: none may look sturdier or flimsier than
+> another, since all have the same HP. They differ in silhouette at 31 px per cell.
 >
-> | Key | Path | Shows |
+> | Key | Shows | `<key>-damaged` |
 > |---|---|---|
-> | `barricade` | `assets/buildings/barricade/barricade.png` (+ `sprite.json`) | overturned handcart on its side with a broken wheel, crates and sandbags heaped against it |
-> | `barricade-2` | `assets/buildings/barricade-2/barricade-2.png` | harbour junk: barrels, coiled fishing nets, lobster pots, oars and a boat plank across |
-> | `barricade-3` | `assets/buildings/barricade-3/barricade-3.png` | town junk: a torn-off door and broken church pews on end, a chair, sacks, a chain across |
+> | `barricade` | overturned handcart on its side, broken wheel up, crates and sandbags against it | cart split, wheel fallen off, crates spilled |
+> | `barricade-2` | harbour junk: barrels, coiled fishing nets, lobster pots, an oar across | barrels rolled apart, net torn and sagging |
+> | `barricade-3` | town junk: a torn-off door and broken church pews on end, sacks, a chain across | door fallen flat, pews snapped |
+> | `barricade-4` | two X-shaped stake frames (chevaux-de-frise) with sandbags in front (today's subject, repainted) | one frame broken and leaning, bags split |
+> | `barricade-5` | a heap of rubble and stones with timber beams and a cart axle wedged in | beams knocked out, heap slumped lower |
+> | `barricade-6` | stacked lobster-trap crates and a capsized rowing boat hull on top | hull stove in and slid off, crates crushed |
+>
+> Paths: `assets/buildings/<key>/<key>.png` + `sprite.json`, damaged in its own folder
+> `assets/buildings/<key>-damaged/<key>-damaged.png` + `sprite.json` (e.g.
+> `barricade-2-damaged/barricade-2-damaged.png`).
 >
 > - Contract: LT-213 §8 unchanged. Canvas **160 x 96**, foot **(80, 90)** (bottom centre),
 >   `px_per_cell` 160; the junk **<= 150 px wide, <= 70 px tall** above the foot, filling most
@@ -174,16 +198,18 @@ Read for context: `BuildingArt.card`/`_load` (`:112-185`), `EntityLayer.card_rec
 > - Style: `lovecraft-flat`, one dark brown range `#120c08`-`#5a4026`, 3-4 flat value steps, no
 >   outlines, thin amber rim `#ffb347` on the **left** only; light from the left; no ground, no
 >   shadow, no glow layer. Seen straight on, slightly from above (35° tilt).
-> - Keep all three about the same mass and height (the HP bar sits 3 px above the picture's
->   top) and roughly symmetric: enemies come from any side, so nothing should point one way.
-> - Distinct top line per variant (cart wheel / barrel humps / upright door) so the three differ
->   at 31 px.
-> - Damaged pictures (`<key>-damaged`, same canvas and foot, the same pile half collapsed):
->   only if the owner chooses so in LT-250 Q3; otherwise none.
+> - One weight for all six: about the same width (120-150 px), height (50-70 px) and dark-mass
+>   area; the HP bar sits 3 px above each picture's top. Roughly symmetric: enemies come from any
+>   side, so nothing should point one way.
+> - Distinct top line per variant (wheel / barrel humps / upright door / X stakes / beams /
+>   boat hull) so the six differ at 31 px.
+> - Damaged: the same pile, same footprint and foot, collapsed to about 2/3 of its height and
+>   visibly broken; it must still be recognisably *its* variant (no swap of subject).
 > - Import: lossless, mipmaps on, linear with mipmaps, 2 px transparent margin.
-> - Check: the three side by side on a hex row at 31 px and 78 px per cell, day and night.
+> - Check: the six side by side on a hex row at 31 px and 78 px per cell, day and night, and each
+>   next to its damaged version.
 
-## 5. Вопросы владельцу
+## 5. Вопросы владельцу (answered, see §6)
 
 **Вопрос 1. Сколько разных картинок баррикад рисовать?**
 Баррикад на поле немного (3 на первом уровне маяка, +1 за уровень), но иногда их ставят рядом,
@@ -212,3 +238,12 @@ Read for context: `BuildingArt.card`/`_load` (`:112-185`), `EntityLayer.card_rec
   Риск: повреждение видно только по полоске.
 - **Да, у каждой своя.** Например, у телеги отваливается колесо, у бочек рассыпается куча.
   Плюс: сразу видно, какая баррикада вот-вот падёт. Риск: вдвое больше работы художнику.
+
+## 6. Owner decisions
+
+- Q1 (how many pictures): "6 картинок". Six variants `barricade`, `barricade-2` ... `barricade-6`;
+  the rule still keeps neighbours distinct on hex and square (D1).
+- Q2 (rebuild on the same cell): "Та же (Recommended)". The variant stays bound to the cell (D1,
+  D2); no barricade id input.
+- Q3 (damaged versions): "Да, у каждой своя". Each variant has its own `<key>-damaged`, shown
+  below half HP, falling back to its own undamaged picture if missing (D4); BRU-133 paints 12.
