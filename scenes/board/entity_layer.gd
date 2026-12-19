@@ -16,6 +16,8 @@ extends BoardLayer
 ## as a figure in the depth-sorted pass, anchored like a tower.
 ## LT-213: a tower, barricade or post with a painted card (BuildingArt) draws the card instead
 ## (towers on a hex plinth, draw_plinth; no ground plate); a key without art keeps the marker.
+## LT-249: a card with an aim layer (BuildingArt `aim`) turns it towards its target (`aims`,
+## TowerAim; aim_transform projects heading and elevation into the board view).
 
 const LIT_MARK_COLOR := Color(1.0, 0.95, 0.6)  ## LT-30: tower inside a beam
 ## LT-70 §5: the plate fill of a lit (amber) and a shadowed (violet) tower, and the weight
@@ -139,6 +141,14 @@ const POST_HALO_DAY := 0.0  ## halo alpha by day; rises to 1.0 at full night
 const POST_HALO_GAIN := 0.6  ## the attack colour's share added at the halo's centre (picked by eye)
 const HALO_TEX_SIZE := 64  ## px across the halo's radial texture (drawn at 10-25 px radius)
 const POST_CHEST := 0.5  ## a post's shot origin: this share of the man's height
+## LT-249 §1.3: the turned aim layer. AIM_U: cells of the probe vector the heading and elevation
+## are projected with; AIM_SHORTEST: the shortest drawn barrel (pointing at the viewer), of its
+## length at rest; AIM_BEHIND_Y: a flat heading further away than this (sin, ~20 deg past level)
+## draws the aim layer behind the body; AIM_RECOIL: the barrel share the muzzle moves back.
+const AIM_U := 0.5
+const AIM_SHORTEST := 0.45
+const AIM_BEHIND_Y := 0.35
+const AIM_RECOIL := 0.1
 
 ## LT-126 (LT-64 §1.3): the kinds of the one depth-sorted figure pass, in their tie order:
 ## at equal depth towers are drawn first, then enemies, then allies (the top-down order, so
@@ -162,6 +172,8 @@ var _fig_a := Vector2.ZERO
 var art := BuildingArt.shared()
 ## LT-154: the enemy cards, keyed by enemy def id; a kind without art draws today's circle.
 var enemy_art := BuildingArt.enemies()
+## LT-249 §1.2: where each aim card's turning part points (presentation only).
+var aims := TowerAim.new()
 ## LT-213/S10: per cell [side faces, closed top ring] of the plinth in board px (plinth_faces,
 ## plinth_top), valid for the camera and map in the _plinth_* fields; _plinth_entry clears it
 ## when any of them changed, so a still camera builds no arrays per frame.
@@ -191,6 +203,15 @@ func _draw() -> void:
 	if not has_sim():
 		return
 	_draw_figures(game.snapshot)
+
+
+## LT-249 §1.2: a sim event (Board.on_event): a SHOT snaps its tower's aim (heading, elevation,
+## tracked target, recoil).
+func on_event(ev: SimEvent) -> void:
+	if ev.type != SimEvent.Type.SHOT or not has_sim():
+		return
+	aims.art = art
+	aims.on_shot(game.snapshot.tower(ev.id), ev.data, board.time)
 
 
 ## LT-251: creates the halo canvas item on first use, then clears last frame's halos.
@@ -293,6 +314,8 @@ func muzzle_anchor(t: TowerRecord) -> Vector2:
 	var c := art.tower_card(t)
 	if c == null:
 		return tower_anchor(t.cell)
+	if c.has_aim():  # LT-249 §1.3: the turned barrel's tip, recoil included
+		return aim_transform(t, c, k) * c.muzzle
 	var top := building_top(t.cell)
 	if not c.has_muzzle():
 		return top
@@ -470,7 +493,10 @@ func draw_ghost_building(ci: CanvasItem, cell: Vector2i, key: String, a: float) 
 	var fade := Color(1, 1, 1, a)
 	draw_plinth(ci, cell, PLINTH_TOP, Color.WHITE, fade)
 	var k := view.figure_scale(view.grid.centre(cell))
-	ci.draw_texture_rect(c.texture, card_rect(c, building_top(cell), k), false, fade)
+	var r := card_rect(c, building_top(cell), k)
+	ci.draw_texture_rect(c.texture, r, false, fade)
+	if c.has_aim():  # LT-249: the aim layer in its painted rest pose (same canvas)
+		ci.draw_texture_rect(c.aim, r, false, fade)
 	return true
 
 
@@ -512,6 +538,8 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var p := w.position(s.tick, alpha)
 		figs.append([view.depth(p), Fig.WALKER, i, w, p])
 	figs.sort_custom(figure_before)
+	aims.art = art  # LT-249: turn the aim layers towards this frame's drawn enemies
+	aims.update(s, board.last_pos, board.time)
 	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
 	_tint = game.lighting != null and figure_light.prepare(game.lighting)
 	for f in figs:
@@ -815,6 +843,72 @@ func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Re
 	return r
 
 
+## LT-249 §1.2: the ground heading (rad) tower `t`'s aim layer (card `c`) points along: the
+## Searchlight's sweep angle, else its TowerAim heading (the card's rest before any aim).
+func aim_heading(t: TowerRecord, c: BuildingArt.Card) -> float:
+	if LookCatalog.row(Board.shot_kind(t))["area"] == "searchlight":
+		return searchlight_heading()
+	return aims.heading(t.id, c.aim_rest)
+
+
+## LT-249 §1.2: the elevation (rad) of tower `t`'s aim layer (card `c`): the Searchlight's
+## fixed lowest one, else its TowerAim elevation (the lowest before any aim).
+func aim_elevation(t: TowerRecord, c: BuildingArt.Card) -> float:
+	if LookCatalog.row(Board.shot_kind(t))["area"] == "searchlight":
+		return c.aim_elevation.x
+	return aims.elevation(t.id, c.aim_elevation.x)
+
+
+## LT-249 §1.3: whether tower `t`'s aim layer (card `c`) is drawn before its body: the flat
+## heading points away from the viewer past AIM_BEHIND_Y and the card is not `over`.
+func aim_behind(t: TowerRecord, c: BuildingArt.Card) -> bool:
+	return not c.aim_over and sin(aim_heading(t, c)) < -AIM_BEHIND_Y
+
+
+## LT-249 §1.3: art px of card `c`'s aim layer -> board px, for tower `t` at figure scale `k`:
+## the layer turned round its pivot (on the card, standing on building_top) to the screen angle
+## of the projected heading and elevation, its length scaled by the projection's shortening
+## (at least AIM_SHORTEST), mirrored across its own axis when it points left (never upside
+## down), and pushed back along itself by the recoil. At rest (heading 0, elevation 0, no
+## recoil) it is the plain card placement.
+func aim_transform(t: TowerRecord, c: BuildingArt.Card, k: float) -> Transform2D:
+	var s := card_scale(c, k)
+	var p := building_top(t.cell) + (c.pivot - c.foot) * s
+	var h0 := view.cell_h(t.cell) + PLINTH_H + (c.foot.y - c.pivot.y) / c.px_per_cell
+	var phi := aim_heading(t, c)
+	var e := aim_elevation(t, c)
+	var base := view.project(t.centre, h0)
+	var v := view.project(t.centre + Vector2(cos(phi), sin(phi)) * AIM_U * cos(e),
+		h0 + AIM_U * sin(e)) - base
+	var ref := view.project(t.centre + Vector2(AIM_U, 0.0), h0) - base
+	var theta := v.angle()
+	var f := clampf(v.length() / ref.length(), AIM_SHORTEST, 1.0) if ref.length() > 0.0 \
+		else 1.0
+	var m := -1.0 if cos(theta) < 0.0 else 1.0
+	var r := aims.recoil(t.id, board.time) if board != null else 0.0
+	if r > 0.0:
+		p -= Vector2.from_angle(theta) * r * AIM_RECOIL * c.barrel().length() * s
+	return Transform2D(theta, p) * Transform2D(Vector2(f, 0.0), Vector2(0.0, m), Vector2.ZERO) \
+		* Transform2D(-c.barrel().angle(), Vector2.ZERO) \
+		* Transform2D(Vector2(s, 0.0), Vector2(0.0, s), -c.pivot * s)
+
+
+## LT-249 §1.3: card `c`'s aim layer of tower `t` at figure scale `k` (aim_transform), with
+## its lit layer in `glow`; the transform is reset after.
+func _draw_aim(t: TowerRecord, c: BuildingArt.Card, k: float, glow: Color) -> void:
+	draw_set_transform_matrix(aim_transform(t, c, k))
+	draw_texture(c.aim, Vector2.ZERO, _card_gain())
+	if c.aim_glow != null and glow.a > 0.0:
+		draw_texture(c.aim_glow, Vector2.ZERO, glow)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## LT-249 §1.2: the Searchlight's sweep angle now (rad on the ground): its ground wedge
+## (_draw_searchlight) and its lamp (aim_heading) both point along it.
+func searchlight_heading() -> float:
+	return (board.time if board != null else 0.0) * TAU / SEARCH_SWEEP_SECONDS
+
+
 ## LT-70 §5 / LT-30: the lit (bright) or shadowed (dark violet, pale rim) dot of `t` at `at`,
 ## radius 3.5 * k; nothing when neither.
 func _draw_state_dot(t: TowerRecord, at: Vector2, k: float) -> void:
@@ -850,7 +944,14 @@ func _draw_building(t: TowerRecord, c: BuildingArt.Card, k: float) -> void:
 		draw_string(ThemeDB.fallback_font,
 			front + Vector2((t.level * 0.5 + 1.0) * NOTCH_STEP * k, size), t.branch,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, figure_font_size(9, k), _lit(NOTCH_COLOR))
-	var r := _draw_card(c, building_top(t.cell), k, _glow_color(atk))
+	var glow := _glow_color(atk)
+	# LT-249 §1.3: the aim layer behind the body while it points away (unless `over`)
+	var behind := c.has_aim() and aim_behind(t, c)
+	if behind:
+		_draw_aim(t, c, k, glow)
+	var r := _draw_card(c, building_top(t.cell), k, glow)
+	if c.has_aim() and not behind:
+		_draw_aim(t, c, k, glow)
 	_draw_state_dot(t, Vector2(r.end.x, r.position.y) + CARD_MARK_INSET * k, k)
 
 
@@ -980,7 +1081,7 @@ func _draw_searchlight(ci: CanvasItem, t: TowerRecord, sc: Color) -> void:
 	var a := ward_alpha(t)
 	ci.draw_circle(c, r, Color(sc, SEARCH_DISC_ALPHA * (1.0 + a)))
 	view.ring(ci, t.centre, t.stats.range_cells, Color(sc, a * 0.8), 2.0, 64)
-	var dir := board.time * TAU / SEARCH_SWEEP_SECONDS
+	var dir := searchlight_heading()
 	var pts := PackedVector2Array([c])
 	var cols := PackedColorArray([Color(sc, 0.35 + 0.25 * a)])
 	var steps := 8

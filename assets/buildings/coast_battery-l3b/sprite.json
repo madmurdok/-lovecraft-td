@@ -10,7 +10,18 @@
 	],
 	"placeholder": true,
 	"muzzle": [
-		152,
-		108
-	]
+		154,
+		152
+	],
+	"aim": {
+		"pivot": [
+			66,
+			152
+		],
+		"elevation": [
+			5,
+			30
+		],
+		"rest": 20
+	}
 }

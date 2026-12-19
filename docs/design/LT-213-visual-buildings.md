@@ -274,6 +274,7 @@ Enemies: same scale and files, plus size classes and flyers, in `LT-155-enemy-sp
 | Layers | `<key>.png` (body, RGBA) and `<key>-glow.png` (the lit parts only — window, lens, rune, flame — in **white**, plus a soft halo ≤ 40 px radius; the game tints it with the tower's attack colour and fades it in at night); transparent elsewhere |
 | Levels | per Q2: `<id>.png` only (10 sets), or also `<id>-l3a.png` / `<id>-l3b.png` (30), or `<id>-l2.png` too (40); same canvas and foot as the base |
 | Metadata | `sprite.json`: `{"px_per_cell": 160, "canvas": [w, h], "anchor": [x, y], "muzzle": [x, y]}` (muzzle optional) |
+| Aim (LT-249) | optional: a tower whose part turns towards its target (coast battery barrel, harpoon gun, searchlight lamp, rifleman's rifle) adds `"aim": {"pivot": [x, y], "elevation": [lo, hi], "rest": deg, "over": bool}` to `sprite.json` and `<key>-aim.png` (the turning part only, same canvas, painted at rest pointing right, level; `muzzle` is then its tip), optional `<key>-aim-glow.png` (its lit parts); the body must look whole without it. Full contract and checks: `LT-249-aiming-towers.md` §1.1, §4 |
 | Paths | `assets/buildings/<key>/<key>.png`, `<key>-glow.png`, `sprite.json`; keys = tower ids of `data/towers.json`, `barricade`, `post_man` |
 | Import | lossless, mipmaps on, filter linear with mipmaps, 2 px transparent margin |
 | Check | the brushwork backdrop preview on a board crop at 31 px and 78 px per cell, day and night; the set side by side at 31 px (identity row) |
