@@ -410,6 +410,20 @@ func draw_muzzle_flash(at: Vector2, dir: Vector2, r_cells: float, col: Color, k:
 	_polygon_drawn = true
 
 
+## LT-249 (review M1): the muzzle shot effect `fx` leaves from: _tower_end at the effect's
+## first draw, latched in `fx` (as an offset from the cell's tower_anchor in cells at figure
+## scale, so zoom keeps it on the tower), so smoke, flight and rope stay where the shot was fired
+## while the barrel turns on towards the next target.
+func shot_origin(fx: Dictionary) -> Vector2:
+	var el := board.entity_layer
+	var cell := view.grid.cell_at(fx["from"])
+	var unit := view.cells_to_px(view.figure_scale(fx["from"]))
+	var base := el.tower_anchor(cell)
+	if not fx.has("muzzle_off"):
+		fx["muzzle_off"] = (_tower_end(fx["from"]) - base) / unit if unit > 0.0 else Vector2.ZERO
+	return base + (fx["muzzle_off"] as Vector2) * unit
+
+
 ## LT-128 I2: the body end of a shot line at ground point `p` (cells), where the hit body is
 ## drawn (EntityLayer.body_anchor; LT-163: figure_anchor, at its altitude when `flying`).
 func _body_end(p: Vector2, flying := false) -> Vector2:

@@ -24,7 +24,7 @@ func draw(layer: FxLayer, fx: Dictionary, _gci: CanvasItem) -> void:
 	var board := layer.board
 	var col: Color = fx.get("color", fallback_color)
 	var el := layer._elapsed(fx)
-	var a := layer._tower_end(fx["from"])
+	var a := layer.shot_origin(fx)  # LT-249: latched at the first frame
 	var b := layer._body_end(fx["to"], FxLayer._air(fx))
 	var dir := (b - a).normalized()
 	if el < FxLayer.HARPOON_PUFF_SECONDS:  # U: the puff rises a little in screen px

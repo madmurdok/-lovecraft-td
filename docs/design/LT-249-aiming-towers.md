@@ -38,8 +38,8 @@ Files in `assets/buildings/<key>/`:
 muzzle **on the aim layer** (a pixel of the aim PNG at rest) when `aim` is present:
 
 ```json
-{"px_per_cell": 160, "canvas": [160, 224], "anchor": [80, 216], "muzzle": [154, 152],
- "aim": {"pivot": [66, 152], "elevation": [5, 30], "rest": 20, "over": false}}
+{"px_per_cell": 160, "canvas": [160, 224], "anchor": [80, 216], "muzzle": [154, 170],
+ "aim": {"pivot": [80, 170], "elevation": [5, 30], "rest": 20, "over": false}}
 ```
 
 | Field | Required | Meaning |
@@ -169,7 +169,7 @@ copies of the base. `"placeholder": true` stays.
 
 | Key | Body (`<key>.png`) | Glow | Aim layer at rest | pivot | muzzle | aim extras |
 |---|---|---|---|---|---|---|
-| coast_battery | today's casemate without the barrel; a dark slit 44 x 6 in its front at y ≈ 170 | the slit | hub disc r 10 + barrel 88 x 12, level, right | (66, 152) | (154, 152) | elevation [5, 30], rest 20 |
+| coast_battery | today's casemate without the barrel; a dark slit 44 x 6 in its front centred on the pivot (x 58..102, y 167..173) | the slit | hub disc r 10 + barrel 74 x 12, level, right, out of the slit (§1.5) | (80, 170) | (154, 170) | elevation [5, 30], rest 20 |
 | harpooner | today's crate + post without the gun | none (tip moves) | hub r 8 + gun bar from x 48 to the barbed head, level | (80, 122) | (150, 122) | rest 20 |
 | searchlight | today's mast and platform without the lamp | none | lamp drum 42 x 32 centred on the pivot, lens face at the right end | (80, 48) | (104, 48) | `-aim-glow`: the lens ellipse; elevation [-15, -15]; over true |
 | rifleman | today's hut and legs, window kept | the window | rifle 52 x 4 from the window | (76, 80) | (128, 80) | rest 20 |

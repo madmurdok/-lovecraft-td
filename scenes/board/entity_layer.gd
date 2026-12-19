@@ -848,7 +848,7 @@ func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Re
 func aim_heading(t: TowerRecord, c: BuildingArt.Card) -> float:
 	if LookCatalog.row(Board.shot_kind(t))["area"] == "searchlight":
 		return searchlight_heading()
-	return aims.heading(t.id, c.aim_rest)
+	return aims.heading(t.id, TowerAim.rest_of(c))
 
 
 ## LT-249 §1.2: the elevation (rad) of tower `t`'s aim layer (card `c`): the Searchlight's

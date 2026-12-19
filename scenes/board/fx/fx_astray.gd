@@ -16,7 +16,7 @@ func draw(layer: FxLayer, fx: Dictionary, gci: CanvasItem) -> void:
 	var fade := clampf(fx["ttl"] / FxLayer.ASTRAY_SECONDS, 0.0, 1.0)
 	var c := Color(FxLayer.COLOR_ASTRAY, fade)
 	if gci == null:
-		layer.draw_polyline(layer._waver_points(layer._tower_end(fx["from"]),
+		layer.draw_polyline(layer._waver_points(layer.shot_origin(fx),
 			layer._body_end(fx["to"]), fx["seed"]),
 			c, 3.0)
 		layer._polyline_drawn = true

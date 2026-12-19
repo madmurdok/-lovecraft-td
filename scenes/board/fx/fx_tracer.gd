@@ -20,7 +20,7 @@ func draw(layer: FxLayer, fx: Dictionary, _gci: CanvasItem) -> void:
 	var view := layer.view
 	var col: Color = fx.get("color", fallback_color)
 	var el := layer._elapsed(fx)
-	var a := layer._tower_end(fx["from"])
+	var a := layer.shot_origin(fx)  # LT-249: latched at the first frame
 	var b := layer._body_end(fx["end"], FxLayer._air(fx) or fx.get("target_air", false))
 	var dir := (b - a).normalized()
 	if el < FxLayer.TRACER_MUZZLE:

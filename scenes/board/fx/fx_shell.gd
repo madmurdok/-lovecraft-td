@@ -19,7 +19,7 @@ func shape(layer: FxLayer, fx: Dictionary, t: TowerRecord, _data: Dictionary) ->
 
 
 ## LT-48 Coast battery: a muzzle flash and a smoke puff drifting off the gun's muzzle (LT-249:
-## _tower_end, the turned barrel's tip), the shell (a
+## shot_origin, the turned barrel's tip at the shot), the shell (a
 ## bright slug with a smoke trail) racing to `end`, then the impact: a ring to the HE
 ## `radius` (or a small burst) with debris and a flash on each hit enemy. A miss lands
 ## beside the aim point and throws up only grey dust. Upright (gci null): smoke puff, muzzle,
@@ -37,7 +37,7 @@ func draw(layer: FxLayer, fx: Dictionary, gci: CanvasItem) -> void:
 			_draw_shell_impact(layer, fx, gci, col, smoke, ie, k, grow)
 		return
 	# LT-249 §1.6: the shell leaves the (turned) muzzle, like the tracer and harpoon
-	var a := layer._tower_end(fx["from"])
+	var a := layer.shot_origin(fx)  # LT-249: latched at the first frame
 	var b: Vector2 = view.on_surface(fx["end"])  # LT-163: the impact on its surface
 	var dir := (b - a).normalized()
 	var k_all := clampf(el / FxLayer.SHELL_SECONDS, 0.0, 1.0)

@@ -78,7 +78,7 @@ func _entry(t: TowerRecord) -> Entry:
 		e = Entry.new()
 		var c := _card(t)
 		if c != null:
-			e.heading = c.aim_rest
+			e.heading = rest_of(c)
 			e.elevation = c.aim_elevation.x
 		e.idle_since = _now
 		_entries[t.id] = e
@@ -130,11 +130,11 @@ func update(s: SimSnapshot, last_pos: Dictionary[int, Vector2], now: float) -> v
 			want_e = _elevation_at(t, d.length())
 		elif now - e.idle_since >= AIM_REST_DELAY:
 			var c := _card(t)
-			want_h = c.aim_rest if c != null else 0.0
+			want_h = rest_of(c) if c != null else 0.0
 			want_e = c.aim_elevation.x if c != null else 0.0
 			rate = minf(rate, AIM_REST_TURN)
 		var step := rate * dt
-		e.heading = _turn_towards(e.heading, want_h, step)
+		e.heading = _turn(t, e.heading, want_h, step)
 		e.elevation = move_toward(e.elevation, want_e, step)
 	for id: int in _entries.keys():
 		if not seen.has(id):
@@ -148,14 +148,15 @@ func _desired_point(s: SimSnapshot, t: TowerRecord, e: Entry,
 		last_pos: Dictionary[int, Vector2]) -> Vector2:
 	var rng := t.stats.range_cells
 	if e.target >= 0:
-		if s.enemy(e.target) != null and last_pos.has(e.target) \
+		var te := s.enemy(e.target)
+		if te != null and can_target(t, te) and last_pos.has(e.target) \
 				and last_pos[e.target].distance_to(t.centre) <= rng + TRACK_SLACK:
 			return last_pos[e.target]
 		e.target = -1
 	var best := Vector2(INF, INF)
 	var best_d := INF
 	for en in s.enemies:
-		if not last_pos.has(en.id):
+		if not last_pos.has(en.id) or not can_target(t, en):
 			continue
 		var p: Vector2 = last_pos[en.id]
 		var dist := p.distance_to(t.centre)
@@ -164,6 +165,15 @@ func _desired_point(s: SimSnapshot, t: TowerRecord, e: Entry,
 		best = p
 		best_d = dist
 	return best
+
+
+## LT-249 (review L2): whether tower `t` could ever shoot enemy `en`, read from public record
+## state the way the sim's candidates are chosen (CombatSystem._candidates): not a revealed
+## fake, and not a flyer for a ground-only tower. An unrevealed fake counts like any enemy.
+static func can_target(t: TowerRecord, en: EnemyRecord) -> bool:
+	if en.revealed:
+		return false
+	return not (en.def != null and en.def.flying and t.def != null and t.def.ground_only())
 
 
 ## LT-249 §1.2: how fast tower `t` turns, rad/s: half a turn in half a shot interval,
@@ -192,12 +202,33 @@ func _clamp_arc(t: TowerRecord, h: float) -> float:
 	var c := _card(t)
 	if c == null or not c.has_arc():
 		return h
+	return c.aim_arc.x + _arc_rel(c, h)
+
+
+## LT-249 (review L3): card `c`'s rest heading, clamped into its `aim.arc` when it has one.
+static func rest_of(c: BuildingArt.Card) -> float:
+	if not c.has_arc():
+		return c.aim_rest
+	return c.aim_arc.x + _arc_rel(c, c.aim_rest)
+
+
+## Where heading `h` lies in card `c`'s arc, rad clockwise from its start, in [0, span]; a
+## heading outside the arc goes to the nearer end.
+static func _arc_rel(c: BuildingArt.Card, h: float) -> float:
 	var span := fposmod(c.aim_arc.y - c.aim_arc.x, TAU)
 	var rel := fposmod(h - c.aim_arc.x, TAU)
 	if rel <= span:
-		return h
-	# outside the arc: the nearer end
-	return c.aim_arc.y if rel - span < TAU - rel else c.aim_arc.x
+		return rel
+	return span if rel - span < TAU - rel else 0.0
+
+
+## LT-249 (review L3): tower `t`'s heading `from` turned towards `to` by at most `step` rad:
+## the short way round, or with an `aim.arc` the way that stays inside the arc.
+func _turn(t: TowerRecord, from: float, to: float, step: float) -> float:
+	var c := _card(t)
+	if c == null or not c.has_arc():
+		return _turn_towards(from, to, step)
+	return c.aim_arc.x + move_toward(_arc_rel(c, from), _arc_rel(c, to), step)
 
 
 ## `from` turned towards `to` by at most `step` rad, the short way round.
