@@ -12,7 +12,7 @@ var _config: GameConfig
 
 
 func before_test() -> void:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := OpenData.config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	_config = r.config
 	_vp = GameFixture.make_viewport(self)

@@ -17,10 +17,10 @@ var lit_beam := false
 var apex_north := 0.0
 
 
-## The unedited res://data config (loaded once per suite).
+## The open profile of res://data (rooms off, LT-256; loaded once per suite).
 func real_config() -> GameConfig:
 	if _real == null:
-		var r := ConfigLoader.load_dir("res://data")
+		var r := OpenData.config()
 		assert_bool(r.ok).override_failure_message("res://data: %s" % "\n".join(r.errors)) \
 			.is_true()
 		_real = r.config

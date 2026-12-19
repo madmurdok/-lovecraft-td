@@ -13,7 +13,7 @@ var _next_cell := 0
 
 
 func before_test() -> void:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := OpenData.config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	_config = r.config
 	_next_cell = 0

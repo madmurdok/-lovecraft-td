@@ -286,7 +286,7 @@ func test_tower_centre_reads_the_snapshot() -> void:
 func test_two_front_run_has_the_six_keys() -> void:
 	# LT-218: shipped waves 1-6 have no rift, so this run plays the shipped waves 11-20 (the
 	# LT-198 waves, wave 11 opens a rift) as its waves 1-10, on a config of its own.
-	var cfg := ConfigLoader.load_dir("res://data").config
+	var cfg := OpenData.config().config
 	assert_bool(cfg.map.two_front).is_true()
 	cfg.waves.waves = cfg.waves.waves.slice(10)
 	var short: Dictionary = _bot(cfg, 30).call("_play", STRAT, 1000)

@@ -25,7 +25,7 @@ func after_test() -> void:
 	_screen = null
 
 
-## A running Game. `rooms` false = the shipped data (no rooms.json). `economy_fn` edits
+## A running Game. `rooms` false = the open profile (OpenData, no rooms.json, LT-256). `economy_fn` edits
 ## economy.json's root, `waves_fn` waves.json's.
 func _start(rooms := true, economy_fn := Callable(), waves_fn := Callable()) -> void:
 	var cfg: GameConfig
@@ -41,7 +41,7 @@ func _start(rooms := true, economy_fn := Callable(), waves_fn := Callable()) -> 
 		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 		cfg = r.config
 	else:
-		var r := ConfigLoader.load_dir("res://data")
+		var r := OpenData.config()
 		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 		cfg = r.config
 	if is_instance_valid(_vp):

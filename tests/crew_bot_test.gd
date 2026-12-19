@@ -29,7 +29,7 @@ func after_test() -> void:
 
 
 func _fresh() -> GameConfig:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := OpenData.config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return r.config
 
