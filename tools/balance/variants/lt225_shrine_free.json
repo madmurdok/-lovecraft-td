@@ -1,0 +1,28 @@
+{
+ "description": "LT-225 lt225_rooms, Shrine free with no prerequisite, bot buys it day 1 (LT-211 §8 arm 3)",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "waves.json": {
+   "build_phase_seconds": 0
+  },
+  "rooms.json": {
+   "rooms": {
+    "shrine": {
+     "cost": 0,
+     "needs": []
+    }
+   }
+  }
+ },
+ "bot": {
+  "tunables": {
+   "shrine_night": 1
+  }
+ }
+}

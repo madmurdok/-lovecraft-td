@@ -20,7 +20,7 @@ var _view: BoardView
 
 
 func before_test() -> void:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := OpenData.config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	_config = r.config
 	_view = BoardView.new()

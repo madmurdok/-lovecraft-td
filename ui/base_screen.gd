@@ -3,7 +3,8 @@ extends Control
 ## LT-223 (LT-211 §7): the base screen, a full-width grey-box view over the board below the
 ## HUD bar, built only with rooms on. Left, the cut-away: the lighthouse strip (beam level +
 ## upgrade, lamp oil + buy: the lighthouse panel's copy, owner Q1), the tower's floor rows
-## bottom-up (built-in rooms on the ground row; built floor rooms; "+" per free floor; rows
+## bottom-up (built-in rooms on the ground row; built floor rooms, a room with `pin: top` on the
+## highest unlocked row (LT-256), the rest from row 1 up; "+" per free floor; rows
 ## above floor_slots() locked "locked: beam L<n>"), the annexes on the rock strip (land left,
 ## sea right, "+" while a cell is free) and the info strip of the selected room with Sell.
 ## Right, the build list (one row per room not built, rooms.json order, refused rows greyed
@@ -292,20 +293,42 @@ func _rebuild(mask: int) -> void:
 
 # --- fields ------------------------------------------------------------------------------
 
-## Floor rooms built, bottom-up (by floor index).
-func _floor_rooms(built: Dictionary) -> PackedStringArray:
-	var ids: Array[String] = []
-	for id: String in built:
-		if ctx.config.rooms.rooms[id].slot == RoomsConfig.SLOT_FLOOR:
-			ids.append(id)
-	ids.sort_custom(func(a: String, b: String) -> bool: return built[a] < built[b])
-	return PackedStringArray(ids)
+## The drawn floor rows, bottom-up, length `slots` ("" = a free row) (LT-256 §4). Built rooms
+## pinned "top" take the highest rows from the top down in rooms.json order; every other built
+## floor room fills rows from the bottom up in floor-index order. The pin is where a room is
+## drawn, not its sim floor index. `floors_used() <= floor_slots()` keeps the two apart; should
+## that ever break, the extra rooms go above `slots` rather than vanish.
+func _floor_rows(built: Dictionary, slots: int) -> PackedStringArray:
+	var rows: PackedStringArray = []
+	rows.resize(maxi(slots, 0))
+	var top := slots - 1
+	var others: Array[String] = []
+	for id: String in ctx.config.rooms.rooms:
+		var room: RoomsConfig.Room = ctx.config.rooms.rooms[id]
+		if not built.has(id) or room.slot != RoomsConfig.SLOT_FLOOR:
+			continue
+		if room.pin == RoomsConfig.PIN_TOP and top >= 0:
+			rows[top] = id
+			top -= 1
+		else:
+			others.append(id)
+	others.sort_custom(func(a: String, b: String) -> bool: return built[a] < built[b])
+	var row := 0
+	for id in others:
+		while row < rows.size() and rows[row] != "":
+			row += 1
+		if row < rows.size():
+			rows[row] = id
+		else:
+			rows.append(id)
+		row += 1
+	return rows
 
 
 func _refresh_floors(built: Dictionary) -> void:
 	var rooms := ctx.config.rooms.rooms
 	var slots := ctx.reader.floor_slots()
-	var on_floors := _floor_rooms(built)
+	var rows := _floor_rows(built, slots)
 	var names: PackedStringArray = []
 	var ground := ""
 	for id: String in built:
@@ -323,8 +346,8 @@ func _refresh_floors(built: Dictionary) -> void:
 		var note := floor_notes[i]
 		floor_ids[i] = ""
 		b.disabled = false
-		if i < on_floors.size():
-			var id := on_floors[i]
+		if i < rows.size() and rows[i] != "":
+			var id := rows[i]
 			floor_ids[i] = id
 			b.text = rooms[id].name
 			note.text = RoomText.effect(ctx.config, rooms[id])

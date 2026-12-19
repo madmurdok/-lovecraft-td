@@ -1724,10 +1724,10 @@ func test_g16_scans_tools_and_denies_simulation_for_tests() -> void:
 
 # --- G19 (LT-140): shipped content ids are data, not presentation code ---
 
-## No relic, tower or enemy id of the shipped data files appears as a string literal in
-## scenes/ or ui/ (comments stripped, strings kept): a look, colour, rarity or chime hangs on
-## the data row, not on a name in code. The one pinned exception is "searchlight", which names
-## a look and an area that happen to match a tower id.
+## No relic, tower, enemy or room (LT-256) id of the shipped data files appears as a string
+## literal in scenes/ or ui/ (comments stripped, strings kept): a look, colour, rarity or chime
+## hangs on the data row, not on a name in code. The one pinned exception is "searchlight",
+## which names a look and an area that happen to match a tower id.
 const G19_DIRS := ["res://scenes", "res://ui"]
 const G19_ALLOW := {
 	"res://scenes/board/look_catalog.gd": ["searchlight"],
@@ -1735,11 +1735,11 @@ const G19_ALLOW := {
 }
 
 
-## Ids of the relics (economy.json), towers and enemies in the shipped data.
+## Ids of the relics (economy.json), towers, enemies and rooms in the shipped data.
 func _g19_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for entry: Array in [["economy.json", "relics"], ["towers.json", "towers"],
-			["enemies.json", "enemies"]]:
+			["enemies.json", "enemies"], ["rooms.json", "rooms"]]:
 		var root: Variant = JSON.parse_string(FileAccess.get_file_as_string(
 			"res://data/" + entry[0]))
 		assert_bool(root is Dictionary and root.has(entry[1])).is_true()
@@ -1798,4 +1798,18 @@ func test_g19_catches_planted_id_literals_and_passes_near_misses() -> void:
 		+ "var c := star_stone\nvar d := \"\"\n", ids)
 	scan.free()
 	assert_int(planted.size()).is_equal(3)
+	assert_array(near).is_empty()
+
+
+## LT-256 §7: room ids are scanned too (the pin made `ui/` the place a "watch_gallery" literal
+## would be tempting): the id list holds the shipped rooms and a planted room id is a hit.
+func test_g19_scans_room_ids_and_catches_a_planted_one() -> void:
+	var scan := SimBoundaryTest.new()
+	var ids := _g19_ids()
+	var planted := _g19_hits(scan, "ui/p.gd",
+		"if id == \"watch_gallery\":\n\tvar k := 'sigil_room'\n", ids)
+	var near := _g19_hits(scan, "ui/p.gd", "# \"watch_gallery\"\nvar a := \"watch_gallery_x\"\n", ids)
+	scan.free()
+	assert_array(ids).contains(["watch_gallery", "sigil_room", "keepers_quarters"])
+	assert_int(planted.size()).is_equal(2)
 	assert_array(near).is_empty()

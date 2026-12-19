@@ -1,0 +1,55 @@
+{
+ "description": "LT-225 round 2 pick: room costs x0.35 (Shrine kept $120), start $300",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "waves.json": {
+   "build_phase_seconds": 0
+  },
+  "rooms.json": {
+   "rooms": {
+    "boathouse": {
+     "cost": 20
+    },
+    "shooting_range": {
+     "cost": 30
+    },
+    "lamp_shed": {
+     "cost": 20
+    },
+    "sigil_room": {
+     "cost": 30
+    },
+    "shrine": {
+     "cost": 120
+    },
+    "powder_store": {
+     "cost": 40
+    },
+    "watch_gallery": {
+     "cost": 40
+    },
+    "library": {
+     "cost": 40
+    },
+    "ritual_chamber": {
+     "cost": 50
+    },
+    "gun_yard": {
+     "cost": 50
+    },
+    "tillinghast_lab": {
+     "cost": 50
+    },
+    "observatory": {
+     "cost": 60
+    }
+   }
+  }
+ }
+}

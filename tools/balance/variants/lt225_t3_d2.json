@@ -1,0 +1,31 @@
+{
+ "description": "LT-225 lt225_rooms, tier-3 rooms (ritual, gun yard, lab, observatory) cost /2",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "waves.json": {
+   "build_phase_seconds": 0
+  },
+  "rooms.json": {
+   "rooms": {
+    "ritual_chamber": {
+     "cost": 75
+    },
+    "gun_yard": {
+     "cost": 75
+    },
+    "tillinghast_lab": {
+     "cost": 75
+    },
+    "observatory": {
+     "cost": 90
+    }
+   }
+  }
+ }
+}

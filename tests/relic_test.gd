@@ -257,7 +257,7 @@ func test_the_luck_exempt_kind_is_the_cheapest_that_can_drop() -> void:
 	assert_float(shares["bone"]).is_equal(0.0)
 
 
-func test_lamp_lit_at_once_on_the_real_day_gives_the_maximum_luck() -> void:
+func test_lamp_lit_at_once_on_a_timed_day_gives_the_maximum_luck() -> void:
 	var cfg := real_config()
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(WaveDirector.new(cfg.waves))
@@ -459,7 +459,7 @@ func test_at_night_money_is_checked_before_the_phase_and_the_buyout_still_works(
 
 # --- 12: day length ------------------------------------------------------------------------
 
-func test_the_real_day_lasts_forty_seconds() -> void:
+func test_a_timed_day_lasts_forty_seconds() -> void:
 	var cfg := real_config()
 	var sim := Simulation.new(cfg, SEED)
 	sim.set_spawner(WaveDirector.new(cfg.waves))

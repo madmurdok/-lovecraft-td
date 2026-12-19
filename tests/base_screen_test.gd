@@ -1,8 +1,8 @@
 class_name BaseScreenTest
 extends ConfigTestBase
 ## LT-223 S9 (docs/design/LT-223-base-screen.md §1-§3, §8; LT-211 §3.1/§7): the base screen in a
-## running Game with the room table of tests/fixtures/rooms_full.json (data/rooms.json is not
-## shipped; owner: rooms stay off in the release). Expected texts and numbers come from the spec
+## running Game with the room table of tests/fixtures/rooms_full.json (not data/rooms.json,
+## which ships since LT-256 at other prices). Expected texts and numbers come from the spec
 ## and the fixture: floors_base 3 + 1 per beam level (3 beam levels -> 5 floor rows), Sigil room
 ## $80, Library $100, Boathouse $60, same_day_refund_ratio 1.0. Frame-driven: run 5x.
 
@@ -25,8 +25,8 @@ func after_test() -> void:
 	_screen = null
 
 
-## A running Game. `rooms` false = the shipped data (no rooms.json). `economy_fn` edits
-## economy.json's root, `waves_fn` waves.json's.
+## A running Game. `rooms` false = the open profile (OpenData, no rooms.json, LT-256).
+## `economy_fn` edits economy.json's root, `waves_fn` waves.json's.
 func _start(rooms := true, economy_fn := Callable(), waves_fn := Callable()) -> void:
 	var cfg: GameConfig
 	if rooms:
@@ -41,7 +41,7 @@ func _start(rooms := true, economy_fn := Callable(), waves_fn := Callable()) -> 
 		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 		cfg = r.config
 	else:
-		var r := ConfigLoader.load_dir("res://data")
+		var r := OpenData.config()
 		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 		cfg = r.config
 	if is_instance_valid(_vp):
@@ -513,17 +513,17 @@ func test_picker_unlocks_the_row_when_the_room_is_built() -> void:
 # --- LT-224: gaps found by the rooms test audit (docs/design/LT-224-gaps.md) --------------------
 
 ## G1 (LT-211 §6): with no day timer the "Light the lamp" button shows the luck the night will
-## get, and follows the Shrine being built or sold.
+## get, and follows the Shrine being built or sold; at luck 1.0 it shows no suffix (LT-256 §5).
 func test_hud_lamp_button_follows_the_shrine_built_and_sold_with_no_timer() -> void:
 	await _start(true, Callable(), _no_timer)
 	var button := _game.hud.call_wave_button
-	assert_str(button.text).is_equal("Light the lamp (luck %s)" % Hud.luck_text(1.0))
+	assert_str(button.text).is_equal("Light the lamp")
 	await _build("sigil_room")
 	await _build("shrine")
 	assert_str(button.text).is_equal("Light the lamp (luck %s)" % Hud.luck_text(1.8))
 	assert_int(_game.commands.sell_room("shrine")).is_equal(R.OK)
 	_game.advance(0.0)
-	assert_str(button.text).is_equal("Light the lamp (luck %s)" % Hud.luck_text(1.0))
+	assert_str(button.text).is_equal("Light the lamp")
 
 
 ## G2 (LT-223 Q1): the beam and oil buttons inside the base act, and the strip shows the result.

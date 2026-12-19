@@ -327,3 +327,66 @@ class RoomsTableTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- LT-256 behaviour 8: the rooms-off reference variants drop rooms.json ------------------
+
+class RoomsOffReferenceTest(unittest.TestCase):
+    """`pre_rooms` and `lt225_ref300` are the game without rooms although data/ now ships them:
+    a null `files` value drops the file (LT-256 §5)."""
+
+    def materialized(self, name):
+        import tempfile
+        v = balance.load_variant(name)
+        with tempfile.TemporaryDirectory() as out:
+            dest = os.path.join(out, "data")
+            balance.materialize(v, dest)
+            names = sorted(os.listdir(dest))
+            docs = {f: load_json(os.path.join(dest, f)) for f in names if f.endswith(".json")}
+        return names, docs
+
+    def check(self, name, gold):
+        names, docs = self.materialized(name)
+        self.assertNotIn("rooms.json", names)
+        self.assertEqual(docs["crew.json"],
+                         load_json(os.path.join(balance.MAPS, "pre_rooms.crew.json")))
+        self.assertNotIn("summoning_circle", docs["crew.json"]["crews"])
+        self.assertEqual(docs["economy.json"]["starting_gold"], gold)
+        self.assertEqual(docs["waves.json"]["build_phase_seconds"], 40)
+
+    def test_pre_rooms_is_the_0_32_game(self):
+        self.check("pre_rooms", 1000)
+
+    def test_lt225_ref300_is_rooms_off_with_300(self):
+        self.check("lt225_ref300", 300)
+
+    def test_the_shipped_data_still_has_rooms_so_the_drop_is_the_variants_doing(self):
+        self.assertTrue(os.path.isfile(os.path.join(REPO, "data", "rooms.json")))
+
+    def test_a_variant_without_files_keeps_the_shipped_rooms(self):
+        import tempfile
+        v = balance.load_variant("baseline")
+        with tempfile.TemporaryDirectory() as out:
+            dest = os.path.join(out, "data")
+            balance.materialize(v, dest)
+            self.assertTrue(os.path.isfile(os.path.join(dest, "rooms.json")))
+
+
+class DroppedFileTest(tb.TempDirs):
+    def test_a_patch_of_a_dropped_file_is_an_error_naming_the_variant(self):
+        self.write(self.data, "rooms.json", {"enabled": True})
+        self.write(self.variants, "dropper.json", {
+            "files": {"rooms.json": None}, "patch": {"rooms.json": {"enabled": False}}})
+        v = balance.load_variant("dropper")
+        with self.assertRaises(PatchError) as cm:
+            balance.materialize(v, os.path.join(self.tmp, "out"))
+        self.assertIn("variant dropper", str(cm.exception))
+        self.assertIn("rooms.json", str(cm.exception))
+
+    def test_a_null_files_value_is_accepted_and_a_bad_type_is_not(self):
+        self.write(self.data, "rooms.json", {"enabled": True})
+        self.write(self.variants, "ok.json", {"files": {"rooms.json": None}})
+        self.assertEqual(balance.load_variant("ok")["files"], {"rooms.json": None})
+        self.write(self.variants, "bad.json", {"files": {"rooms.json": 3}})
+        with self.assertRaises(PatchError):
+            balance.load_variant("bad")

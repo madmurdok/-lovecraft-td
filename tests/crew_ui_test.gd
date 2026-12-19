@@ -27,7 +27,7 @@ func after_test() -> void:
 
 func _start(cfg: GameConfig = null) -> void:
 	if cfg == null:
-		var r := ConfigLoader.load_dir("res://data")
+		var r := OpenData.config()
 		assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 		cfg = r.config
 	_game = GameFixture.make_game(_vp, cfg, 7, PackedStringArray())

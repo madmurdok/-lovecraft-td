@@ -1,0 +1,55 @@
+{
+ "description": "LT-225 lt225_rooms, all 12 bought rooms cost /2",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 300
+  },
+  "waves.json": {
+   "build_phase_seconds": 0
+  },
+  "rooms.json": {
+   "rooms": {
+    "boathouse": {
+     "cost": 30
+    },
+    "shooting_range": {
+     "cost": 40
+    },
+    "lamp_shed": {
+     "cost": 30
+    },
+    "sigil_room": {
+     "cost": 40
+    },
+    "shrine": {
+     "cost": 60
+    },
+    "powder_store": {
+     "cost": 50
+    },
+    "watch_gallery": {
+     "cost": 50
+    },
+    "library": {
+     "cost": 50
+    },
+    "ritual_chamber": {
+     "cost": 75
+    },
+    "gun_yard": {
+     "cost": 75
+    },
+    "tillinghast_lab": {
+     "cost": 75
+    },
+    "observatory": {
+     "cost": 90
+    }
+   }
+  }
+ }
+}

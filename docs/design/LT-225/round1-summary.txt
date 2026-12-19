@@ -1,0 +1,146 @@
+uptime start: 22:57  up 1 day, 22:40, 6 users, load averages: 51.63 23.27 12.26
+jobs=3 (load1 int 51)
+### lt225_rooms  time -p: real 858.56 user 2197.38 sys 23.32 
+## lt225_rooms  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.03/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=14.5 madness=13.0 demolition=14.5 battery=14.0 resonator=13.5 gate=14.0 circle=14.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:17/20 elder_sign room=sigil_room d6.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d12.0 (20); battery:11/20 coast_battery room=gun_yard d13.0 (20); resonator:9/20 resonator room=tillinghast_lab d13.0 (20); gate:14/20 silver_key room=observatory d13.0 (20); circle:16/20 summoning_circle room=ritual_chamber d12.0 (20); light:20/20 searchlight room=lamp_shed d11.0 (20)
+rooms built mean 4.3; room gold 424.9; locked waits 6.8; gold left 35.0; rifleman builds/run 11.0
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d9.0, boathouse 45/200 d10.0, library 120/200 d10.0, lamp_shed 40/200 d11.0, powder_store 40/200 d12.0, ritual_chamber 20/200 d12.0, gun_yard 20/200 d13.0, observatory 20/200 d13.0, tillinghast_lab 20/200 d13.0, shooting_range 81/200 d14.0, watch_gallery 48/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_ref300  time -p: real 905.28 user 2320.54 sys 18.23 
+## lt225_ref300  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 16.25/17.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=17.0 occult=17.0 mixed=17.0 madness=14.0 demolition=17.0 battery=16.0 resonator=17.0 gate=15.0 circle=16.0 light=17.0
+rooms off; gold left 207.8
+
+### lt225_cost_x2  time -p: real 545.25 user 1361.80 sys 10.22 
+## lt225_cost_x2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 13.12/13.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=13.0 occult=13.0 mixed=13.0 madness=13.0 demolition=13.0 battery=13.0 resonator=13.0 gate=13.0 circle=13.0 light=13.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:5/20 harpooner room=boathouse d13.0 (19); occult:1/20 elder_sign room=sigil_room d8.0 (20); mixed:0/20 elder_sign room=sigil_room d8.0 (20); madness:1/20 necronomicon_reader room=library d13.0 (13); demolition:1/20 dynamite_crew room=powder_store d14.0 (1); battery:0/20 coast_battery room=gun_yard d- (0); resonator:0/20 resonator room=tillinghast_lab d- (0); gate:0/20 silver_key room=observatory d- (0); circle:0/20 summoning_circle room=ritual_chamber d- (0); light:2/20 searchlight room=lamp_shed d13.0 (10)
+rooms built mean 2.6; room gold 492.8; locked waits 9.4; gold left 87.3; rifleman builds/run 10.8
+room (runs/N, median day): sigil_room 200/200 d8.0, shrine 200/200 d11.5, boathouse 39/200 d13.0, lamp_shed 11/200 d13.0, library 43/200 d13.0, shooting_range 21/200 d13.0, powder_store 2/200 d14.0, watch_gallery 1/200 d16.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_cost_d2  time -p: real 815.57 user 2031.85 sys 14.72 
+## lt225_cost_d2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.86/15.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=17.0 mixed=14.0 madness=17.0 demolition=15.0 battery=13.0 resonator=13.0 gate=13.0 circle=13.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d8.0 (20); occult:20/20 elder_sign room=sigil_room d5.0 (20); mixed:20/20 elder_sign room=sigil_room d5.0 (20); madness:20/20 necronomicon_reader room=library d8.0 (20); demolition:20/20 dynamite_crew room=powder_store d10.0 (20); battery:20/20 coast_battery room=gun_yard d10.0 (20); resonator:20/20 resonator room=tillinghast_lab d10.0 (20); gate:20/20 silver_key room=observatory d10.0 (20); circle:20/20 summoning_circle room=ritual_chamber d10.0 (20); light:20/20 searchlight room=lamp_shed d9.0 (20)
+rooms built mean 4.7; room gold 234.2; locked waits 4.5; gold left 36.8; rifleman builds/run 11.2
+room (runs/N, median day): sigil_room 200/200 d5.0, shrine 200/200 d7.0, boathouse 43/200 d8.0, library 120/200 d8.0, lamp_shed 40/200 d9.0, gun_yard 20/200 d10.0, observatory 20/200 d10.0, powder_store 40/200 d10.0, ritual_chamber 20/200 d10.0, tillinghast_lab 20/200 d10.0, shooting_range 121/200 d14.0, watch_gallery 104/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_gold_x2  time -p: real 786.24 user 2186.46 sys 16.28 
+## lt225_gold_x2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 15.18/15.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=17.0 occult=13.0 mixed=15.0 madness=13.0 demolition=17.0 battery=15.0 resonator=15.0 gate=14.0 circle=15.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d7.0 (20); occult:20/20 elder_sign room=sigil_room d3.0 (20); mixed:20/20 elder_sign room=sigil_room d3.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d9.0 (20); battery:20/20 coast_battery room=gun_yard d11.0 (20); resonator:20/20 resonator room=tillinghast_lab d10.5 (20); gate:20/20 silver_key room=observatory d10.0 (20); circle:20/20 summoning_circle room=ritual_chamber d10.0 (20); light:20/20 searchlight room=lamp_shed d8.0 (20)
+rooms built mean 4.9; room gold 481.3; locked waits 7.6; gold left 32.7; rifleman builds/run 11.6
+room (runs/N, median day): sigil_room 200/200 d3.0, shrine 200/200 d5.0, boathouse 45/200 d8.0, lamp_shed 40/200 d8.0, library 120/200 d8.0, powder_store 40/200 d9.0, observatory 20/200 d10.0, ritual_chamber 20/200 d10.0, tillinghast_lab 20/200 d10.5, gun_yard 20/200 d11.0, shooting_range 132/200 d14.0, watch_gallery 120/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_gold_d2  time -p: real 660.16 user 1714.95 sys 12.40 
+## lt225_gold_d2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.09/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=14.0 madness=13.0 demolition=15.0 battery=14.0 resonator=14.0 gate=14.0 circle=14.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.5 (20); occult:20/20 elder_sign room=sigil_room d7.0 (20); mixed:15/20 elder_sign room=sigil_room d7.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d12.0 (20); battery:13/20 coast_battery room=gun_yard d13.0 (19); resonator:11/20 resonator room=tillinghast_lab d13.0 (20); gate:14/20 silver_key room=observatory d13.0 (20); circle:18/20 summoning_circle room=ritual_chamber d12.0 (20); light:20/20 searchlight room=lamp_shed d11.0 (20)
+rooms built mean 4.2; room gold 419.1; locked waits 6.2; gold left 34.2; rifleman builds/run 11.0
+room (runs/N, median day): sigil_room 200/200 d7.0, shrine 200/200 d9.0, boathouse 41/200 d10.0, lamp_shed 40/200 d11.0, library 120/200 d11.0, shooting_range 75/200 d11.0, powder_store 40/200 d12.0, ritual_chamber 20/200 d12.0, gun_yard 19/200 d13.0, observatory 20/200 d13.0, tillinghast_lab 20/200 d13.0, watch_gallery 45/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_shrine_x2  time -p: real 596.64 user 1516.11 sys 11.10 
+## lt225_shrine_x2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 13.47/13.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=13.0 occult=14.0 mixed=13.0 madness=14.0 demolition=13.0 battery=13.0 resonator=13.0 gate=13.0 circle=13.0 light=14.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d12.0 (20); occult:19/20 elder_sign room=sigil_room d6.0 (20); mixed:2/20 elder_sign room=sigil_room d6.0 (20); madness:19/20 necronomicon_reader room=library d12.0 (20); demolition:6/20 dynamite_crew room=powder_store d13.0 (19); battery:2/20 coast_battery room=gun_yard d13.0 (3); resonator:1/20 resonator room=tillinghast_lab d13.0 (4); gate:2/20 silver_key room=observatory d13.0 (6); circle:3/20 summoning_circle room=ritual_chamber d13.0 (9); light:19/20 searchlight room=lamp_shed d12.0 (20)
+rooms built mean 3.6; room gold 463.3; locked waits 8.0; gold left 54.4; rifleman builds/run 10.8
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d10.0, boathouse 40/200 d11.0, lamp_shed 40/200 d12.0, library 120/200 d12.0, shooting_range 46/200 d12.0, gun_yard 3/200 d13.0, observatory 6/200 d13.0, powder_store 38/200 d13.0, ritual_chamber 9/200 d13.0, tillinghast_lab 4/200 d13.0, watch_gallery 9/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_shrine_d2  time -p: real 850.82 user 2064.40 sys 18.99 
+## lt225_shrine_d2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 13.94/13.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=15.0 madness=13.0 demolition=13.0 battery=13.0 resonator=13.0 gate=13.0 circle=14.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:20/20 elder_sign room=sigil_room d6.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d11.0 (20); battery:10/20 coast_battery room=gun_yard d12.5 (20); resonator:10/20 resonator room=tillinghast_lab d12.0 (20); gate:13/20 silver_key room=observatory d12.0 (20); circle:20/20 summoning_circle room=ritual_chamber d12.0 (20); light:20/20 searchlight room=lamp_shed d10.0 (20)
+rooms built mean 4.3; room gold 365.7; locked waits 6.3; gold left 36.8; rifleman builds/run 11.0
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d8.0, boathouse 40/200 d9.0, lamp_shed 40/200 d10.0, library 120/200 d10.0, powder_store 40/200 d11.0, observatory 20/200 d12.0, ritual_chamber 20/200 d12.0, tillinghast_lab 20/200 d12.0, gun_yard 20/200 d12.5, shooting_range 83/200 d13.0, watch_gallery 51/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_shrine_free  time -p: real 1397.96 user 3524.69 sys 38.83 
+## lt225_shrine_free  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.90/15.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=17.0 occult=17.0 mixed=14.0 madness=17.0 demolition=15.0 battery=13.0 resonator=13.0 gate=13.0 circle=13.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d7.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:19/20 elder_sign room=sigil_room d8.0 (20); madness:20/20 necronomicon_reader room=library d8.0 (20); demolition:20/20 dynamite_crew room=powder_store d9.0 (20); battery:20/20 coast_battery room=gun_yard d11.0 (20); resonator:20/20 resonator room=tillinghast_lab d12.0 (20); gate:20/20 silver_key room=observatory d11.0 (20); circle:20/20 summoning_circle room=ritual_chamber d11.0 (20); light:20/20 searchlight room=lamp_shed d8.0 (20)
+rooms built mean 4.2; room gold 306.4; locked waits 4.6; gold left 35.1; rifleman builds/run 11.3
+room (runs/N, median day): shrine 200/200 d4.0, boathouse 45/200 d7.0, sigil_room 120/200 d7.0, lamp_shed 40/200 d8.0, library 120/200 d9.0, powder_store 40/200 d9.0, gun_yard 20/200 d11.0, observatory 20/200 d11.0, ritual_chamber 20/200 d11.0, tillinghast_lab 20/200 d12.0, shooting_range 111/200 d13.0, watch_gallery 91/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_shrine_never  time -p: real 1075.12 user 2609.34 sys 32.77 
+## lt225_shrine_never  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.36/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=16.0 occult=16.0 mixed=14.0 madness=16.0 demolition=15.0 battery=13.0 resonator=13.0 gate=13.0 circle=13.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d7.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:17/20 elder_sign room=sigil_room d8.0 (20); madness:20/20 necronomicon_reader room=library d8.0 (20); demolition:20/20 dynamite_crew room=powder_store d9.0 (20); battery:20/20 coast_battery room=gun_yard d11.0 (20); resonator:19/20 resonator room=tillinghast_lab d12.0 (20); gate:19/20 silver_key room=observatory d12.0 (20); circle:20/20 summoning_circle room=ritual_chamber d11.0 (20); light:20/20 searchlight room=lamp_shed d8.0 (20)
+rooms built mean 3.1; room gold 294.2; locked waits 4.7; gold left 31.2; rifleman builds/run 11.1
+room (runs/N, median day): boathouse 42/200 d7.0, lamp_shed 40/200 d8.0, sigil_room 120/200 d8.0, library 120/200 d9.0, powder_store 40/200 d9.0, gun_yard 20/200 d11.0, ritual_chamber 20/200 d11.0, observatory 20/200 d12.0, tillinghast_lab 20/200 d12.0, shooting_range 99/200 d14.0, watch_gallery 78/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+cond: dM1=1.74 maxdM2=20 -> YES
+### lt225_t1_x2  time -p: real 1034.01 user 2390.61 sys 31.26 
+## lt225_t1_x2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 13.66/13.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=14.0 occult=14.0 mixed=13.0 madness=14.0 demolition=13.5 battery=13.0 resonator=13.0 gate=13.0 circle=13.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d12.0 (20); occult:20/20 elder_sign room=sigil_room d8.0 (20); mixed:1/20 elder_sign room=sigil_room d8.0 (20); madness:20/20 necronomicon_reader room=library d11.0 (20); demolition:10/20 dynamite_crew room=powder_store d13.0 (17); battery:0/20 coast_battery room=gun_yard d14.0 (5); resonator:0/20 resonator room=tillinghast_lab d14.0 (7); gate:5/20 silver_key room=observatory d13.0 (13); circle:7/20 summoning_circle room=ritual_chamber d13.0 (19); light:19/20 searchlight room=lamp_shed d12.0 (20)
+rooms built mean 3.7; room gold 482.6; locked waits 8.2; gold left 46.6; rifleman builds/run 10.8
+room (runs/N, median day): sigil_room 200/200 d8.0, shrine 200/200 d10.0, boathouse 40/200 d11.5, library 120/200 d11.5, shooting_range 49/200 d12.0, lamp_shed 40/200 d12.5, observatory 13/200 d13.0, powder_store 34/200 d13.0, ritual_chamber 19/200 d13.0, gun_yard 5/200 d14.0, tillinghast_lab 7/200 d14.0, watch_gallery 7/200 d16.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_t1_d2  time -p: real 1220.54 user 3082.30 sys 50.71 
+## lt225_t1_d2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 13.97/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=14.5 madness=13.0 demolition=13.0 battery=14.5 resonator=13.0 gate=13.0 circle=14.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d5.0 (20); mixed:20/20 elder_sign room=sigil_room d5.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d10.5 (20); battery:13/20 coast_battery room=gun_yard d12.0 (20); resonator:11/20 resonator room=tillinghast_lab d12.0 (20); gate:10/20 silver_key room=observatory d12.0 (20); circle:17/20 summoning_circle room=ritual_chamber d12.0 (20); light:20/20 searchlight room=lamp_shed d10.0 (20)
+rooms built mean 4.3; room gold 359.2; locked waits 6.0; gold left 37.4; rifleman builds/run 11.1
+room (runs/N, median day): sigil_room 200/200 d5.0, shrine 200/200 d8.0, boathouse 41/200 d9.0, lamp_shed 40/200 d10.0, library 120/200 d10.0, powder_store 40/200 d10.5, gun_yard 20/200 d12.0, observatory 20/200 d12.0, ritual_chamber 20/200 d12.0, tillinghast_lab 20/200 d12.0, shooting_range 83/200 d13.0, watch_gallery 55/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_t2_x2  time -p: real 1472.68 user 3467.31 sys 63.50 
+## lt225_t2_x2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.04/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=14.0 mixed=14.5 madness=14.0 demolition=14.0 battery=13.0 resonator=13.0 gate=13.0 circle=13.5 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:12/20 elder_sign room=sigil_room d6.0 (20); madness:20/20 necronomicon_reader room=library d11.0 (20); demolition:19/20 dynamite_crew room=powder_store d13.0 (20); battery:0/20 coast_battery room=gun_yard d14.0 (11); resonator:0/20 resonator room=tillinghast_lab d13.0 (15); gate:0/20 silver_key room=observatory d13.0 (16); circle:6/20 summoning_circle room=ritual_chamber d13.0 (20); light:20/20 searchlight room=lamp_shed d11.0 (20)
+rooms built mean 4.1; room gold 498.3; locked waits 7.7; gold left 51.9; rifleman builds/run 10.9
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d9.0, boathouse 42/200 d10.0, lamp_shed 40/200 d11.0, shooting_range 77/200 d11.0, library 120/200 d12.0, observatory 16/200 d13.0, powder_store 40/200 d13.0, ritual_chamber 20/200 d13.0, tillinghast_lab 15/200 d13.0, gun_yard 11/200 d14.0, watch_gallery 34/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_t2_d2  time -p: real 1586.83 user 3935.61 sys 78.43 
+## lt225_t2_d2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.27/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=15.0 madness=13.0 demolition=14.0 battery=14.0 resonator=14.0 gate=14.0 circle=14.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:20/20 elder_sign room=sigil_room d6.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d11.0 (20); battery:17/20 coast_battery room=gun_yard d13.0 (20); resonator:15/20 resonator room=tillinghast_lab d12.0 (20); gate:19/20 silver_key room=observatory d12.0 (20); circle:20/20 summoning_circle room=ritual_chamber d12.0 (20); light:20/20 searchlight room=lamp_shed d11.0 (20)
+rooms built mean 4.4; room gold 381.1; locked waits 6.4; gold left 32.0; rifleman builds/run 11.0
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d9.0, boathouse 47/200 d10.0, library 120/200 d10.0, lamp_shed 40/200 d11.0, powder_store 40/200 d11.0, observatory 20/200 d12.0, ritual_chamber 20/200 d12.0, tillinghast_lab 20/200 d12.0, gun_yard 20/200 d13.0, shooting_range 92/200 d14.5, watch_gallery 61/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_t3_x2  time -p: real 1407.37 user 3533.64 sys 75.68 
+## lt225_t3_x2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 13.97/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=14.5 madness=13.0 demolition=14.5 battery=13.5 resonator=13.0 gate=13.0 circle=13.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:17/20 elder_sign room=sigil_room d6.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d12.0 (20); battery:0/20 coast_battery room=gun_yard d14.0 (7); resonator:0/20 resonator room=tillinghast_lab d14.0 (9); gate:0/20 silver_key room=observatory d14.0 (9); circle:0/20 summoning_circle room=ritual_chamber d13.0 (15); light:20/20 searchlight room=lamp_shed d11.0 (20)
+rooms built mean 4.1; room gold 424.1; locked waits 7.3; gold left 79.0; rifleman builds/run 11.0
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d9.0, boathouse 45/200 d10.0, library 120/200 d10.0, lamp_shed 40/200 d11.0, powder_store 40/200 d12.0, ritual_chamber 15/200 d13.0, gun_yard 7/200 d14.0, observatory 9/200 d14.0, shooting_range 81/200 d14.0, tillinghast_lab 9/200 d14.0, watch_gallery 47/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+### lt225_t3_d2  time -p: real 1370.55 user 3633.29 sys 61.81 
+## lt225_t3_d2  (n=200, lost 200/200, won 0)
+M1 wave reached pooled mean/median 14.19/14.0; HP left mean 0.0; M3 early losses (waves<=10) 0 []
+per-strategy median wave: mundane=15.0 occult=13.0 mixed=14.5 madness=13.0 demolition=14.5 battery=14.0 resonator=14.0 gate=14.0 circle=14.0 light=15.0
+M2 own tower runs/20 (opening-room day median, built-by runs): mundane:20/20 harpooner room=boathouse d10.0 (20); occult:20/20 elder_sign room=sigil_room d6.0 (20); mixed:17/20 elder_sign room=sigil_room d6.0 (20); madness:20/20 necronomicon_reader room=library d10.0 (20); demolition:20/20 dynamite_crew room=powder_store d12.0 (20); battery:19/20 coast_battery room=gun_yard d12.0 (20); resonator:19/20 resonator room=tillinghast_lab d12.0 (20); gate:20/20 silver_key room=observatory d12.0 (20); circle:20/20 summoning_circle room=ritual_chamber d11.5 (20); light:20/20 searchlight room=lamp_shed d11.0 (20)
+rooms built mean 4.3; room gold 399.8; locked waits 6.5; gold left 27.6; rifleman builds/run 11.0
+room (runs/N, median day): sigil_room 200/200 d6.0, shrine 200/200 d9.0, boathouse 45/200 d10.0, library 120/200 d10.0, lamp_shed 40/200 d11.0, ritual_chamber 20/200 d11.5, gun_yard 20/200 d12.0, observatory 20/200 d12.0, powder_store 40/200 d12.0, tillinghast_lab 20/200 d12.0, shooting_range 87/200 d14.0, watch_gallery 56/200 d15.0
+full 12 rooms by day 10 (runs per strategy): mundane=0 occult=0 mixed=0 madness=0 demolition=0 battery=0 resonator=0 gate=0 circle=0 light=0
+
+total wall 16587s
+uptime end:  3:34  up 2 days,  3:16, 6 users, load averages: 3.96 6.04 6.92

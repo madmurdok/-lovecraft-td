@@ -1,0 +1,15 @@
+{
+ "description": "LT-256 the 0.32 game: rooms off (no rooms.json, crew without the Initiates row), start $1000, day timer 40",
+ "files": {
+  "rooms.json": null,
+  "crew.json": "pre_rooms.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 1000
+  },
+  "waves.json": {
+   "build_phase_seconds": 40
+  }
+ }
+}
