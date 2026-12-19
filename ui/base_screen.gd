@@ -3,7 +3,8 @@ extends Control
 ## LT-223 (LT-211 §7): the base screen, a full-width grey-box view over the board below the
 ## HUD bar, built only with rooms on. Left, the cut-away: the lighthouse strip (beam level +
 ## upgrade, lamp oil + buy: the lighthouse panel's copy, owner Q1), the tower's floor rows
-## bottom-up (built-in rooms on the ground row; built floor rooms; "+" per free floor; rows
+## bottom-up (built-in rooms on the ground row; built floor rooms, a room with `pin: top` on the
+## highest unlocked row (LT-256), the rest from row 1 up; "+" per free floor; rows
 ## above floor_slots() locked "locked: beam L<n>"), the annexes on the rock strip (land left,
 ## sea right, "+" while a cell is free) and the info strip of the selected room with Sell.
 ## Right, the build list (one row per room not built, rooms.json order, refused rows greyed

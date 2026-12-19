@@ -140,6 +140,9 @@ patch edits the replaced file). Use it for a different map and the waves that go
   follow later edits. Variants `rooms_v1`, `rooms_cost_x2`, `rooms_cost_d2` (integer floor),
   `rooms_shrine_free` (Shrine $0, no prerequisite, `bot.tunables.shrine_night` 1). Variants
   older than LT-256 without `files` now run rooms on; their recorded results stay as history.
+  The pre-LT-225 rooms variants above (`rooms_v1`, `rooms_cost_x2`, `rooms_cost_d2`,
+  `rooms_shrine_free`) patch no `build_phase_seconds`, so since LT-256 they run with no day
+  timer (LT-216 measured them with 40 s): a re-run is not comparable to LT-216-measure.
 - LT-256: a `files` value `null` drops that data file from the variant's copy (a patch of it is
   then an error). `pre_rooms` is the 0.32 game: `"rooms.json": null`, `crew.json` ->
   `maps/pre_rooms.crew.json` (the crew file without the Initiates row), start $1000, day
