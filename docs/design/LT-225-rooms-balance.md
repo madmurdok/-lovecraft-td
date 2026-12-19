@@ -433,7 +433,7 @@ Readings:
 | today | 60 | 80 | 60 | 80 | 120 | 100 | 100 | 100 | 150 | 150 | 150 | 180 |
 | proposed | 20 | 30 | 20 | 30 | 40 | 40 | 40 | 40 | 50 | 50 | 50 | 60 |
 
-(The Keeper's quarters stays free: 13th room in the data, cost 0.) Total $490 against $1330 today.
+(The Keeper's quarters stays free: 13th room in the data, cost 0.) Total $470 against $1330 today (the earlier "$490" was an addition slip; the measured prices are unchanged).
 
 - **Start gold: keep $300.** Not measured this round (costs alone reached the band); round 1:
   $600 was +1.2 waves at today's prices, $150 flat.
