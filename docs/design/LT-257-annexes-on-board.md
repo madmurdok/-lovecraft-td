@@ -184,3 +184,9 @@ lighthouse's tower.
   shortcut. Risk: one more pick area near the lighthouse, more work and tests.
 - **C. A hover tooltip with the annex's name only.** Benefit: tells placeholders apart. Risk: a
   hover hit test for 3D objects that does not exist yet.
+
+## 6. Owner decisions (2026-12-20)
+
+- Q1: "Настоящая глубина (Recommended)" — option A, annexes are 3D objects, the tower hides part of rear ones.
+- Q2: "Одинаковые домики (Recommended)" — option A, identical stone huts with a red-brown roof.
+- Q3: "Пока ничего (Recommended)" — option A, a click on an annex acts as on that rock cell today.
