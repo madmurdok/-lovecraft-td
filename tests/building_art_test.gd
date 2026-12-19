@@ -234,3 +234,121 @@ func test_the_mask_from_the_import_matches_the_raw_fixture_mask() -> void:
 	# columns of alpha 1.0, 0.3, 0.2, 0.0: only the first two are from PICK_ALPHA (0.25) up
 	assert_bool(c.opaque_at(Vector2(1.5, 1.5))).is_true()
 	assert_bool(c.opaque_at(Vector2(2.5, 1.5))).is_false()
+
+
+# --- LT-249 §3 items 1-2: the `aim` block and its layer --------------------------------------------
+
+const AIM_DIR := "res://tests/fixtures/aim_buildings"
+const AIM_GOOD := {"pivot": [76, 80]}
+
+
+## GOOD plus a 52 px level barrel from pivot (76, 80) to the muzzle, and `aim` = AIM_GOOD with
+## `over` applied (a null value erases the key; `muzzle` null drops the muzzle).
+func _aim_meta(aim_over := {}, muzzle: Variant = [128, 80]) -> Dictionary:
+	var a := AIM_GOOD.duplicate(true)
+	for k: String in aim_over:
+		if aim_over[k] == null:
+			a.erase(k)
+		else:
+			a[k] = aim_over[k]
+	var d := GOOD.duplicate(true)
+	if muzzle != null:
+		d["muzzle"] = muzzle
+	d["aim"] = a
+	return d
+
+
+func test_a_complete_aim_block_is_accepted() -> void:
+	assert_str(BuildingArt.meta_error(_aim_meta())).is_empty()
+	var full := {"elevation": [5, 30], "rest": 20, "over": true, "arc": [-60, 60]}
+	assert_str(BuildingArt.meta_error(_aim_meta(full))).is_empty()
+	assert_str(BuildingArt.meta_error(_aim_meta({"rest": 12.5}))).is_empty()
+	assert_str(BuildingArt.meta_error(_aim_meta({"elevation": [-45, 60]}))).is_empty()
+	assert_str(BuildingArt.meta_error(_aim_meta({"elevation": [-15, -15]}))).is_empty()
+
+
+func test_each_aim_fault_is_rejected_with_its_own_message() -> void:
+	var cases := [
+		[_aim_meta({"pivot": null}), "aim.pivot"],
+		[_aim_meta({"pivot": [76]}), "aim.pivot"],
+		[_aim_meta({"pivot": "x"}), "aim.pivot"],
+		[_aim_meta({}, null), "aim without a muzzle"],
+		[_aim_meta({}, [86, 80]), "px long"],  # 10 px: under the 16..96 contract
+		[_aim_meta({}, [190, 80]), "px long"],  # 114 px: over the 96
+		[_aim_meta({}, [128, 120]), "off level"],  # 37 deg off level
+		[_aim_meta({}, [24, 80]), "off level"],  # points left
+		[_aim_meta({"elevation": [30, 10]}), "aim.elevation"],
+		[_aim_meta({"elevation": [-50, 10]}), "aim.elevation"],
+		[_aim_meta({"elevation": [0, 70]}), "aim.elevation"],
+		[_aim_meta({"elevation": "x"}), "aim.elevation"],
+		[_aim_meta({"elevation": [1]}), "aim.elevation"],
+		[_aim_meta({"rest": "up"}), "aim.rest"],
+		[_aim_meta({"over": 1}), "aim.over"],
+		[_aim_meta({"arc": [1]}), "aim.arc"],
+	]
+	var seen := {}
+	for c: Array in cases:
+		var err := BuildingArt.meta_error(c[0])
+		assert_str(err).override_failure_message("%s" % [c[1]]).contains(c[1])
+		seen[err] = true
+	assert_int(seen.size()).is_greater(8)  # the messages differ, not one generic text
+	var not_object := GOOD.duplicate(true)
+	not_object["muzzle"] = [128, 80]
+	not_object["aim"] = 5
+	assert_str(BuildingArt.meta_error(not_object)).contains("aim is not an object")
+
+
+func test_a_card_with_aim_and_its_png_has_an_aim_layer_with_its_fields_in_radians() -> void:
+	var art := BuildingArt.new(AIM_DIR)
+	var c := art.card("aim_plain")
+	assert_bool(c.has_aim()).is_true()
+	assert_object(c.aim).is_not_null()
+	assert_object(c.aim_glow).is_null()  # -aim-glow.png is optional
+	assert_vector(c.pivot).is_equal(Vector2(76, 80))
+	assert_vector(c.barrel()).is_equal(Vector2(52, 0))
+	assert_float(c.aim_rest).is_equal(0.0)
+	assert_bool(c.aim_over).is_false()
+	assert_bool(c.has_arc()).is_false()
+	var g := art.card("aim_glow")
+	assert_object(g.aim_glow).is_not_null()
+	assert_float(g.aim_rest).is_equal_approx(deg_to_rad(30.0), 0.0001)
+	assert_bool(g.aim_over).is_true()
+	assert_vector(g.aim_elevation).is_equal_approx(Vector2(deg_to_rad(10.0), deg_to_rad(40.0)),
+		Vector2(0.0001, 0.0001))
+	assert_bool(g.has_arc()).is_true()
+	assert_vector(g.aim_arc).is_equal_approx(Vector2(deg_to_rad(-45.0), deg_to_rad(45.0)),
+		Vector2(0.0001, 0.0001))
+
+
+func test_an_aim_png_without_an_aim_block_is_not_loaded() -> void:
+	var c := BuildingArt.new(AIM_DIR).card("aim_unused")
+	assert_object(c).is_not_null()
+	assert_bool(c.has_aim()).is_false()
+	assert_object(c.aim).is_null()
+
+
+func test_an_aim_block_without_its_png_gives_no_card_and_an_error() -> void:
+	var art := BuildingArt.new(AIM_DIR)
+	var r := {"c": "unset"}
+	await assert_error(func() -> void: r["c"] = art.card("aim_missing")) \
+		.is_push_error("BuildingArt res://tests/fixtures/aim_buildings/aim_missing: "
+			+ "aim without a readable aim_missing-aim.png")
+	assert_object(r["c"]).is_null()
+
+
+func test_an_aim_png_of_the_wrong_size_gives_no_card_and_an_error() -> void:
+	var art := BuildingArt.new(AIM_DIR)
+	var r := {"c": "unset"}
+	await assert_error(func() -> void: r["c"] = art.card("aim_badsize")) \
+		.is_push_error("BuildingArt res://tests/fixtures/aim_buildings/aim_badsize/sprite.json: "
+			+ "aim_badsize-aim.png is 64x64, sprite.json canvas is 160x224")
+	assert_object(r["c"]).is_null()
+
+
+func test_an_aim_glow_png_of_the_wrong_size_gives_no_card_and_an_error() -> void:
+	var art := BuildingArt.new(AIM_DIR)
+	var r := {"c": "unset"}
+	await assert_error(func() -> void: r["c"] = art.card("aim_badglow")) \
+		.is_push_error("BuildingArt res://tests/fixtures/aim_buildings/aim_badglow/sprite.json: "
+			+ "aim_badglow-aim-glow.png is 64x64, sprite.json canvas is 160x224")
+	assert_object(r["c"]).is_null()
