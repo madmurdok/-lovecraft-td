@@ -374,3 +374,81 @@ at x2 to 15-20/20), tier 1 mainly on the Sigil room (mixed, elder_sign) and Boat
 3. Not worth bisecting: Shrine price (insensitive), tiers 1-3 on M1 (flat). A tier-3-only or
    tier-2+3 cut ($50-75) is the cheapest way to keep M2 in band if /4 is judged too cheap.
 4. Then `lt225_pick` with the chosen values together.
+
+## 9. Round 2 results and proposed numbers
+
+Measure slice S3. 20 seeds, 10 strategies, 200 runs per arm, `--jobs=4` (load 5.1 at start, under
+8), no timeouts, no re-runs, every cell 20 RUN lines. One background script, fail-fast, decided
+its next arm from each arm's M1 (§2 rules: too hard = M1 below 15.25, or a strategy median <= 12,
+or a loss in waves 1-10). Files: `docs/design/LT-225/round2-summary.txt` (full output),
+`round2-run.sh`, `round2-analyze.py`, `round2-genpick.py`. Variants `lt225_cost_d4`,
+`lt225_cost_35` (and unused `_30`, `_42`, `lt225_gold_x4/850/700/1000`) are in `tools/balance/variants/`.
+
+Machine: `uptime` start 3:38 load 5.08 5.20 6.24, end 4:19 load 3.33 4.98 5.83. Whole script
+`/usr/bin/time -p`: real 2423 s (40 min), user 8165 s, sys 35 s (user/real 3.4: jobs ran, not waited).
+
+Path taken: `cost_d4` landed in band, so the script bisected between /4 and /2: `cost_35` (x0.35,
+geometric mean) also in band, stop. Start gold was not touched (§3: only if no cost value reaches
+the band). Then `lt225_pick` = `cost_35` costs with the Shrine kept at $120 (the brief's rule).
+
+| arm | M1 mean / med | strat med (min-max; per strategy in summary) | losses | HP left | M3 | M2 (strategies >= 10/20; lowest) | rooms built | rooms day (median) | gold left | verdict | real / user / sys |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `lt225_ref300` (round 1) | 16.25 / 17 | 14-17 | 20/20 | 0 | 0 | n/a | - | - | 207.8 | anchor | - |
+| `lt225_rooms` (round 1, x1) | 14.03 / 14 | 13-15 | 20/20 | 0 | 0 | 9/10; resonator 9 | 4.3 | sigil d6, shrine d9 | 35.0 | too hard | 859 / 2197 / 23 |
+| `lt225_cost_d2` (round 1) | 14.86 / 15 | 13-17 | 20/20 | 0 | 0 | 10/10; 20 | 4.7 | d5 / d7 | 36.8 | too hard | 816 / 2032 / 15 |
+| `lt225_cost_d4` (all x0.25) | **15.73 / 15** | 15-17 | 20/20 | 0 | 0 | 10/10; all 20/20 | 5.4 | sigil d5, shrine d5, tier 3 d8, range d14, gallery d14 | 40.8 | in band | 1047 / 3611 / 17 |
+| `lt225_cost_35` (all x0.35) | **15.67 / 15** | 13.5-17 | 20/20 | 0 | 0 | 10/10; all 20/20 | 5.2 | sigil d5, shrine d5, tier 3 d9, range d14, gallery d14 | 42.9 | in band | 757 / 2524 / 10 |
+| `lt225_pick` (x0.35, Shrine $120) | 14.44 / 14 | 13-17 | 20/20 | 0 | 0 | 10/10; mixed 19 | 4.5 | sigil d5, shrine **d8**, tier 3 d10 | 32.2 | too hard | 617 / 2030 / 8 |
+
+Per-strategy median wave (mundane occult mixed madness demolition battery resonator gate circle light):
+`cost_d4` 17 15 17 15 15 17 15 15 15 15.5; `cost_35` 15.5 17 17 16.5 17 16 14.5 13.5 15 15;
+`pick` 15 17 14 16 15 13 13 13 13 15. Pooled M1 noise is about 0.5, one strategy's median about 1.
+Room costs per arm: `cost_d4` 20/20/20/20, Shrine 30, 30/30/30, 40/40/40/50; `cost_35`
+20/30/20/30, Shrine 40, 40/40/40, 50/50/50/60 (order of §1's table).
+
+Readings:
+
+- **Costs can reach the band.** /4 (15.73) and x0.35 (15.67) are both 0.5-0.6 under
+  `lt225_ref300` (16.25), inside the 1.0 limit, and not "too easy" (nobody builds more than 5.4
+  rooms, nobody has all 12 by day 10). Every strategy builds its own tower in 20/20 runs. No run
+  is lost before wave 13; the lowest strategy median is 13.5 (`gate`, `cost_35`), over 12.
+- **M1 is flat between x0.25 and x0.35** (15.73 vs 15.67, inside the noise), so the choice between
+  them is about how rooms feel, not strength. At x0.35 the day-9 tier-3 rooms leave the
+  tier-3 strategies (gate 13.5, resonator 14.5) lowest, at x0.25 they are 15.
+- **The Shrine price is not insensitive once the other rooms are cheap.** In round 1 ($120 vs
+  $60) it looked flat because every room was dear. With x0.35 rooms, keeping the Shrine at $120
+  moves it from day 5 to day 8 and costs 1.2 waves (15.67 -> 14.44, HARD, resonator, gate,
+  circle and battery all at 13). Its luck gain stays <= 0.3 wave (round 1), so the Shrine should
+  follow the room scale, not stay at $120.
+- Two rooms (Shooting range and Watch gallery) are bought by the bot only around day 14 in every
+  arm: the bot's chain order, not prices, decides that (tier-2 knob result of round 1).
+- Waves 1-10 were never lost in any arm (M3 = 0), so no waves arm is needed.
+
+### Proposal for the owner (you pick)
+
+**Proposed: `lt225_cost_35`** (M1 15.67, 0.6 under the no-rooms anchor, M2 20/20 everywhere):
+
+| room | Boathouse | Shooting range | Lamp shed | Sigil room | Shrine | Powder store | Watch gallery | Library | Ritual chamber | Gun yard | Tillinghast lab | Observatory |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| today | 60 | 80 | 60 | 80 | 120 | 100 | 100 | 100 | 150 | 150 | 150 | 180 |
+| proposed | 20 | 30 | 20 | 30 | 40 | 40 | 40 | 40 | 50 | 50 | 50 | 60 |
+
+(The Keeper's quarters stays free: 13th room in the data, cost 0.) Total $490 against $1330 today.
+
+- **Start gold: keep $300.** Not measured this round (costs alone reached the band); round 1:
+  $600 was +1.2 waves at today's prices, $150 flat.
+- **Shrine: $40 (the same x0.35 scale).** Measured as part of the arm above; the $120 variant
+  (`lt225_pick`) is 1.2 waves worse. Shrine price alone has not been bisected at the new scale.
+- Effect: rooms cost about 0.6 wave against no rooms (today's prices: 2.2 waves); the first
+  specialist tower comes on day 5-10.
+
+**Alternative: `lt225_cost_d4`** (x0.25: 20/20/20/20, Shrine 30, 30/30/30, 40/40/40/50, $360
+total): M1 15.73, the same band, tier-3 rooms on day 8 instead of 9, every strategy median 15 or
+more. Pick it if you want the roster to arrive earlier; it is the flatter, "rooms are a small
+tax" choice. Not tested: x0.5 (round 1: 14.86, too hard).
+
+The band was reached; no other lever is needed. Open points if the owner wants rooms to cost more
+than a token amount: the bot's chain order (Shooting range and Watch gallery bought last,
+day 14) and tower prices. A single confirmation run of the chosen numbers (`cost_35` is already
+the measured arm, so none is required) is the only follow-up; the in-game tests in LT-256 can use
+these values directly.
