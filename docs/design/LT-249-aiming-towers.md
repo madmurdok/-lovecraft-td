@@ -80,7 +80,12 @@ the aim is rebuilt from events like every other effect.
      cells; else
   2. **pre-aim**: the nearest enemy (drawn position) within `[min_range, range]` of the centre
      (same rule for every enemy, real or fake); else
-  3. hold the last heading (`rest` before the first aim) — owner Q1.
+  3. **return to rest** (owner Q1, "Возвращается в исходное"): once the tower has had no
+     target (no tracked target, no pre-aim candidate) for `AIM_REST_DELAY` = 1.0 s, it turns
+     back to `rest` at `AIM_REST_TURN` = 90 deg/s (a half turn takes 2 s; never faster than its
+     own `turn`), and the elevation eases to `elevation[0]` at the same pace. Any tracked or
+     pre-aim target, or a SHOT, interrupts it at once (the idle timer resets). Before the
+     first aim the heading is `rest`. A disabled tower neither tracks nor returns.
   Turn towards it at most `turn` deg/s, `turn = clamp(360 / fire_interval, 90, 1080)` (half a
   turn in half a shot interval: coast battery 120, harpooner 240, rifleman 450, Gangsters 1080),
   so the heavy gun swings slowly and the rifle snaps. Elevation follows the desired distance at
@@ -194,7 +199,7 @@ touches only the functions listed; where two slices touch the same function it i
 | | `_draw_building` | 833-854 | replace the single `_draw_card` call with: aim behind -> `_draw_aim`, `_draw_card`, aim over -> `_draw_aim` (rect `r` for the state dot unchanged) |
 | | new `aim_transform(t, c, k) -> Transform2D`, `_draw_aim(t, c, k, glow)`, `searchlight_heading()` | after `_draw_card` (810-815) | §1.3 |
 | | `_draw_searchlight` | 977-996 | `dir := searchlight_heading()` |
-| `scenes/board/tower_aim.gd` | new | | §1.2 |
+| `scenes/board/tower_aim.gd` | new | | §1.2 (incl. idle timer + rest return: `AIM_REST_DELAY`, `AIM_REST_TURN`) |
 | `scenes/board.gd` | `on_event` | 336-341 | add `entity_layer.on_event(ev)` |
 | `scenes/board/fx_layer.gd` | consts | 40-80 | `HARPOON_MUZZLE`, `FLASH_POWDER`, flash sizes |
 | | new `draw_muzzle_flash` | after `_tower_end` (382-383) | §1.6 |
@@ -233,7 +238,9 @@ of the barricade functions; it conflicts with LT-250 only if LT-250 changes `_lo
 7. Coast battery: same heading, target at `range` -> muzzle higher on screen than at `min_range`.
 8. A SHOT snaps the heading: `muzzle_at` lies on the screen ray to the shot's end (±2°).
 9. Between shots the heading turns towards the tracked target by at most `turn · dt`.
-10. No target and no enemy in range: heading held; before any aim: `rest`.
+10. No target and no enemy in range: heading held for `AIM_REST_DELAY`, then turns towards
+    `rest` at no more than `AIM_REST_TURN · dt` until it reaches it; a new enemy in range (or a
+    SHOT) during the return turns it back to the enemy at once; before any aim: `rest`.
 11. Pre-aim: an enemy within range turns the gun before any shot; one outside range or inside
     `min_range` does not.
 12. A sold tower's aim entry is dropped; a disabled tower does not turn.
@@ -298,12 +305,19 @@ of the barricade functions; it conflicts with LT-250 only if LT-250 changes `_lo
 Aim layers for the other six towers and posts; a light at the flash; turning sounds; enemies
 reacting to the aim. A tower without aim art keeps today's picture.
 
-## 6. Вопросы владельцу
+## 6. Owner decisions
+
+- Q1: "Возвращается в исходное" — with no enemy in range the part returns slowly (~2 s) to
+  its rest angle (§1.2 item 3).
+- Q2: "Да, следит заранее (Recommended)" — pre-aim at the nearest enemy in range (§1.2).
+- Q3: "Маленькая + откат (Recommended)" — small flash + recoil (§1.3, §1.6).
+
+## 7. Вопросы владельцу (asked, answered in §6)
 
 **Вопрос 1. Куда смотрит ствол, когда врагов рядом нет?**
 Ствол поворачивается к цели, пока враг в зоне. Когда враг убит или ушёл, а новых нет, нужно
 решить, что делает ствол. Это видно всё время между волнами, на каждой из ~4 видов башен.
-- **Остаётся, куда стрелял последним (Recommended).** Плюс: поле спокойное, видно «откуда
+- **Остаётся, куда стрелял последним.** Плюс: поле спокойное, видно «откуда
   пришла последняя волна». Минус: после волны стволы смотрят в разные стороны, немного
   беспорядочно.
 - **Медленно возвращается в исходное положение (вправо-вниз) за ~2 секунды.** Плюс: между
