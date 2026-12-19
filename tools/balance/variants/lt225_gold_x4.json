@@ -1,0 +1,15 @@
+{
+ "description": "LT-225 lt225_rooms, start $1200",
+ "files": {
+  "rooms.json": "rooms_v1.rooms.json",
+  "crew.json": "rooms_v1.crew.json"
+ },
+ "patch": {
+  "economy.json": {
+   "starting_gold": 1200
+  },
+  "waves.json": {
+   "build_phase_seconds": 0
+  }
+ }
+}
