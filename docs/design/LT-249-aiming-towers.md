@@ -79,7 +79,9 @@ the aim is rebuilt from events like every other effect.
   1. the tracked target's drawn position while it is in the snapshot and within `range + 0.5`
      cells; else
   2. **pre-aim**: the nearest enemy (drawn position) within `[min_range, range]` of the centre
-     (same rule for every enemy, real or fake); else
+     that the tower can target (`TowerAim.can_target`: not a revealed fake, not a flyer for a
+     ground-only tower, as the sim targets; an unrevealed fake is aimed at like a real enemy,
+     so the aim never gives a fake away); else
   3. **return to rest** (owner Q1, "Возвращается в исходное"): once the tower has had no
      target (no tracked target, no pre-aim candidate) for `AIM_REST_DELAY` = 1.0 s, it turns
      back to `rest` at `AIM_REST_TURN` = 90 deg/s (a half turn takes 2 s; never faster than its
