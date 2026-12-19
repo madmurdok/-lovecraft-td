@@ -281,3 +281,96 @@ picture, not the game's numbers.
   ships rooms.
 - Q3: "В задаче «комнаты в игру» (Recommended)": the Watch gallery top-floor data field goes into
   the ship-rooms task.
+
+## 8. Round 1 results
+
+Measure slice S2. Commit 9462fe1 (`git log e2f88d7..HEAD -- sim tools/bot tools/bot_runs.gd
+tools/balance/balance.py` empty, so `baseline` 16.8 and `rooms_v1` 14.0 from LT-216-measure are
+reused, not re-run). 20 seeds, 10 strategies, 200 runs per arm, `--jobs=3`, no timeouts, no
+re-runs, every cell had 20 RUN lines. Files: `docs/design/LT-225/round1-summary.txt` (full
+per-arm output, including the per-strategy M2 line and room days), `round1-run.sh`,
+`round1-analyze.py` (the one-off M2/M3 script; M1 there is the lab's wave-reached rule).
+
+Machine: `uptime` at start (22:57) load 51.6 23.3 12.3 (other processes; the 1-minute load was
+over 8, so 3 jobs); at end (03:34) 3.96 6.04 6.92. Whole run (16 arms): 16587 s wall = 4.6 h,
+with round 1b run because its condition held (below). Per arm `/usr/bin/time -p` real / user /
+sys in seconds is in the table; user/real is 2.5-2.7 in every arm, i.e. the jobs were running,
+not waiting. (Estimate in §4 was 2.5-2.8 h for 1a: actual 1a 8493 s = 2.4 h.)
+
+Columns: **M1** wave reached, pooled mean/median over 200 runs (noise ~0.5); **strat med** min-max
+of the 10 per-strategy medians; **M3** losses in waves 1-10 (0 everywhere, so omitted from the
+table); **HP** left 0 and losses 20/20 in every arm (saturated, as §2 said); **M2** = strategies
+with own tower in at least 10/20 runs, and the lowest cell; **rooms** built per run; **sigil /
+shrine** median build day; **gold** left at the end; **room gold** spent on rooms.
+
+| arm | M1 mean/med | strat med | M2 (strategies >=10/20; lowest) | rooms | sigil / shrine day | gold left | room gold | real / user / sys |
+|---|---|---|---|---|---|---|---|---|
+| `baseline` (LT-216) | 16.8/17 | 15-18 | n/a (rooms off) | - | - | - | - | - |
+| `rooms_v1` (LT-216) | 14.0/14 | 13-15 | n/a (luck 1.8 free) | 4.3 | d6 / d8 | 30.9 | 426.6 | - |
+| `lt225_ref300` | 16.25/17 | 14-17 | n/a (rooms off) | - | - | 207.8 | - | 905 / 2321 / 18 |
+| `lt225_rooms` | 14.03/14 | 13-15 | 9/10; resonator 9/20, next lowest battery 11 | 4.3 | d6 / d9 | 35.0 | 424.9 | 859 / 2197 / 23 |
+| `lt225_cost_x2` | 13.12/13 | 13-13 | 0/10; best mundane 5/20 | 2.6 | d8 / d11.5 | 87.3 | 492.8 | 545 / 1362 / 10 |
+| `lt225_cost_d2` | 14.86/15 | 13-17 | 10/10; all 20/20 | 4.7 | d5 / d7 | 36.8 | 234.2 | 816 / 2032 / 15 |
+| `lt225_gold_x2` ($600) | 15.18/15 | 13-17 | 10/10; all 20/20 | 4.9 | d3 / d5 | 32.7 | 481.3 | 786 / 2186 / 16 |
+| `lt225_gold_d2` ($150) | 14.09/14 | 13-15 | 10/10; resonator 11 | 4.2 | d7 / d9 | 34.2 | 419.1 | 660 / 1715 / 12 |
+| `lt225_shrine_x2` ($240) | 13.47/13 | 13-14 | 4/10; mixed 2, battery 2, resonator 1, gate 2, circle 3, demolition 6 | 3.6 | d6 / d10 | 54.4 | 463.3 | 597 / 1516 / 11 |
+| `lt225_shrine_d2` ($60) | 13.94/13 | 13-15 | 10/10; battery 10, resonator 10 | 4.3 | d6 / d8 | 36.8 | 365.7 | 851 / 2064 / 19 |
+| `lt225_shrine_free` | 14.90/15 | 13-17 | 10/10; mixed 19 | 4.2 | (shrine d4) / sigil in 120 runs d7 | 35.1 | 306.4 | 1398 / 3525 / 39 |
+| `lt225_shrine_never` | 14.36/14 | 13-16 | 10/10; mixed 17 | 3.1 | sigil in 120 runs d8 / no shrine | 31.2 | 294.2 | 1075 / 2609 / 33 |
+| `lt225_t1_x2` | 13.66/13 | 13-15 | 5/10; battery 0, resonator 0, mixed 1, gate 5, circle 7 | 3.7 | d8 / d10 | 46.6 | 482.6 | 1034 / 2391 / 31 |
+| `lt225_t1_d2` | 13.97/14 | 13-15 | 10/10; gate 10, resonator 11 | 4.3 | d5 / d8 | 37.4 | 359.2 | 1221 / 3082 / 51 |
+| `lt225_t2_x2` | 14.04/14 | 13-15 | 6/10; battery 0, resonator 0, gate 0, circle 6 | 4.1 | d6 / d9 | 51.9 | 498.3 | 1473 / 3467 / 64 |
+| `lt225_t2_d2` | 14.27/14 | 13-15 | 10/10; resonator 15 | 4.4 | d6 / d9 | 32.0 | 381.1 | 1587 / 3936 / 78 |
+| `lt225_t3_x2` | 13.97/14 | 13-15 | 6/10; battery 0, resonator 0, gate 0, circle 0 | 4.1 | d6 / d9 | 79.0 | 424.1 | 1407 / 3534 / 76 |
+| `lt225_t3_d2` | 14.19/14 | 13-15 | 10/10; mixed 17 | 4.3 | d6 / d9 | 27.6 | 399.8 | 1371 / 3633 / 62 |
+
+Own-tower runs per strategy for `lt225_rooms` (mundane occult mixed madness demolition battery
+resonator gate circle light): 20 20 17 20 20 11 9 14 16 20. Median day of the room that opens it:
+d10 d6 d6 d10 d12 d13 d13 d13 d12 d11. Per-strategy median wave reached, `lt225_rooms`: 15 13
+14.5 13 14.5 14 13.5 14 14 15; `lt225_ref300`: 17 17 17 14 17 16 17 15 16 17.
+
+Other readings:
+
+- **No arm loses a run in waves 1-10** (M3 = 0 in all 16 arms) and no strategy median is under 13,
+  so "too hard" (b) and (c) never fire; waves 1-10 stay untouched (no LT-218 waves arm needed).
+- **Every rooms arm fails "too hard" (a)**: the best pooled mean is 15.18 (`gold_x2`), still
+  1.07 under `lt225_ref300` (16.25; threshold 15.25). Rooms cost 2.2 waves at today's prices
+  (16.25 -> 14.03) with the same $300 start. No arm is "too easy" (nothing is at or above 16.25;
+  nobody builds more than 4.9 of 12 rooms on average and nobody has all 12 by night 10).
+- **Wave 13 is a floor**: with `cost_x2` all ten strategies end at median 13 (the same collapse
+  as LT-216), and every arm has at least one strategy at 13.
+- **The strategies that buy tier 3 (battery, resonator, gate, circle) sit at 13-14 even when their own
+  tower is built every time** (`cost_d2`: 20/20 for all, medians 13 13 13 13; `shrine_free` the same).
+  Cheaper rooms bring the tower in but those strategies still end 3-4 waves under mundane / occult
+  / madness / light (15-17). So the gap to `lt225_ref300` is partly the price of rooms and partly
+  these strategies' own towers arriving late (day 10-13) and costing the rifleman their gold.
+- **The Shrine's luck is worth little**: `shrine_never` (luck 1.0 all run) 14.36 vs `lt225_rooms`
+  14.03: +0.33, inside the noise; `shrine_free` (luck from night 1, no Sigil room needed) 14.90,
+  +0.87, which is mostly the $200 saved and the early luck together.
+
+### Per knob
+
+| knob | too hard | in band | too easy | what round 2 does |
+|---|---|---|---|---|
+| all room costs | x1 (14.03), x2 (13.12; M2 0/10) | none on M1; /2 (14.86) is 1.4 under the anchor but its M2 is 20/20 everywhere | none | /2 is still too hard on M1, so step 1 is /4 (`lt225_cost_d4`: $20 minimum, tier 3 $40-50; §3 rule), not a bisect |
+| start gold | $150 (14.09), $300 (14.03) | none; $600 (15.18) is 1.07 under the anchor, at the edge of noise | none | not bisected first (owner chose $300; §3 says gold only if no cost value reaches the band). If /4 costs fail, try `lt225_gold_141` ($400) |
+| Shrine price | $240 (13.47; 6 of 10 strategies lose their own tower), $120 (14.03), $60 (13.94) | none | none | insensitive downward ($60 = $120 within 0.1 wave, M2 within 4/20); upward harmful. Keep $120, not bisected; free/never show luck is worth <= 0.3 wave |
+| tier 1 costs | x2 (13.66; M2 5/10), x1 (14.03) | /2 (13.97): M1 flat, M2 in band | none | not bisected: M1 does not move (-0.06) |
+| tier 2 costs | x2 (14.04; M2 6/10), x1 | /2 (14.27): M2 in band | none | M1 +0.24 inside noise; M2 gain is the same as in tier 3 |
+| tier 3 costs | x2 (13.97; M2 6/10 and 0/20 for 4 strategies), x1 | /2 (14.19): M2 17-20/20 | none | M1 +0.16 inside noise; tier 3 moves M2 most (0 -> 17-20/20 for battery, resonator, gate, circle) |
+
+Reading of round 1b: per tier M1 stays within 13.66-14.27 (the whole-cost /2 gave 14.86; the
+tiers do not add up to it, so the gain comes from all tiers cheaper at once through gold), but
+**M2 depends on tiers 2 and 3** (halving them lifts battery, resonator, gate, circle from 0/20
+at x2 to 15-20/20), tier 1 mainly on the Sigil room (mixed, elder_sign) and Boathouse.
+
+### Proposed for round 2 (the owner picks)
+
+1. `lt225_cost_d4` (all rooms /4, rounded to $10, minimum $20), the only knob with a clear M1
+   move; if it still sits more than 1.0 wave under `lt225_ref300`, report "costs alone cannot
+   close the gap" (§2) and put the bot's chain order (strategies that buy tier 3 stay at 13-14
+   even with the tower built) and tower prices to the owner.
+2. If /4 reaches the band, bisect between /2 (too hard) and /4 at their geometric mean (`lt225_cost_35`, x0.35).
+3. Not worth bisecting: Shrine price (insensitive), tiers 1-3 on M1 (flat). A tier-3-only or
+   tier-2+3 cut ($50-75) is the cheapest way to keep M2 in band if /4 is judged too cheap.
+4. Then `lt225_pick` with the chosen values together.
