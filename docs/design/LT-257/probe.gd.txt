@@ -1,0 +1,125 @@
+extends SceneTree
+## LT-257 design probe (scratch only): build every annex, dump the band cells and draw a
+## placeholder marker on each annex cell over the EntityLayer, screenshot at fit and max zoom.
+
+const OUT := "/private/tmp/claude-501/s/005277640679/scratchpad/probe/"
+const ORDER := ["boathouse", "shooting_range", "lamp_shed", "sigil_room", "shrine",
+	"powder_store", "library", "gun_yard", "observatory"]
+
+var main: Node
+var frames := 0
+var keep: RefCounted
+
+
+class Marker:
+	extends RefCounted
+	var el: EntityLayer
+	var cells: Dictionary = {}
+
+	func paint() -> void:
+		for id: String in cells:
+			var cell: Vector2i = cells[id]
+			var v := el.view
+			var c := v.grid.centre(cell)
+			var foot := v.project(c, v.cell_h(cell) + EntityLayer.PLINTH_H)
+			var k := v.figure_scale(c)
+			var w := v.cells_to_px(k) * 0.55
+			var h := w * 0.6
+			var body := Rect2(foot + Vector2(-w / 2, -h), Vector2(w, h))
+			el.draw_rect(body, Color(0.32, 0.27, 0.22))
+			el.draw_rect(body, Color(0.9, 0.8, 0.55), false, 1.5)
+			var roof := PackedVector2Array([body.position, body.position + Vector2(w, 0),
+				body.position + Vector2(w / 2, -h * 0.6)])
+			el.draw_colored_polygon(roof, Color(0.45, 0.2, 0.15))
+			el.draw_string(ThemeDB.fallback_font, foot + Vector2(-w * 0.25, -h * 0.25),
+				id.substr(0, 2).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1,
+				maxi(9, int(h * 0.5)), Color(1, 0.95, 0.8))
+
+
+func _initialize() -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+
+
+func _process(_d: float) -> bool:
+	frames += 1
+	if frames == 30:
+		_setup()
+	if frames == 120:
+		_shot("fit3d")
+		var g: Game = main.game
+		var cam: BoardCamera = g.board.camera
+		var lc: Vector2 = g.sim.state.map.lighthouse_centre()
+		var sp: Vector2 = g.board.view.project(lc) + g.board.position
+		cam.zoom_by(BoardCamera.ZOOM_MAX, sp, true)
+	if frames == 240:
+		_shot("zoom3d")
+		quit()
+	return false
+
+
+func _setup() -> void:
+	var g: Game = main.game
+	var st := g.sim.state
+	var m := st.map
+	var rs: RoomSystem = g.sim._rooms
+	print("lighthouse ", m.lighthouse_cells(), " centre ", m.lighthouse_centre())
+	print("paths ", m.band_paths())
+	for c in m.band_cells():
+		var s := 99
+		for l in m.lighthouse_cells():
+			s = mini(s, m.grid.steps(c, l))
+		print("band ", c, " centre ", m.grid.centre(c), " steps ", s,
+			" h ", g.board.view.cell_h(c), " depth ", g.board.view.depth(m.grid.centre(c)),
+			" side ", rs.band_side(c) if rs else "?")
+	for id in ORDER:
+		print("build ", id, " -> ", g.commands.build_room(id))
+	g.advance(0.0)
+	print("rooms ", st.rooms)
+	print("snapshot rooms ", g.snapshot.rooms)
+	var mk := Marker.new()
+	mk.el = g.board.entity_layer
+	for id: String in g.snapshot.rooms:
+		if g.snapshot.rooms[id] is Vector2i:
+			mk.cells[id] = g.snapshot.rooms[id]
+	_huts(g, mk.cells)
+	print("figure_scale at L: ", g.board.view.figure_scale(m.lighthouse_centre()),
+		" cell px ", g.board.view.cells_to_px(g.board.view.figure_scale(m.lighthouse_centre())))
+
+
+func _shot(tag: String) -> void:
+	var g: Game = main.game
+	print(tag, " cell px ", g.board.view.cells_to_px(g.board.view.figure_scale(
+		g.sim.state.map.lighthouse_centre())))
+	var img := root.get_texture().get_image()
+	img.save_png(OUT + tag + ".png")
+	print("saved ", OUT + tag + ".png")
+
+
+func _huts(g: Game, cells: Dictionary) -> void:
+	var th := TownHouses.new()
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	for id: String in cells:
+		var cell: Vector2i = cells[id]
+		var p := g.board.view.grid.centre(cell)
+		var y0 := g.board.view.cell_h(cell)
+		var w := 0.5
+		var d := 0.42
+		var top := y0 + 0.3
+		TownHouses._box(v, c, p.x - w / 2, p.x + w / 2, p.y - d / 2, p.y + d / 2, y0, top,
+			Color(0.55, 0.53, 0.5))
+		TownHouses._roof(v, c, p.x - w / 2, p.x + w / 2, p.y - d / 2, p.y + d / 2, top, 0.22,
+			true, TownHouses.GABLE, Color(0.42, 0.2, 0.14), Color(0.55, 0.53, 0.5))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_COLOR] = c
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	th.mesh = am
+	th.visible = true
+	th.name = "ProbeHuts"
+	g.board_3d.add_child(th)
+	th.set_light(Color.WHITE, 0.0)
+	print("huts ", v.size() / 3)
