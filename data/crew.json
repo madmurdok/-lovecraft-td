@@ -5,6 +5,7 @@
     "rifleman":      { "name": "Riflemen",   "per_tower": 2, "hire": 20 },
     "harpooner":     { "name": "Harpooners", "per_tower": 2, "hire": 25 },
     "dynamite_crew": { "name": "Sappers",    "per_tower": 2, "hire": 30 },
-    "coast_battery": { "name": "Gunners",    "per_tower": 3, "hire": 30 }
+    "coast_battery": { "name": "Gunners",    "per_tower": 3, "hire": 30 },
+    "summoning_circle": { "name": "Initiates", "per_tower": 2, "hire": 30, "post": false }
   }
 }

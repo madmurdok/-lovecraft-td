@@ -134,7 +134,7 @@ func load_raw_edit(file: String, fn: Callable, raw: String) -> ConfigLoadResult:
 
 ## LT-102: the registry files of `dir` parsed in memory (no ConfigLoader), as
 ## GameConfig.from_dicts takes them: file name -> parsed root. An optional file absent from
-## `dir` is left out, as ConfigLoader does (LT-220: rooms.json is not shipped).
+## `dir` is left out, as ConfigLoader does (LT-220: rooms.json is optional; shipped from LT-256).
 func parsed_roots(dir := "res://data") -> Dictionary:
 	var roots := {}
 	for entry: Array in GameConfig.section_files():

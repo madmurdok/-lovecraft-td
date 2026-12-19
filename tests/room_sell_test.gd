@@ -1,9 +1,10 @@
 class_name RoomSellTest
 extends ConfigTestBase
 ## LT-223 S9 (docs/design/LT-223-base-screen.md §1-§3, §8; LT-211 §3.1): the same-day room sale
-## on the shipped board with the room table of tests/fixtures/rooms_full.json (data/rooms.json
-## is not shipped). Sim ticks only, no frames. Expected values come from the spec and the
-## fixture: costs 60 / 80 / 100, the refusal order, the floor-index rule.
+## on the shipped board with the room table of tests/fixtures/rooms_full.json (the pre-LT-256
+## prices; data/rooms.json ships its own since LT-256). Sim ticks only, no frames. Expected
+## values come from the spec and the fixture: costs 60 / 80 / 100, the refusal order, the
+## floor-index rule.
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"

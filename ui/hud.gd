@@ -351,8 +351,11 @@ func _refresh_phase() -> void:
 	front_button.visible = front_button.text != ""
 	front_button.tooltip_text = "Show the %s side" % ("land" if side < 0 else "sea")
 	call_wave_button.disabled = ctx.reader.can_call_wave() != SimCommand.CommandResult.OK
-	call_wave_button.text = "Light the lamp" if call_wave_button.disabled \
-		else "Light the lamp (luck %s)" % luck_text(ctx.reader.early_night_luck())
+	# LT-256 §5: the luck suffix only when lighting now would set some luck (as luck_label):
+	# with no day timer and no Shrine it is 1.0, and "(luck ×1)" would promise nothing.
+	var luck := ctx.reader.early_night_luck()
+	call_wave_button.text = "Light the lamp" if call_wave_button.disabled or luck <= 1.0 \
+		else "Light the lamp (luck %s)" % luck_text(luck)
 	luck_label.visible = s.phase == SimEnums.Phase.WAVE and s.night_luck > 1.0
 	luck_label.text = "Luck " + luck_text(s.night_luck)
 	sea_label.text = sea_text(s.flood_level)

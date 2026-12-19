@@ -21,7 +21,7 @@ const SANITY_FILE := "sanity.json"
 const MAP_FILE := "map.json"
 const CREW_FILE := "crew.json"  ## LT-32: optional; absent = crew off
 const BARRICADES_FILE := "barricades.json"  ## LT-176: optional; absent = barricades off
-const ROOMS_FILE := "rooms.json"  ## LT-220: optional; absent = rooms off
+const ROOMS_FILE := "rooms.json"  ## LT-220: optional; absent = rooms off. Shipped from LT-256
 
 var towers: Dictionary[String, TowerDef] = {}
 var enemies: Dictionary[String, EnemyDef] = {}

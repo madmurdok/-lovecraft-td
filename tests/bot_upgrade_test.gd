@@ -109,9 +109,10 @@ func _oil_topup() -> int:
 	return maxi(0, target - oil.start) * oil.price
 
 
-## A fresh res://data config the test may edit (real_config() is shared by the suite).
+## A fresh open-profile config (OpenData, LT-256) the test may edit (real_config() is shared
+## by the suite).
 func _fresh() -> GameConfig:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := OpenData.config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return r.config
 

@@ -239,7 +239,8 @@ func _group_hp(c: GameConfig, wave: WavesConfig.Wave) -> float:
 ## LT-198 pin below is shifted by 10), waves 1-10 are the new easy start (test_the_first_waves_*).
 func test_waves() -> void:
 	var w := _real().waves
-	assert_float(w.build_phase_seconds).is_equal(40.0)
+	# LT-256 (LT-211 §6): rooms ship with no day timer; 0 = the day lasts until the lamp is lit.
+	assert_float(w.build_phase_seconds).is_equal(0.0)
 	assert_int(w.waves.size()).is_equal(20)
 	var g0: WavesConfig.SpawnGroup = w.waves[10].groups[0]
 	assert_str(g0.enemy_id).is_equal("cultist")
@@ -369,8 +370,8 @@ func test_shipped_waves_keep_every_enemy_on_its_front() -> void:
 
 ## LT-236 (LT-210 §2.1, §2.6): data/map.json is the promoted library map named by
 ## maps/current.txt, byte for byte; that map is spit_01, a v3 two-front map, and the shipped
-## starting gold stays the lab's 1000 (LT-198).
-func test_shipped_map_is_the_current_library_map_spit_01_and_gold_is_1000() -> void:
+## starting gold is 300 since rooms ship (LT-256, LT-225 §10; 1000 before).
+func test_shipped_map_is_the_current_library_map_spit_01_and_gold_is_300() -> void:
 	var current := FileAccess.get_file_as_string("res://maps/current.txt").strip_edges()
 	assert_str(current).is_equal("spit_01")
 	var shipped := FileAccess.get_file_as_bytes("res://data/map.json")
@@ -380,7 +381,7 @@ func test_shipped_map_is_the_current_library_map_spit_01_and_gold_is_1000() -> v
 		.is_true()
 	assert_int(_real().map.version).is_equal(3)
 	assert_bool(_real().map.two_front).is_true()
-	assert_int(_real().economy.starting_gold).is_equal(1000)
+	assert_int(_real().economy.starting_gold).is_equal(300)
 
 
 ## LT-236 (LT-210 §2.4): every shipped flood names a sea level, never a volume, and the level
@@ -579,7 +580,7 @@ func test_every_enemy_def_is_well_formed() -> void:
 
 func test_every_wave_is_well_formed() -> void:
 	var c := _real()
-	assert_float(c.waves.build_phase_seconds).is_greater(0.0)
+	assert_float(c.waves.build_phase_seconds).is_equal(0.0)  # LT-256: no day timer
 	for i in c.waves.waves.size():
 		var wave: WavesConfig.Wave = c.waves.waves[i]
 		assert_array(wave.groups).override_failure_message("waves[%d]" % i).is_not_empty()

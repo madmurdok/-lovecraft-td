@@ -63,9 +63,9 @@ func _shipped_json() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(SHIPPED_PATH))
 
 
-## A fresh res://data config the test may edit.
+## A fresh open-profile config (OpenData, LT-256) the test may edit.
 func _fresh() -> GameConfig:
-	var r := ConfigLoader.load_dir("res://data")
+	var r := OpenData.config()
 	assert_bool(r.ok).override_failure_message("\n".join(r.errors)).is_true()
 	return r.config
 
