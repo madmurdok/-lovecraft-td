@@ -452,3 +452,10 @@ than a token amount: the bot's chain order (Shooting range and Watch gallery bou
 day 14) and tower prices. A single confirmation run of the chosen numbers (`cost_35` is already
 the measured arm, so none is required) is the only follow-up; the in-game tests in LT-256 can use
 these values directly.
+
+## 10. Owner pick (2026-12-19)
+
+"×0.35: 20-60, все за $490 (Recommended)": `lt225_cost_35` ships in LT-256: Boathouse 20, Shooting
+range 30, Lamp shed 20, Sigil room 30, Shrine 40, Powder store 40, Watch gallery 40, Library 40,
+Ritual chamber 50, Gun yard 50, Tillinghast lab 50, Observatory 60; start gold $300;
+`build_phase_seconds` 0.
