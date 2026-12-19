@@ -22,7 +22,9 @@ way), plus the gallery pin of §4.
 | `data/economy.json` | `starting_gold` 1000 -> 300. |
 | `data/waves.json` | `build_phase_seconds` 40 -> 0 (key kept, value 0 = no timer, LT-211 §6; keeps the file self-describing). |
 
-Sum of bought rooms: 490. Every tower is opened by some room (the loader's
+Sum of bought rooms: 470 (code slice 2: the per-room prices above, which are the measured arm
+`lt225_cost_35`, add up to 470; the "$490" in LT-225 §9/§10 and in the owner's option label is
+an addition slip, the prices themselves are what was picked). Every tower is opened by some room (the loader's
 `GameConfig._check_rooms`, `sim/config.gd:438`, already enforces it; the probe loaded clean).
 
 ## 2. Test inventory (probe, 2026-12-19)
@@ -162,6 +164,13 @@ PackedStringArray` of length `slots` ("" = free row); `_refresh_floors` (:305-34
   `build_phase_seconds` 40), so a rooms-off reference stays one name away; (2) `lt225_ref300`
   ("rooms off, start $300, timer 40") gets the same crew file and `rooms.json.enabled` false and
   `build_phase_seconds` 40, else it silently measures rooms on. README rows updated.
+  **Code slice 2 correction:** `enabled: false` with the old crew file does not load in Godot
+  (`rooms.ritual_chamber.people.kind: unknown crew kind "summoning_circle"`: the loader
+  validates a disabled rooms.json too; `balance.py --check` does not load in Godot, so it did
+  not see it). Both variants instead drop the file: a `files` value `null` (new in
+  `balance.py`: `_check_files` accepts it, `materialize` removes the file), i.e.
+  `"rooms.json": null` + `crew.json` -> `pre_rooms.crew.json`, exactly the 0.32 data (checked:
+  crew/economy/waves equal `9c29c9a:data/`, Godot loads rooms off, gold 1000/300, timer 40).
 
 ## 6. Edit map
 
@@ -224,7 +233,7 @@ v2_board_config` per failing suite; room-id literals in ui/scenes/sim/io (none);
 
 1. Shipped config (`res://data`): `rooms_on()` true; `starting_gold` 300;
    `build_phase_seconds` 0; each room's cost equals the §1 table and the bought rooms sum to
-   490; Keeper's quarters is built in and free; crew has `summoning_circle` with `post` false.
+   470; Keeper's quarters is built in and free; crew has `summoning_circle` with `post` false.
 2. Shipped-data game smoke (Game on `res://data`): the base screen exists; only the rifleman is
    buildable on day 1 (harpooner LOCKED); after buying the Boathouse ($20) the harpooner builds;
    the HUD phase line is "Day 1" with no countdown; "Light the lamp" starts the night with luck

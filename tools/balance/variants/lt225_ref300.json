@@ -1,8 +1,15 @@
 {
- "description": "LT-225 rooms off, start $300, day timer 40 (bot calls at once: luck 1.8): same gold as the rooms arms, no rooms",
+ "description": "LT-225 rooms off, start $300, day timer 40 (bot calls at once: luck 1.8): same gold as the rooms arms, no rooms (LT-256: drops the shipped rooms.json and the Initiates crew row)",
+ "files": {
+  "rooms.json": null,
+  "crew.json": "pre_rooms.crew.json"
+ },
  "patch": {
   "economy.json": {
    "starting_gold": 300
+  },
+  "waves.json": {
+   "build_phase_seconds": 40
   }
  }
 }

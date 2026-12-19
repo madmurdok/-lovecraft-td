@@ -50,8 +50,10 @@ OPTIONAL_KEYS = {
 ## The same for a variant's "bot" patch of tools/bot/strategies.json (LT-112): the optional row
 ## fields of the LT-101 schema, and any tower id in a row's `branches` ("*" as a key: any key,
 ## with a value of that type). The bot's loader still validates the patched file.
-## LT-216: data files a variant's "files" may add although data/ lacks them (rooms are off in
-## the shipped game; the lab keeps its own copy under tools/balance/maps/).
+## LT-216: data files a variant's "files" may add although data/ lacks them. Since LT-256 the
+## game ships data/rooms.json (rooms on); the set stays so a temp data/ without it still takes
+## the lab's own copies under tools/balance/maps/. LT-256: a "files" value null drops the data
+## file instead (pre_rooms: no rooms.json, the 0.32 game).
 OPTIONAL_DATA_FILES = {"rooms.json"}
 BOT_OPTIONAL_KEYS = {
     ("tunables",): {"shrine_night": 0},
@@ -202,13 +204,15 @@ def _check_files(path, files):
     the key must be a file in data/, the value a relative path that stays inside MAPS, exists
     and is valid JSON. Returns files; errors name the variant file."""
     if not isinstance(files, dict) or not all(
-            isinstance(k, str) and isinstance(f, str) for k, f in files.items()):
+            isinstance(k, str) and (isinstance(f, str) or f is None) for k, f in files.items()):
         raise PatchError(f"{path}: 'files' must map a data file name to a path under "
-                         f"tools/balance/maps/")
+                         f"tools/balance/maps/ (or null to drop it)")
     for k, f in files.items():
         if os.path.basename(k) != k or not (
                 os.path.isfile(os.path.join(DATA, k)) or k in OPTIONAL_DATA_FILES):
             raise PatchError(f"{path}: files: no data file data/{k}")
+        if f is None:  # LT-256: drop the data file (its patch then has no file to edit)
+            continue
         if os.path.isabs(f) or ".." in f.replace("\\", "/").split("/"):
             raise PatchError(f"{path}: files.{k}: {f} must be a path inside tools/balance/maps/")
         base, joined = _files_src(f)
@@ -228,12 +232,16 @@ def _check_files(path, files):
 def materialize(variant, dest):
     """Writes data/ with the variant's patch applied into dest. Errors name the variant.
     LT-182: the variant's "files" (load_variant checked them) replace their data/ copies
-    first, so the patch edits the replaced file."""
+    first, so the patch edits the replaced file; a null source drops the file (LT-256)."""
     os.makedirs(dest)
     for f in sorted(os.listdir(DATA)):
         if f.endswith(".json"):
             shutil.copyfile(os.path.join(DATA, f), os.path.join(dest, f))
     for f, src in sorted(variant.get("files", {}).items()):
+        if src is None:  # LT-256: the variant drops this data file
+            if os.path.isfile(os.path.join(dest, f)):
+                os.remove(os.path.join(dest, f))
+            continue
         shutil.copyfile(_files_src(src)[1], os.path.join(dest, f))
     for f, p in variant["patch"].items():
         if not os.path.isfile(os.path.join(dest, f)):
