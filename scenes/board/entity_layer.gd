@@ -130,7 +130,7 @@ const FLYER_SHADOW_CELLS := Vector2(0.6, 0.2)  ## LT-155 §3 (Q2): a card flyer'
 const FLYER_SHADOW_ALPHA := 0.35  ## its alpha, times the body alpha
 const CARD_MARK_INSET := Vector2(-2, 6)  ## the lit / shadow dot from the card's top right
 const BARRICADE_FOOT_CELLS := 0.12  ## a barricade card's foot, south of the cell centre
-const BARRICADE_DAMAGED_AT := 0.5  ## hp fraction below which "barricade-damaged" shows
+const BARRICADE_DAMAGED_AT := 0.5  ## hp fraction below which a variant's "<key>-damaged" shows
 const POST_MAN_STEP := 11.0  ## px between two post men at figure scale 1
 const POST_MAN_SHIFT := 0.0  ## px: the men's offset from the post's centre (LT-251: centred)
 const POST_MARK_RISE := 24.0  ## px: the post's dot above its foot
@@ -333,14 +333,27 @@ func muzzle_at(cell: Vector2i) -> Vector2:
 
 
 ## LT-213: the card a cell figure (tower, post or barricade record) is drawn with, or null:
-## the figure draws today's marker. A post needs the man's art, a barricade the barricade's.
+## the figure draws today's marker. A post needs the man's art, a barricade its variant's
+## (LT-250: barricade_card).
 func figure_card(rec: Object) -> BuildingArt.Card:
 	if rec is BarricadeRecord:
-		return art.card(BuildingArt.KEY_BARRICADE)
+		return barricade_card(rec as BarricadeRecord)
 	var t := rec as TowerRecord
 	if t == null:
 		return null
 	return art.card(BuildingArt.KEY_POST_MAN) if t.post else art.tower_card(t)
+
+
+## LT-250 D6: the card barricade `b` is drawn and clicked with: its cell's variant, that
+## variant's own damaged card below BARRICADE_DAMAGED_AT of its HP when painted; null without
+## barricade art (today's stakes). The one selection for drawing, figure sort and click test.
+func barricade_card(b: BarricadeRecord) -> BuildingArt.Card:
+	return art.barricade_card(b.cell, _barricade_frac(b) < BARRICADE_DAMAGED_AT)
+
+
+## LT-250: barricade `b`'s HP fraction in [0, 1] (0 for a record without max HP).
+func _barricade_frac(b: BarricadeRecord) -> float:
+	return clampf(b.hp / b.max_hp, 0.0, 1.0) if b.max_hp > 0.0 else 0.0
 
 
 ## LT-213: board px per art px of card `c` drawn at figure scale `k` (160 art px = one cell).
@@ -474,7 +487,7 @@ static func card_hit(c: BuildingArt.Card, r: Rect2, p: Vector2) -> bool:
 ## barricade_box scaled round tower_anchor.
 func barricade_hit(b: BarricadeRecord, p: Vector2) -> bool:
 	var k := view.figure_scale(b.centre)
-	var c := art.card(BuildingArt.KEY_BARRICADE)
+	var c := barricade_card(b)  # LT-250: the drawn variant's mask
 	if c == null:
 		var a := tower_anchor(b.cell)
 		var box := barricade_box(b.cell)
@@ -968,14 +981,10 @@ func _barricade_bar(foot: Vector2, card: Rect2, k: float) -> Rect2:
 	return Rect2(Vector2(foot.x - bw * 0.5, card.position.y - 7.0 * k), Vector2(bw, 4.0 * k))
 
 
-## LT-213 §4: barricade `b` as card `c` (no plinth; "barricade-damaged" below
-## BARRICADE_DAMAGED_AT of its HP when painted) with its HP bar above the card.
+## LT-213 §4: barricade `b` as card `c` (no plinth; c = barricade_card(b), LT-250: its
+## variant, damaged below BARRICADE_DAMAGED_AT when painted) with its HP bar above the card.
 func _draw_barricade_card(b: BarricadeRecord, c: BuildingArt.Card, k: float) -> void:
-	var frac := clampf(b.hp / b.max_hp, 0.0, 1.0) if b.max_hp > 0.0 else 0.0
-	if frac < BARRICADE_DAMAGED_AT:
-		var damaged := art.card(BuildingArt.KEY_BARRICADE_DAMAGED)
-		if damaged != null:
-			c = damaged
+	var frac := _barricade_frac(b)
 	var foot := _barricade_foot(b)
 	var r := _draw_card(c, foot, k, Color.TRANSPARENT)
 	var bar := _barricade_bar(foot, r, k)

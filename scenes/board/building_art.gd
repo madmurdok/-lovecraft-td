@@ -16,6 +16,10 @@ extends RefCounted
 ## LT-154: enemy cards use the same contract under ENEMY_DIR (key = the enemy def id), plus an
 ## optional `center` (the body's centre, art px; LT-155 §4). An enemy glow layer is painted in
 ## its own colour and drawn untinted.
+## LT-250 (docs/design/LT-250-barricade-variants.md): barricade variants "barricade",
+## "barricade-2" ... "barricade-6" (probed in order, the first missing key ends the list), each
+## with an optional own "<key>-damaged" card shown below half HP. The variant of a barricade is
+## fixed by its cell (variant_index), so neighbouring barricades differ and a cell never swaps.
 
 const DIR := "res://assets/buildings"
 const ENEMY_DIR := "res://assets/enemies"
@@ -23,7 +27,8 @@ const PX_PER_CELL := 160  ## the contract's scale: art pixels per cell (one hex,
 const NO_MUZZLE := Vector2(-1, -1)
 const NO_GLOW := Vector2(-1, -1)  ## Card.glow_point() of a card with no (or an empty) glow layer
 const KEY_BARRICADE := "barricade"
-const KEY_BARRICADE_DAMAGED := "barricade-damaged"  ## optional, shown below 50 % HP
+const BARRICADE_DAMAGED_SUFFIX := "-damaged"  ## LT-250: a variant's own damaged card key suffix
+const BARRICADE_VARIANT_MAX := 8  ## LT-250: probe cap of barricade-2 ... barricade-<max>
 const KEY_POST_MAN := "post_man"
 const PICK_ALPHA := 0.25  ## a card pixel with at least this alpha takes a click (Card.mask)
 const AIM_SUFFIX := "-aim"  ## LT-249: `<key>-aim.png`, `<key>-aim-glow.png`
@@ -116,6 +121,9 @@ var dir := DIR
 var _cards: Dictionary[String, Card] = {}  ## key -> card, or null when the key has none
 ## LT-213/S10: tower id -> {branch -> resolved key_of}, so a frame's key_of formats no string
 var _tower_keys: Dictionary[String, Dictionary] = {}
+## LT-250: the barricade variant keys found by barricade_keys(), probed once per catalogue
+var _barricade_keys: Array[String] = []
+var _barricade_probed := false
 
 
 func _init(p_dir := DIR) -> void:
@@ -169,6 +177,48 @@ func key_of(t: TowerRecord) -> String:
 func tower_card(t: TowerRecord) -> Card:
 	var key := key_of(t)
 	return card(key) if not key.is_empty() else null
+
+
+## LT-250 D5: the barricade variant keys with art, in order: "barricade", then "barricade-2",
+## "barricade-3", ... up to BARRICADE_VARIANT_MAX, stopping at the first key without a card
+## (missing or broken: a gap ends the list). Empty when "barricade" itself has no card.
+## Probed once per catalogue.
+func barricade_keys() -> Array[String]:
+	if _barricade_probed:
+		return _barricade_keys
+	_barricade_probed = true
+	if card(KEY_BARRICADE) == null:
+		return _barricade_keys
+	_barricade_keys.append(KEY_BARRICADE)
+	for i in range(2, BARRICADE_VARIANT_MAX + 1):
+		var key := "%s-%d" % [KEY_BARRICADE, i]
+		if card(key) == null:
+			break
+		_barricade_keys.append(key)
+	return _barricade_keys
+
+
+## LT-250 D1: the variant of a barricade on `cell` among `n` variants: posmod(x - y, n), 0 when
+## n <= 0. Pure arithmetic on the cell (no RNG, no sim state). A hex neighbour (axial offsets
+## (+-1,0) (0,+-1) (1,-1) (-1,1)) changes x - y by +-1 or +-2, so with n >= 3 no two adjacent
+## hex cells share a variant; a square neighbour changes it by +-1, distinct for n >= 2.
+static func variant_index(cell: Vector2i, n: int) -> int:
+	return posmod(cell.x - cell.y, n) if n > 0 else 0
+
+
+## LT-250 D4/D6: the card of a barricade on `cell`: its variant's card (variant_index over
+## barricade_keys), or, when `damaged`, that variant's own "<key>-damaged" card if it has one
+## (never another variant's). Null when there is no barricade art: today's stakes are drawn.
+func barricade_card(cell: Vector2i, damaged: bool) -> Card:
+	var keys := barricade_keys()
+	if keys.is_empty():
+		return null
+	var key := keys[variant_index(cell, keys.size())]
+	if damaged:
+		var d := card(key + BARRICADE_DAMAGED_SUFFIX)
+		if d != null:
+			return d
+	return card(key)
 
 
 func _load(key: String) -> Card:
