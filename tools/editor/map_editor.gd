@@ -37,7 +37,13 @@ var _shown_def: MapDef
 var _mouse_in_window := true
 
 
+## A test builds the editor itself (`_build()` + `load_map(dir)` before add_child): then the
+## launch args are not read and the tree's quit settings are left alone.
 func _ready() -> void:
+	if edit != null:
+		_attach_board_3d()
+		_update_title()
+		return
 	var args := OS.get_cmdline_user_args()
 	DebugArgs.apply_mute(args)
 	get_tree().auto_accept_quit = false
@@ -85,8 +91,8 @@ func _build() -> void:
 	camera.fit_rect = Rect2()  # zoom 1 fits the whole map (both fronts)
 	board_3d = Board3D.new(view, ground_root)
 	board_3d.map_source = func() -> MapDef: return _shown_def
-	add_child(board_3d)
-	move_child(board_3d, 0)
+	if is_inside_tree():
+		_attach_board_3d()
 	hover_label = HoverLabel.new()
 	hover_label.name = "HoverLabel"
 	hover_label.view = view
@@ -108,6 +114,13 @@ func _build() -> void:
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_theme_font_size_override("font_size", 14)
 	bg.add_child(info)
+
+
+## Adds Board3D, which moves ground_root into its SubViewport in its _ready. Only from _ready or
+## later: while this node is still entering the tree, that reparent is refused.
+func _attach_board_3d() -> void:
+	add_child(board_3d)
+	move_child(board_3d, 0)
 
 
 ## Opens `dir` (§4.8 _load): the model, the board and the check, the load-time failing checks,
@@ -258,6 +271,8 @@ func _cell_text(cell: Vector2i) -> String:
 
 
 func _update_title() -> void:
+	if not is_inside_tree():
+		return
 	get_window().title = "Map editor - %s%s" % [edit.dir.get_file(), " *" if edit.dirty else ""]
 
 
