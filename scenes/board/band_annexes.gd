@@ -25,6 +25,7 @@ var hut_material: ShaderMaterial
 var feet: Dictionary[String, Vector3] = {}  ## room id -> the annex's foot point, as built
 var _rooms: Dictionary = {}  ## the rooms the annexes were last built for (a duplicate)
 var _map: MapDef  ## the view's map they were built on (cell_h follows it)
+var _grid: GridTopology  ## the view's grid they were built on (cell centres follow it)
 var _view: BoardView
 var _cards: Dictionary[String, Node3D] = {}  ## room id -> its card node
 var _card_mats: Array[StandardMaterial3D] = []
@@ -53,10 +54,12 @@ func _init() -> void:
 ## rooms (a new run, rooms off) clear and hide the node.
 func show_rooms(rooms: Dictionary, view: BoardView) -> void:
 	var m: MapDef = view.map if view != null else null
-	if rooms == _rooms and m == _map and view == _view:
+	var g: GridTopology = view.grid if view != null else null
+	if rooms == _rooms and m == _map and g == _grid and view == _view:
 		return
 	_rooms = rooms.duplicate()
 	_map = m
+	_grid = g
 	_view = view
 	_build()
 
