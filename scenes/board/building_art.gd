@@ -9,9 +9,17 @@ extends RefCounted
 ## ships before the art. PNGs load through their import
 ## (lossless texture; an export ships only the import, never the raw file), are mipmapped once
 ## and cached per key.
+## LT-249 (docs/design/LT-249-aiming-towers.md §1.1): a card may also turn one part (barrel,
+## harpoon gun, rifle, lamp): sprite.json `aim` {pivot, elevation, rest, over, arc} + `<key>-aim.png`
+## (the turning part in the same canvas, at rest pointing right) + optional `<key>-aim-glow.png`;
+## then `muzzle` is a pixel of the aim layer. A card without `aim` draws as before.
 ## LT-154: enemy cards use the same contract under ENEMY_DIR (key = the enemy def id), plus an
 ## optional `center` (the body's centre, art px; LT-155 §4). An enemy glow layer is painted in
 ## its own colour and drawn untinted.
+## LT-250 (docs/design/LT-250-barricade-variants.md): barricade variants "barricade",
+## "barricade-2" ... "barricade-6" (probed in order, the first missing key ends the list), each
+## with an optional own "<key>-damaged" card shown below half HP. The variant of a barricade is
+## fixed by its cell (variant_index), so neighbouring barricades differ and a cell never swaps.
 
 const DIR := "res://assets/buildings"
 const ENEMY_DIR := "res://assets/enemies"
@@ -19,9 +27,14 @@ const PX_PER_CELL := 160  ## the contract's scale: art pixels per cell (one hex,
 const NO_MUZZLE := Vector2(-1, -1)
 const NO_GLOW := Vector2(-1, -1)  ## Card.glow_point() of a card with no (or an empty) glow layer
 const KEY_BARRICADE := "barricade"
-const KEY_BARRICADE_DAMAGED := "barricade-damaged"  ## optional, shown below 50 % HP
+const BARRICADE_DAMAGED_SUFFIX := "-damaged"  ## LT-250: a variant's own damaged card key suffix
+const BARRICADE_VARIANT_MAX := 8  ## LT-250: probe cap of barricade-2 ... barricade-<max>
 const KEY_POST_MAN := "post_man"
 const PICK_ALPHA := 0.25  ## a card pixel with at least this alpha takes a click (Card.mask)
+const AIM_SUFFIX := "-aim"  ## LT-249: `<key>-aim.png`, `<key>-aim-glow.png`
+const AIM_LEVEL_DEG := 10.0  ## LT-249: the barrel (muzzle - pivot) within this of 3 o'clock
+const AIM_LEN := Vector2(16, 96)  ## LT-249: the barrel's length range, art px
+const AIM_ELEVATION_DEG := Vector2(-45, 60)  ## LT-249: the elevation values' range, degrees
 
 
 ## One building card: its textures and the art-pixel points the board places it by.
@@ -41,6 +54,15 @@ class Card:
 	## LT-213/S10: the body's opaque pixels (alpha >= PICK_ALPHA), built once at load: a click
 	## on the transparent canvas round the building falls through to what is behind it.
 	var mask: BitMap
+	## LT-249 §1.1: the turning layer (null: the card has no `aim`), its optional lit layer,
+	## and the sprite.json `aim` fields (angles in radians, headings on the ground).
+	var aim: Texture2D
+	var aim_glow: Texture2D
+	var pivot := Vector2.ZERO  ## `aim.pivot`, art px
+	var aim_rest := 0.0  ## `aim.rest`, rad (0 = board right, PI/2 = towards the viewer)
+	var aim_elevation := Vector2.ZERO  ## `aim.elevation` [at min_range, at range], rad
+	var aim_over := false  ## `aim.over`: the aim layer always over the body
+	var aim_arc := Vector2(NAN, NAN)  ## `aim.arc` [from, to], rad, clockwise; NAN: full turn
 	var _glow_point := Vector2(INF, INF)  ## glow_point()'s cache; INF until first asked
 	var _silhouette: Texture2D  ## silhouette()'s cache; null until first asked
 
@@ -62,6 +84,18 @@ class Card:
 
 	func has_muzzle() -> bool:
 		return muzzle != NO_MUZZLE
+
+	## LT-249: whether the card turns a part (sprite.json `aim` and its `-aim.png` loaded).
+	func has_aim() -> bool:
+		return aim != null
+
+	## LT-249: whether `aim.arc` limits the heading.
+	func has_arc() -> bool:
+		return not is_nan(aim_arc.x)
+
+	## LT-249: the barrel at rest, art px: muzzle - pivot.
+	func barrel() -> Vector2:
+		return muzzle - pivot
 
 	## LT-251: the alpha-weighted centre of the glow layer, art px (a post man's hand lantern),
 	## or NO_GLOW when the card has no glow layer or it is fully transparent. Derived from the
@@ -87,6 +121,9 @@ var dir := DIR
 var _cards: Dictionary[String, Card] = {}  ## key -> card, or null when the key has none
 ## LT-213/S10: tower id -> {branch -> resolved key_of}, so a frame's key_of formats no string
 var _tower_keys: Dictionary[String, Dictionary] = {}
+## LT-250: the barricade variant keys found by barricade_keys(), probed once per catalogue
+var _barricade_keys: Array[String] = []
+var _barricade_probed := false
 
 
 func _init(p_dir := DIR) -> void:
@@ -142,6 +179,48 @@ func tower_card(t: TowerRecord) -> Card:
 	return card(key) if not key.is_empty() else null
 
 
+## LT-250 D5: the barricade variant keys with art, in order: "barricade", then "barricade-2",
+## "barricade-3", ... up to BARRICADE_VARIANT_MAX, stopping at the first key without a card
+## (missing or broken: a gap ends the list). Empty when "barricade" itself has no card.
+## Probed once per catalogue.
+func barricade_keys() -> Array[String]:
+	if _barricade_probed:
+		return _barricade_keys
+	_barricade_probed = true
+	if card(KEY_BARRICADE) == null:
+		return _barricade_keys
+	_barricade_keys.append(KEY_BARRICADE)
+	for i in range(2, BARRICADE_VARIANT_MAX + 1):
+		var key := "%s-%d" % [KEY_BARRICADE, i]
+		if card(key) == null:
+			break
+		_barricade_keys.append(key)
+	return _barricade_keys
+
+
+## LT-250 D1: the variant of a barricade on `cell` among `n` variants: posmod(x - y, n), 0 when
+## n <= 0. Pure arithmetic on the cell (no RNG, no sim state). A hex neighbour (axial offsets
+## (+-1,0) (0,+-1) (1,-1) (-1,1)) changes x - y by +-1 or +-2, so with n >= 3 no two adjacent
+## hex cells share a variant; a square neighbour changes it by +-1, distinct for n >= 2.
+static func variant_index(cell: Vector2i, n: int) -> int:
+	return posmod(cell.x - cell.y, n) if n > 0 else 0
+
+
+## LT-250 D4/D6: the card of a barricade on `cell`: its variant's card (variant_index over
+## barricade_keys), or, when `damaged`, that variant's own "<key>-damaged" card if it has one
+## (never another variant's). Null when there is no barricade art: today's stakes are drawn.
+func barricade_card(cell: Vector2i, damaged: bool) -> Card:
+	var keys := barricade_keys()
+	if keys.is_empty():
+		return null
+	var key := keys[variant_index(cell, keys.size())]
+	if damaged:
+		var d := card(key + BARRICADE_DAMAGED_SUFFIX)
+		if d != null:
+			return d
+	return card(key)
+
+
 func _load(key: String) -> Card:
 	var base := dir.path_join(key)
 	var meta_path := base.path_join("sprite.json")
@@ -166,6 +245,23 @@ func _load(key: String) -> Card:
 		if not err.is_empty():
 			push_error("BuildingArt %s: %s-glow.png %s" % [meta_path, key, err])
 			return null
+	var aim_img: Image = null
+	var aim_glow_img: Image = null
+	if meta.has("aim"):  # LT-249: the block decides; an -aim.png without it is not loaded
+		aim_img = _image(base.path_join(key + AIM_SUFFIX + ".png"))
+		if aim_img == null:
+			push_error("BuildingArt %s: aim without a readable %s%s.png" % [base, key, AIM_SUFFIX])
+			return null
+		err = canvas_error(meta, aim_img.get_size())
+		if not err.is_empty():
+			push_error("BuildingArt %s: %s%s.png %s" % [meta_path, key, AIM_SUFFIX, err])
+			return null
+		aim_glow_img = _image(base.path_join(key + AIM_SUFFIX + "-glow.png"))
+		if aim_glow_img != null:
+			err = canvas_error(meta, aim_glow_img.get_size())
+			if not err.is_empty():
+				push_error("BuildingArt %s: %s%s-glow.png %s" % [meta_path, key, AIM_SUFFIX, err])
+				return null
 	var c := Card.new()
 	c.key = key
 	c.mask = BitMap.new()
@@ -179,6 +275,18 @@ func _load(key: String) -> Card:
 		c.muzzle = _vec(meta["muzzle"])
 	c.center = _vec(meta["center"]) if meta.has("center") else c.size / 2.0
 	c.placeholder = bool(meta.get("placeholder", false))
+	if aim_img != null:
+		var a: Dictionary = meta["aim"]
+		c.aim = _texture(aim_img)
+		c.aim_glow = _texture(aim_glow_img) if aim_glow_img != null else null
+		c.pivot = _vec(a["pivot"])
+		if a.has("elevation"):
+			c.aim_elevation = Vector2(deg_to_rad(float(a["elevation"][0])),
+				deg_to_rad(float(a["elevation"][1])))
+		c.aim_rest = deg_to_rad(float(a.get("rest", 0.0)))
+		c.aim_over = bool(a.get("over", false))
+		if a.has("arc"):
+			c.aim_arc = Vector2(deg_to_rad(float(a["arc"][0])), deg_to_rad(float(a["arc"][1])))
 	return c
 
 
@@ -207,6 +315,43 @@ static func meta_error(meta: Variant) -> String:
 		return "muzzle is not [x, y]"
 	if d.has("center") and not _is_point(d["center"]):
 		return "center is not [x, y]"
+	if d.has("aim"):
+		return aim_error(d)
+	return ""
+
+
+## LT-249 §1.1: why the `aim` block of the (otherwise meta_error-clean) sprite.json `d` is not
+## usable ("" when it is): an object with a `pivot` [x, y], a `muzzle` on the card whose barrel
+## (muzzle - pivot) points right within AIM_LEVEL_DEG and is AIM_LEN long, and the optional
+## `elevation` [lo, hi] (numbers in AIM_ELEVATION_DEG, lo <= hi), `rest` (number), `over`
+## (bool) and `arc` [from, to] (numbers).
+static func aim_error(d: Dictionary) -> String:
+	if not d["aim"] is Dictionary:
+		return "aim is not an object"
+	var a: Dictionary = d["aim"]
+	if not a.has("pivot") or not _is_point(a["pivot"]):
+		return "aim.pivot is not [x, y]"
+	if not d.has("muzzle"):
+		return "aim without a muzzle"
+	var barrel := _vec(d["muzzle"]) - _vec(a["pivot"])
+	if barrel.length() < AIM_LEN.x or barrel.length() > AIM_LEN.y:
+		return "aim barrel (muzzle - pivot) is %.1f px long, the contract is %d..%d" \
+			% [barrel.length(), int(AIM_LEN.x), int(AIM_LEN.y)]
+	if absf(rad_to_deg(barrel.angle())) > AIM_LEVEL_DEG:
+		return "aim barrel (muzzle - pivot) is %.1f deg off level, the contract is %d" \
+			% [absf(rad_to_deg(barrel.angle())), int(AIM_LEVEL_DEG)]
+	if a.has("elevation"):
+		var e: Variant = a["elevation"]
+		if not _is_point(e) or float(e[0]) > float(e[1]) \
+				or float(e[0]) < AIM_ELEVATION_DEG.x or float(e[1]) > AIM_ELEVATION_DEG.y:
+			return "aim.elevation is not [lo, hi] degrees in %d..%d with lo <= hi" \
+				% [int(AIM_ELEVATION_DEG.x), int(AIM_ELEVATION_DEG.y)]
+	if a.has("rest") and not (a["rest"] is float or a["rest"] is int):
+		return "aim.rest is not a number"
+	if a.has("over") and not a["over"] is bool:
+		return "aim.over is not a bool"
+	if a.has("arc") and not _is_point(a["arc"]):
+		return "aim.arc is not [from, to]"
 	return ""
 
 

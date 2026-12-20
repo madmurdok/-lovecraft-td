@@ -10,7 +10,14 @@
 	],
 	"placeholder": true,
 	"muzzle": [
-		80,
-		78
-	]
+		128,
+		80
+	],
+	"aim": {
+		"pivot": [
+			76,
+			80
+		],
+		"rest": 20
+	}
 }
