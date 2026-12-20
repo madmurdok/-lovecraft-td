@@ -20,9 +20,12 @@ extends RefCounted
 ## "barricade-2" ... "barricade-6" (probed in order, the first missing key ends the list), each
 ## with an optional own "<key>-damaged" card shown below half HP. The variant of a barricade is
 ## fixed by its cell (variant_index), so neighbouring barricades differ and a cell never swaps.
+## LT-257: annex cards use the same contract under ROOM_DIR (key = the room id; canvas 160 x 128,
+## LT-226 §3); BandAnnexes draws them on the board, a hut where a room has none.
 
 const DIR := "res://assets/buildings"
 const ENEMY_DIR := "res://assets/enemies"
+const ROOM_DIR := "res://assets/rooms"  ## LT-257: annex cards, keyed by room id
 const PX_PER_CELL := 160  ## the contract's scale: art pixels per cell (one hex, flat to flat)
 const NO_MUZZLE := Vector2(-1, -1)
 const NO_GLOW := Vector2(-1, -1)  ## Card.glow_point() of a card with no (or an empty) glow layer
@@ -116,6 +119,7 @@ class Card:
 
 static var _shared: BuildingArt
 static var _enemies: BuildingArt
+static var _rooms: BuildingArt
 
 var dir := DIR
 var _cards: Dictionary[String, Card] = {}  ## key -> card, or null when the key has none
@@ -142,6 +146,13 @@ static func enemies() -> BuildingArt:
 	if _enemies == null:
 		_enemies = BuildingArt.new(ENEMY_DIR)
 	return _enemies
+
+
+## LT-257: the one catalogue of the shipped annex art (keyed by room id, cached).
+static func rooms() -> BuildingArt:
+	if _rooms == null:
+		_rooms = BuildingArt.new(ROOM_DIR)
+	return _rooms
 
 
 ## The card of `key`, or null when it has no art (no sprite.json) or its files are broken
