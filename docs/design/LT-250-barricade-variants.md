@@ -102,8 +102,8 @@ operations only (no drawing), in one one-off script (not shipped):
 Each `<key>-damaged` = that variant's body with its top-right triangle cleared (alpha 0 above
 the line from (40, 0) to (160, 70)) and rgb x 0.7 (darker, broken), so the half-HP swap is
 visible. Six distinct silhouettes are enough to see "neighbours differ" and "fixed per cell" in
-the window. Imported with the editor (`--headless --import`) so the `.import` files are
-committed. BRU-133 overwrites all twelve.
+the window. The `.import` files are not committed (`.gitignore` excludes
+`assets/buildings/*/*.import`); Godot regenerates them on import. BRU-133 overwrites all twelve.
 
 ## 2. Edit map (code slice)
 
