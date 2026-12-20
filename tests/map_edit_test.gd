@@ -30,6 +30,8 @@ const SMALL := "res://maps/small_s1"
 ## check says `parse`), a raised rock (level 4) on the edge of the island, the lighthouse.
 const CUT := Vector2i(1, 8)
 const RAISED := Vector2i(1, 1)
+# a rock cell off the diagonal (x != y, and rows[x][y] is not rock), so a swapped x/y paint is caught
+const OFF_DIAG := Vector2i(6, 2)
 const LIGHTHOUSE := Vector2i(28, 7)
 
 var _dirs: Array[String] = []
@@ -156,20 +158,20 @@ func test_open_refuses_what_it_cannot_edit_and_says_why() -> void:
 func test_b5_one_painted_cell_changes_exactly_one_rows_line_and_undo_restores_the_bytes() -> void:
 	var e := _open(SPIT)
 	var before := e.text()
-	var c := _cell(e, RAISED)
+	var c := _cell(e, OFF_DIAG)
 	assert_str(e.kind_char(c)).is_equal("^")
 	assert_bool(_stroke_kind(e, c, ".")).is_true()
 	assert_str(e.kind_char(c)).is_equal(".")
 	var changed := _diff(before, e.text())
 	assert_array(changed).is_equal([changed[0]])
 	assert_bool(e.dirty).is_true()
-	# the changed line is rows[RAISED.y] and only the character at RAISED.x differs
-	assert_str((e.root["rows"] as Array)[RAISED.y][RAISED.x]).is_equal(".")
+	# the changed line is rows[OFF_DIAG.y] and only the character at OFF_DIAG.x differs
+	assert_str((e.root["rows"] as Array)[OFF_DIAG.y][OFF_DIAG.x]).is_equal(".")
 	var orig := _open(SPIT)
 	for y in (e.root["rows"] as Array).size():
 		var want: String = (orig.root["rows"] as Array)[y]
-		if y == RAISED.y:
-			want = want.substr(0, RAISED.x) + "." + want.substr(RAISED.x + 1)
+		if y == OFF_DIAG.y:
+			want = want.substr(0, OFF_DIAG.x) + "." + want.substr(OFF_DIAG.x + 1)
 		assert_str((e.root["rows"] as Array)[y]).is_equal(want)
 	assert_bool(e.undo()).is_true()
 	assert_str(e.text()).is_equal(before)
