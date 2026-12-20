@@ -334,6 +334,7 @@ func edge_pan_allowed() -> bool:
 ## LT-180: FLOOD_RISING / FLOOD_PEAK / FLOOD_RECEDED for the water's pulse and fade: FloodLayer.
 ## LT-194: RIFT_PLANNED / RIFT_OPENED / RIFT_CLOSED for the rifts' pulse and fade: RiftLayer.
 func on_event(ev: SimEvent) -> void:
+	entity_layer.on_event(ev)  # LT-249: a SHOT snaps its tower's aim before its effect is built
 	fx_layer.on_event(ev)
 	route_layer.on_event(ev)
 	flood_layer.on_event(ev)

@@ -9,6 +9,10 @@ extends RefCounted
 ## ships before the art. PNGs load through their import
 ## (lossless texture; an export ships only the import, never the raw file), are mipmapped once
 ## and cached per key.
+## LT-249 (docs/design/LT-249-aiming-towers.md §1.1): a card may also turn one part (barrel,
+## harpoon gun, rifle, lamp): sprite.json `aim` {pivot, elevation, rest, over, arc} + `<key>-aim.png`
+## (the turning part in the same canvas, at rest pointing right) + optional `<key>-aim-glow.png`;
+## then `muzzle` is a pixel of the aim layer. A card without `aim` draws as before.
 ## LT-154: enemy cards use the same contract under ENEMY_DIR (key = the enemy def id), plus an
 ## optional `center` (the body's centre, art px; LT-155 §4). An enemy glow layer is painted in
 ## its own colour and drawn untinted.
@@ -22,6 +26,10 @@ const KEY_BARRICADE := "barricade"
 const KEY_BARRICADE_DAMAGED := "barricade-damaged"  ## optional, shown below 50 % HP
 const KEY_POST_MAN := "post_man"
 const PICK_ALPHA := 0.25  ## a card pixel with at least this alpha takes a click (Card.mask)
+const AIM_SUFFIX := "-aim"  ## LT-249: `<key>-aim.png`, `<key>-aim-glow.png`
+const AIM_LEVEL_DEG := 10.0  ## LT-249: the barrel (muzzle - pivot) within this of 3 o'clock
+const AIM_LEN := Vector2(16, 96)  ## LT-249: the barrel's length range, art px
+const AIM_ELEVATION_DEG := Vector2(-45, 60)  ## LT-249: the elevation values' range, degrees
 
 
 ## One building card: its textures and the art-pixel points the board places it by.
@@ -41,6 +49,15 @@ class Card:
 	## LT-213/S10: the body's opaque pixels (alpha >= PICK_ALPHA), built once at load: a click
 	## on the transparent canvas round the building falls through to what is behind it.
 	var mask: BitMap
+	## LT-249 §1.1: the turning layer (null: the card has no `aim`), its optional lit layer,
+	## and the sprite.json `aim` fields (angles in radians, headings on the ground).
+	var aim: Texture2D
+	var aim_glow: Texture2D
+	var pivot := Vector2.ZERO  ## `aim.pivot`, art px
+	var aim_rest := 0.0  ## `aim.rest`, rad (0 = board right, PI/2 = towards the viewer)
+	var aim_elevation := Vector2.ZERO  ## `aim.elevation` [at min_range, at range], rad
+	var aim_over := false  ## `aim.over`: the aim layer always over the body
+	var aim_arc := Vector2(NAN, NAN)  ## `aim.arc` [from, to], rad, clockwise; NAN: full turn
 	var _glow_point := Vector2(INF, INF)  ## glow_point()'s cache; INF until first asked
 	var _silhouette: Texture2D  ## silhouette()'s cache; null until first asked
 
@@ -62,6 +79,18 @@ class Card:
 
 	func has_muzzle() -> bool:
 		return muzzle != NO_MUZZLE
+
+	## LT-249: whether the card turns a part (sprite.json `aim` and its `-aim.png` loaded).
+	func has_aim() -> bool:
+		return aim != null
+
+	## LT-249: whether `aim.arc` limits the heading.
+	func has_arc() -> bool:
+		return not is_nan(aim_arc.x)
+
+	## LT-249: the barrel at rest, art px: muzzle - pivot.
+	func barrel() -> Vector2:
+		return muzzle - pivot
 
 	## LT-251: the alpha-weighted centre of the glow layer, art px (a post man's hand lantern),
 	## or NO_GLOW when the card has no glow layer or it is fully transparent. Derived from the
@@ -166,6 +195,23 @@ func _load(key: String) -> Card:
 		if not err.is_empty():
 			push_error("BuildingArt %s: %s-glow.png %s" % [meta_path, key, err])
 			return null
+	var aim_img: Image = null
+	var aim_glow_img: Image = null
+	if meta.has("aim"):  # LT-249: the block decides; an -aim.png without it is not loaded
+		aim_img = _image(base.path_join(key + AIM_SUFFIX + ".png"))
+		if aim_img == null:
+			push_error("BuildingArt %s: aim without a readable %s%s.png" % [base, key, AIM_SUFFIX])
+			return null
+		err = canvas_error(meta, aim_img.get_size())
+		if not err.is_empty():
+			push_error("BuildingArt %s: %s%s.png %s" % [meta_path, key, AIM_SUFFIX, err])
+			return null
+		aim_glow_img = _image(base.path_join(key + AIM_SUFFIX + "-glow.png"))
+		if aim_glow_img != null:
+			err = canvas_error(meta, aim_glow_img.get_size())
+			if not err.is_empty():
+				push_error("BuildingArt %s: %s%s-glow.png %s" % [meta_path, key, AIM_SUFFIX, err])
+				return null
 	var c := Card.new()
 	c.key = key
 	c.mask = BitMap.new()
@@ -179,6 +225,18 @@ func _load(key: String) -> Card:
 		c.muzzle = _vec(meta["muzzle"])
 	c.center = _vec(meta["center"]) if meta.has("center") else c.size / 2.0
 	c.placeholder = bool(meta.get("placeholder", false))
+	if aim_img != null:
+		var a: Dictionary = meta["aim"]
+		c.aim = _texture(aim_img)
+		c.aim_glow = _texture(aim_glow_img) if aim_glow_img != null else null
+		c.pivot = _vec(a["pivot"])
+		if a.has("elevation"):
+			c.aim_elevation = Vector2(deg_to_rad(float(a["elevation"][0])),
+				deg_to_rad(float(a["elevation"][1])))
+		c.aim_rest = deg_to_rad(float(a.get("rest", 0.0)))
+		c.aim_over = bool(a.get("over", false))
+		if a.has("arc"):
+			c.aim_arc = Vector2(deg_to_rad(float(a["arc"][0])), deg_to_rad(float(a["arc"][1])))
 	return c
 
 
@@ -207,6 +265,43 @@ static func meta_error(meta: Variant) -> String:
 		return "muzzle is not [x, y]"
 	if d.has("center") and not _is_point(d["center"]):
 		return "center is not [x, y]"
+	if d.has("aim"):
+		return aim_error(d)
+	return ""
+
+
+## LT-249 §1.1: why the `aim` block of the (otherwise meta_error-clean) sprite.json `d` is not
+## usable ("" when it is): an object with a `pivot` [x, y], a `muzzle` on the card whose barrel
+## (muzzle - pivot) points right within AIM_LEVEL_DEG and is AIM_LEN long, and the optional
+## `elevation` [lo, hi] (numbers in AIM_ELEVATION_DEG, lo <= hi), `rest` (number), `over`
+## (bool) and `arc` [from, to] (numbers).
+static func aim_error(d: Dictionary) -> String:
+	if not d["aim"] is Dictionary:
+		return "aim is not an object"
+	var a: Dictionary = d["aim"]
+	if not a.has("pivot") or not _is_point(a["pivot"]):
+		return "aim.pivot is not [x, y]"
+	if not d.has("muzzle"):
+		return "aim without a muzzle"
+	var barrel := _vec(d["muzzle"]) - _vec(a["pivot"])
+	if barrel.length() < AIM_LEN.x or barrel.length() > AIM_LEN.y:
+		return "aim barrel (muzzle - pivot) is %.1f px long, the contract is %d..%d" \
+			% [barrel.length(), int(AIM_LEN.x), int(AIM_LEN.y)]
+	if absf(rad_to_deg(barrel.angle())) > AIM_LEVEL_DEG:
+		return "aim barrel (muzzle - pivot) is %.1f deg off level, the contract is %d" \
+			% [absf(rad_to_deg(barrel.angle())), int(AIM_LEVEL_DEG)]
+	if a.has("elevation"):
+		var e: Variant = a["elevation"]
+		if not _is_point(e) or float(e[0]) > float(e[1]) \
+				or float(e[0]) < AIM_ELEVATION_DEG.x or float(e[1]) > AIM_ELEVATION_DEG.y:
+			return "aim.elevation is not [lo, hi] degrees in %d..%d with lo <= hi" \
+				% [int(AIM_ELEVATION_DEG.x), int(AIM_ELEVATION_DEG.y)]
+	if a.has("rest") and not (a["rest"] is float or a["rest"] is int):
+		return "aim.rest is not a number"
+	if a.has("over") and not a["over"] is bool:
+		return "aim.over is not a bool"
+	if a.has("arc") and not _is_point(a["arc"]):
+		return "aim.arc is not [from, to]"
 	return ""
 
 

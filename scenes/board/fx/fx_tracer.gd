@@ -14,17 +14,18 @@ func shape(layer: FxLayer, fx: Dictionary, _t: TowerRecord, _data: Dictionary) -
 		fx["end"] = layer._miss_end(fx["from"], fx["to"])
 
 
-## Rifleman (LT-25 §1.1): muzzle dot, a short dash racing to `end`, then a spark of 4 rays
-## on each hit enemy. A miss ends off target with no spark.
+## Rifleman (LT-25 §1.1): muzzle flash (LT-249 §1.6), a short dash racing to `end`, then a
+## spark of 4 rays on each hit enemy. A miss ends off target with no spark.
 func draw(layer: FxLayer, fx: Dictionary, _gci: CanvasItem) -> void:
 	var view := layer.view
 	var col: Color = fx.get("color", fallback_color)
 	var el := layer._elapsed(fx)
-	var a := layer._tower_end(fx["from"])
+	var a := layer.shot_origin(fx)  # LT-249: latched at the first frame
 	var b := layer._body_end(fx["end"], FxLayer._air(fx) or fx.get("target_air", false))
 	var dir := (b - a).normalized()
 	if el < FxLayer.TRACER_MUZZLE:
-		layer.draw_circle(a, view.cells_to_px(0.12), col)
+		layer.draw_muzzle_flash(a, dir, FxLayer.TRACER_FLASH_CELLS, col,
+			1.0 - el / FxLayer.TRACER_MUZZLE)
 	if el < FxLayer.TRACER_TRAVEL:
 		var head := a.lerp(b, clampf(el / FxLayer.TRACER_TRAVEL, 0.0, 1.0))
 		var tail := head - dir * minf(view.cells_to_px(FxLayer.TRACER_DASH_CELLS),
