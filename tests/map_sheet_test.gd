@@ -17,6 +17,8 @@ extends GdUnitTestSuite
 ##      -> test_route_finding_and_c7_highlight_whole_sets.
 ##  V7 MapSheet.map_dirs: no sort -> test_map_dirs_pages_a_folder.
 ##  V8 MapSheet._load_fails: bad keyed by the last failing check -> test_bad_maps_cells_to_first_fail.
+## LT-219 (docs/design/LT-219-map-editor.md §7), groups in the S13 controls file:
+##  E1 MapCheck._check ignores `map_root` -> test_b1_*, test_b2_*, test_b14_*.
 
 const MapCheck := preload("res://tools/mapgen/map_check.gd")
 const MapSheet := preload("res://tools/proto/map_sheet.gd")
@@ -428,3 +430,75 @@ func test_map_dirs_pages_a_folder() -> void:
 		var s := _sheet(d)
 		assert_str(s.label).is_equal(d.get_file())
 		assert_object(s.m).is_not_null()
+
+
+# --- LT-219 B1, B2, B14: the check on an edited root -------------------------------------
+
+const LIBRARY_MAPS := ["res://maps/spit_01", "res://maps/small_s1", "res://maps/two_front_s1"]
+
+
+func _statuses(a: Dictionary) -> Array:
+	return a["checks"].map(func(e: Dictionary) -> String: return "%s=%s" % [e["code"], e["status"]])
+
+
+func _cells_by_code(a: Dictionary) -> Dictionary:
+	var out := {}
+	for e: Dictionary in a["checks"]:
+		out[e["code"]] = _cells_of(e)
+	return out
+
+
+func test_b1_analyse_on_the_parsed_file_equals_analyse_on_the_folder() -> void:
+	for dir: String in LIBRARY_MAPS:
+		var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/map.json" % dir))
+		var plain := MapCheck.analyse(dir)
+		var given := MapCheck.analyse(dir, root)
+		assert_bool(plain["ok"]).override_failure_message(dir).is_true()
+		assert_bool(given["ok"]).override_failure_message(dir).is_equal(plain["ok"])
+		assert_array(Array(given["lines"])).override_failure_message(dir).is_equal(Array(plain["lines"]))
+		assert_array(_statuses(given)).override_failure_message(dir).is_equal(_statuses(plain))
+		assert_dict(_cells_by_code(given)).override_failure_message(dir).is_equal(_cells_by_code(plain))
+
+
+func test_b2_a_repainted_root_fails_from_the_root_while_meta_and_the_files_come_from_the_folder() -> void:
+	var dir := "res://maps/spit_01"
+	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/map.json" % dir))
+	assert_str(root["rows"][8][1]).is_equal("#")
+	_set_char(root, "rows", 1, 8, "^")  # a channel cell repainted to rock: the sea route is cut
+	var a := MapCheck.analyse(dir, root)
+	assert_bool(a["ok"]).is_false()
+	assert_array(_codes(a)).contains(["parse"])
+	assert_str(_check(a, "parse")["status"]).is_equal("fail")
+	assert_array(_check(a, "parse")["cells"]).is_not_empty()
+	# the folder's own map.json is untouched and still passes
+	assert_bool(MapCheck.analyse(dir)["ok"]).is_true()
+	# meta.json comes from the folder, not from the root
+	assert_dict(a["meta"]).is_equal(MapCheck.analyse(dir)["meta"])
+	assert_dict(a["meta"]).is_not_empty()
+	# the passed root is the one that was analysed
+	assert_str(a["root"]["rows"][8]).is_equal(root["rows"][8])
+
+
+func test_b14_a_check_failing_only_after_the_edit_is_new_and_one_failing_at_load_is_not() -> void:
+	var dir := "res://maps/spit_01"
+	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/map.json" % dir))
+	var loaded := MapSheet.new()
+	loaded.load_root(dir, root)
+	assert_array(loaded.fails).is_empty()
+	var edited_root: Dictionary = root.duplicate(true)
+	_set_char(edited_root, "rows", 1, 8, "^")
+	var edited := MapSheet.new()
+	edited.load_root(dir, edited_root)
+	var load_codes: Array = loaded.fails.map(func(f: Dictionary) -> String: return str(f["code"]))
+	var now: Array = edited.fails.map(func(f: Dictionary) -> String: return str(f["code"]))
+	assert_array(now).contains(["parse"])
+	var new_codes := now.filter(func(c: String) -> bool: return not load_codes.has(c))
+	assert_array(new_codes).is_equal(now)  # nothing failed at load: every failing check is NEW
+	# a map that already fails at load: the same failure is not new after another edit of it
+	var broken := MapSheet.new()
+	broken.load_root(dir, edited_root)
+	var broken_codes: Array = broken.fails.map(func(f: Dictionary) -> String: return str(f["code"]))
+	var again := MapSheet.new()
+	again.load_root(dir, edited_root.duplicate(true))
+	var again_codes: Array = again.fails.map(func(f: Dictionary) -> String: return str(f["code"]))
+	assert_array(again_codes.filter(func(c: String) -> bool: return not broken_codes.has(c))).is_empty()

@@ -334,6 +334,12 @@ static func rift_block(wave: Dictionary, base: Dictionary, d: int) -> Dictionary
 	return out
 
 
+## LT-219: the text every library map.json is written as (also the map editor's save): ints
+## restored (in place), tab-free one-space indent, keys in insertion order, a final newline.
+static func json_text(data: Variant) -> String:
+	return JSON.stringify(_ints(data), " ", false) + "\n"
+
+
 ## JSON.parse gives floats only; turns whole-number floats back into ints, in place.
 static func _ints(v: Variant) -> Variant:
 	if v is float and v == floorf(v) and absf(v) < 1e15:
@@ -358,7 +364,7 @@ static func _write_json(path: String, data: Variant) -> bool:
 	if f == null:
 		printerr("export_map: cannot write %s: %s" % [path, error_string(FileAccess.get_open_error())])
 		return false
-	f.store_string(JSON.stringify(data, " ", false) + "\n")
+	f.store_string(json_text(data))
 	f.close()
 	return true
 
