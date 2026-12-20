@@ -158,6 +158,20 @@ func test_the_night_glow_layer_is_additive_and_shows_with_the_night() -> void:
 	assert_bool(glow.visible).is_false()
 
 
+## LT-259: the glow is depth-tested, so an annex in front of the tower hides it; additive with
+## render_priority 1 it still draws over its own coplanar card, and with nothing in front it shows.
+func test_the_night_glow_is_depth_tested_and_still_draws_over_its_own_card() -> void:
+	var lh := _painted()
+	var glow := lh.get_node("Visual/Glow") as MeshInstance3D
+	var gm := glow.material_override as StandardMaterial3D
+	assert_bool(gm.no_depth_test).is_false()
+	assert_int(gm.blend_mode).is_equal(BaseMaterial3D.BLEND_MODE_ADD)
+	assert_int(gm.render_priority).is_equal(1)
+	lh.apply_light(0.6, Color(0.5, 0.45, 0.4))  # night, nothing in front: the glow still shows
+	assert_bool(glow.visible).is_true()
+	assert_float(gm.albedo_color.a).is_equal_approx(0.6, EPS)
+
+
 # --- the drawn apex on the painted lamp (in a game) ------------------------------------------
 
 ## The screen points (base px) of the drawn beam's apex (the light's origin on the ground) and of
