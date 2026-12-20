@@ -18,7 +18,8 @@ func shape(layer: FxLayer, fx: Dictionary, t: TowerRecord, _data: Dictionary) ->
 		fx["end"] = layer._miss_end(fx["from"], fx["to"])
 
 
-## LT-48 Coast battery: a muzzle flash and a smoke puff drifting off the gun, the shell (a
+## LT-48 Coast battery: a muzzle flash and a smoke puff drifting off the gun's muzzle (LT-249:
+## shot_origin, the turned barrel's tip at the shot), the shell (a
 ## bright slug with a smoke trail) racing to `end`, then the impact: a ring to the HE
 ## `radius` (or a small burst) with debris and a flash on each hit enemy. A miss lands
 ## beside the aim point and throws up only grey dust. Upright (gci null): smoke puff, muzzle,
@@ -35,21 +36,17 @@ func draw(layer: FxLayer, fx: Dictionary, gci: CanvasItem) -> void:
 		if ie >= 0.0 and not fx["miss"]:
 			_draw_shell_impact(layer, fx, gci, col, smoke, ie, k, grow)
 		return
-	var a: Vector2 = view.on_surface(fx["from"])  # LT-163: gun and impact on their surfaces
-	var b: Vector2 = view.on_surface(fx["end"])
+	# LT-249 §1.6: the shell leaves the (turned) muzzle, like the tracer and harpoon
+	var a := layer.shot_origin(fx)  # LT-249: latched at the first frame
+	var b: Vector2 = view.on_surface(fx["end"])  # LT-163: the impact on its surface
 	var dir := (b - a).normalized()
-	var gun: Vector2 = fx["from"]  # cells; the muzzle sits on the ground towards the aim
-	var end_cells: Vector2 = fx["end"]
-	var aim := (end_cells - gun).normalized()
 	var k_all := clampf(el / FxLayer.SHELL_SECONDS, 0.0, 1.0)
-	# Smoke puff at the gun, rising (H) and fading over the whole effect.
-	layer.draw_circle(view.on_surface(gun + aim * 0.35, 0.25 * k_all),
+	# Smoke puff at the muzzle, rising (U, screen px) and fading over the whole effect.
+	layer.draw_circle(a + dir * view.cells_to_px(0.1) + Vector2.UP * view.cells_to_px(0.25 * k_all),
 		view.cells_to_px(0.18 + 0.22 * k_all), Color(smoke, 0.5 * (1.0 - k_all)))
 	if el < FxLayer.SHELL_MUZZLE:
-		var mk := 1.0 - el / FxLayer.SHELL_MUZZLE
-		layer.draw_circle(view.on_surface(gun + aim * 0.3),
-			view.cells_to_px(0.2) * (0.6 + 0.4 * mk),
-			Color(3.0, 2.4, 1.4, mk))
+		layer.draw_muzzle_flash(a, dir, FxLayer.SHELL_FLASH_CELLS, FxLayer.FLASH_POWDER,
+			1.0 - el / FxLayer.SHELL_MUZZLE)
 	if ie < 0.0:
 		var kk := clampf(el / FxLayer.SHELL_TRAVEL, 0.0, 1.0)
 		var head := a.lerp(b, kk)
