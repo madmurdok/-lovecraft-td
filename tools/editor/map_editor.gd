@@ -31,6 +31,8 @@ const FIT_MARGIN := 1.0  ## cells of sea round the map and town in the zoom-1 fi
 const KIND_KEYS := {KEY_1: ".", KEY_2: "#", KEY_3: "^", KEY_4: "~", KEY_5: "S"}
 const KIND_NAMES := {".": "island", "#": "channel", "^": "rock", "~": "sea", "S": "entry",
 	"L": "lighthouse"}
+const PARSE_CODE := "parse"  ## MapCheck's check of MapDef.parse_root
+const BANNER_TEXT := "town and routes hidden: the map does not parse (see list; undo restores)"
 const STROKE_STEP := 6.0  ## base px between the samples of one drag segment (no skipped cells)
 
 var view := BoardView.new()
@@ -42,6 +44,7 @@ var hover_label: HoverLabel
 var board_3d: Board3D
 var panel_layer: CanvasLayer
 var panel: RulePanel
+var banner: Label  ## over the board while the map does not parse (town and routes not drawn)
 var edit: RefCounted  ## MapEdit
 var sheet: MapSheet  ## the check of the shown edit (single-use, rebuilt per refresh)
 var load_fail_codes: Array[String] = []  ## checks failing at load (§2.4 NEW is relative to them)
@@ -53,9 +56,10 @@ var kind := "."  ## the terrain a stroke paints (MapEdit.KINDS)
 var level := 1  ## the level a height stroke paints
 var brush := 1  ## 1 or 7 cells
 var stroking := false  ## a stroke is open (left button held)
-var fail_cursor := -1  ## F: index into failing_cells()
+var fail_cursor := -1  ## F: index into failures()
 var message := ""  ## the panel's message line
 var message_bad := false  ## shown in red (a refusal)
+var load_error := ""  ## why the last load_map returned false
 var _shown_def: MapDef
 var _mouse_in_window := true
 var _mouse_stroke := false  ## the open stroke follows the left button (ends when it is up)
@@ -79,7 +83,7 @@ func _ready() -> void:
 		return
 	_build()
 	if not load_map(dir):
-		printerr("cannot open %s: %s" % [dir, MapEdit.open_error])
+		printerr("cannot open %s: %s" % [dir, load_error])
 		get_tree().quit(2)
 		return
 	_probe(args)
@@ -155,6 +159,17 @@ func _build() -> void:
 	panel.position = Vector2(BoardProjection.base_size().x - PANEL_W, 0)
 	panel.size = Vector2(PANEL_W, BoardProjection.base_size().y)
 	panel_layer.add_child(panel)
+	banner = Label.new()
+	banner.name = "ParseBanner"
+	banner.text = BANNER_TEXT
+	banner.position = Vector2(12, 8)
+	banner.add_theme_font_size_override("font_size", 18)
+	banner.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+	banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	banner.add_theme_constant_override("outline_size", 6)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.visible = false
+	panel_layer.add_child(banner)
 
 
 ## Adds Board3D, which moves ground_root into its SubViewport in its _ready. Only from _ready or
@@ -169,10 +184,16 @@ func _attach_board_3d() -> void:
 
 
 ## Opens `dir` (§4.8 _load): the model, the board and the check, the load-time failing checks,
-## the camera fitted at zoom 1. False when the model refuses the file (MapEdit.open_error).
+## the camera fitted at zoom 1. False (reason in load_error) when the model refuses the file
+## (MapEdit.open_error) or its rows do not draw at all.
 func load_map(dir: String) -> bool:
 	var e: RefCounted = MapEdit.open(dir)
 	if e == null:
+		load_error = MapEdit.open_error
+		return false
+	if MapDef.parse_for_view((e as MapEdit).root) == null:
+		# nothing to draw (e.g. an unknown character in rows): the board and the pick need a def
+		load_error = "the rows do not read as a map (MapDef.parse_for_view); fix map.json by hand"
 		return false
 	edit = e
 	map_layer.art_dir = "%s/map_art" % edit.dir
@@ -215,6 +236,9 @@ func _show_check() -> void:
 		if not load_fail_codes.has(code):
 			new_codes.append(code)
 	marks.set_check(sheet.bad, sheet.fails, new_codes)
+	# the board draws a map that does not parse without the town and the routes (parse_for_view):
+	# say so, so the owner does not think the stroke erased them
+	banner.visible = failing_codes().has(PARSE_CODE)
 	panel.sheet = sheet
 	panel.new_fails = new_codes
 	fail_cursor = -1
@@ -276,6 +300,8 @@ func pick_tool(cell: Vector2i) -> void:
 		level = edit.level(cell)
 	elif edit.kind_char(cell) == "L":
 		_say("the lighthouse is locked", true)
+	elif not MapEdit.KINDS.contains(edit.kind_char(cell)):
+		_say("cannot pick \"%s\"" % edit.kind_char(cell), true)  # a hand-edited character
 	else:
 		kind = edit.kind_char(cell)
 	_update_panel()
@@ -304,38 +330,42 @@ func redo() -> void:
 func save() -> void:
 	end_stroke()
 	var r: Dictionary = edit.save()
-	if not r["ok"]:
+	if not r["ok"] and r["fails"].is_empty():
+		_say(edit.error, true)  # a write failure (map.json may already be saved)
+	elif not r["ok"]:
 		_say("%s (see list)" % edit.error, true)
 	else:
 		var s := "saved" if r["written"] else "saved (no change to map.json)"
-		if edit.is_played_map():
+		if edit.is_played_map() and (r["written"] or r["svg_written"]):
 			s += "; played map changed: run promote_map"
 		_say(s)
 	_update_title()
 
 
-## Every cell a failing check names, in check order (F cycles through them).
-func failing_cells() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
+## Every [cell, check code] a failing check names, in check order (F cycles through them): a
+## cell two checks name comes once per check, each with its own code.
+func failures() -> Array:
+	var out: Array = []
 	for f: Dictionary in sheet.fails:
 		for c: Vector2i in f["cells"]:
-			if not out.has(c):
-				out.append(c)
+			var pair := [c, str(f["code"])]
+			if not out.has(pair):
+				out.append(pair)
 	return out
 
 
 ## §2.3 F: brings the next failing cell into view (camera.reveal) and names it and its check.
 func next_failure() -> void:
-	var cells := failing_cells()
-	if cells.is_empty():
+	var pairs := failures()
+	if pairs.is_empty():
 		_say("no failing cells" if sheet.fails.is_empty() else "the failing checks name no cell")
 		return
-	fail_cursor = (fail_cursor + 1) % cells.size()
-	var c := cells[fail_cursor]
+	fail_cursor = (fail_cursor + 1) % pairs.size()
+	var c: Vector2i = pairs[fail_cursor][0]
 	camera.reveal(view.grid.centre(c))
 	var t: Vector2i = edit.grid.text_of(c)
-	_say("failure %d/%d: %s at (%d,%d)" % [fail_cursor + 1, cells.size(),
-		sheet.fails[int(sheet.bad[c])]["code"], t.x, t.y], true)
+	_say("failure %d/%d: %s at (%d,%d)" % [fail_cursor + 1, pairs.size(), pairs[fail_cursor][1],
+		t.x, t.y], true)
 
 
 ## True in the steep view.

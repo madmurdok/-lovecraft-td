@@ -194,13 +194,15 @@ func text() -> String:
 
 
 ## Saves when MapCheck.analyse(dir, root) passes. {"ok", "written" (map.json rewritten),
-## "fails" (the failing check codes), "lines" (the check's report)}. FAIL: nothing written, still
-## dirty. PASS: map.json written when text() differs from the file, map_art/islands.svg rewritten
-## when its outlines changed, dirty cleared.
+## "svg_written" (map_art/islands.svg rewritten), "fails" (the failing check codes), "lines" (the
+## check's report)}. FAIL: nothing written, still dirty. PASS: map.json written when text()
+## differs from the file (dirty cleared as soon as it is on disk), then islands.svg rewritten when
+## its outlines changed; an svg write failure returns ok=false with map.json already saved.
 func save() -> Dictionary:
 	end_stroke()
 	var a := MapCheck.analyse(dir, root.duplicate(true))
-	var out := {"ok": false, "written": false, "fails": PackedStringArray(), "lines": a["lines"]}
+	var out := {"ok": false, "written": false, "svg_written": false, "fails": PackedStringArray(),
+		"lines": a["lines"]}
 	if not a["ok"]:
 		for e: Dictionary in a["checks"]:
 			if e["status"] == "fail":
@@ -217,15 +219,17 @@ func save() -> Dictionary:
 		f.store_string(t)
 		f.close()
 		out["written"] = true
-	var svg := "%s/map_art/%s" % [dir, IslandArt.SVG_NAME]
-	if FileAccess.get_file_as_string(svg) != IslandArt.svg(a["def"]) \
-			and not IslandArt.write_svg(a["def"], svg):
-		error = "cannot write %s" % svg
-		return out
+	# map.json is on disk: the edit is saved even if the svg below fails
 	_clean_text = t
 	dirty = false
 	_quit_armed = false
 	error = ""
+	var svg := "%s/map_art/%s" % [dir, IslandArt.SVG_NAME]
+	if FileAccess.get_file_as_string(svg) != IslandArt.svg(a["def"]):
+		if not IslandArt.write_svg(a["def"], svg):
+			error = "map.json saved, islands.svg not: cannot write %s" % svg
+			return out
+		out["svg_written"] = true
 	out["ok"] = true
 	return out
 
