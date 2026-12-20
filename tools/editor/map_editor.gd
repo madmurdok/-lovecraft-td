@@ -18,6 +18,9 @@ const HOVER_WIDTH := 4.0  ## px on the ground texture
 const HOVER_FILL := Color(1, 1, 1, 0.3)
 const USAGE := "usage: godot --path . res://tools/editor/map_editor.tscn -- --map <dir> [--mute]"
 const SHOT_FRAMES := 30  ## frames rendered before a --shot is taken
+const SHOT_RETRY_FRAMES := 120  ## more frames a --shot waits while the window is still blank
+const EDITOR_NEAR := 1.0  ## cells; nothing is nearer the camera than this at any zoom
+const FIT_MARGIN := 1.0  ## cells of sea round the map and town in the zoom-1 fit (both tilts)
 
 var view := BoardView.new()
 var camera := BoardCamera.new(view)
@@ -88,7 +91,6 @@ func _build() -> void:
 	var v := BoardView.play_rect()
 	v.end.x -= PANEL_W
 	camera.visible_rect = v
-	camera.fit_rect = Rect2()  # zoom 1 fits the whole map (both fronts)
 	board_3d = Board3D.new(view, ground_root)
 	board_3d.map_source = func() -> MapDef: return _shown_def
 	if is_inside_tree():
@@ -121,6 +123,10 @@ func _build() -> void:
 func _attach_board_3d() -> void:
 	add_child(board_3d)
 	move_child(board_3d, 0)
+	# the editor's fit (whole map + margin) puts the camera ~130 cells away; with the game's near
+	# plane (0.05) the depth buffer cannot separate the sea plane from the level-0 floor 0.01
+	# below it there, and the steep view shows the sea through the shore (z-fighting)
+	board_3d.camera.near = EDITOR_NEAR
 
 
 ## Opens `dir` (§4.8 _load): the model, the board and the check, the load-time failing checks,
@@ -136,6 +142,9 @@ func load_map(dir: String) -> bool:
 	load_fail_codes.clear()
 	for f: Dictionary in sheet.fails:
 		load_fail_codes.append(str(f["code"]))
+	# zoom 1 frames the whole map and town (both fronts) with FIT_MARGIN of sea, in both tilts;
+	# the game's own fit is tight to the town's edge, which the 3D walls overhang at 10 deg
+	camera.fit_rect = view.pan_bounds().grow(FIT_MARGIN)
 	camera.fit()
 	return true
 
@@ -290,11 +299,34 @@ func _update_info() -> void:
 func _shot_and_quit(path: String) -> void:
 	for i in SHOT_FRAMES:
 		await get_tree().process_frame
-	var err := get_viewport().get_texture().get_image().save_png(path)
+	# a new window can still be blank (one colour) after SHOT_FRAMES: wait for a drawn frame
+	var img := get_viewport().get_texture().get_image()
+	for i in SHOT_RETRY_FRAMES:
+		if not _blank(img):
+			break
+		await RenderingServer.frame_post_draw
+		img = get_viewport().get_texture().get_image()
+	if _blank(img):
+		printerr("screenshot still blank after %d frames" % (SHOT_FRAMES + SHOT_RETRY_FRAMES))
+		get_tree().quit(1)
+		return
+	var err := img.save_png(path)
 	print("shot %s hover %s tilt %.0f" % [path, hover, view.proj.tilt_deg])
 	if err != OK:
 		printerr("cannot save screenshot ", path, ": ", err)
 	get_tree().quit(0 if err == OK else 1)
+
+
+## True when every pixel of a 9 x 9 sample of `img` has one colour (nothing drawn yet).
+static func _blank(img: Image) -> bool:
+	var w := img.get_width()
+	var h := img.get_height()
+	var first := img.get_pixel(0, 0)
+	for i in 9:
+		for j in 9:
+			if img.get_pixel(i * (w - 1) / 8, j * (h - 1) / 8) != first:
+				return false
+	return true
 
 
 ## The hovered cell's outline on the ground texture, so it shows on the cell's own top (the
