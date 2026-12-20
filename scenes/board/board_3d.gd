@@ -15,6 +15,8 @@ extends Node3D
 ## ground (SubViewport, planes, terrace) covers the town too (view.ground_bounds(): the map grown
 ## west by DEPTH + HEATH columns), the town cells are extra raised cells of the terrace, and
 ## TownHouses (one more draw call) stands on the lots.
+## LT-257 (docs/design/LT-257-annexes-on-board.md §2): BandAnnexes, the built annexes on their
+## band cells (rooms_source, the snapshot's rooms), so the lighthouse hides the ones behind it.
 
 const SUB_MARGIN := 1.0  ## cells of ground drawn round the map (light spill, fog at the edge)
 const WEB_SCALE := 0.5  ## LT-128 Q2 (owner): the web build's SubViewport scale cap
@@ -37,6 +39,10 @@ var sea_plane: MeshInstance3D
 var lighthouse: Lighthouse3D  ## LT-217: the lighthouse building; built per map (hex grids only)
 var water: WaterSurface  ## LT-237: the level flood's sea sheet (tide line by day, water by night)
 var town_houses: TownHouses  ## LT-244: Innsmouth's houses; built per map (hidden without a town)
+var annexes: BandAnnexes  ## LT-257: the built annexes on the band (hidden while none is built)
+## LT-257: returns the snapshot's rooms (room id -> floor index or annex cell; Game sets it);
+## unset shows no annex.
+var rooms_source := Callable()
 var sea_material: StandardMaterial3D  ## Lighting sets its colour (COLOR_WATER * ambient)
 var camera: Camera3D
 var _bounds := Rect2()  ## the ground bounds (cells) the planes and the viewport were sized for
@@ -131,6 +137,9 @@ func _ready() -> void:
 	town_houses = TownHouses.new()
 	add_child(town_houses)
 
+	annexes = BandAnnexes.new()
+	add_child(annexes)
+
 	camera = Camera3D.new()
 	camera.name = "Camera"
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -148,6 +157,7 @@ func _process(_delta: float) -> void:
 	if view.grid != null and view.ground_bounds() != _bounds:
 		_resize()
 	_sync_terrace()
+	_sync_annexes()
 	_sync_camera()
 
 
@@ -162,6 +172,12 @@ func _sync_terrace() -> void:
 	_build_terrace()
 	_build_lighthouse()
 	town_houses.show_for(_map if _map != null and _look_fits() else null, _look)
+
+
+## LT-257: the annexes follow the snapshot's rooms (one dictionary compare when unchanged).
+func _sync_annexes() -> void:
+	var rooms: Dictionary = rooms_source.call() if rooms_source.is_valid() else {}
+	annexes.show_rooms(rooms, view)
 
 
 ## Shows BoardTerrace with a fresh mesh when the current map has a raised cell, else BoardPlane.

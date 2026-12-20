@@ -17,15 +17,24 @@ func shape(layer: FxLayer, fx: Dictionary, _t: TowerRecord, _data: Dictionary) -
 
 
 ## Harpooner (LT-25 §1.2): a head flying the whole line on a rope, a cross tick on each
-## pierced enemy as it passes. A miss leaves no ticks and the head drops at the end.
+## pierced enemy as it passes. A miss leaves no ticks and the head drops at the end. LT-249
+## §1.6: a small powder flash and a grey puff at the gun's muzzle.
 func draw(layer: FxLayer, fx: Dictionary, _gci: CanvasItem) -> void:
 	var view := layer.view
 	var board := layer.board
 	var col: Color = fx.get("color", fallback_color)
 	var el := layer._elapsed(fx)
-	var a := layer._tower_end(fx["from"])
+	var a := layer.shot_origin(fx)  # LT-249: latched at the first frame
 	var b := layer._body_end(fx["to"], FxLayer._air(fx))
 	var dir := (b - a).normalized()
+	if el < FxLayer.HARPOON_PUFF_SECONDS:  # U: the puff rises a little in screen px
+		var pk := el / FxLayer.HARPOON_PUFF_SECONDS
+		var rise := Vector2.UP * view.cells_to_px(0.1 * pk)
+		layer.draw_circle(a + dir * view.cells_to_px(0.08) + rise,
+			view.cells_to_px(0.08 + 0.08 * pk), Color(FxLayer.SHELL_SMOKE, 0.4 * (1.0 - pk)))
+	if el < FxLayer.HARPOON_MUZZLE:
+		layer.draw_muzzle_flash(a, dir, FxLayer.HARPOON_FLASH_CELLS, FxLayer.FLASH_POWDER,
+			1.0 - el / FxLayer.HARPOON_MUZZLE)
 	var fade := clampf(1.0 - (el - (FxLayer.HARPOON_SECONDS - FxLayer.HARPOON_FADE))
 		/ FxLayer.HARPOON_FADE, 0.0, 1.0)
 	if fade > 0.0:

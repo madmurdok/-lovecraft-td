@@ -51,6 +51,16 @@ const HARPOON_TRAVEL := 0.22
 const HARPOON_SECONDS := 0.32  ## travel + rope fade
 const HARPOON_FADE := 0.1
 const HARPOON_TICK_SECONDS := 0.3  ## a cross tick stays this long on each pierced enemy
+## LT-249 §1.6: the muzzle flash (draw_muzzle_flash): sizes (core radius, cells) per shot kind,
+## the harpoon's flash time and the powder colour of the harpoon and shell flashes.
+const HARPOON_MUZZLE := 0.06
+const HARPOON_PUFF_SECONDS := 0.3  ## the harpoon gun's small grey puff
+const FLASH_POWDER := Color(3.0, 2.4, 1.4)
+const TRACER_FLASH_CELLS := 0.10
+const HARPOON_FLASH_CELLS := 0.12
+const SHELL_FLASH_CELLS := 0.22
+const FLASH_TONGUE := 2.2  ## the forward tongue's length, of the flash radius
+const FLASH_TONGUE_BASE := 1.2  ## its base width, of the flash radius
 const WAVE_FILL := Color(0.05, 0, 0.08, 0.55)
 const WAVE_TENDRIL := 0.15
 const WAVE_BLAST := 0.45
@@ -381,6 +391,39 @@ func draw_ground(ci: CanvasItem) -> void:
 ## the muzzle of its card (EntityLayer.muzzle_at), tower_anchor without art.
 func _tower_end(from_cells: Vector2) -> Vector2:
 	return board.entity_layer.muzzle_at(view.grid.cell_at(from_cells))
+
+
+## LT-249 §1.6: a muzzle flash at `at` (board px) firing along `dir`: a core disc of radius
+## r * (0.6 + 0.4 k) and a forward tongue (FLASH_TONGUE r long, FLASH_TONGUE_BASE r wide) in
+## `col` at alpha `k` (1 at the shot, 0 at its end; nothing at 0). `r_cells`: the core radius.
+## LT-258: the tongue is the polygon kind _draw_warmup warms, so it marks _polygon_drawn; the
+## filled disc is not a warmed kind (LT-90 `tracercircle`: a muzzle draw_circle does not stall).
+func draw_muzzle_flash(at: Vector2, dir: Vector2, r_cells: float, col: Color, k: float) -> void:
+	if k <= 0.0:
+		return
+	var r := view.cells_to_px(r_cells)
+	var c := Color(col, k)
+	draw_circle(at, r * (0.6 + 0.4 * k), c)
+	var d := dir.normalized()
+	if d == Vector2.ZERO:
+		return
+	var w := d.orthogonal() * r * FLASH_TONGUE_BASE * 0.5
+	draw_colored_polygon(PackedVector2Array([at + w, at + d * r * FLASH_TONGUE, at - w]), c)
+	_polygon_drawn = true
+
+
+## LT-249 (review M1): the muzzle shot effect `fx` leaves from: _tower_end at the effect's
+## first draw, latched in `fx` (as an offset from the cell's tower_anchor in cells at figure
+## scale, so zoom keeps it on the tower), so smoke, flight and rope stay where the shot was fired
+## while the barrel turns on towards the next target.
+func shot_origin(fx: Dictionary) -> Vector2:
+	var el := board.entity_layer
+	var cell := view.grid.cell_at(fx["from"])
+	var unit := view.cells_to_px(view.figure_scale(fx["from"]))
+	var base := el.tower_anchor(cell)
+	if not fx.has("muzzle_off"):
+		fx["muzzle_off"] = (_tower_end(fx["from"]) - base) / unit if unit > 0.0 else Vector2.ZERO
+	return base + (fx["muzzle_off"] as Vector2) * unit
 
 
 ## LT-128 I2: the body end of a shot line at ground point `p` (cells), where the hit body is
