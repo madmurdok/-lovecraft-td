@@ -78,9 +78,16 @@ static func map_dirs(path: String) -> PackedStringArray:
 
 
 func load_dir(p_dir: String) -> void:
+	load_root(p_dir, null)
+
+
+## LT-219: load_dir with the check run on `root` (a map.json object) instead of the folder's
+## map.json (MapCheck.analyse(p_dir, root)); null reads the file. A sheet is single-use: the
+## fields append, so make a new one per check.
+func load_root(p_dir: String, root: Variant) -> void:
 	dir = p_dir
 	label = p_dir.get_file()
-	a = MapCheck.analyse(p_dir)
+	a = MapCheck.analyse(p_dir, root)
 	m = a["map"]
 	var def: MapDef = a["def"]
 	var p: MapGenParams = a["params"]
@@ -170,7 +177,7 @@ func draw(ci: CanvasItem, kind_colour: Dictionary, footer: String) -> void:
 	for i in 6:
 		var origin := Vector2(i % 2, i / 2) * pan_size
 		_draw_panel(ci, font, i, Rect2(origin, pan_size), titles[i], kind_colour)
-	_draw_report(ci, font, Vector2(map_w + 8.0, 0.0))
+	_draw_report(ci, font, Vector2(map_w + 8.0, 0.0), [])
 	ci.draw_string(font, Vector2(6.0, SIZE.y - 7.0), footer, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		FONT, TEXT)
 
@@ -389,8 +396,14 @@ func _legend(ci: CanvasItem, font: Font, at: Vector2, lines: Array) -> void:
 			-1.0, FONT, SKIP_TEXT)
 
 
+## LT-219: the report column at `at` (the map editor's rule panel); a check whose code is in
+## `new_fails` gets a " NEW" tag (passed at load, fails now).
+func draw_report(ci: CanvasItem, at: Vector2, new_fails: Array = []) -> void:
+	_draw_report(ci, ThemeDB.fallback_font, at, new_fails)
+
+
 ## The right column: provenance, per-check verdicts, the findings, the check_map lines.
-func _draw_report(ci: CanvasItem, font: Font, at: Vector2) -> void:
+func _draw_report(ci: CanvasItem, font: Font, at: Vector2, new_fails: Array = []) -> void:
 	var y := at.y + 20.0
 	var w := REPORT_W - 16.0
 	ci.draw_string(font, Vector2(at.x, y), label, HORIZONTAL_ALIGNMENT_LEFT, w, FONT + 5,
@@ -413,7 +426,8 @@ func _draw_report(ci: CanvasItem, font: Font, at: Vector2) -> void:
 	for e: Dictionary in a["checks"]:
 		var st: String = e["status"]
 		var col := PASS_TEXT if st == "pass" else (FAIL_TEXT if st == "fail" else SKIP_TEXT)
-		out.append(["  %-6s %s" % [e["code"], st.to_upper()], col])
+		out.append(["  %-6s %s%s" % [e["code"], st.to_upper(),
+			" NEW" if new_fails.has(e["code"]) else ""], col])
 		for f: String in e["findings"]:
 			out.append(["      " + f, FAIL_TEXT])
 	out.append(["check_map:", TEXT])

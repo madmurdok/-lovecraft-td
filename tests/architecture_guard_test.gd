@@ -541,6 +541,7 @@ const G17_BLOCK_OF_DIR := {
 	"res://ui": "ui", "res://ui/text": "ui/text", "res://ui/model": "ui/model",
 	"res://tools": "tools", "res://tools/bot": "tools", "res://tools/golden": "tools",
 	"res://tools/mapgen": "tools", "res://tools/proto": "tools",
+	"res://tools/editor": "tools/editor",  # LT-219: the map editor composes the board without a Game
 	"res://io": "io",
 	"res://screen": "screen",  # LT-136: the fixed screen frame (ScreenFrame)
 }
@@ -574,6 +575,10 @@ const G17_ALLOW := {
 	# (LT-147 owner decision B) no sim/rules: rule answers come from SimDriver. Config data
 	# (sim, defs, grid) and the pure generator (mapgen) stay.
 	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/view", "tests"],
+	# LT-219 (docs/design/LT-219-map-editor.md §2.6): the map editor names the board's classes; no
+	# sim/core, sim/rules, sim/api, ui (it runs no sim). Nothing may name it (no class_name).
+	"tools/editor": ["io", "screen", "sim", "sim/defs", "sim/grid", "sim/mapgen", "sim/view",
+		"scenes", "scenes/board", "tools"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
 ## LT-238 (LT-210 §9.1): tools (check_map, export_map) may name IslandArt, the islands.svg writer:
