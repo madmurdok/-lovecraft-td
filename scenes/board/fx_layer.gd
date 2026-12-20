@@ -396,6 +396,8 @@ func _tower_end(from_cells: Vector2) -> Vector2:
 ## LT-249 §1.6: a muzzle flash at `at` (board px) firing along `dir`: a core disc of radius
 ## r * (0.6 + 0.4 k) and a forward tongue (FLASH_TONGUE r long, FLASH_TONGUE_BASE r wide) in
 ## `col` at alpha `k` (1 at the shot, 0 at its end; nothing at 0). `r_cells`: the core radius.
+## LT-258: the tongue is the polygon kind _draw_warmup warms, so it marks _polygon_drawn; the
+## filled disc is not a warmed kind (LT-90 `tracercircle`: a muzzle draw_circle does not stall).
 func draw_muzzle_flash(at: Vector2, dir: Vector2, r_cells: float, col: Color, k: float) -> void:
 	if k <= 0.0:
 		return

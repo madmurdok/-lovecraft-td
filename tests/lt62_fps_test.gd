@@ -194,22 +194,25 @@ func test_warmup_stops_once_tracer_wave_and_harpoon_have_drawn() -> void:
 	assert_int(b.warmups).is_equal(before)
 
 
-func test_tracer_alone_leaves_polyline_and_polygon_warming() -> void:
+## LT-258: since LT-249 the tracer opens with FxLayer.draw_muzzle_flash, whose forward tongue
+## is a draw_colored_polygon, so a tracer alone warms the line and the polygon kinds for real
+## and only the polyline stays cold.
+func test_tracer_alone_leaves_polyline_warming() -> void:
 	var b := await _spy_board()
 	await _draw_effect(b, ["tracer"])
 	b.fx_layer.effects.clear()
 	b.cold.clear()
 	await _draw_frames(b, 1)
 	assert_array(b.cold).is_not_empty()
-	assert_array(b.cold.back()).is_equal([false, true, true])
+	assert_array(b.cold.back()).is_equal([false, true, false])
 
 
-func test_tracer_draw_marks_the_line_kind_warmed() -> void:
+func test_tracer_draw_marks_the_line_and_polygon_kinds_warmed() -> void:
 	var b := await _spy_board()
 	await _draw_effect(b, ["tracer"])
 	assert_bool(b.fx_layer._line_drawn).is_true()
 	assert_bool(b.fx_layer._polyline_drawn).is_false()
-	assert_bool(b.fx_layer._polygon_drawn).is_false()
+	assert_bool(b.fx_layer._polygon_drawn).is_true()  # LT-258: the muzzle flash's tongue
 
 
 func test_wave_draw_marks_the_polyline_kind_warmed() -> void:
