@@ -397,23 +397,28 @@ func _legend(ci: CanvasItem, font: Font, at: Vector2, lines: Array) -> void:
 
 
 ## LT-219: the report column at `at` (the map editor's rule panel); a check whose code is in
-## `new_fails` gets a " NEW" tag (passed at load, fails now).
-func draw_report(ci: CanvasItem, at: Vector2, new_fails: Array = []) -> void:
-	_draw_report(ci, ThemeDB.fallback_font, at, new_fails)
+## `new_fails` gets a " NEW" tag (passed at load, fails now). `width` wraps the lines (default:
+## the sheet's column), `bottom` is the y where the lines stop ("… N more" below it). `brief`
+## (the editor's narrow panel) leaves out the provenance and lists the passing and skipped checks
+## on one line each, so the failing checks and their findings come first.
+func draw_report(ci: CanvasItem, at: Vector2, new_fails: Array = [], width := REPORT_W,
+		bottom := float(SIZE.y) - FOOTER_H - 4.0, brief := false) -> void:
+	_draw_report(ci, ThemeDB.fallback_font, at, new_fails, width, bottom, brief)
 
 
 ## The right column: provenance, per-check verdicts, the findings, the check_map lines.
-func _draw_report(ci: CanvasItem, font: Font, at: Vector2, new_fails: Array = []) -> void:
+func _draw_report(ci: CanvasItem, font: Font, at: Vector2, new_fails: Array = [],
+		width := REPORT_W, bottom := float(SIZE.y) - FOOTER_H - 4.0, brief := false) -> void:
 	var y := at.y + 20.0
-	var w := REPORT_W - 16.0
+	var w := width - 16.0
 	ci.draw_string(font, Vector2(at.x, y), label, HORIZONTAL_ALIGNMENT_LEFT, w, FONT + 5,
 		PASS_TEXT if a["ok"] else FAIL_TEXT)
 	y += 22.0
 	var out: Array = []  # [text, colour]
 	var meta: Dictionary = a["meta"]
-	if meta.is_empty():
+	if not brief and meta.is_empty():
 		out.append(["provenance: no meta.json", SKIP_TEXT])
-	else:
+	elif not brief:
 		out.append(["preset %s, seed %s" % [meta.get("preset", "?"), _num(meta.get("seed", "?"))],
 			TEXT])
 		out.append(["params %s" % JSON.stringify(meta.get("params", {})), TEXT])
@@ -423,7 +428,18 @@ func _draw_report(ci: CanvasItem, font: Font, at: Vector2, new_fails: Array = []
 	out.append(["thresholds: %s" % (a["preset"] if a["preset"] != "" else "-"), SKIP_TEXT])
 	out.append(["result: %s" % ("PASS" if a["ok"] else "FAIL"), PASS_TEXT if a["ok"] else FAIL_TEXT])
 	out.append(["checks:", TEXT])
+	if brief:
+		for st: String in ["pass", "skip"]:
+			var codes := PackedStringArray()
+			for e: Dictionary in a["checks"]:
+				if e["status"] == st:
+					codes.append(e["code"])
+			if not codes.is_empty():
+				out.append(["  %s: %s" % [st, " ".join(codes)],
+					PASS_TEXT if st == "pass" else SKIP_TEXT])
 	for e: Dictionary in a["checks"]:
+		if brief and e["status"] != "fail":
+			continue
 		var st: String = e["status"]
 		var col := PASS_TEXT if st == "pass" else (FAIL_TEXT if st == "fail" else SKIP_TEXT)
 		out.append(["  %-6s %s%s" % [e["code"], st.to_upper(),
@@ -443,7 +459,7 @@ func _draw_report(ci: CanvasItem, font: Font, at: Vector2, new_fails: Array = []
 	for row: Array in out:
 		for piece in _wrap(font, row[0], w):
 			pieces.append([piece, row[1]])
-	var rows_fit := int((SIZE.y - FOOTER_H - 4.0 - y) / 17.0) + 1
+	var rows_fit := int((bottom - y) / 17.0) + 1
 	var shown := pieces.size()
 	if pieces.size() > rows_fit:
 		shown = maxi(rows_fit - 1, 0)  # the last row says how many lines were cut

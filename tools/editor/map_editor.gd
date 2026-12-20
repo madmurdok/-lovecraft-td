@@ -1,43 +1,65 @@
 extends Node2D
-## LT-219 (docs/design/LT-219-map-editor.md §2.2, §2.3, §4.8): the map editor's window. Shows a
+## LT-219 (docs/design/LT-219-map-editor.md §2.2-§2.5, §4.8): the map editor's window. Shows a
 ## saved map on the game's 3D board (MapLayer tiles, terraces, lighthouse, town, painted tops, sea)
 ## at the play tilt with the game's camera, outlines the cell a stroke would start on (the visible
 ## top under the cursor, BoardView.cell_at_screen, the game's own pick) and toggles a steep view
-## with T so low cells hidden behind islands can be reached. Not part of the game: excluded from
+## with T so low cells hidden behind islands can be reached. Left-drag paints terrain or heights
+## through the model (MapEdit); during the drag the painted cells show as a flat preview
+## (EditMarks), on release the board is rebuilt once and the map checked again (MapCheck): the
+## failing cells are marked on the board and the rule list (RulePanel) tags checks that passed at
+## load as NEW. Cmd/Ctrl+S saves only while the check passes. Not part of the game: excluded from
 ## exports, no class_name (nothing may name it).
-## Launch: godot --path . res://tools/editor/map_editor.tscn -- --mute --map <dir with map.json>
-## Probe (agents): --shot <out.png> [--at x,y] [--steep] renders, saves a screenshot and quits;
-## --at fixes the pointer at screen point x,y (base units) instead of the mouse.
+## Launch: scripts/map-editor.sh <name or folder> [--mute]
+## Keys: 1-5 terrain . # ^ ~ S, H terrain/height tool, 0-9 level, B brush 1/7, Alt+click pick,
+## Cmd/Ctrl+Z undo, Cmd/Ctrl+Shift+Z redo, F next failure, T steep view, Cmd/Ctrl+S save, Esc quit.
+## Probe (agents): --shot <out.png> [--at x,y] [--steep] [--brush 7] [--stroke c:x,y[;x,y...]
+## [--hold]] [--save] renders, saves a screenshot and quits. --at fixes the pointer at screen point
+## x,y (base units); --stroke paints terrain or level `c` on text cells x,y (as map.json's rows) as
+## one stroke (--hold leaves it open, showing the preview); --save then tries to save.
 
 const MapEdit := preload("res://tools/editor/map_edit.gd")
 const MapSheet := preload("res://tools/proto/map_sheet.gd")
+const EditMarks := preload("res://tools/editor/edit_marks.gd")
+const RulePanel := preload("res://tools/editor/rule_panel.gd")
 const STEEP_TILT := 10.0  ## §2.3: degrees from vertical; walls hide almost nothing
 const PANEL_W := 300.0  ## the rule panel's width at the right edge (base units)
-const HOVER_COLOR := Color.WHITE
-const HOVER_WIDTH := 4.0  ## px on the ground texture
-const HOVER_FILL := Color(1, 1, 1, 0.3)
-const USAGE := "usage: godot --path . res://tools/editor/map_editor.tscn -- --map <dir> [--mute]"
+const USAGE := "usage: scripts/map-editor.sh <name or folder> [--mute]"
 const SHOT_FRAMES := 30  ## frames rendered before a --shot is taken
 const SHOT_RETRY_FRAMES := 120  ## more frames a --shot waits while the window is still blank
 const EDITOR_NEAR := 1.0  ## cells; nothing is nearer the camera than this at any zoom
 const FIT_MARGIN := 1.0  ## cells of sea round the map and town in the zoom-1 fit (both tilts)
+const KIND_KEYS := {KEY_1: ".", KEY_2: "#", KEY_3: "^", KEY_4: "~", KEY_5: "S"}
+const KIND_NAMES := {".": "island", "#": "channel", "^": "rock", "~": "sea", "S": "entry",
+	"L": "lighthouse"}
+const STROKE_STEP := 6.0  ## base px between the samples of one drag segment (no skipped cells)
 
 var view := BoardView.new()
 var camera := BoardCamera.new(view)
 var ground_root: Node2D
 var map_layer: Board.MapLayer
-var hover_mark: HoverMark
+var marks: EditMarks  ## failing cells, stroke preview, hover (on the ground texture)
 var hover_label: HoverLabel
 var board_3d: Board3D
 var panel_layer: CanvasLayer
-var info: Label  ## the panel's head: map, view mode, hovered cell (S8 grows the rule panel)
+var panel: RulePanel
 var edit: RefCounted  ## MapEdit
 var sheet: MapSheet  ## the check of the shown edit (single-use, rebuilt per refresh)
 var load_fail_codes: Array[String] = []  ## checks failing at load (§2.4 NEW is relative to them)
+var new_codes: Array[String] = []  ## checks failing now that passed at load
 var hover := BoardView.OFF_BOARD  ## the picked visible top under the pointer
 var probe_at := Vector2.INF  ## --at: a fixed pointer (base units); INF = the mouse
+var height_tool := false  ## H: paints levels instead of terrain
+var kind := "."  ## the terrain a stroke paints (MapEdit.KINDS)
+var level := 1  ## the level a height stroke paints
+var brush := 1  ## 1 or 7 cells
+var stroking := false  ## a stroke is open (left button held)
+var fail_cursor := -1  ## F: index into failing_cells()
+var message := ""  ## the panel's message line
+var message_bad := false  ## shown in red (a refusal)
 var _shown_def: MapDef
 var _mouse_in_window := true
+var _mouse_stroke := false  ## the open stroke follows the left button (ends when it is up)
+var _last_stroke_pos := Vector2.INF
 
 
 ## A test builds the editor itself (`_build()` + `load_map(dir)` before add_child): then the
@@ -60,6 +82,11 @@ func _ready() -> void:
 		printerr("cannot open %s: %s" % [dir, MapEdit.open_error])
 		get_tree().quit(2)
 		return
+	_probe(args)
+
+
+## The probe args (header): pointer, tilt, brush, a scripted stroke, a save, a screenshot.
+func _probe(args: PackedStringArray) -> void:
 	var at := DebugArgs.arg_value(args, "--at")
 	if at != "":
 		var xy := at.split_floats(",")
@@ -67,13 +94,32 @@ func _ready() -> void:
 			probe_at = Vector2(xy[0], xy[1])
 	if args.has("--steep"):
 		toggle_steep()
+	if DebugArgs.arg_value(args, "--brush") == "7":
+		brush = 7
+	var stroke := DebugArgs.arg_value(args, "--stroke")
+	if stroke.contains(":"):
+		var c := stroke.get_slice(":", 0)
+		if c.is_valid_int():
+			height_tool = true
+			level = int(c)
+		else:
+			kind = c
+		begin_stroke()
+		for xy_text in stroke.get_slice(":", 1).split(";", false):
+			var xy := xy_text.split_floats(",")
+			if xy.size() == 2:
+				stroke_at(edit.grid.cell_of_text(int(xy[0]), int(xy[1])))
+		if not args.has("--hold"):
+			end_stroke()
+	if args.has("--save"):
+		save()
 	var shot := DebugArgs.arg_value(args, "--shot")
 	if shot != "":
 		_shot_and_quit(shot)
 
 
 ## §2.2 steps 1-6 (Game._add_board_3d, Board._ready): view, ground root with the map layer and
-## the hover mark, camera, Board3D, the upright hover label, the panel layer. Board3D moves
+## the marks, camera, Board3D, the upright hover label, the rule panel. Board3D moves
 ## ground_root into its SubViewport when it enters the tree.
 func _build() -> void:
 	view.proj.viewport_size = BoardProjection.base_size()
@@ -84,10 +130,10 @@ func _build() -> void:
 	map_layer.name = "MapLayer"
 	map_layer.view = view
 	ground_root.add_child(map_layer)
-	hover_mark = HoverMark.new()
-	hover_mark.name = "HoverMark"
-	hover_mark.view = view
-	ground_root.add_child(hover_mark)
+	marks = EditMarks.new()
+	marks.name = "EditMarks"
+	marks.view = view
+	ground_root.add_child(marks)
 	var v := BoardView.play_rect()
 	v.end.x -= PANEL_W
 	camera.visible_rect = v
@@ -104,18 +150,11 @@ func _build() -> void:
 	panel_layer = CanvasLayer.new()
 	panel_layer.name = "PanelLayer"
 	add_child(panel_layer)
-	var bg := ColorRect.new()
-	bg.color = Color(0.08, 0.09, 0.10, 0.92)
-	bg.position = Vector2(BoardProjection.base_size().x - PANEL_W, 0)
-	bg.size = Vector2(PANEL_W, BoardProjection.base_size().y)
-	bg.mouse_filter = Control.MOUSE_FILTER_STOP  # the board's input stops at the panel
-	panel_layer.add_child(bg)
-	info = Label.new()
-	info.position = Vector2(10, 10)
-	info.size = Vector2(PANEL_W - 20, 120)
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_size_override("font_size", 14)
-	bg.add_child(info)
+	panel = RulePanel.new()
+	panel.name = "RulePanel"
+	panel.position = Vector2(BoardProjection.base_size().x - PANEL_W, 0)
+	panel.size = Vector2(PANEL_W, BoardProjection.base_size().y)
+	panel_layer.add_child(panel)
 
 
 ## Adds Board3D, which moves ground_root into its SubViewport in its _ready. Only from _ready or
@@ -138,10 +177,13 @@ func load_map(dir: String) -> bool:
 	edit = e
 	map_layer.art_dir = "%s/map_art" % edit.dir
 	_shown_def = null
-	refresh()
+	stroking = false
+	marks.preview.clear()
 	load_fail_codes.clear()
+	refresh()
 	for f: Dictionary in sheet.fails:
 		load_fail_codes.append(str(f["code"]))
+	_show_check()
 	# zoom 1 frames the whole map and town (both fronts) with FIT_MARGIN of sea, in both tilts;
 	# the game's own fit is tight to the town's edge, which the 3D walls overhang at 10 deg
 	camera.fit_rect = view.pan_bounds().grow(FIT_MARGIN)
@@ -150,7 +192,7 @@ func load_map(dir: String) -> bool:
 
 
 ## §4.8 _refresh: the board shows edit.root (a def that does not parse at all keeps the last one
-## drawn), and the check is rerun on it.
+## drawn), and the check is rerun on it; marks, list and title follow.
 func refresh() -> void:
 	var def := MapDef.parse_for_view(edit.root)
 	if def != null:
@@ -160,8 +202,140 @@ func refresh() -> void:
 		map_layer.set_map(def)  # sets view.look; Board3D rebuilds on the new instance
 	sheet = MapSheet.new()
 	sheet.load_root(edit.dir, edit.root)
+	_show_check()
+	hover_label.text = _cell_text(hover)  # the hovered cell may have changed under the cursor
+	hover_label.queue_redraw()
+
+
+## The NEW checks (failing now, passing at load) and the check on the marks, the list, the title.
+func _show_check() -> void:
+	new_codes.clear()
+	for f: Dictionary in sheet.fails:
+		var code := str(f["code"])
+		if not load_fail_codes.has(code):
+			new_codes.append(code)
+	marks.set_check(sheet.bad, sheet.fails, new_codes)
+	panel.sheet = sheet
+	panel.new_fails = new_codes
+	fail_cursor = -1
 	_update_title()
-	_update_info()
+	_update_panel()
+
+
+## Opens a stroke (left press): one undo step until end_stroke(). Clears the message (a save
+## refusal shows until the next stroke).
+func begin_stroke() -> void:
+	if stroking:
+		return
+	edit.error = ""
+	edit.begin_stroke()
+	stroking = true
+	marks.preview.clear()
+	_say("")
+
+
+## Paints the current tool with the brush round `cell` (§2.3): each accepted cell joins the
+## preview; the board is not rebuilt, so the pick stays where it was. A refusal (the lighthouse,
+## heights on a version 2 map) shows in the message.
+func stroke_at(cell: Vector2i) -> void:
+	if not stroking or cell == BoardView.OFF_BOARD:
+		return
+	for c in edit.brush_cells(cell, brush):
+		var ok: bool = edit.paint_level(c, level) if height_tool else edit.paint_kind(c, kind)
+		if ok and height_tool:
+			marks.preview[c] = level
+		elif ok:
+			marks.preview[c] = _kind_colour(c, kind)
+	marks.queue_redraw()
+	if edit.error != "":
+		_say(edit.error, true)
+
+
+## Closes the stroke (left release): when it changed a cell, rebuilds the board and checks the
+## map once (§2.3). True when it changed a cell.
+func end_stroke() -> bool:
+	if not stroking:
+		return false
+	stroking = false
+	_mouse_stroke = false
+	var changed: bool = edit.end_stroke()
+	marks.preview.clear()
+	if changed:
+		refresh()
+	else:
+		marks.queue_redraw()
+		_update_panel()
+	return changed
+
+
+## Alt+click (§2.3): takes the cell's terrain (terrain tool) or level (height tool).
+func pick_tool(cell: Vector2i) -> void:
+	if cell == BoardView.OFF_BOARD:
+		return
+	if height_tool:
+		level = edit.level(cell)
+	elif edit.kind_char(cell) == "L":
+		_say("the lighthouse is locked", true)
+	else:
+		kind = edit.kind_char(cell)
+	_update_panel()
+
+
+func undo() -> void:
+	end_stroke()
+	if edit.undo():
+		refresh()
+		_say("undone")
+	else:
+		_say("nothing to undo")
+
+
+func redo() -> void:
+	end_stroke()
+	if edit.redo():
+		refresh()
+		_say("redone")
+	else:
+		_say("nothing to redo")
+
+
+## §2.5 Cmd/Ctrl+S: MapEdit.save writes only when the check passes; a refusal names the failing
+## checks in red until the next stroke. Saving the played map adds the promote reminder.
+func save() -> void:
+	end_stroke()
+	var r: Dictionary = edit.save()
+	if not r["ok"]:
+		_say("%s (see list)" % edit.error, true)
+	else:
+		var s := "saved" if r["written"] else "saved (no change to map.json)"
+		if edit.is_played_map():
+			s += "; played map changed: run promote_map"
+		_say(s)
+	_update_title()
+
+
+## Every cell a failing check names, in check order (F cycles through them).
+func failing_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for f: Dictionary in sheet.fails:
+		for c: Vector2i in f["cells"]:
+			if not out.has(c):
+				out.append(c)
+	return out
+
+
+## §2.3 F: brings the next failing cell into view (camera.reveal) and names it and its check.
+func next_failure() -> void:
+	var cells := failing_cells()
+	if cells.is_empty():
+		_say("no failing cells" if sheet.fails.is_empty() else "the failing checks name no cell")
+		return
+	fail_cursor = (fail_cursor + 1) % cells.size()
+	var c := cells[fail_cursor]
+	camera.reveal(view.grid.centre(c))
+	var t: Vector2i = edit.grid.text_of(c)
+	_say("failure %d/%d: %s at (%d,%d)" % [fail_cursor + 1, cells.size(),
+		sheet.fails[int(sheet.bad[c])]["code"], t.x, t.y], true)
 
 
 ## True in the steep view.
@@ -181,7 +355,7 @@ func toggle_steep() -> void:
 	if z > 1.0:
 		camera.zoom_by(z, view.project(t) + view.origin(), false)
 	view.panned.emit()  # Board3D re-syncs its camera now even when fit kept the target
-	_update_info()
+	_update_panel()
 
 
 ## The pointer in base units: --at when set, else the mouse.
@@ -200,15 +374,18 @@ func set_hover(cell: Vector2i) -> void:
 	if cell == hover:
 		return
 	hover = cell
-	hover_mark.cell = cell
-	hover_mark.queue_redraw()
+	marks.hover = cell
+	marks.queue_redraw()
 	hover_label.cell = cell
 	hover_label.text = _cell_text(cell)
 	hover_label.queue_redraw()
-	_update_info()
+	_update_panel()
 
 
 func _process(delta: float) -> void:
+	# a release the panel or another window took ends the stroke too
+	if _mouse_stroke and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		end_stroke()
 	var p := pointer()
 	var edge_ok := probe_at == Vector2.INF and _mouse_in_window and get_window().has_focus() \
 		and get_viewport().gui_get_hovered_control() == null \
@@ -218,12 +395,27 @@ func _process(delta: float) -> void:
 	set_hover(pick(p) if probe_at != Vector2.INF or _mouse_in_window else BoardView.OFF_BOARD)
 
 
-## Right/middle drag, wheel and gestures go to the camera (as Board._unhandled_input), in base
-## units. The left button is the paint stroke (S8).
+## Left button: the paint stroke (Alt: the eyedropper). Right/middle drag, wheel and gestures go
+## to the camera (as Board._unhandled_input), in base units.
 func _unhandled_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	var mm := event as InputEventMouseMotion
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+		var p := (make_input_local(mb) as InputEventMouseButton).position
+		if not mb.pressed:
+			end_stroke()
+		elif mb.alt_pressed:
+			pick_tool(pick(p))
+		else:
+			begin_stroke()
+			_mouse_stroke = true
+			_last_stroke_pos = p
+			stroke_at(pick(p))
+		get_viewport().set_input_as_handled()
+		return
+	if mm != null and stroking and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_stroke_to((make_input_local(mm) as InputEventMouseMotion).position)
+		get_viewport().set_input_as_handled()
 		return
 	if mm != null and not (mm.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)):
 		return
@@ -234,20 +426,68 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Paints along the drag from the last stroke point to `p` every STROKE_STEP px, so a fast drag
+## skips no cell.
+func _stroke_to(p: Vector2) -> void:
+	var from := _last_stroke_pos if _last_stroke_pos != Vector2.INF else p
+	var n := maxi(1, ceili(from.distance_to(p) / STROKE_STEP))
+	var last := BoardView.OFF_BOARD
+	for i in range(1, n + 1):
+		var cell := pick(from.lerp(p, float(i) / n))
+		if cell != last:
+			stroke_at(cell)
+			last = cell
+	_last_stroke_pos = p
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k != null and k.pressed and not k.echo:
-		match k.keycode:
-			KEY_T:
-				toggle_steep()
-				get_viewport().set_input_as_handled()
-				return
-			KEY_ESCAPE:
-				_try_quit()
-				get_viewport().set_input_as_handled()
-				return
+	if k != null and k.pressed and not k.echo and _key_command(k):
+		get_viewport().set_input_as_handled()
+		return
 	if camera.key_input(event):
 		get_viewport().set_input_as_handled()
+
+
+## §2.3 keys. True when `k` was an editor command (not a camera key).
+func _key_command(k: InputEventKey) -> bool:
+	if k.is_command_or_control_pressed():
+		match k.keycode:
+			KEY_Z:
+				if k.shift_pressed:
+					redo()
+				else:
+					undo()
+				return true
+			KEY_S:
+				save()
+				return true
+		return false
+	match k.keycode:
+		KEY_T:
+			toggle_steep()
+		KEY_ESCAPE:
+			_try_quit()
+		KEY_H:
+			if not edit.has_heights():
+				_say("no heights (version 2 map)", true)
+			else:
+				height_tool = not height_tool
+				_update_panel()
+		KEY_B:
+			brush = 7 if brush == 1 else 1
+			_update_panel()
+		KEY_F:
+			next_failure()
+		_:
+			if height_tool and k.keycode >= KEY_0 and k.keycode <= KEY_9:
+				level = k.keycode - KEY_0
+			elif not height_tool and KIND_KEYS.has(k.keycode):
+				kind = KIND_KEYS[k.keycode]
+			else:
+				return false
+			_update_panel()
+	return true
 
 
 func _notification(what: int) -> void:
@@ -262,10 +502,27 @@ func _notification(what: int) -> void:
 			camera.release_all()
 
 
-## §2.3 Quit: MapEdit.request_quit refuses the first close with unsaved changes (S8 shows why).
+## §2.3 Quit: MapEdit.request_quit refuses the first close with unsaved changes; the panel says
+## why (a failing map cannot be saved, so closing again discards the edit).
 func _try_quit() -> void:
 	if edit == null or edit.request_quit():
 		get_tree().quit()
+		return
+	_say("unsaved changes: close again to discard%s" % (
+		"" if sheet.fails.is_empty() else " (a failing map cannot be saved)"), true)
+
+
+func _say(text: String, bad := false) -> void:
+	message = text
+	message_bad = bad
+	_update_panel()
+
+
+## The tile colour terrain `ch` gets on the board (Board.MapLayer.fill_color), for the preview.
+func _kind_colour(cell: Vector2i, ch: String) -> Color:
+	if _shown_def == null:
+		return Color.GRAY
+	return Board.MapLayer.fill_color(_shown_def, MapDef.KIND_OF_V2[ch], _shown_def.side_of(cell))
 
 
 ## "(x,y) kind level" of `cell`, x,y as in map.json's rows; "" off the map.
@@ -279,21 +536,32 @@ func _cell_text(cell: Vector2i) -> String:
 	return s
 
 
+## §2.4: "Map editor - <name> PASS|FAIL [*]".
 func _update_title() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or edit == null or sheet == null:
 		return
-	get_window().title = "Map editor - %s%s" % [edit.dir.get_file(), " *" if edit.dirty else ""]
+	get_window().title = "Map editor - %s %s%s" % [edit.dir.get_file(),
+		"PASS" if sheet.fails.is_empty() else "FAIL", " *" if edit.dirty else ""]
 
 
-func _update_info() -> void:
-	if info == null or edit == null:
+## The panel's tool lines (tool, brush, view, hovered cell, keys) and message.
+func _update_panel() -> void:
+	if panel == null or edit == null:
 		return
 	var lines := PackedStringArray()
-	lines.append(edit.dir.get_file())
-	lines.append("check: %s" % ("PASS" if sheet != null and sheet.fails.is_empty() else "FAIL"))
-	lines.append("view: %s (T)" % ("steep 10" if steep() else "play 35"))
-	lines.append("cell: %s" % (_cell_text(hover) if hover != BoardView.OFF_BOARD else "-"))
-	info.text = "\n".join(lines)
+	if height_tool:
+		lines.append("tool: height, level %d (0-9; H terrain)" % level)
+	else:
+		lines.append("tool: terrain %s %s (1-5; H height)" % [KIND_NAMES[kind], kind])
+	lines.append("brush %d (B)  view %s (T)  F next failure" % [brush,
+		"steep 10" if steep() else "play 35"])
+	lines.append("cell: %s%s" % [_cell_text(hover) if hover != BoardView.OFF_BOARD else "-",
+		"   unsaved" if edit.dirty else ""])
+	lines.append("Alt+click pick  Cmd+Z/Shift+Z  Cmd+S save")
+	panel.tool_lines = lines
+	panel.message = message
+	panel.message_bad = message_bad
+	panel.queue_redraw()
 
 
 func _shot_and_quit(path: String) -> void:
@@ -311,10 +579,19 @@ func _shot_and_quit(path: String) -> void:
 		get_tree().quit(1)
 		return
 	var err := img.save_png(path)
-	print("shot %s hover %s tilt %.0f" % [path, hover, view.proj.tilt_deg])
+	print("shot %s hover %s tilt %.0f fails %s new %s message \"%s\"" % [path, hover,
+		view.proj.tilt_deg, failing_codes(), new_codes, message])
 	if err != OK:
 		printerr("cannot save screenshot ", path, ": ", err)
 	get_tree().quit(0 if err == OK else 1)
+
+
+## The codes of the failing checks of the shown edit.
+func failing_codes() -> Array[String]:
+	var out: Array[String] = []
+	for f: Dictionary in sheet.fails:
+		out.append(str(f["code"]))
+	return out
 
 
 ## True when every pixel of a 9 x 9 sample of `img` has one colour (nothing drawn yet).
@@ -327,18 +604,6 @@ static func _blank(img: Image) -> bool:
 			if img.get_pixel(i * (w - 1) / 8, j * (h - 1) / 8) != first:
 				return false
 	return true
-
-
-## The hovered cell's outline on the ground texture, so it shows on the cell's own top (the
-## terrace top samples the texture). S8 folds it into EditMarks.
-class HoverMark extends Node2D:
-	var view: BoardView
-	var cell := BoardView.OFF_BOARD
-
-	func _draw() -> void:
-		if cell != BoardView.OFF_BOARD and view.grid != null and view.grid.contains(cell):
-			view.fill_cell(self, cell, HOVER_FILL)
-			view.outline_cell(self, cell, HOVER_COLOR, HOVER_WIDTH)
 
 
 ## §2.2 step 5: the hovered cell's "(x,y) kind level", upright over the 3D view at the cell's

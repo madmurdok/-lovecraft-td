@@ -140,8 +140,10 @@ The output is a **candidate**, not a game map (§2): the owner tunes and approve
    valid, the report lists the metric, flood table and footprint checks.
 3. **Review**: the owner looks at the candidates in the **map viewer** (§2.7) side by side with
    their check reports, and picks one. Tuning is by generator parameters and seeds (re-generate),
-   not by hand; a hand edit of the file stays possible and is re-checked the same way. A
-   click-to-paint editor is backlog LT-219 (§15 D8).
+   not by hand; a hand edit of the file stays possible and is re-checked the same way. The
+   click-to-paint map editor (LT-219, `docs/design/LT-219-map-editor.md`) opens a folder on the
+   game's 3D board with `scripts/map-editor.sh <name or folder>`, re-checks the map after every
+   stroke and saves only while the check passes.
 4. **Approve and save**: the folder moves to `maps/<name>/` with `meta.json` filled (who, when,
    provenance). Approved maps are never regenerated; the generator's later changes cannot move
    them.
