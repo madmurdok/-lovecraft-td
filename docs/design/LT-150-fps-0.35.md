@@ -13,7 +13,7 @@ LOCKED since LT-220 (room needed), so the bot skips them and builds rifleman/har
 the end in every arm; LT-62 had 15 at sanity 100 and 5 at sanity 0 in the older round, S17 unknown).
 The 0.35 board is the 3D board (b2); the old probe fields effects/phantom no longer exist. Tint time is not reported by this probe.
 
-## Results (this run, 0.35.0 at 08bbf73)
+## Results, S1: LIGHT board (2 towers), 0.35.0 at 08bbf73 (weak evidence, see S2 below)
 
 | run | sanity | fps med | p10 | p1 | >50 ms | >100 ms (ms) | draws avg | load before / after | real / user / sys (s) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -38,6 +38,35 @@ Threshold: regressed means median fps more than 3 fps (about one run-to-run nois
 or p10 below it by more than 5 fps. Both arms are above baseline. Caveats: the bot builds fewer towers than in LT-62 (2, occult locked), so
 this is a light board; a full board and a strong-player madness run were not measured. Sanity 0 stays 8-10 fps below sanity 100 (was 2-3 in LT-62), mostly
 the screen pass (draws 68 vs 60).
+
+## S2: FULL board (tower count as in LT-62), 0.35.0
+
+Probe changes: `--sandbox` (100000 gold), `--towers=N` (build stops at N), rooms sigil_room, library, lamp_shed,
+tillinghast_lab built so the occult towers open; the placement driver is created fresh per call (S1 reused a stale
+snapshot, so every second build hit an occupied cell: that was the real reason for 2 towers, not only LT-220).
+Tower mix: 15 at sanity 100 = 12 rifleman + necronomicon_reader + resonator + elder_sign (occult capped by sanity cap >= 70, as in LT-62);
+5 at sanity 0 = 2 rifleman + the same 3 occult. Baseline had 15 / 5 towers (LT-62 rows 15-16; its mix is not recorded).
+
+| run | sanity | towers | fps med | p10 | p1 | >50 ms | >100 ms (ms) | draws avg | focus | load before / after | real / user / sys (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 100 | 15 | 19.2 | 16.9 | 9.7 | 2750 | 40 (4981) | 186 | 0.89 | 22.8 / 37.6 | 209.9 / 100.7 / 23.8 |
+| 2 | 0 | 5 | 22.8 | 20.6 | 18.7 | 218 | 2 (248) | 102 | 1.00 | 23.3 / 9.1 | 203.8 / 71.2 / 18.1 |
+| 3 | 100 | 15 | 18.5 | 16.5 | 13.9 | 3174 | 15 (1805) | 188 | 1.00 | 9.1 / 76.9 | 206.1 / 96.2 / 24.2 |
+| 4 | 0 | 5 | 23.1 | 21.2 | 19.4 | 89 | 7 (1100) | 102 | 0.98 | 22.3 / 7.6 | 198.5 / 44.7 / 12.9 |
+
+Baseline (LT-62 final round, 15 / 5 towers): s100 39.5-40.5 fps (p10 31-35), s0 37.5-39.3 fps (p10 28-34). S17 (light boards): 45.6 / 42.6.
+Draw calls grow with the board: 60 (2 towers) -> 186 (15 towers) at sanity 100; 68 -> 102 at sanity 0 (5 towers).
+
+Machine state: the load gate (<25) passed at 22-23 before runs 1, 2 and 4 (barely below the gate, other agents' work),
+9.1 before run 3. Load after the runs reached 37.6 (run 1) and 76.9 (run 3): those two are disturbed (focus 0.89 in run 1, refocus 2). Runs 2 and 4 are the
+cleaner pair (load after 9.1 / 7.6) and agree (22.8 / 23.1 fps), as do 1 and 3 (19.2 / 18.5), so the drop is not run noise. user CPU 45-100 s (S1: 67-76): varied with load.
+
+### Verdict S2: REGRESSED on a full board (probable; confirm on a quiet machine)
+By the threshold above (more than 3 fps below the baseline arm) both arms fail by a wide margin: sanity 100 -19 to -21 fps (about half),
+sanity 0 -15 fps. The S1 "ok" came from boards of 2 towers and does not hold for a played board. Confounds: load 22-23 at the start of runs 1, 2, 4 and
+the baseline's own different board mix. The gap is far beyond the load effect seen in LT-62 (medians moved ~2 fps with load 20 -> 118), and draw calls (186 vs ~60) point at per-tower
+cost in the 3D board (aiming towers / figures / annex lighting added since LT-62). Suggested next step: a quiet-machine rerun plus a per-tower draw-call/frame-time
+attribution on the 15-tower board (a perf task); the 2-tower board is fine.
 
 ## Web smoke at scale 0.5: BLOCKED
 `scripts/export-web.sh` fails before exporting: the Godot 4.7.2 export templates are not installed

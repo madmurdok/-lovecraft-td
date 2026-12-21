@@ -38,10 +38,15 @@ var refocus_n := 0
 const SPIKE_MS := 50.0
 const BUCKET := 30.0
 var T_END := 370.0
+var TARGET := 15  ## --towers=N: stop building at N towers (baseline: 15 at sanity 100, 5 at 0)
+var rooms_ok := 0
+const ROOMS := ["sigil_room", "library", "lamp_shed", "tillinghast_lab"]  ## open the occult towers (LT-220)
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--towers="):
+			TARGET = int(a.split("=")[1])
 		if a.begins_with("--probe-secs="):
 			T_END = 10.0 + float(a.split("=")[1])
 	main = load("res://scenes/main.tscn").instantiate()
@@ -59,8 +64,7 @@ class Tail extends Node:
 
 var driver: SimDriver
 func _best_cell(g: Game, id: String) -> Vector2i:
-	if driver == null:
-		driver = SimDriver.new(g.sim)
+	driver = SimDriver.new(g.sim)  ## fresh each call: commands go through g.commands, so a cached driver snapshot goes stale
 	return BotPlacement.best_cell(g.sim.config, driver, id, score_cache)
 
 
@@ -68,8 +72,11 @@ func _bot(g: Game) -> void:
 	if g.sim.state.phase != SimEnums.Phase.BUILD:
 		return
 	g.commands.sell_relics()
+	for r in ROOMS:
+		if g.commands.build_room(r) == SimCommand.CommandResult.OK:
+			rooms_ok += 1
 	var skips := 0
-	while skips < ORDER.size():
+	while skips < ORDER.size() and g.sim.state.towers.size() < TARGET:
 		var id: String = ORDER[idx % ORDER.size()]
 		var def = g.sim.config.towers[id]
 		if def.kind == "occult" and g.sim.state.sanity_cap - def.levels[0].sanity_reserve < CAP_FLOOR:
@@ -193,10 +200,10 @@ func _process(delta: float) -> bool:
 	last_us = now
 	if t > T_END:
 		var n := float(frames)
-		print("PROBE frames=%d fps_med=%.1f fps_p10=%.1f fps_p1=%.1f spikes50=%d spikes100=%d spike100_total_ms=%.0f draws_avg=%.1f focused=%.2f refocus=%d astray=%d occult=%d mad=%.2f screen_vis=%.2f waves=%d towers=%d" % [
+		print("PROBE frames=%d fps_med=%.1f fps_p10=%.1f fps_p1=%.1f spikes50=%d spikes100=%d spike100_total_ms=%.0f draws_avg=%.1f focused=%.2f refocus=%d astray=%d occult=%d mad=%.2f screen_vis=%.2f waves=%d towers=%d rooms=%d mix=%s" % [
 			frames, 1000.0 / _pct(frame_ms, 0.5), 1000.0 / _pct(frame_ms, 0.9),
 			1000.0 / _pct(frame_ms, 0.99), spk50, spk100, spk100_ms, draws_sum / n, focused_frames / n,
-			refocus_n, astray_total, _occult(g), mad_frames / n, screen_vis_frames / n, waves_called, g.sim.state.towers.size()])
+			refocus_n, astray_total, _occult(g), mad_frames / n, screen_vis_frames / n, waves_called, g.sim.state.towers.size(), rooms_ok, _mix(g)])
 		return true
 	return false
 
@@ -213,3 +220,9 @@ func _occult(g: Game) -> int:
 		if tw.def.kind == "occult":
 			n += 1
 	return n
+
+func _mix(g: Game) -> String:
+	var d := {}
+	for tw in g.sim.state.towers:
+		d[tw.def.id] = int(d.get(tw.def.id, 0)) + 1
+	return str(d).replace(" ", "")
