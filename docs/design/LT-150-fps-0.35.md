@@ -73,3 +73,13 @@ attribution on the 15-tower board (a perf task); the 2-tower board is fine.
 (`~/Library/Application Support/Godot/export_templates/4.7.2.stable/web_nothreads_{debug,release}.zip` missing).
 `Board3D.WEB_SCALE` is 0.5 (the web default, LT-128 Q2), so no extra flag is needed once the export works.
 Needs a decision: install the templates (about 1 GB download from the Godot GitHub release, sha512 check), then export, serve and smoke in a browser.
+
+## Web smoke (S3): OK
+- Templates: Godot 4.7.2 `Godot_v4.7.2-stable_export_templates.tpz` (1.28 GB) from the official GitHub release; sha512 matched `SHA512-SUMS.txt`
+  (`ca4d71c4...b84079`); installed to `~/Library/Application Support/Godot/export_templates/4.7.2.stable/`. The "BLOCKED" note above is resolved.
+- Export: `scripts/export-web.sh` (release, single-threaded): `build/web` 40 MB (`index.wasm` 39.5 MB, `index.pck` 1.5 MB). Scale: `Board3D.WEB_SCALE` = 0.5 (no flag needed).
+- Served with `scripts/serve-web.py` (port 8060): html/js/wasm/pck all 200, wasm as `application/wasm`.
+- Headless Chrome (`--headless=new`, SwiftShader WebGL, 40 s real wait): console shows Godot 4.7.2, WebGL 2.0 Compatibility renderer, single-threaded,
+  "Config loaded: 10 towers, 5 enemies, 20 waves", "Run started". No script errors. Screenshot shows the 3D board, HUD, lighthouse and a "Loading..." label.
+- Not measured: FPS (software GL, no GPU), so this is a load/run smoke only.
+- Screenshot: `/private/tmp/claude-501/s/679991556572/scratchpad/LT-150/web-smoke2.png`.
