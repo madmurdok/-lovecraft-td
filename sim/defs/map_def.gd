@@ -89,6 +89,15 @@ static func parse_root(root: Dictionary, errors: Array[String]) -> MapDef:
 	return def if r.errors.is_empty() else null
 
 
+## LT-219: parses `root` for a view of a map being edited (the map editor's board). Returns the
+## partly read def whenever the rows read (the def may hold errors: no route ids when a route is
+## cut), null otherwise. The game never calls it; it keeps parse / parse_root.
+static func parse_for_view(root: Dictionary) -> MapDef:
+	var r := ConfigReader.new("map.json")
+	var def := parse(r, root)
+	return def if def._rows_ok else null
+
+
 static func parse(r: ConfigReader, root: Dictionary) -> MapDef:
 	r.check_keys(root, FIELDS, "")
 	var m := MapDef.new()

@@ -42,7 +42,9 @@ static func check(dir: String) -> Dictionary:
 ##                  C10-C12 on a map with heights. A finding's cells (check_cells) are the text
 ##                  coordinates it names; a route finding naming none ("route 1 ...") takes that
 ##                  route's cells; C7 takes every cell c7_clickable lists.
-static func analyse(dir: String) -> Dictionary:
+## LT-219: with `map_root` (a map.json object) the check runs on it instead of `<dir>/map.json`;
+## meta.json, report.txt and map_art/ still come from `dir` (the map editor's live check).
+static func analyse(dir: String, map_root: Variant = null) -> Dictionary:
 	var out := {"ok": false, "root": null, "def": null, "map": null, "params": null,
 		"preset": "", "meta": {}, "report": null, "checks": []}
 	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string("%s/meta.json" % dir)) \
@@ -51,7 +53,7 @@ static func analyse(dir: String) -> Dictionary:
 		out["meta"] = meta  # the provenance, also when the map itself fails to parse
 	var lines := PackedStringArray()
 	lines.append("check_map: %s" % dir)
-	var ok := _check(dir, lines, out)
+	var ok := _check(dir, lines, out, map_root)
 	lines.append("result: %s" % ("PASS" if ok else "FAIL"))
 	out["ok"] = ok
 	out["lines"] = lines
@@ -70,18 +72,21 @@ static func library(maps_dir: String = "res://maps") -> Dictionary:
 	return out
 
 
-static func _check(dir: String, lines: PackedStringArray, out: Dictionary) -> bool:
+static func _check(dir: String, lines: PackedStringArray, out: Dictionary,
+		map_root: Variant = null) -> bool:
 	var checks: Array = out["checks"]
-	var text := FileAccess.get_file_as_string("%s/map.json" % dir)
-	if text == "":
-		lines.append("FAIL parse: no %s/map.json" % dir)
-		checks.append(_entry("parse", false, ["no map.json"], []))
-		return false
-	var root: Variant = JSON.parse_string(text)
-	if not root is Dictionary:
-		lines.append("FAIL parse: map.json is not a JSON object")
-		checks.append(_entry("parse", false, ["map.json is not a JSON object"], []))
-		return false
+	var root: Variant = map_root
+	if not map_root is Dictionary:
+		var text := FileAccess.get_file_as_string("%s/map.json" % dir)
+		if text == "":
+			lines.append("FAIL parse: no %s/map.json" % dir)
+			checks.append(_entry("parse", false, ["no map.json"], []))
+			return false
+		root = JSON.parse_string(text)
+		if not root is Dictionary:
+			lines.append("FAIL parse: map.json is not a JSON object")
+			checks.append(_entry("parse", false, ["map.json is not a JSON object"], []))
+			return false
 	out["root"] = root
 	var errors: Array[String] = []
 	var def := MapDef.parse_root(root, errors)

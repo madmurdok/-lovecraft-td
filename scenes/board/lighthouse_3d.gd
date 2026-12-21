@@ -138,7 +138,8 @@ func _make_painted() -> Node3D:
 	_glow_mat = _card_material(load(ART_GLOW) as Texture2D)
 	_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_glow_mat.no_depth_test = true
+	# Depth-tested (LT-259): the glow shares the card's quad, so it passes the card's own depth
+	# (LEQUAL) but is hidden by anything nearer, such as an annex in front of the tower.
 	_glow_mat.render_priority = 1
 	_glow = _mesh_node("Glow", quad, _glow_mat)
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

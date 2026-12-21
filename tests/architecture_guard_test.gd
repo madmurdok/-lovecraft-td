@@ -541,6 +541,7 @@ const G17_BLOCK_OF_DIR := {
 	"res://ui": "ui", "res://ui/text": "ui/text", "res://ui/model": "ui/model",
 	"res://tools": "tools", "res://tools/bot": "tools", "res://tools/golden": "tools",
 	"res://tools/mapgen": "tools", "res://tools/proto": "tools",
+	"res://tools/editor": "tools/editor",  # LT-219: the map editor composes the board without a Game
 	"res://io": "io",
 	"res://screen": "screen",  # LT-136: the fixed screen frame (ScreenFrame)
 }
@@ -574,6 +575,10 @@ const G17_ALLOW := {
 	# (LT-147 owner decision B) no sim/rules: rule answers come from SimDriver. Config data
 	# (sim, defs, grid) and the pure generator (mapgen) stay.
 	"tools": ["io", "sim", "sim/api", "sim/defs", "sim/grid", "sim/mapgen", "sim/view", "tests"],
+	# LT-219 (docs/design/LT-219-map-editor.md §2.6): the map editor names the board's classes; no
+	# sim/core, sim/rules, sim/api, ui (it runs no sim). Nothing may name it (no class_name).
+	"tools/editor": ["io", "screen", "sim", "sim/defs", "sim/grid", "sim/mapgen", "sim/view",
+		"scenes", "scenes/board", "tools"],
 }
 ## LT-134 §1: presentation may name SimTime (kernel) and no other kernel class.
 ## LT-238 (LT-210 §9.1): tools (check_map, export_map) may name IslandArt, the islands.svg writer:
@@ -683,6 +688,40 @@ func test_g17_block_import_directions() -> void:
 	assert_array(r["stale"]).override_failure_message(
 		"G17: known violation fixed, delete its G17_KNOWN_VIOLATIONS row: "
 		+ "; ".join(r["stale"])).is_empty()
+
+
+## LT-219 B18 (docs/design/LT-219-map-editor.md §2.6): the map editor is the one tools block that
+## may name the board (scenes/board); it runs no sim (no sim/core, sim/rules, sim/api, ui); no class
+## in it is global, so nothing can name it; the export leaves it out.
+func test_g17_only_the_map_editor_block_among_the_tools_blocks_may_name_the_board() -> void:
+	var tools_blocks: Array[String] = []
+	for block: String in G17_ALLOW:
+		if block == "tools" or block.begins_with("tools/"):
+			tools_blocks.append(block)
+	assert_array(tools_blocks).contains(["tools", "tools/editor"])
+	for block in tools_blocks:
+		var may: bool = (G17_ALLOW[block] as Array).has("scenes/board")
+		assert_bool(may).override_failure_message(block).is_equal(block == "tools/editor")
+	for denied: String in ["sim/core", "sim/rules", "sim/api", "ui"]:
+		assert_array(G17_ALLOW["tools/editor"]).not_contains([denied])
+	assert_str(G17_BLOCK_OF_DIR["res://tools/editor"]).is_equal("tools/editor")
+
+
+func test_b18_no_class_name_under_tools_editor_and_the_export_excludes_it() -> void:
+	var re := RegEx.create_from_string("(?m)^\\s*class_name\\s+\\w+")
+	var files := DirAccess.get_files_at("res://tools/editor")
+	var gd := 0
+	for f in files:
+		if f.ends_with(".gd"):
+			gd += 1
+			assert_object(re.search(FileAccess.get_file_as_string("res://tools/editor/" + f))) \
+				.override_failure_message("class_name in tools/editor/" + f).is_null()
+	assert_int(gd).is_greater(2)
+	var cfg := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var m := RegEx.create_from_string("(?m)^exclude_filter=\"([^\"]*)\"").search(cfg)
+	assert_object(m).is_not_null()
+	var filters: Array = Array(m.get_string(1).split(",")).map(func(s: String) -> String: return s.strip_edges())
+	assert_array(filters).contains(["tools/editor/*"])
 
 
 ## G17 self-checks: the scanner and the judge on synthetic inputs (the real tree is the test above).
