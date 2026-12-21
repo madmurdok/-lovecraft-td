@@ -1,0 +1,215 @@
+extends SceneTree
+const BotPlacement := preload("res://tools/bot/bot_placement.gd")
+## Throwaway LT-62 spike probe. Starts main.tscn like the owner (boot-fit window,
+## --sanity=<v> set once, --frame-stats), plays with a mundane bot (rifleman, rifleman,
+## harpooner on the best cells, call the wave at once), pins only lighthouse HP.
+## Every frame from t=1 s: if the wall-clock interval > SPIKE_MS it prints a SPIKE line with
+## the per-section ms of that interval (patch.py accumulators), the sim events consumed in
+## it (patch_ev.py) and the state deltas. Every BUCKET s a TS line. At the end a PROBE line.
+var main: Node
+var t := 0.0
+var started := false
+var pin_t := 0.0
+var last_us := 0
+var frame_ms: Array[float] = []
+var b_frames: Array[float] = []
+var b_t := 0.0
+var b_spk50 := 0
+var b_spk100 := 0
+var spk50 := 0
+var spk100 := 0
+var spk100_ms := 0.0
+var idx := 0
+var waves_called := 0
+var score_cache := {}
+var prev_meta := {}
+var prev := {}
+var focused_frames := 0
+var mad_frames := 0
+var screen_vis_frames := 0
+var frames := 0
+var draws_sum := 0.0
+var over_ms: Array[float] = []
+var astray_total := 0
+const ORDER := ["rifleman", "necronomicon_reader", "rifleman", "resonator", "harpooner", "elder_sign"]
+const CAP_FLOOR := 70.0  ## occult builds only while the cap stays Lucid (same decisions in every arm)
+var refocus_t := 0.0
+var refocus_n := 0
+const SPIKE_MS := 50.0
+const BUCKET := 30.0
+var T_END := 370.0
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--probe-secs="):
+			T_END = 10.0 + float(a.split("=")[1])
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	var tail := Tail.new()
+	tail.process_priority = 100000
+	root.add_child.call_deferred(tail)
+
+
+class Tail extends Node:
+	func _process(_d: float) -> void:
+		Engine.set_meta("tail_us", Time.get_ticks_usec())
+
+
+var driver: SimDriver
+func _best_cell(g: Game, id: String) -> Vector2i:
+	if driver == null:
+		driver = SimDriver.new(g.sim)
+	return BotPlacement.best_cell(g.sim.config, driver, id, score_cache)
+
+
+func _bot(g: Game) -> void:
+	if g.sim.state.phase != SimEnums.Phase.BUILD:
+		return
+	g.commands.sell_relics()
+	var skips := 0
+	while skips < ORDER.size():
+		var id: String = ORDER[idx % ORDER.size()]
+		var def = g.sim.config.towers[id]
+		if def.kind == "occult" and g.sim.state.sanity_cap - def.levels[0].sanity_reserve < CAP_FLOOR:
+			idx += 1
+			skips += 1
+			continue
+		skips = 0
+		var cell := _best_cell(g, id)
+		var rr := -1 if cell == BotPlacement.NO_CELL else int(g.commands.build(id, cell))
+		if rr == int(SimCommand.CommandResult.LOCKED):  ## LT-220: the tower's room is not built; skip it
+			idx += 1
+			skips += 1
+			continue
+		if rr != 0:
+			break
+		idx += 1
+	if g.commands.call_wave() == SimCommand.CommandResult.OK:
+		waves_called += 1
+
+
+func _snap(g: Game) -> Dictionary:
+	var live := 0
+	var fakes := 0
+	for e in g.sim.state.enemies:
+		if e.is_live():
+			live += 1
+			if e.is_fake:
+				fakes += 1
+	return {"enemies": live, "fakes": fakes, "fx": 0,
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"draws": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"towers": g.sim.state.towers.size(), "wave": g.sim.state.wave_index,
+		"phase": int(g.sim.state.phase), "state": int(g.sim.state.sanity_state),
+		"screen": g.sanity_fx.screen_rect.visible,
+		"tick": g.sim.state.tick}
+
+
+func _process(delta: float) -> bool:
+	t += delta
+	var g: Game = main.game
+	if g == null:
+		return false
+	var now := Time.get_ticks_usec()
+	if not started and t > 0.5:
+		DisplayServer.window_move_to_foreground()
+		started = true
+		print("PROBE_START seed=%d win_px=%s stretch=%.2f vsync=%d focused=%s sanity=%.1f state=%d" % [
+			g.run_seed, DisplayServer.window_get_size(), g.sanity_fx.screen_scale(),
+			DisplayServer.window_get_vsync_mode(), DisplayServer.window_is_focused(),
+			g.sim.state.sanity, int(g.sim.state.sanity_state)])
+	if started:
+		_bot(g)
+		refocus_t += delta
+		if refocus_t > 5.0:
+			refocus_t = 0.0
+			if not DisplayServer.window_is_focused():
+				DisplayServer.window_move_to_foreground()
+				refocus_n += 1
+		pin_t += delta
+		if pin_t > 0.5:
+			pin_t = 0.0
+			g.sim.state.lighthouse_hp = 100000
+	# Section deltas over the interval that just ended.
+	var meta := {}
+	var cur := _snap(g)
+	var evc: Dictionary = {}
+	if started and t > 1.0 and t <= T_END and last_us > 0:
+		var ms := (now - last_us) / 1000.0
+		frames += 1
+		draws_sum += float(cur["draws"])
+		frame_ms.append(ms)
+		b_frames.append(ms)
+		if DisplayServer.window_is_focused():
+			focused_frames += 1
+		if cur["state"] == SimEnums.SanityState.MADNESS:
+			mad_frames += 1
+		if cur["screen"]:
+			screen_vis_frames += 1
+		if ms > SPIKE_MS:
+			spk50 += 1
+			b_spk50 += 1
+			if ms > 100.0:
+				spk100 += 1
+				b_spk100 += 1
+				spk100_ms += ms
+			var secs := []
+			for k in meta:
+				var d: float = (int(meta[k]) - int(prev_meta.get(k, 0))) / 1000.0
+				if d >= 0.5:
+					secs.append("%s=%.1f" % [k, d])
+			var tl := int(Engine.get_meta("tail_us", 0))
+			var deltas := []
+			for k in ["enemies", "fakes", "fx", "nodes", "orphans", "objects", "towers"]:
+				var dd: int = cur[k] - int(prev.get(k, 0))
+				if dd != 0:
+					deltas.append("d_%s=%+d" % [k, dd])
+			var ev := []
+			for k in evc:
+				ev.append("%s:%d" % [k, evc[k]])
+			print("SPIKE t=%.2f ms=%.1f nodes_proc=%.1f rest=%.1f rcpu=%.1f | %s | ev %s | %s | enemies=%d fakes=%d fx=%d nodes=%d draws=%d wave=%d phase=%d state=%d screen=%s focused=%s ticks+%d" % [
+				t, ms, (tl - last_us) / 1000.0 if tl > last_us else -1.0, (now - tl) / 1000.0 if tl > last_us else -1.0,
+				RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()),
+				" ".join(secs), " ".join(ev), " ".join(deltas), cur["enemies"], cur["fakes"], cur["fx"],
+				cur["nodes"], cur["draws"], cur["wave"], cur["phase"], cur["state"], cur["screen"],
+				DisplayServer.window_is_focused(), cur["tick"] - int(prev.get("tick", 0))])
+		b_t += delta
+		if b_t >= BUCKET:
+			print("TS t=%.0f fps_med=%.1f fps_p10=%.1f fps_min=%.1f spikes50=%d spikes100=%d enemies=%d fakes=%d fx=%d nodes=%d orphans=%d objects=%d draws=%d wave=%d towers=%d state=%d focused=%s" % [
+				t, 1000.0 / _pct(b_frames, 0.5), 1000.0 / _pct(b_frames, 0.9), 1000.0 / _pct(b_frames, 1.0),
+				b_spk50, b_spk100, cur["enemies"], cur["fakes"], cur["fx"], cur["nodes"], cur["orphans"],
+				cur["objects"], cur["draws"], cur["wave"], cur["towers"], cur["state"],
+				DisplayServer.window_is_focused()])
+			b_t = 0.0
+			b_frames.clear()
+			b_spk50 = 0
+			b_spk100 = 0
+	prev_meta = meta
+	prev = cur
+	last_us = now
+	if t > T_END:
+		var n := float(frames)
+		print("PROBE frames=%d fps_med=%.1f fps_p10=%.1f fps_p1=%.1f spikes50=%d spikes100=%d spike100_total_ms=%.0f draws_avg=%.1f focused=%.2f refocus=%d astray=%d occult=%d mad=%.2f screen_vis=%.2f waves=%d towers=%d" % [
+			frames, 1000.0 / _pct(frame_ms, 0.5), 1000.0 / _pct(frame_ms, 0.9),
+			1000.0 / _pct(frame_ms, 0.99), spk50, spk100, spk100_ms, draws_sum / n, focused_frames / n,
+			refocus_n, astray_total, _occult(g), mad_frames / n, screen_vis_frames / n, waves_called, g.sim.state.towers.size()])
+		return true
+	return false
+
+
+func _pct(a: Array[float], p: float) -> float:
+	var b := a.duplicate()
+	b.sort()
+	return b[clampi(int(b.size() * p), 0, b.size() - 1)] if b.size() > 0 else -1.0
+
+
+func _occult(g: Game) -> int:
+	var n := 0
+	for tw in g.sim.state.towers:
+		if tw.def.kind == "occult":
+			n += 1
+	return n
