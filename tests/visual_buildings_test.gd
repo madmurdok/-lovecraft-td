@@ -26,6 +26,16 @@ class SpyLayer:
 	var halo_at: Array[Vector2] = []  ## LT-251: the halos asked for (centre, radius, colour)
 	var halo_radius: Array[float] = []
 	var halo_col: Array[Color] = []
+	var events: Array[String] = []  ## LT-260: "plinths" / "card" / "solid" in call order
+	var plinth_calls := 0  ## LT-260: _draw_plinths calls of the last pass
+	var solid_cards: Array[BuildingArt.Card] = []  ## LT-260: the card of each notch rect drawn
+	var solid_rects: Array[Rect2] = []
+
+	func _draw_solid(c: BuildingArt.Card, r: Rect2, col: Color) -> void:
+		events.append("solid")
+		solid_cards.append(c)
+		solid_rects.append(r)
+		super(c, r, col)
 
 	func _draw_halo(at: Vector2, radius: float, col: Color) -> void:
 		halo_at.append(at)
@@ -34,12 +44,15 @@ class SpyLayer:
 
 	## LT-260: the plinths are one batch drawn before the figures; log what it holds.
 	func _draw_plinths(s: SimSnapshot) -> void:
+		events.append("plinths")
+		plinth_calls += 1
 		super(s)
 		plinths.assign(plinth_batch_cells)
 		plinth_counts.assign(plinth_batch_counts)
 
 	func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Rect2:
 		var r := super(c, foot, k, glow)
+		events.append("card")
 		cards.append(r)
 		glows.append(glow)
 		feet.append(foot)
@@ -65,6 +78,10 @@ class SpyLayer:
 		halo_at.clear()
 		halo_radius.clear()
 		halo_col.clear()
+		events.clear()
+		plinth_calls = 0
+		solid_cards.clear()
+		solid_rects.clear()
 		super()
 
 	func draw_ground(ci: CanvasItem) -> void:
@@ -82,6 +99,10 @@ class SpyLayer:
 		halo_at.clear()
 		halo_radius.clear()
 		halo_col.clear()
+		events.clear()
+		plinth_calls = 0
+		solid_cards.clear()
+		solid_rects.clear()
 
 
 ## A Board over the running game's view whose entity layer is the spy.
@@ -551,6 +572,45 @@ func test_a_tower_draws_before_an_enemy_at_equal_depth() -> void:
 	assert_bool(EntityLayer.figure_before(tower, enemy)).is_true()
 	assert_bool(EntityLayer.figure_before(enemy, tower)).is_false()
 	assert_bool(EntityLayer.figure_before([0.5, EntityLayer.Fig.ENEMY, 0], tower)).is_true()
+
+
+# --- LT-260: the draw-command budget per tower ------------------------------------------------
+
+## What the figure layer issues for N towers: ONE plinth batch (one triangle array, 0 commands
+## per tower) before every card, and per tower only texture draws of its card's one atlas
+## (notches, body, glow), so a tower is one batch of draws. Not countable as engine commands
+## headless, so the structural guarantees are pinned: one _draw_plinths call, the batch holds
+## every plinth, it comes before the first card, and every texture a tower draws is a region
+## of c.atlas.
+func test_n_towers_issue_one_plinth_batch_before_the_cards_and_one_atlas_each() -> void:
+	var cells: Array[Vector2i] = [_land(0), _land(3), _land(6), _land(9)]
+	for c in cells:
+		_build(RIFLE, c)
+	var b := await _spy_board()
+	assert_int(b.spy.plinth_calls).is_equal(1)
+	assert_int(b.spy.plinths.size()).is_equal(cells.size())
+	assert_int(b.spy.cards.size()).is_equal(cells.size())
+	assert_str(b.spy.events[0]).is_equal("plinths")
+	assert_int(b.spy.events.count("plinths")).is_equal(1)
+	assert_int(b.spy.events.find("plinths")).is_less(b.spy.events.find("card"))
+	var c := _art.card(RIFLE)
+	assert_int(b.spy.solid_cards.size()).is_equal(cells.size())  # one notch each at level 0
+	for sc in b.spy.solid_cards:
+		assert_object(sc).is_same(c)
+	assert_object(c.atlas).is_not_null()
+	for tex: Texture2D in [c.texture, c.glow, c.white, c.dot]:
+		assert_object((tex as AtlasTexture).atlas).is_same(c.atlas)
+
+
+func test_an_unpacked_card_notch_falls_back_to_a_plain_rect() -> void:
+	_art = BuildingArt.new(ART_DIR, false)
+	_game.board.entity_layer.art = _art
+	_build(RIFLE, _land(0))
+	var b := await _spy_board()
+	var c := _art.card(RIFLE)
+	assert_object(c.white).is_null()
+	assert_int(b.spy.solid_cards.size()).is_equal(1)
+	assert_object(b.spy.solid_cards[0]).is_same(c)
 
 
 # --- the plinth cache (S10) -----------------------------------------------------------------------------------
