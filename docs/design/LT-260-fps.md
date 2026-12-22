@@ -163,3 +163,10 @@ The remaining arms (r3: sanity 0 on 5 towers; r4: a quiet repeat of r1) are not 
    - (c) a second display or desktop kept for the game window.
 3. **Target.** LT-62 had ~40 fps on a full board. Is ~40 fps (option A + B) enough, or do you want the
    2-tower level (~45-55 fps, needs option C as well)?
+
+## 8. Owner decisions (2026-12-22)
+- Q1/Q3: "A + B: основания и атлас (Recommended)": one batched plinth mesh (A) plus a texture atlas per
+  tower kind (B); target ~40 fps on the 15-tower board. C and D are out of scope for this task.
+- Q2: "Окно в углу, я его не закрываю (Recommended)": every later measurement uses a 1280x720 window in a
+  screen corner, never brought forward; a run where `frames_drawn` stops advancing is discarded. Before and
+  after are measured in the same window, so they are compared with each other, not with LT-62/LT-150.
