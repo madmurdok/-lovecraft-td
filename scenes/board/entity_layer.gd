@@ -1071,13 +1071,28 @@ func searchlight_heading() -> float:
 
 
 ## LT-70 §5 / LT-30: the lit (bright) or shadowed (dark violet, pale rim) dot of `t` at `at`,
-## radius 3.5 * k; nothing when neither.
-func _draw_state_dot(t: TowerRecord, at: Vector2, k: float) -> void:
-	if t.lit:
-		draw_circle(at, 3.5 * k, _lit(LIT_MARK_COLOR))
-	elif t.shadowed:
-		draw_circle(at, 3.5 * k, _lit(SHADOW_MARK_COLOR))
-		draw_arc(at, 3.5 * k, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+## radius 3.5 * k; nothing when neither. LT-260 §4 B: the fill is card `c`'s atlas disc when
+## it has one (batched with the card), else a circle.
+func _draw_state_dot(t: TowerRecord, at: Vector2, k: float, c: BuildingArt.Card = null) -> void:
+	if not t.lit and not t.shadowed:
+		return
+	var col := _lit(LIT_MARK_COLOR if t.lit else SHADOW_MARK_COLOR)
+	var rad := 3.5 * k
+	if c != null and c.dot != null:
+		draw_texture_rect(c.dot, Rect2(at - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+	else:
+		draw_circle(at, rad, col)
+	if not t.lit:
+		draw_arc(at, rad, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+
+
+## LT-260 §4 B: rect `r` filled with `col`: card `c`'s atlas white region when it has one (so
+## it batches with the card's layers), else a plain rect.
+func _draw_solid(c: BuildingArt.Card, r: Rect2, col: Color) -> void:
+	if c != null and c.white != null:
+		draw_texture_rect(c.white, r, false, col)
+	else:
+		draw_rect(r, col)
 
 
 ## LT-213 §4: tower `t` with card `c` at figure scale `k` (LT-260: its plinth, plinth_colors,
@@ -1092,7 +1107,8 @@ func _draw_building(t: TowerRecord, c: BuildingArt.Card, k: float) -> void:
 	var size := NOTCH_SIZE * k
 	for i in t.level + 1:
 		var p := front + Vector2((i - t.level * 0.5) * NOTCH_STEP * k, 0)
-		draw_rect(Rect2(p - Vector2(size, size) * 0.5, Vector2(size, size)), _lit(NOTCH_COLOR))
+		_draw_solid(c, Rect2(p - Vector2(size, size) * 0.5, Vector2(size, size)),
+			_lit(NOTCH_COLOR))
 	if not t.branch.is_empty() and c.key == t.def.id:
 		draw_string(ThemeDB.fallback_font,
 			front + Vector2((t.level * 0.5 + 1.0) * NOTCH_STEP * k, size), t.branch,
@@ -1105,7 +1121,7 @@ func _draw_building(t: TowerRecord, c: BuildingArt.Card, k: float) -> void:
 	var r := _draw_card(c, building_top(t.cell), k, glow)
 	if c.has_aim() and not behind:
 		_draw_aim(t, c, k, glow)
-	_draw_state_dot(t, Vector2(r.end.x, r.position.y) + CARD_MARK_INSET * k, k)
+	_draw_state_dot(t, Vector2(r.end.x, r.position.y) + CARD_MARK_INSET * k, k, c)
 
 
 ## LT-213: the foot of a barricade card: BARRICADE_FOOT_CELLS south of the cell centre, on
@@ -1150,7 +1166,7 @@ func _draw_post_card(t: TowerRecord, man: BuildingArt.Card, k: float) -> void:
 			_draw_halo(lantern_anchor(man, foot + Vector2(x, 0) * k, k),
 				view.cells_to_px(POST_HALO_CELLS * k), halo)
 	var right := ((n - 1) * 0.5 + 1.0) * POST_MAN_STEP + POST_MAN_SHIFT
-	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k)
+	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k, man)
 
 
 ## LT-251: where the hand lantern of a man (card `man`) with his foot at `foot` is, at figure
