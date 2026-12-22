@@ -170,3 +170,52 @@ The remaining arms (r3: sanity 0 on 5 towers; r4: a quiet repeat of r1) are not 
 - Q2: "Окно в углу, я его не закрываю (Recommended)": every later measurement uses a 1280x720 window in a
   screen corner, never brought forward; a run where `frames_drawn` stops advancing is discarded. Before and
   after are measured in the same window, so they are compared with each other, not with LT-62/LT-150.
+
+## 9. Before/after measurement (S13)
+
+### Method
+- before = release-0.36.0 at 58d9509 (throwaway worktree, imported once); after = perf/LT-260-full-board-fps at c755607.
+- Probe: the S1 probe (`probe260.gd`, scratch copy) with 25 base arms of 5 s. The game is paused after a 12 s wave, so the board
+  keeps redrawing with 3 enemies in view; vsync off. The first arm is a warm-up and is dropped; the other 24 arms (120 s) give the
+  frame-time percentiles. `fps p10` is 1000 / p90 of frame ms, `p1` is 1000 / p99.
+- Window: `--resolution 1280x720 --position 0,40 -- --mute`, started with `open -g`, never brought forward. Seed 4242, `--sandbox`.
+- Boards: 15 towers at `--sanity=100` (12 rifleman + necronomicon_reader + resonator + elder_sign) and 5 towers at `--sanity=0`.
+  The actual sanity is 72 on the 15-tower board (occult towers cap it, as in S12); 0 on the 5-tower board.
+- Gate: an arm counts only if `Engine.get_frames_drawn()` advances with the process frames (ratio >= 0.97, no 5 s arm below 0.5).
+  Arms where the window got covered (frames_drawn stops partway through) are discarded and rerun once; rerun rows have `_redo` / `_x` / `_y`.
+- Load gate: 1-min load < 25 (it was 1.8-4.5 throughout). CPU is the process CPU time (`ps`) at the end; `/usr/bin/time` wraps `open`
+  and reads user/sys ~0, so only `real` is meaningful there.
+
+### Table (all runs; DISCARD = frames_drawn stalled, partial arms shown for information only)
+| arm | commit | board | fps med | p10 | p1 | frame ms med | draws avg | drawn/process | sanity | load before / after | real (s) | process CPU | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| b15_1 | 58d9509 | 15 t, s100 | 60.8 | 58.3 | 54.0 | 16.44 | 182.0 | 1.000 | 72 | 2.05 / 3.32 | 143.8 | 1:40 | ok |
+| a15_1 | c755607 | 15 t, s100 | (143.8) | - | - | - | 58.0 | 0.219 | 72 | 3.32 / 3.05 | 143.4 | 1:51 | DISCARD (6 of 24 arms drawn, 108.8 fps) |
+| b5_1 | 58d9509 | 5 t, s0 | (145.1) | - | - | - | 103.0 | 0.000 | 0 | 3.05 / 2.12 | 143.5 | 1:30 | DISCARD (nothing drawn) |
+| a5_1 | c755607 | 5 t, s0 | (129.1) | - | - | - | 66.7 | 0.629 | 0 | 2.12 / 2.24 | 143.6 | 1:40 | DISCARD (16 of 24 arms, 120.5 fps) |
+| b15_2 | 58d9509 | 15 t, s100 | 78.4 | 69.4 | 63.9 | 12.75 | 182.0 | 1.000 | 72 | 2.24 / 2.40 | 143.4 | 2:03 | ok |
+| a15_2 | c755607 | 15 t, s100 | - | - | - | - | - | - | 72 | 2.40 / 2.35 | 132.9 | - | DISCARD (process ended at arm 22, no final line; its 21 arms were all drawn, 108.3 fps) |
+| a15_1_redo | c755607 | 15 t, s100 | 101.5 | 66.4 | 58.9 | 9.86 | 58.0 | 1.000 | 72 | 1.82 / 2.54 | 143.5 | 1:44 | ok |
+| b5_1_redo | 58d9509 | 5 t, s0 | (144.5) | - | - | - | 105.7 | 0.149 | 0 | 2.54 / 2.06 | 143.3 | 1:49 | DISCARD (4 of 24 arms, 119.7 fps) |
+| a5_1_redo | c755607 | 5 t, s0 | 120.5 | 110.2 | 99.2 | 8.30 | 66.6 | 1.000 | 0 | 2.06 / 2.06 | 143.3 | 1:49 | ok |
+| a15_2_redo | c755607 | 15 t, s100 | 107.9 | 92.8 | 79.7 | 9.27 | 58.0 | 1.000 | 72 | 2.06 / 2.85 | 143.5 | 1:55 | ok |
+| b5_x | 58d9509 | 5 t, s0 | (131.4) | - | - | - | 102.8 | 0.531 | 0 | 3.17 / 2.61 | 143.4 | 1:41 | DISCARD (13 of 24 arms, 120.4 fps) |
+| a5_x | c755607 | 5 t, s0 | 120.8 | 109.6 | 98.7 | 8.28 | 66.6 | 1.000 | 0 | 2.61 / 4.46 | 143.7 | 1:49 | ok |
+| b5_y | 58d9509 | 5 t, s0 | 118.7 | 109.9 | 93.1 | 8.42 | 103.7 | 1.000 | 0 | 4.46 / 3.06 | 143.5 | 1:55 | ok |
+
+The plan was 8 arms; 5 of 13 launches were covered by other windows part-way (a covered window stops drawing, the process loop keeps
+running and reports 130-145 "fps"). That is the failure the gate exists for. Three extra reruns of the 5-tower board were needed
+beyond the single planned rerun, because the "before" 5-tower arm was covered in all three of its first attempts.
+
+### Verdict
+- 15 towers, sanity 72 (clean arms only): before 60.8 and 78.4 fps (mean 69.6), after 101.5 and 107.9 fps (mean 104.7).
+  **Gain +50% on the means** (+67% / +38% pairing by order); draw calls 182 -> 58; frame median 14.6 ms -> 9.6 ms (means). Even the worst
+  after (101.5) beats the best before (78.4). The owner's target (at least +30%, about 40 fps in the old full-screen terms) is met.
+  The spread between the two before arms (18 fps) is larger than between the after arms (6 fps); p1 is also better after (59-80 vs 54-64).
+  The 6 + 21 valid arms of the discarded after runs (108.8, 108.3 fps) agree with the clean ones.
+- 5 towers, sanity 0 (clean arms): before 118.7 (one clean arm; the valid parts of three discarded arms give 119.7, 120.4, and the 4-arm one 119.7),
+  after 120.5 and 120.8. **No change (+1.5%)**, as expected: the board is light (66 vs 103 draws) and the frame time is bounded by something
+  else at about 8 ms (about 120 fps in this window), not by the tower art. The fix does not hurt it, and p10 is about 110 in both.
+- Caveats: a paused 1280x720 corner window at vsync off, not the full-screen window of LT-62/LT-150, so absolute numbers are not comparable
+  with those notes; only before vs after here. Sanity is 72, not 100 (occult cap), the same in both arms. The 15-tower before arms
+  differ by 18 fps between repeats; with n = 2 per side the +50% has a wide band; the worst pairing (lowest after 101.5 vs highest before 78.4) is still +29%.
