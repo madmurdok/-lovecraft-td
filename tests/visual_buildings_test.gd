@@ -32,12 +32,11 @@ class SpyLayer:
 		halo_radius.append(radius)
 		halo_col.append(col)
 
-	func draw_plinth(ci: CanvasItem, cell: Vector2i, top_col: Color, rim: Color,
-			gain := Color.WHITE) -> int:
-		plinths.append(cell)
-		var n := super(ci, cell, top_col, rim, gain)
-		plinth_counts.append(n)
-		return n
+	## LT-260: the plinths are one batch drawn before the figures; log what it holds.
+	func _draw_plinths(s: SimSnapshot) -> void:
+		super(s)
+		plinths.assign(plinth_batch_cells)
+		plinth_counts.assign(plinth_batch_counts)
 
 	func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Rect2:
 		var r := super(c, foot, k, glow)
