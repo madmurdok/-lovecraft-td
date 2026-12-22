@@ -38,7 +38,7 @@ func _annexes(with_art: bool) -> BandAnnexes:
 	_map_now = _map(ROWS)
 	_view = _view_of(_map_now)
 	var a := BandAnnexes.new()
-	a.art = BuildingArt.new(FIX) if with_art else BuildingArt.new("res://tests/no_room_art")
+	a.art = BuildingArt.new(FIX, false) if with_art else BuildingArt.new("res://tests/no_room_art")
 	add_child(a)
 	auto_free(a)
 	return a
@@ -328,7 +328,7 @@ func _board_with_art() -> void:
 	_rooms_now = {}
 	add_child(_board)
 	auto_free(_board)
-	_board.annexes.art = BuildingArt.new(FIX)  # before the first show_rooms of a non-empty set
+	_board.annexes.art = BuildingArt.new(FIX, false)  # before the first show_rooms of a non-empty set
 
 
 func test_board_shows_sells_and_clears_annexes_from_rooms_source() -> void:

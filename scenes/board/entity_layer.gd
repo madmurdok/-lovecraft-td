@@ -15,7 +15,7 @@ extends BoardLayer
 ## LT-177: barricades (snapshot.barricades): a plank bed on the ground, stakes and an HP bar
 ## as a figure in the depth-sorted pass, anchored like a tower.
 ## LT-213: a tower, barricade or post with a painted card (BuildingArt) draws the card instead
-## (towers on a hex plinth, draw_plinth; no ground plate); a key without art keeps the marker.
+## (towers on a hex plinth, _draw_plinths; no ground plate); a key without art keeps the marker.
 ## LT-249: a card with an aim layer (BuildingArt `aim`) turns it towards its target (`aims`,
 ## TowerAim; aim_transform projects heading and elevation into the board view).
 
@@ -185,6 +185,23 @@ var _plinth_fov := INF
 var _plinth_viewport := Vector2.ZERO
 var _plinth_grid: GridTopology
 var _plinth_map: MapDef
+var _plinth_epoch := 0  ## LT-260: bumped each time _plinth_sync drops the cache (camera/map change)
+## LT-260 (option A): every tower plinth of a frame as ONE vertex-coloured triangle array
+## (_draw_plinths), drawn before the depth-sorted figures. The geometry and the ungained colours
+## are rebuilt (_build_plinth_batch) only when the camera (_plinth_epoch) or a plinth's cell or
+## colours (_plinth_sig: [cell, top colour, rim colour] per plinth, depth order) change; at night
+## only the colours are re-gained per frame (_gained_plinth_colors).
+var _pb_sig: Array = []
+var _pb_epoch := -1
+var _pb_points := PackedVector2Array()
+var _pb_indices := PackedInt32Array()
+var _pb_base := PackedColorArray()  ## per vertex, before the figure light gain
+var _pb_owner := PackedInt32Array()  ## per vertex: its plinth (_pb_centres index); -1 = rim
+var _pb_centres := PackedVector2Array()  ## per plinth: the tower centre the gain is read at
+var _pb_colors := PackedColorArray()  ## the gained colours, refilled per frame at night
+var plinth_batch_cells: Array[Vector2i] = []  ## the batch's plinths, in draw (depth) order
+var plinth_batch_counts: Array[int] = []  ## per plinth: faces + top, as draw_plinth returns
+var plinth_batch_rebuilds := 0  ## how many times the batch geometry was rebuilt (tests)
 ## LT-251: the post halos' canvas item, a child of this layer's (drawn after every figure) with
 ## an ADD + UNSHADED material like Lighting's TowerGlowLayer, so a halo adds light instead of
 ## covering what is under it. Cleared and refilled by each _draw (_draw_halo).
@@ -392,13 +409,16 @@ func plinth_top(cell: Vector2i) -> PackedVector2Array:
 	return _plinth_entry(cell)[1]
 
 
-func _plinth_entry(cell: Vector2i) -> Array:
+## Drops the plinth cache (and bumps _plinth_epoch) when the camera, grid or map changed since
+## it was filled.
+func _plinth_sync() -> void:
 	var p := view.proj
 	if p.target != _plinth_target or p.distance != _plinth_distance \
 			or p.tilt_deg != _plinth_tilt or p.fov_deg != _plinth_fov \
 			or p.viewport_size != _plinth_viewport or view.grid != _plinth_grid \
 			or view.map != _plinth_map:
 		_plinth_cache.clear()
+		_plinth_epoch += 1
 		_plinth_target = p.target
 		_plinth_distance = p.distance
 		_plinth_tilt = p.tilt_deg
@@ -406,7 +426,11 @@ func _plinth_entry(cell: Vector2i) -> Array:
 		_plinth_viewport = p.viewport_size
 		_plinth_grid = view.grid
 		_plinth_map = view.map
-	elif _plinth_cache.has(cell):
+
+
+func _plinth_entry(cell: Vector2i) -> Array:
+	_plinth_sync()
+	if _plinth_cache.has(cell):
 		return _plinth_cache[cell]
 	var base := view.cell_h(cell)
 	var lo := plinth_ring(cell, base)
@@ -451,6 +475,129 @@ func draw_plinth(ci: CanvasItem, cell: Vector2i, top_col: Color, rim: Color,
 
 static func _shaded(c: Color, gain: Color) -> Color:
 	return Color(c.r * gain.r, c.g * gain.g, c.b * gain.b, c.a * gain.a)
+
+
+## LT-260: whether tower `t` stands on a plinth: a card building that is not a post.
+func has_plinth(t: TowerRecord) -> bool:
+	return not t.post and figure_card(t) != null
+
+
+## LT-213 §2: [top colour, rim colour] of tower `t`'s plinth: PLINTH_TOP, mixed towards the
+## lit / shadow / BUILD preview tint and darkened when disabled; the rim is the state border,
+## else the attack colour.
+func plinth_colors(t: TowerRecord) -> Array[Color]:
+	var preview := board.overlay_layer.preview_cast(t)
+	var state := state_border(t, preview)
+	var tint := _plate_tint(t, preview)
+	var top_col := PLINTH_TOP if tint == COLOR_TOWER \
+		else PLINTH_TOP.lerp(tint, PLINTH_STATE_WEIGHT)
+	if t.disabled:
+		top_col = top_col.darkened(DISABLED_DIM)
+	return [top_col, state if state.a > 0.0 else attack_color(Board.shot_kind(t))]
+
+
+## LT-260 (option A): every plinth of snapshot `s` in one triangle array on this canvas item,
+## farther plinths first; called before the sorted figures, so every figure covers every
+## plinth. Each plinth draws as draw_plinth would (faces, top, rim), its faces and top
+## multiplied by the figure light gain at its tower centre (_tint), its rim not.
+func _draw_plinths(s: SimSnapshot) -> void:
+	var order: Array[Array] = []
+	for i in s.towers.size():
+		var t := s.towers[i]
+		if has_plinth(t):
+			order.append([view.depth(t.centre), Fig.TOWER, i, t])
+	order.sort_custom(figure_before)
+	var sig: Array = []
+	for f in order:
+		var t: TowerRecord = f[3]
+		var cols := plinth_colors(t)
+		sig.append_array([t.cell, cols[0], cols[1], t.centre])
+	_plinth_sync()
+	if _pb_epoch != _plinth_epoch or sig != _pb_sig:
+		_build_plinth_batch(sig)
+	if _pb_points.is_empty():
+		return
+	var colors := _gained_plinth_colors() if _tint else _pb_base
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _pb_indices, _pb_points,
+		colors)
+
+
+## LT-260: refills the batch arrays from `sig` (_draw_plinths: 4 entries per plinth).
+func _build_plinth_batch(sig: Array) -> void:
+	_pb_sig = sig
+	_pb_epoch = _plinth_epoch
+	plinth_batch_rebuilds += 1
+	_pb_points.clear()
+	_pb_indices.clear()
+	_pb_base.clear()
+	_pb_owner.clear()
+	_pb_centres.clear()
+	plinth_batch_cells.clear()
+	plinth_batch_counts.clear()
+	var n := 0
+	while n * 4 < sig.size():
+		var cell: Vector2i = sig[n * 4]
+		var faces := plinth_faces(cell)
+		var anchor := tower_anchor(cell)
+		for face in faces:
+			var mid := (face[0] + face[1]) * 0.5 - anchor
+			_batch_fan(face, 4, PLINTH_SIDE if mid.x < 0.0 else PLINTH_SIDE_DARK, n)
+		var top := plinth_top(cell)  # closed ring: the repeated corner is left out
+		_batch_fan(top, top.size() - 1, sig[n * 4 + 1], n)
+		_batch_ring(top, sig[n * 4 + 2], PLINTH_RIM_W)
+		_pb_centres.append(sig[n * 4 + 3])
+		plinth_batch_cells.append(cell)
+		plinth_batch_counts.append(faces.size() + 1)
+		n += 1
+	_pb_colors.resize(_pb_base.size())
+
+
+## LT-260: the convex polygon of the first `count` points of `poly` as a triangle fan in colour
+## `col`, gained by the light of plinth number `plinth`.
+func _batch_fan(poly: PackedVector2Array, count: int, col: Color, plinth: int) -> void:
+	var first := _pb_points.size()
+	for i in count:
+		_pb_points.append(poly[i])
+		_pb_base.append(col)
+		_pb_owner.append(plinth)
+	for i in range(1, count - 1):
+		_pb_indices.append_array([first, first + i, first + i + 1])
+
+
+## LT-260: the closed ring `ring` (first corner repeated at the end) as a `width` px band in
+## colour `col`, never gained (draw_plinth's rim): at each corner the band's two vertices sit
+## half the width out and in along the bisector of the two edge normals, as draw_polyline's.
+func _batch_ring(ring: PackedVector2Array, col: Color, width: float) -> void:
+	var n := ring.size() - 1
+	var first := _pb_points.size()
+	for i in n:
+		var prev := ring[(i + n - 1) % n]
+		var next := ring[(i + 1) % n]
+		var t_in := (ring[i] - prev).normalized().orthogonal()
+		var t_out := (next - ring[i]).normalized().orthogonal()
+		var tangent := (t_in + t_out).normalized() * width * 0.5
+		_pb_points.append_array([ring[i] + tangent, ring[i] - tangent])
+		_pb_base.append_array([col, col])
+		_pb_owner.append_array([-1, -1])
+	for i in n:
+		var a := first + i * 2
+		var b := first + ((i + 1) % n) * 2
+		_pb_indices.append_array([a, a + 1, b, a + 1, b + 1, b])
+
+
+## LT-260: _pb_base multiplied per vertex by its plinth's figure light gain (rim untouched).
+func _gained_plinth_colors() -> PackedColorArray:
+	var gains: Array[Color] = []
+	for c in _pb_centres:
+		gains.append(figure_light.gain(c))
+	for i in _pb_base.size():
+		var o := _pb_owner[i]
+		var c := _pb_base[i]
+		if o >= 0:
+			var g := gains[o]
+			c = Color(c.r * g.r, c.g * g.g, c.b * g.b, c.a)
+		_pb_colors[i] = c
+	return _pb_colors
 
 
 ## LT-213 §6 (S10: opaque area): whether board point `p` (px) hits the (non-post) tower `t`
@@ -555,6 +702,7 @@ func _draw_figures(s: SimSnapshot) -> void:
 	aims.update(s, board.last_pos, board.time)
 	# LT-128 §3.2: under b2 the 2D lights do not reach this canvas; tint on the CPU instead.
 	_tint = game.lighting != null and figure_light.prepare(game.lighting)
+	_draw_plinths(s)  # LT-260: one batch under every figure
 	for f in figs:
 		# LT-128 §3.1: a figure scaled by view.figure_scale round its anchor (no transform
 		# is set at scale 1). Text is not scaled (_figure_text).
@@ -923,36 +1071,44 @@ func searchlight_heading() -> float:
 
 
 ## LT-70 §5 / LT-30: the lit (bright) or shadowed (dark violet, pale rim) dot of `t` at `at`,
-## radius 3.5 * k; nothing when neither.
-func _draw_state_dot(t: TowerRecord, at: Vector2, k: float) -> void:
-	if t.lit:
-		draw_circle(at, 3.5 * k, _lit(LIT_MARK_COLOR))
-	elif t.shadowed:
-		draw_circle(at, 3.5 * k, _lit(SHADOW_MARK_COLOR))
-		draw_arc(at, 3.5 * k, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
+## radius 3.5 * k; nothing when neither. LT-260 §4 B: the fill is card `c`'s atlas disc when
+## it has one (batched with the card), else a circle.
+func _draw_state_dot(t: TowerRecord, at: Vector2, k: float, c: BuildingArt.Card = null) -> void:
+	if not t.lit and not t.shadowed:
+		return
+	var col := _lit(LIT_MARK_COLOR if t.lit else SHADOW_MARK_COLOR)
+	var rad := 3.5 * k
+	if c != null and c.dot != null:
+		draw_texture_rect(c.dot, Rect2(at - Vector2(rad, rad), Vector2(rad, rad) * 2.0), false, col)
+	else:
+		draw_circle(at, rad, col)
+	if not t.lit:
+		draw_arc(at, rad, 0, TAU, 12, _lit(SHADOW_MARK_RIM), 1.0)
 
 
-## LT-213 §4: tower `t` with card `c` at figure scale `k`: the plinth (top tinted by the
-## lit / shadow / preview state at PLINTH_STATE_WEIGHT, darkened when disabled; rim in the
-## state colour while a state is on, else the attack colour), level + 1 notches on its front,
+## LT-260 §4 B: rect `r` filled with `col`: card `c`'s atlas white region when it has one (so
+## it batches with the card's layers), else a plain rect.
+func _draw_solid(c: BuildingArt.Card, r: Rect2, col: Color) -> void:
+	if c != null and c.white != null:
+		draw_texture_rect(c.white, r, false, col)
+	else:
+		draw_rect(r, col)
+
+
+## LT-213 §4: tower `t` with card `c` at figure scale `k` (LT-260: its plinth, plinth_colors,
+## is drawn by _draw_plinths before every figure): level + 1 notches on its plinth's front,
 ## the L3 branch letter after them when the card is not the branch's own art, the card and
 ## its glow on building_top, and the lit / shadow dot at the card's top right.
 func _draw_building(t: TowerRecord, c: BuildingArt.Card, k: float) -> void:
 	var atk := attack_color(Board.shot_kind(t))
-	var preview := board.overlay_layer.preview_cast(t)
-	var state := state_border(t, preview)
-	var tint := _plate_tint(t, preview)
-	var top_col := PLINTH_TOP if tint == COLOR_TOWER \
-		else PLINTH_TOP.lerp(tint, PLINTH_STATE_WEIGHT)
-	if t.disabled:
-		top_col = top_col.darkened(DISABLED_DIM)
-	draw_plinth(self, t.cell, top_col, state if state.a > 0.0 else atk, _card_gain())
+	# LT-260: its plinth is in the batch drawn before every figure (_draw_plinths)
 	var front := view.project(t.centre + Vector2(0, NOTCH_FRONT_CELLS),
 		view.cell_h(t.cell) + PLINTH_H * 0.5)
 	var size := NOTCH_SIZE * k
 	for i in t.level + 1:
 		var p := front + Vector2((i - t.level * 0.5) * NOTCH_STEP * k, 0)
-		draw_rect(Rect2(p - Vector2(size, size) * 0.5, Vector2(size, size)), _lit(NOTCH_COLOR))
+		_draw_solid(c, Rect2(p - Vector2(size, size) * 0.5, Vector2(size, size)),
+			_lit(NOTCH_COLOR))
 	if not t.branch.is_empty() and c.key == t.def.id:
 		draw_string(ThemeDB.fallback_font,
 			front + Vector2((t.level * 0.5 + 1.0) * NOTCH_STEP * k, size), t.branch,
@@ -965,7 +1121,7 @@ func _draw_building(t: TowerRecord, c: BuildingArt.Card, k: float) -> void:
 	var r := _draw_card(c, building_top(t.cell), k, glow)
 	if c.has_aim() and not behind:
 		_draw_aim(t, c, k, glow)
-	_draw_state_dot(t, Vector2(r.end.x, r.position.y) + CARD_MARK_INSET * k, k)
+	_draw_state_dot(t, Vector2(r.end.x, r.position.y) + CARD_MARK_INSET * k, k, c)
 
 
 ## LT-213: the foot of a barricade card: BARRICADE_FOOT_CELLS south of the cell centre, on
@@ -1010,7 +1166,7 @@ func _draw_post_card(t: TowerRecord, man: BuildingArt.Card, k: float) -> void:
 			_draw_halo(lantern_anchor(man, foot + Vector2(x, 0) * k, k),
 				view.cells_to_px(POST_HALO_CELLS * k), halo)
 	var right := ((n - 1) * 0.5 + 1.0) * POST_MAN_STEP + POST_MAN_SHIFT
-	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k)
+	_draw_state_dot(t, foot + Vector2(right, -POST_MARK_RISE) * k, k, man)
 
 
 ## LT-251: where the hand lantern of a man (card `man`) with his foot at `foot` is, at figure

@@ -38,6 +38,13 @@ const AIM_SUFFIX := "-aim"  ## LT-249: `<key>-aim.png`, `<key>-aim-glow.png`
 const AIM_LEVEL_DEG := 10.0  ## LT-249: the barrel (muzzle - pivot) within this of 3 o'clock
 const AIM_LEN := Vector2(16, 96)  ## LT-249: the barrel's length range, art px
 const AIM_ELEVATION_DEG := Vector2(-45, 60)  ## LT-249: the elevation values' range, degrees
+## LT-260 §4 B: a packed card's layers share one atlas texture, so one building's draws batch.
+## ATLAS_PAD art px of each layer's edge pixels repeated round it (the clamp a lone texture
+## gets), its region at a multiple of ATLAS_PAD inside an ATLAS_CELL-aligned cell: the mipmaps
+## of levels up to log2(ATLAS_PAD) never mix two layers.
+const ATLAS_PAD := 16
+const ATLAS_CELL := 64
+const ATLAS_DOT_R := 24  ## px: the white disc's radius in its ATLAS_CELL cell (state dots)
 
 
 ## One building card: its textures and the art-pixel points the board places it by.
@@ -66,6 +73,12 @@ class Card:
 	var aim_elevation := Vector2.ZERO  ## `aim.elevation` [at min_range, at range], rad
 	var aim_over := false  ## `aim.over`: the aim layer always over the body
 	var aim_arc := Vector2(NAN, NAN)  ## `aim.arc` [from, to], rad, clockwise; NAN: full turn
+	## LT-260 §4 B: the one atlas texture every layer above is a region of (null: the card is
+	## not packed, its layers are lone textures), a white region (notches) and a white disc
+	## region (state dots) of the same atlas, both null when not packed.
+	var atlas: Texture2D
+	var white: Texture2D
+	var dot: Texture2D
 	var _glow_point := Vector2(INF, INF)  ## glow_point()'s cache; INF until first asked
 	var _silhouette: Texture2D  ## silhouette()'s cache; null until first asked
 
@@ -122,6 +135,9 @@ static var _enemies: BuildingArt
 static var _rooms: BuildingArt
 
 var dir := DIR
+## LT-260 §4 B: pack each card's layers into one atlas (pack_card). Off for the enemy and
+## annex catalogues: an annex card is a 3D material texture, which an AtlasTexture is not.
+var pack := true
 var _cards: Dictionary[String, Card] = {}  ## key -> card, or null when the key has none
 ## LT-213/S10: tower id -> {branch -> resolved key_of}, so a frame's key_of formats no string
 var _tower_keys: Dictionary[String, Dictionary] = {}
@@ -130,8 +146,9 @@ var _barricade_keys: Array[String] = []
 var _barricade_probed := false
 
 
-func _init(p_dir := DIR) -> void:
+func _init(p_dir := DIR, p_pack := true) -> void:
 	dir = p_dir
+	pack = p_pack
 
 
 ## The one catalogue of the shipped art (cached across boards).
@@ -144,14 +161,14 @@ static func shared() -> BuildingArt:
 ## LT-154: the one catalogue of the shipped enemy art (keyed by enemy def id, cached).
 static func enemies() -> BuildingArt:
 	if _enemies == null:
-		_enemies = BuildingArt.new(ENEMY_DIR)
+		_enemies = BuildingArt.new(ENEMY_DIR, false)
 	return _enemies
 
 
 ## LT-257: the one catalogue of the shipped annex art (keyed by room id, cached).
 static func rooms() -> BuildingArt:
 	if _rooms == null:
-		_rooms = BuildingArt.new(ROOM_DIR)
+		_rooms = BuildingArt.new(ROOM_DIR, false)
 	return _rooms
 
 
@@ -277,8 +294,14 @@ func _load(key: String) -> Card:
 	c.key = key
 	c.mask = BitMap.new()
 	c.mask.create_from_image_alpha(img, PICK_ALPHA)  # before the mipmaps: level 0 only
-	c.texture = _texture(img)
-	c.glow = _texture(glow_img) if glow_img != null else null
+	if pack:
+		pack_card(c, img, glow_img, aim_img, aim_glow_img)
+	else:
+		c.texture = _texture(img)
+		c.glow = _texture(glow_img) if glow_img != null else null
+		if aim_img != null:
+			c.aim = _texture(aim_img)
+			c.aim_glow = _texture(aim_glow_img) if aim_glow_img != null else null
 	c.size = img.get_size()
 	c.foot = _vec(meta["anchor"])
 	c.px_per_cell = float(meta["px_per_cell"])
@@ -288,8 +311,6 @@ func _load(key: String) -> Card:
 	c.placeholder = bool(meta.get("placeholder", false))
 	if aim_img != null:
 		var a: Dictionary = meta["aim"]
-		c.aim = _texture(aim_img)
-		c.aim_glow = _texture(aim_glow_img) if aim_glow_img != null else null
 		c.pivot = _vec(a["pivot"])
 		if a.has("elevation"):
 			c.aim_elevation = Vector2(deg_to_rad(float(a["elevation"][0])),
@@ -428,6 +449,86 @@ static func _image(path: String) -> Image:
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)
 	return img
+
+
+## LT-260 §4 B: card `c`'s layers (body `img`, the optional `glow`, `aim`, `aim_glow` images,
+## one canvas size) packed side by side into one mipmapped atlas, plus an ATLAS_CELL column
+## holding a white square and a white disc; c.texture / glow / aim / aim_glow / white / dot
+## become AtlasTextures of it (null for a missing layer) and c.atlas the atlas itself. Each
+## layer sits in an ATLAS_CELL-aligned cell, ATLAS_PAD from its corner, with its edge pixels
+## repeated ATLAS_PAD px round it: linear filtering and the mipmaps up to level
+## log2(ATLAS_PAD) read what a lone (edge-clamped) texture of the layer would.
+static func pack_card(c: Card, img: Image, glow: Image, aim: Image, aim_glow: Image) -> void:
+	var layers: Array[Image] = [img, glow, aim, aim_glow]
+	var w := img.get_width()
+	var h := img.get_height()
+	var cell := Vector2i(_cell_len(w + 2 * ATLAS_PAD), _cell_len(h + 2 * ATLAS_PAD))
+	var used := 0
+	for l in layers:
+		if l != null:
+			used += 1
+	var atlas_img := Image.create(cell.x * used + ATLAS_CELL, maxi(cell.y, 2 * ATLAS_CELL),
+		false, Image.FORMAT_RGBA8)
+	var at: Array[Vector2i] = []  # each layer's region origin; (-1, -1) when missing
+	var x := 0
+	for l in layers:
+		if l == null:
+			at.append(Vector2i(-1, -1))
+			continue
+		atlas_img.blit_rect(_padded(l), Rect2i(0, 0, w + 2 * ATLAS_PAD, h + 2 * ATLAS_PAD),
+			Vector2i(x, 0))
+		at.append(Vector2i(x + ATLAS_PAD, ATLAS_PAD))
+		x += cell.x
+	atlas_img.fill_rect(Rect2i(x, 0, ATLAS_CELL, ATLAS_CELL), Color.WHITE)
+	var r := float(ATLAS_DOT_R)
+	var o := Vector2(x + ATLAS_CELL * 0.5, ATLAS_CELL * 1.5)
+	var o_px := o - Vector2.ONE * 0.5  # the disc centre, measured to pixel corners
+	for py in range(ATLAS_CELL, 2 * ATLAS_CELL):
+		for px in range(x, x + ATLAS_CELL):
+			var d := Vector2(px, py).distance_to(o_px)
+			atlas_img.set_pixel(px, py, Color(1, 1, 1, clampf(r + 0.5 - d, 0.0, 1.0)))
+	c.atlas = _texture(atlas_img)
+	var tex: Array[Texture2D] = []
+	for i in layers.size():
+		tex.append(_region(c.atlas, Rect2(at[i], Vector2(w, h))) if at[i].x >= 0 else null)
+	c.texture = tex[0]
+	c.glow = tex[1]
+	c.aim = tex[2]
+	c.aim_glow = tex[3]
+	# the white square's middle: its mipmaps stay white down to an ATLAS_CELL-wide texel
+	c.white = _region(c.atlas, Rect2(x + ATLAS_CELL * 0.25, ATLAS_CELL * 0.25,
+		ATLAS_CELL * 0.5, ATLAS_CELL * 0.5))
+	c.dot = _region(c.atlas, Rect2(o - Vector2(r, r), Vector2(r, r) * 2.0))
+
+
+## LT-260: `n` rounded up to a whole number of ATLAS_CELLs.
+static func _cell_len(n: int) -> int:
+	return ceili(float(n) / ATLAS_CELL) * ATLAS_CELL
+
+
+## LT-260: `img` with ATLAS_PAD px round it, each filled with the nearest edge pixel.
+static func _padded(img: Image) -> Image:
+	var w := img.get_width()
+	var h := img.get_height()
+	var p := ATLAS_PAD
+	var out := Image.create(w + 2 * p, h + 2 * p, false, Image.FORMAT_RGBA8)
+	out.blit_rect(img, Rect2i(0, 0, w, h), Vector2i(p, p))
+	for i in p:  # rows first (body width), then whole padded columns (fills the corners)
+		out.blit_rect(img, Rect2i(0, 0, w, 1), Vector2i(p, i))
+		out.blit_rect(img, Rect2i(0, h - 1, w, 1), Vector2i(p, p + h + i))
+	var left := out.get_region(Rect2i(p, 0, 1, h + 2 * p))
+	var right := out.get_region(Rect2i(p + w - 1, 0, 1, h + 2 * p))
+	for i in p:
+		out.blit_rect(left, Rect2i(0, 0, 1, h + 2 * p), Vector2i(i, 0))
+		out.blit_rect(right, Rect2i(0, 0, 1, h + 2 * p), Vector2i(p + w + i, 0))
+	return out
+
+
+static func _region(atlas: Texture2D, r: Rect2) -> AtlasTexture:
+	var t := AtlasTexture.new()
+	t.atlas = atlas
+	t.region = r
+	return t
 
 
 static func _texture(img: Image) -> Texture2D:
