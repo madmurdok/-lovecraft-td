@@ -352,3 +352,134 @@ func test_an_aim_glow_png_of_the_wrong_size_gives_no_card_and_an_error() -> void
 		.is_push_error("BuildingArt res://tests/fixtures/aim_buildings/aim_badglow/sprite.json: "
 			+ "aim_badglow-aim-glow.png is 64x64, sprite.json canvas is 160x224")
 	assert_object(r["c"]).is_null()
+
+
+# --- LT-260 option B: the per-card atlas (pack_card) --------------------------------------
+
+const AW := 20
+const AH := 30
+
+
+## A w x h image whose pixel (x, y) is unique (r from x, g from y, b from `seed`), alpha 0.5.
+func _layer(seed_v: float) -> Image:
+	var img := Image.create(AW, AH, false, Image.FORMAT_RGBA8)
+	for y in AH:
+		for x in AW:
+			img.set_pixel(x, y, Color(x / 32.0, y / 32.0, seed_v, 0.5))
+	return img
+
+
+func _packed(glow: bool, aim: bool, aim_glow: bool) -> BuildingArt.Card:
+	var c := BuildingArt.Card.new()
+	BuildingArt.pack_card(c, _layer(0.1), _layer(0.3) if glow else null,
+		_layer(0.5) if aim else null, _layer(0.7) if aim_glow else null)
+	return c
+
+
+func _same_pixels(a: Image, b: Image) -> bool:
+	if a.get_size() != b.get_size():
+		return false
+	for y in a.get_height():
+		for x in a.get_width():
+			if a.get_pixel(x, y) != b.get_pixel(x, y):
+				return false
+	return true
+
+
+func _region_image(tex: Texture2D) -> Image:
+	var at := tex as AtlasTexture
+	return at.atlas.get_image().get_region(Rect2i(at.region))
+
+
+func test_a_packed_cards_layers_are_regions_of_one_atlas_with_their_own_pixels() -> void:
+	var c := _packed(true, true, true)
+	assert_object(c.atlas).is_not_null()
+	var seeds := [0.1, 0.3, 0.5, 0.7]
+	var texs: Array[Texture2D] = [c.texture, c.glow, c.aim, c.aim_glow]
+	for i in 4:
+		var at := texs[i] as AtlasTexture
+		assert_object(at).is_not_null()
+		assert_object(at.atlas).is_same(c.atlas)
+		assert_vector(at.region.size).is_equal(Vector2(AW, AH))
+		assert_bool(_same_pixels(_region_image(at), _layer(seeds[i]))).is_true()
+
+
+func test_a_missing_layer_stays_null_and_the_body_alone_still_packs() -> void:
+	var c := _packed(false, false, false)
+	assert_object(c.glow).is_null()
+	assert_object(c.aim).is_null()
+	assert_object(c.aim_glow).is_null()
+	assert_object((c.texture as AtlasTexture).atlas).is_same(c.atlas)
+	var d := _packed(true, false, true)
+	assert_object(d.aim).is_null()
+	assert_object(d.glow).is_not_null()
+	assert_object(d.aim_glow).is_not_null()
+
+
+func test_the_atlas_pads_each_region_with_its_nearest_edge_pixel() -> void:
+	var c := _packed(true, false, false)
+	var atlas := c.atlas.get_image()
+	var p := BuildingArt.ATLAS_PAD
+	for tex: Texture2D in [c.texture, c.glow]:
+		var r := Rect2i((tex as AtlasTexture).region)
+		assert_int(r.position.x % p).is_equal(0)
+		assert_int(r.position.y % p).is_equal(0)
+		var src := _region_image(tex)
+		# four edges and the four corners of the pad band
+		for d in [1, p]:
+			assert_bool(atlas.get_pixel(r.position.x - d, r.position.y + 7) == src.get_pixel(0, 7)).is_true()
+			assert_bool(atlas.get_pixel(r.end.x - 1 + d, r.position.y + 7) == src.get_pixel(AW - 1, 7)).is_true()
+			assert_bool(atlas.get_pixel(r.position.x + 5, r.position.y - d) == src.get_pixel(5, 0)).is_true()
+			assert_bool(atlas.get_pixel(r.position.x + 5, r.end.y - 1 + d) == src.get_pixel(5, AH - 1)).is_true()
+			assert_bool(atlas.get_pixel(r.position.x - d, r.position.y - d) == src.get_pixel(0, 0)).is_true()
+			assert_bool(atlas.get_pixel(r.end.x - 1 + d, r.end.y - 1 + d) == src.get_pixel(AW - 1, AH - 1)).is_true()
+	assert_int(atlas.get_width() % BuildingArt.ATLAS_CELL).is_equal(0)
+	assert_int(atlas.get_height() % BuildingArt.ATLAS_CELL).is_equal(0)
+
+
+func test_the_atlas_is_mipmapped() -> void:
+	var c := _packed(true, false, false)
+	assert_bool(c.atlas.get_image().has_mipmaps()).is_true()
+
+
+func test_white_is_opaque_white_and_dot_is_a_disc_of_the_same_atlas() -> void:
+	var c := _packed(true, false, false)
+	assert_object((c.white as AtlasTexture).atlas).is_same(c.atlas)
+	assert_object((c.dot as AtlasTexture).atlas).is_same(c.atlas)
+	var w := _region_image(c.white)
+	for q in [Vector2i(0, 0), Vector2i(w.get_width() - 1, w.get_height() - 1), Vector2i(5, 9)]:
+		assert_bool(w.get_pixelv(q) == Color.WHITE).is_true()
+	var d := _region_image(c.dot)
+	var mid := d.get_width() / 2
+	assert_float(d.get_pixel(mid, mid).a).is_equal(1.0)
+	assert_float(d.get_pixel(0, 0).a).is_equal(0.0)
+	assert_float(d.get_pixel(d.get_width() - 1, 0).a).is_equal(0.0)
+	assert_bool(d.get_pixel(mid, mid) == Color.WHITE).is_true()
+
+
+func test_the_default_catalogue_packs_and_enemies_and_rooms_do_not() -> void:
+	var c := _art.card("rifleman")
+	assert_bool(_art.pack).is_true()
+	assert_object(c.atlas).is_not_null()
+	assert_object(c.white).is_not_null()
+	assert_object(c.dot).is_not_null()
+	for lone in [BuildingArt.enemies(), BuildingArt.rooms()]:
+		assert_bool(lone.pack).is_false()
+	var plain := BuildingArt.new(DIR, false)
+	var q := plain.card("rifleman")
+	assert_object(q.atlas).is_null()
+	assert_object(q.white).is_null()
+	assert_object(q.dot).is_null()
+	assert_bool(q.texture is AtlasTexture).is_false()
+	assert_bool(q.glow is AtlasTexture).is_false()
+
+
+func test_packing_does_not_change_size_foot_mask_or_glow_point() -> void:
+	var a := _art.card("rifleman")
+	var b := BuildingArt.new(DIR, false).card("rifleman")
+	assert_vector(a.size).is_equal(b.size)
+	assert_vector(a.foot).is_equal(b.foot)
+	assert_vector(a.glow_point()).is_equal(b.glow_point())
+	assert_bool(a.mask.get_size() == b.mask.get_size()).is_true()
+	for q in [Vector2(10, 10), Vector2(150, 100), Vector2(160, 50)]:
+		assert_bool(a.opaque_at(q)).is_equal(b.opaque_at(q))
