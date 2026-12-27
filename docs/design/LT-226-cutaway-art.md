@@ -88,7 +88,9 @@ keeps them listed, switched off.
   `BuildingArt.rooms()` draw a card on the board); mixing the two would let a base-screen file
   change the board. LT-291 paints the board cards there.
 - `.import` sidecars of `assets/base/**` are committed (like `assets/lighthouse/`): lossless
-  (`compress/mode=0`), `mipmaps/generate=true`, `process/fix_alpha_border=true`.
+  (`compress/mode=0`), `mipmaps/generate=true`, `process/fix_alpha_border=true`, and
+  `detect_3d/compress_to=0` (as `assets/lighthouse/`; Godot's default 1 would VRAM-compress a
+  texture it once saw used in 3D; S15).
 
 ### 3.3 Scale (decision 4)
 
@@ -102,6 +104,7 @@ from §3.6's rules; PNG sizes from Pillow, optimize on):
 | as exported | 18.5 Mpx | 74.2 / 98.9 MB | 18.5 / 24.7 MB | 6.3 MB |
 | 2.5 | 5.97 Mpx | 23.9 / 31.9 MB | 6.0 / 8.0 MB | 2.3 MB |
 | **2, sky 1.25 (decided)** | **3.38 Mpx** | **13.5 / 18.0 MB** | 3.4 / 4.5 MB | **about 1.6 MB** |
+| the committed `assets/base/` (S15, measured from the files) | 3.34 Mpx | 13.3 / 17.8 MB | | 1.70 MB |
 | 2 | 4.84 Mpx | 19.4 / 25.8 MB | 4.8 / 6.5 MB | 1.8 MB |
 | 1.25 | 1.89 Mpx | 7.6 / 10.1 MB | 1.9 / 2.5 MB | (not measured) |
 
@@ -120,14 +123,22 @@ from §3.6's rules; PNG sizes from Pillow, optimize on):
 - **`assets/base/screen.json`**, written by the import script, read at runtime by `BaseArt`
   (`ui/base_art.gd`). It is art layout, not a game rule, so it is not in `data/` (that folder is the
   game config read by `ConfigLoader`, and `OpenData` ships it to modders). Rooms are keyed by room id
-  in the JSON (G19 allows ids in data, not in `ui/` code). `manifest.json` is not shipped: sizes come
-  from the textures and every anchor is the bottom centre.
-- Fields: `version`, `screen` [1280, 720], `density`; `scenery` (name, rect, when); `tower` (rect,
-  floor line of floor 1 at y 584, floor step 69, seam bands, tint area); `slots` (id, `kind` tower /
-  house / water / under / yard, `order`, cx, align, floor, w, h, wide, label, plus, lock, boards);
-  `rooms` (per room id: whole picture and its size, items with boxes and the main item, whole-picture
-  height rule, person, tint, glow); `furniture` (item_h, max_gap, wide_fill, person_drop, tight gap,
-  glow shape). Screen px of the 1280x720 kit frame throughout.
+  in the JSON (G19 allows ids in data, not in `ui/` code). `manifest.json` is not shipped; every
+  anchor is the bottom centre. Sizes do not come from the textures (S15): each picture is scaled
+  by its own factor (§3.3), and the rules mix sizes of different pictures (keeper's bunk and
+  person), so `screen.json` keeps each picture's kit size (art px) in `pictures`, and a texture is
+  always drawn into a rect computed from those numbers.
+- Fields: `version`, `screen` [1280, 720], `density`; `pictures` (name -> kit size; name =
+  path under `assets/base/` without `.png`); `scenery` (name, rect, when); `tower` (closed / cut
+  picture, rect, floor line of floor 1 at y 584, floor step 69, seam bands, tint area); `marks`
+  (plus, lock, boards picture names); `slots` (id, `kind` tower / house / water / under / yard,
+  `order`, cx, align, floor, w, h, wide, label, plus, lock, boards: mark rects or null);
+  `rooms` (per room id: whole picture, items with boxes, items size and height and the main item,
+  whole-picture height rule, person with its place rule, tint, glow point); `furniture` (item_h,
+  max_gap, wide_fill, person_drop, person_scale, glow shape). Screen px of the 1280x720 kit frame
+  throughout. The 17 kit slots plus one `yard` slot (Q4: the second sea room on the cliff top,
+  cx 692, floor 584, w 70, h 55, a "+" only; `outside_kit: true`), added by the import script, not
+  the kit.
 - **Validation:** `BaseArt.layout_error(root) -> String` (first error, "" when good; the
   `BuildingArt.meta_error` pattern): version, screen size, required fields and types, unique slot
   ids, 6 tower slots with orders 1-6, at least one water slot, every picture path loads. A broken
@@ -146,9 +157,11 @@ from §3.6's rules; PNG sizes from Pillow, optimize on):
      premultiplied alpha (the mock's own `put`), saves PNG with optimize;
   3. renames kit ids to game ids, writes `assets/base/screen.json` from `export/screen.json` plus
      `room_items.json`;
-  4. writes each `.import` with the §3.2 params (no uid: Godot adds it on
-     `Godot --headless --import`, and those rewritten files are what gets committed);
-  5. `--check` does 1-3 into a temp dir and exits 1 when any byte differs from `assets/base/`.
+  4. writes each missing `.import` with the §3.2 params (no uid: Godot adds it on
+     `Godot --headless --import`, and those rewritten files are what gets committed; an existing
+     one is never rewritten);
+  5. `--check` does 1-3 into a temp dir and exits 1 when any byte differs from `assets/base/`, a
+     file is missing or extra, or a committed `.import` lacks the §3.2 params.
 - The 8 corrections of §3.6 belong to the kit, so they go into `docs/art/lighthouse-screen/export.py`
   (it emits the `rooms` section, slot kinds and orders, marks and the tower rule); the import script
   only converts.
@@ -173,6 +186,7 @@ pixel by pixel with `mocks/*@2x.png` over the scene (x 0-928, y 46-688) and per 
 |---|---|---|
 | `screen.json` alone, its documented fields read literally | 2.1 / 3.5 / 3.6 | 0.78 / 1.35 / 1.21 % |
 | with the 8 additions below | 0.53 / 0.49 / 0.50 | 0.04 / 0.00 / 0.00 % |
+| S15: the committed `assets/base/` + its `screen.json` alone (cellar pieces, rift, Yith, boat, messenger, not imported, from the kit) | 0.49 / 0.30 / 0.29 | 0.04 / 0.00 / 0.00 % |
 
 The slot numbers (cx, floor, w, h, wide, label) are right: with the additions the furniture lands
 where the mock has it. The differences came from what `screen.json` does not say (it is only in
@@ -203,7 +217,10 @@ tower_4, big_1, big_2, lean_1, hut) and in the cellars. Additions, all values re
    hut (box centre, floor - 28), attic (546, 410); padlock point: tower (432, floor - 26), house
    (box centre, floor - 25), attic (546, 410), the picture's centre 2.1 px above the point; boards:
    house slots centred, top at floor - 59, width max(126, box width - 2); attic boards fitted to
-   513-583 x 388-432 (new: the mock has only a padlock there).
+   513-583 x 388-432 (new: the mock has only a padlock there). These places are of the uncropped
+   layer canvas (`final11.py` draws `layers/*.png`); `screen.json` holds the rect of the cropped
+   picture (S15: reading them as the cropped picture's places put "+" and padlock 1.1-1.4 px off and
+   the boards 2.3 px too tall; u_day's mean difference was 0.94 with that, 0.49 without).
 7. **Glow** (library pedestal): 12 nested ellipses, r = 12 down to 1, half-widths 2.55 r, up
    1.8 r, down 1.425 r screen px, alpha (13 - r) x 7 / 255, colour 130/255/160, normal blend.
 8. **Ids:** the kit says `keeper` / `ritual` (and `keeper_man` / `ritual_man`); the game says

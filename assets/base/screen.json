@@ -1,0 +1,1371 @@
+{
+ "version": 1,
+ "note": "Made by tools/art/import_base_screen.py from docs/art/lighthouse-screen (do not edit). Places in screen px of the 1280x720 kit frame; picture sizes and item boxes in kit art px (3.5 per screen px); a texture is drawn into its rect whatever its own pixel size.",
+ "screen": [
+  1280,
+  720
+ ],
+ "density": 2.0,
+ "pictures": {
+  "boards": [
+   441,
+   209
+  ],
+  "cliff": [
+   1556,
+   225
+  ],
+  "grotto": [
+   1170,
+   496
+  ],
+  "house_big": [
+   1198,
+   875
+  ],
+  "house_lean": [
+   586,
+   868
+  ],
+  "hut": [
+   696,
+   746
+  ],
+  "hut_ripples": [
+   478,
+   57
+  ],
+  "lock": [
+   74,
+   96
+  ],
+  "plus": [
+   83,
+   83
+  ],
+  "rift_crack": [
+   414,
+   736
+  ],
+  "rooms/boathouse/person": [
+   318,
+   991
+  ],
+  "rooms/boathouse/whole": [
+   786,
+   586
+  ],
+  "rooms/gun_yard/person": [
+   420,
+   978
+  ],
+  "rooms/gun_yard/whole": [
+   640,
+   832
+  ],
+  "rooms/keepers_quarters/bunk": [
+   418,
+   439
+  ],
+  "rooms/keepers_quarters/person": [
+   351,
+   479
+  ],
+  "rooms/keepers_quarters/stove": [
+   194,
+   507
+  ],
+  "rooms/keepers_quarters/whole": [
+   524,
+   507
+  ],
+  "rooms/lamp_shed/can": [
+   131,
+   190
+  ],
+  "rooms/lamp_shed/lens": [
+   418,
+   564
+  ],
+  "rooms/lamp_shed/shelf": [
+   400,
+   580
+  ],
+  "rooms/lamp_shed/whole": [
+   917,
+   583
+  ],
+  "rooms/library/bookcase": [
+   392,
+   624
+  ],
+  "rooms/library/pedestal": [
+   526,
+   445
+  ],
+  "rooms/library/whole": [
+   746,
+   660
+  ],
+  "rooms/observatory/globe": [
+   310,
+   385
+  ],
+  "rooms/observatory/orrery": [
+   426,
+   560
+  ],
+  "rooms/observatory/whole": [
+   812,
+   566
+  ],
+  "rooms/powder_store/crate": [
+   340,
+   405
+  ],
+  "rooms/powder_store/kegs": [
+   416,
+   533
+  ],
+  "rooms/powder_store/person": [
+   422,
+   969
+  ],
+  "rooms/powder_store/whole": [
+   708,
+   579
+  ],
+  "rooms/ritual_chamber/person": [
+   352,
+   338
+  ],
+  "rooms/ritual_chamber/whole": [
+   628,
+   404
+  ],
+  "rooms/shooting_range/rack": [
+   382,
+   503
+  ],
+  "rooms/shooting_range/target": [
+   390,
+   639
+  ],
+  "rooms/shooting_range/whole": [
+   780,
+   639
+  ],
+  "rooms/shrine/whole": [
+   704,
+   610
+  ],
+  "rooms/sigil_room/whole": [
+   612,
+   602
+  ],
+  "rooms/tillinghast_lab/box": [
+   179,
+   372
+  ],
+  "rooms/tillinghast_lab/resonator": [
+   269,
+   650
+  ],
+  "rooms/tillinghast_lab/whole": [
+   581,
+   650
+  ],
+  "rooms/watch_gallery/binoculars": [
+   461,
+   651
+  ],
+  "rooms/watch_gallery/flags": [
+   226,
+   615
+  ],
+  "rooms/watch_gallery/map": [
+   352,
+   339
+  ],
+  "rooms/watch_gallery/whole": [
+   856,
+   654
+  ],
+  "sea": [
+   663,
+   104
+  ],
+  "sky": [
+   1860,
+   1292
+  ],
+  "tower": [
+   615,
+   1911
+  ],
+  "tower_cut": [
+   615,
+   1911
+  ]
+ },
+ "scenery": [
+  {
+   "name": "sky",
+   "rect": [
+    0.0,
+    44.0,
+    930.0,
+    646.0
+   ],
+   "when": "always"
+  },
+  {
+   "name": "sea",
+   "rect": [
+    598.5,
+    638.0,
+    331.5,
+    52.0
+   ],
+   "when": "always"
+  },
+  {
+   "name": "cliff",
+   "rect": [
+    0.0,
+    577.5,
+    778.0,
+    112.5
+   ],
+   "when": "always"
+  },
+  {
+   "name": "grotto",
+   "rect": [
+    532,
+    590,
+    240,
+    102
+   ],
+   "when": "always"
+  },
+  {
+   "name": "house_big",
+   "rect": [
+    1.5,
+    338.0,
+    342.29,
+    250.0
+   ],
+   "when": "always"
+  },
+  {
+   "name": "house_lean",
+   "rect": [
+    495,
+    340.0,
+    167.43,
+    248.0
+   ],
+   "when": "always"
+  },
+  {
+   "name": "hut",
+   "rect": [
+    726.69,
+    456.0,
+    198.86,
+    213.14
+   ],
+   "when": "always"
+  },
+  {
+   "name": "hut_ripples",
+   "rect": [
+    779.55,
+    656.57,
+    136.57,
+    16.29
+   ],
+   "when": "always"
+  },
+  {
+   "name": "rift_crack",
+   "rect": [
+    543.43,
+    60.0,
+    118.29,
+    210.29
+   ],
+   "when": "yith not called"
+  },
+  {
+   "name": "tower",
+   "rect": [
+    344.14,
+    43.0,
+    175.71,
+    546.0
+   ],
+   "when": "closed floors"
+  },
+  {
+   "name": "tower_cut",
+   "rect": [
+    344.14,
+    43.0,
+    175.71,
+    546.0
+   ],
+   "when": "open floors"
+  }
+ ],
+ "tower": {
+  "closed": "tower",
+  "cut": "tower_cut",
+  "rect": [
+   344.14,
+   43.0,
+   175.71,
+   546.0
+  ],
+  "centre_x": 432,
+  "floor1_y": 584,
+  "step": 69,
+  "seams": [
+   {
+    "open": 4,
+    "rows": [
+     -20,
+     18
+    ]
+   }
+  ],
+  "tint": {
+   "pad_top": 16,
+   "pad_bottom": 34,
+   "w0": 62,
+   "y0": 170,
+   "dw": 18,
+   "dy": 414,
+   "inset": 10,
+   "factor": 0.86
+  }
+ },
+ "marks": {
+  "plus": "plus",
+  "lock": "lock",
+  "boards": "boards"
+ },
+ "slots": [
+  {
+   "id": "tower_1",
+   "cx": 498.61,
+   "align": "r",
+   "floor": 575,
+   "w": 98.0,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    432,
+    579
+   ],
+   "kind": "tower",
+   "order": 1,
+   "plus": [
+    434.14,
+    539.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    421.43,
+    533.14,
+    21.14,
+    27.43
+   ],
+   "boards": null
+  },
+  {
+   "id": "tower_2",
+   "cx": 495.61,
+   "align": "r",
+   "floor": 506,
+   "w": 94.6,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    432,
+    510
+   ],
+   "kind": "tower",
+   "order": 2,
+   "plus": [
+    434.14,
+    470.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    421.43,
+    464.14,
+    21.14,
+    27.43
+   ],
+   "boards": null
+  },
+  {
+   "id": "tower_3",
+   "cx": 492.61,
+   "align": "r",
+   "floor": 437,
+   "w": 91.2,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    432,
+    441
+   ],
+   "kind": "tower",
+   "order": 3,
+   "plus": [
+    434.14,
+    401.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    421.43,
+    395.14,
+    21.14,
+    27.43
+   ],
+   "boards": null
+  },
+  {
+   "id": "tower_4",
+   "cx": 489.61,
+   "align": "r",
+   "floor": 368,
+   "w": 87.8,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    432,
+    372
+   ],
+   "kind": "tower",
+   "order": 4,
+   "plus": [
+    434.14,
+    332.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    421.43,
+    326.14,
+    21.14,
+    27.43
+   ],
+   "boards": null
+  },
+  {
+   "id": "tower_5",
+   "cx": 486.61,
+   "align": "r",
+   "floor": 299,
+   "w": 84.4,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    432,
+    303
+   ],
+   "kind": "tower",
+   "order": 5,
+   "plus": [
+    434.14,
+    263.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    421.43,
+    257.14,
+    21.14,
+    27.43
+   ],
+   "boards": null
+  },
+  {
+   "id": "tower_6",
+   "cx": 483.61,
+   "align": "r",
+   "floor": 230,
+   "w": 81.0,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    432,
+    234
+   ],
+   "kind": "tower",
+   "order": 6,
+   "plus": [
+    434.14,
+    194.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    421.43,
+    188.14,
+    21.14,
+    27.43
+   ],
+   "boards": null
+  },
+  {
+   "id": "big_1",
+   "cx": 95.5,
+   "align": "c",
+   "floor": 571,
+   "w": 119.28,
+   "h": 55,
+   "wide": 142,
+   "label": [
+    95.5,
+    578
+   ],
+   "kind": "house",
+   "order": 1,
+   "plus": [
+    83.64,
+    531.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    84.93,
+    530.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    25.5,
+    512.0,
+    140.0,
+    59.71
+   ]
+  },
+  {
+   "id": "big_2",
+   "cx": 243.5,
+   "align": "c",
+   "floor": 571,
+   "w": 119.28,
+   "h": 55,
+   "wide": 142,
+   "label": [
+    243.5,
+    578
+   ],
+   "kind": "house",
+   "order": 2,
+   "plus": [
+    231.64,
+    531.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    232.93,
+    530.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    173.5,
+    512.0,
+    140.0,
+    59.71
+   ]
+  },
+  {
+   "id": "big_3",
+   "cx": 95.5,
+   "align": "c",
+   "floor": 502,
+   "w": 119.28,
+   "h": 55,
+   "wide": 142,
+   "label": [
+    95.5,
+    509
+   ],
+   "kind": "house",
+   "order": 4,
+   "plus": [
+    83.64,
+    462.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    84.93,
+    461.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    25.5,
+    443.0,
+    140.0,
+    59.71
+   ]
+  },
+  {
+   "id": "big_4",
+   "cx": 243.5,
+   "align": "c",
+   "floor": 502,
+   "w": 119.28,
+   "h": 55,
+   "wide": 142,
+   "label": [
+    243.5,
+    509
+   ],
+   "kind": "house",
+   "order": 5,
+   "plus": [
+    231.64,
+    462.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    232.93,
+    461.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    173.5,
+    443.0,
+    140.0,
+    59.71
+   ]
+  },
+  {
+   "id": "lean_1",
+   "cx": 570.5,
+   "align": "c",
+   "floor": 571,
+   "w": 99.96,
+   "h": 55,
+   "wide": 119,
+   "label": [
+    570.5,
+    578
+   ],
+   "kind": "house",
+   "order": 3,
+   "plus": [
+    558.64,
+    531.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    559.93,
+    530.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    507.5,
+    512.0,
+    126.0,
+    59.71
+   ]
+  },
+  {
+   "id": "lean_2",
+   "cx": 569.0,
+   "align": "c",
+   "floor": 502,
+   "w": 102.48,
+   "h": 55,
+   "wide": 122,
+   "label": [
+    569.0,
+    509
+   ],
+   "kind": "house",
+   "order": 6,
+   "plus": [
+    557.14,
+    462.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    558.43,
+    461.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    506.0,
+    443.0,
+    126.0,
+    59.71
+   ]
+  },
+  {
+   "id": "lean_attic",
+   "cx": 548,
+   "align": "c",
+   "floor": 434,
+   "w": 74,
+   "h": 50,
+   "wide": 0,
+   "label": [
+    558,
+    440
+   ],
+   "kind": "house",
+   "order": 7,
+   "plus": [
+    534.14,
+    398.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    535.43,
+    394.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    513,
+    388,
+    70,
+    44
+   ]
+  },
+  {
+   "id": "hut",
+   "cx": 847,
+   "align": "c",
+   "floor": 563,
+   "w": 89.04,
+   "h": 55,
+   "wide": 106,
+   "label": [
+    847,
+    570
+   ],
+   "kind": "water",
+   "order": 1,
+   "plus": [
+    835.14,
+    523.14,
+    23.71,
+    23.71
+   ],
+   "lock": null,
+   "boards": null
+  },
+  {
+   "id": "under_1",
+   "cx": 438,
+   "align": "c",
+   "floor": 665,
+   "w": 96,
+   "h": 52,
+   "wide": 110,
+   "label": [
+    428,
+    671
+   ],
+   "kind": "under",
+   "order": 1,
+   "plus": [
+    426.14,
+    626.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    417.43,
+    626.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    365.0,
+    608.0,
+    126.0,
+    59.71
+   ]
+  },
+  {
+   "id": "under_2",
+   "cx": 268,
+   "align": "c",
+   "floor": 665,
+   "w": 96,
+   "h": 52,
+   "wide": 132,
+   "label": [
+    268,
+    671
+   ],
+   "kind": "under",
+   "order": 2,
+   "plus": [
+    256.14,
+    626.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    257.43,
+    626.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    205.0,
+    608.0,
+    126.0,
+    59.71
+   ]
+  },
+  {
+   "id": "under_3",
+   "cx": 108,
+   "align": "c",
+   "floor": 665,
+   "w": 96,
+   "h": 52,
+   "wide": 132,
+   "label": [
+    108,
+    671
+   ],
+   "kind": "under",
+   "order": 3,
+   "plus": [
+    96.14,
+    626.14,
+    23.71,
+    23.71
+   ],
+   "lock": [
+    97.43,
+    626.14,
+    21.14,
+    27.43
+   ],
+   "boards": [
+    45.0,
+    608.0,
+    126.0,
+    59.71
+   ]
+  },
+  {
+   "id": "yard",
+   "kind": "yard",
+   "order": 1,
+   "cx": 692,
+   "align": "c",
+   "floor": 584,
+   "w": 70,
+   "h": 55,
+   "wide": 0,
+   "label": [
+    692,
+    590
+   ],
+   "lock": null,
+   "boards": null,
+   "outside_kit": true,
+   "plus": [
+    679,
+    543,
+    23.71,
+    23.71
+   ]
+  }
+ ],
+ "rooms": {
+  "keepers_quarters": {
+   "whole": "rooms/keepers_quarters/whole",
+   "whole_h": {
+    "rule": "slot"
+   },
+   "tint": [
+    1.16,
+    0.96,
+    0.74
+   ],
+   "items_h": 55,
+   "items_size": [
+    523,
+    505
+   ],
+   "main": "bunk",
+   "items": [
+    {
+     "name": "bunk",
+     "picture": "rooms/keepers_quarters/bunk",
+     "box": [
+      0,
+      55,
+      418,
+      493
+     ]
+    },
+    {
+     "name": "stove",
+     "picture": "rooms/keepers_quarters/stove",
+     "box": [
+      330,
+      0,
+      523,
+      505
+     ]
+    }
+   ],
+   "person": {
+    "picture": "rooms/keepers_quarters/person",
+    "place": "beside_scaled",
+    "overlap": 6,
+    "drop": 0.6,
+    "whole_drop": 0.5
+   }
+  },
+  "library": {
+   "whole": "rooms/library/whole",
+   "whole_h": {
+    "rule": "slot"
+   },
+   "tint": [
+    1,
+    0.98,
+    0.82
+   ],
+   "items_h": 50,
+   "items_size": [
+    744,
+    659
+   ],
+   "main": "bookcase",
+   "items": [
+    {
+     "name": "bookcase",
+     "picture": "rooms/library/bookcase",
+     "box": [
+      0,
+      0,
+      390,
+      623
+     ]
+    },
+    {
+     "name": "pedestal",
+     "picture": "rooms/library/pedestal",
+     "box": [
+      219,
+      212,
+      744,
+      659
+     ]
+    }
+   ],
+   "glow": {
+    "item": "pedestal",
+    "x": 346,
+    "y": 50,
+    "whole_x": 565,
+    "whole_y": 262
+   }
+  },
+  "ritual_chamber": {
+   "whole": "rooms/ritual_chamber/whole",
+   "whole_h": {
+    "rule": "slot"
+   },
+   "tint": [
+    1.08,
+    0.66,
+    0.7
+   ],
+   "person": {
+    "picture": "rooms/ritual_chamber/person",
+    "place": "behind",
+    "dx": 128,
+    "stack": 582
+   }
+  },
+  "sigil_room": {
+   "whole": "rooms/sigil_room/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    0.86,
+    0.84,
+    1.02
+   ]
+  },
+  "watch_gallery": {
+   "whole": "rooms/watch_gallery/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    0.84,
+    0.92,
+    1.06
+   ],
+   "items_h": 50,
+   "items_size": [
+    861,
+    658
+   ],
+   "main": "binoculars",
+   "items": [
+    {
+     "name": "flags",
+     "picture": "rooms/watch_gallery/flags",
+     "box": [
+      2,
+      2,
+      228,
+      617
+     ]
+    },
+    {
+     "name": "binoculars",
+     "picture": "rooms/watch_gallery/binoculars",
+     "box": [
+      176,
+      5,
+      636,
+      656
+     ]
+    },
+    {
+     "name": "map",
+     "picture": "rooms/watch_gallery/map",
+     "box": [
+      507,
+      294,
+      859,
+      633
+     ]
+    }
+   ]
+  },
+  "tillinghast_lab": {
+   "whole": "rooms/tillinghast_lab/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    0.92,
+    0.8,
+    0.94
+   ],
+   "items_h": 50,
+   "items_size": [
+    580,
+    648
+   ],
+   "main": "resonator",
+   "items": [
+    {
+     "name": "resonator",
+     "picture": "rooms/tillinghast_lab/resonator",
+     "box": [
+      0,
+      0,
+      268,
+      648
+     ]
+    },
+    {
+     "name": "box",
+     "picture": "rooms/tillinghast_lab/box",
+     "box": [
+      286,
+      264,
+      465,
+      635
+     ]
+    }
+   ]
+  },
+  "shooting_range": {
+   "whole": "rooms/shooting_range/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    1,
+    0.92,
+    0.78
+   ],
+   "items_h": 50,
+   "items_size": [
+    785,
+    643
+   ],
+   "main": "target",
+   "items": [
+    {
+     "name": "target",
+     "picture": "rooms/shooting_range/target",
+     "box": [
+      2,
+      2,
+      392,
+      641
+     ]
+    },
+    {
+     "name": "rack",
+     "picture": "rooms/shooting_range/rack",
+     "box": [
+      400,
+      126,
+      783,
+      629
+     ]
+    }
+   ]
+  },
+  "shrine": {
+   "whole": "rooms/shrine/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    0.82,
+    0.94,
+    0.84
+   ]
+  },
+  "powder_store": {
+   "whole": "rooms/powder_store/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    1,
+    0.84,
+    0.72
+   ],
+   "items_h": 50,
+   "items_size": [
+    706,
+    578
+   ],
+   "main": "kegs",
+   "items": [
+    {
+     "name": "kegs",
+     "picture": "rooms/powder_store/kegs",
+     "box": [
+      0,
+      0,
+      414,
+      532
+     ]
+    },
+    {
+     "name": "crate",
+     "picture": "rooms/powder_store/crate",
+     "box": [
+      289,
+      174,
+      629,
+      578
+     ]
+    }
+   ],
+   "person": {
+    "picture": "rooms/powder_store/person",
+    "place": "beside",
+    "h": 44,
+    "gap": -4,
+    "drop": 0.6
+   }
+  },
+  "lamp_shed": {
+   "whole": "rooms/lamp_shed/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    1,
+    0.94,
+    0.74
+   ],
+   "items_h": 50,
+   "items_size": [
+    916,
+    581
+   ],
+   "main": "lens",
+   "items": [
+    {
+     "name": "can",
+     "picture": "rooms/lamp_shed/can",
+     "box": [
+      63,
+      389,
+      194,
+      579
+     ]
+    },
+    {
+     "name": "lens",
+     "picture": "rooms/lamp_shed/lens",
+     "box": [
+      94,
+      18,
+      510,
+      580
+     ]
+    },
+    {
+     "name": "shelf",
+     "picture": "rooms/lamp_shed/shelf",
+     "box": [
+      451,
+      0,
+      851,
+      579
+     ]
+    }
+   ]
+  },
+  "observatory": {
+   "whole": "rooms/observatory/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 50
+   },
+   "tint": [
+    0.76,
+    0.82,
+    1.06
+   ],
+   "items_h": 50,
+   "items_size": [
+    811,
+    564
+   ],
+   "main": "orrery",
+   "items": [
+    {
+     "name": "orrery",
+     "picture": "rooms/observatory/orrery",
+     "box": [
+      0,
+      0,
+      425,
+      558
+     ]
+    },
+    {
+     "name": "globe",
+     "picture": "rooms/observatory/globe",
+     "box": [
+      394,
+      169,
+      702,
+      553
+     ]
+    }
+   ]
+  },
+  "boathouse": {
+   "whole": "rooms/boathouse/whole",
+   "whole_h": {
+    "rule": "cap",
+    "h": 56
+   },
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "person": {
+    "picture": "rooms/boathouse/person",
+    "place": "beside",
+    "h": 47,
+    "gap": -4,
+    "drop": 0.6
+   }
+  },
+  "gun_yard": {
+   "whole": "rooms/gun_yard/whole",
+   "whole_h": {
+    "rule": "fixed",
+    "h": 63
+   },
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "person": {
+    "picture": "rooms/gun_yard/person",
+    "place": "beside",
+    "h": 45,
+    "gap": -4,
+    "drop": 0.6
+   }
+  }
+ },
+ "furniture": {
+  "item_h": 50,
+  "max_gap": 15,
+  "wide_fill": 0.94,
+  "person_drop": 0.6,
+  "person_scale": {
+   "cap": 55,
+   "per": 50,
+   "note": "beside a whole picture: person height = h x min(whole picture height, cap) / per"
+  },
+  "glow_shape": {
+   "rings": 12,
+   "half_w": 2.55,
+   "up": 1.8,
+   "down": 1.425,
+   "alpha_step": 7,
+   "color": [
+    130,
+    255,
+    160
+   ],
+   "note": "ring r = rings..1: ellipse r x half_w wide each side, r x up above, r x down below the point (screen px), alpha (rings + 1 - r) x alpha_step / 255; a point takes the alpha of the smallest ring holding it (not summed), colour blended normally"
+  }
+ }
+}
