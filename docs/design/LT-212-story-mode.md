@@ -373,8 +373,22 @@ DECIDED in rounds 8-10 (owner's form answers; labels and text verbatim):
   любые комнаты открываются за бабло и тп и тд". Skirmish keeps its place (D-11) but takes the
   story's mechanics without the story, every gate turned into gold. **Reverses** D-11's "on LT-211
   rules", D-17's "Skirmish keeps LT-211" and revision 4's recommendation for Skirmish. Which
-  mechanics carry over and how is OPEN (G3); the lab, its bot and most tests run on Skirmish, so
-  this touches them (G2).
+  mechanics carry over and how is settled by D-64 (G3); the lab, its bot and most tests run on
+  Skirmish, so this touches them (G2).
+- D-64 Skirmish rules (G3), the owner's four answers verbatim:
+  - people: "Поток + найм за золото (Recommended)": the story's base stream plus hiring ordinary
+    people for gold at the dock, one price, in place of the smugglers;
+  - beam modes: "Все режимы открыты с начала": every mode, Darkness too, is open from day 1, with
+    no purchase; only switching costs (D-51's flat price, first lighting free). Wing rooms are
+    still imprinted by the mode lit when they are built, so the choice moves from "what to unlock"
+    to "what to light while building wings";
+  - buyers: "Одна лавка, без бонусов (Recommended)": one relic shop, relics for gold, no favour and
+    no favour bonuses; waves shown as today (no hidden waves, no hints);
+  - lab: "Старые правила как скрытая настройка (Recommended)": today's LT-211 rules stay runnable as
+    a lab-only "classic" setting, hidden from the player, removed once the new Skirmish is tuned.
+  The rest of G3's recommended column stands: posts then upgrade, two classes and initiation,
+  every room for gold from day 1, relic ammo, bait and doom from day 1, veterans, crew moves and
+  sleeping towers as in the story, start $300 and 4 ordinary people (the lab tunes it).
 
 From LT-211 (approved, not reopened here): rooms are bought by day for gold; people are the crew
 reserve, no wage, no losses; only the rifleman is open at the start; 20 waves; no day timer. In
@@ -1152,7 +1166,7 @@ Posts-then-upgrade, two classes, crew moves, sleeping towers and beam modes chan
 strategy and every baseline; LT-211 numbers stop being a control arm unless the current rules stay
 runnable.
 
-### G3 OPEN: which mechanics Skirmish takes, and how each becomes money
+### G3 DECIDED: which mechanics Skirmish takes, and how each becomes money (D-64)
 
 | mechanic | Skirmish (recommended) | alternative |
 |---|---|---|
@@ -1160,7 +1174,7 @@ runnable.
 | Two classes; initiation in an occult room (D-54, D-55) | as in the story | occultists hired for gold |
 | People supply | the story's base stream plus **hiring ordinary people for gold** at the dock (one price) in place of the smugglers' rows | hiring only (LT-211); stream only |
 | Rooms (core plus three wings, D-17) | every room for gold from day 1; wings still imprinted by the lit mode | LT-211's 13-room tree |
-| Beam modes (D-14, D-32) | each mode, Darkness too, **bought once for gold** (example $150) any day; switching as in the story (D-51) | modes left out |
+| Beam modes (D-14, D-32) | ~~bought once for gold~~ **every mode, Darkness too, open from day 1 (D-64)**; switching as in the story (D-51) | modes left out |
 | Buyers and favour (D-12) | one relic shop: relics sold for gold, no favour; the favour bonuses (rows, crew efficiency, crewless defenders) left out in v1 | the bonuses sold for gold |
 | Relic ammo and bait (D-40), doom (D-38) | all from day 1; sales raise doom | sale only, no doom |
 | Hidden waves, hints (D-16, D-27) | waves shown as today (hints belong to the buyers) | hidden, with the Searchlight and signs only |
@@ -1168,7 +1182,7 @@ runnable.
 | Start | $300 and 4 ordinary people (two posts); the lab tunes it | $300 and 2 people |
 | Lab control arm | keep today's LT-211 rules runnable as a **lab-only "classic" setting** until the new Skirmish is tuned | no control; re-baseline at once |
 
-Recommended: **the middle column**. It carries everything that is not story, turns favour and
+**Decided (D-64)**: the middle column, except beam modes, which are all open from day 1. It carries everything that is not story, turns favour and
 story gates into gold, and keeps the lab's old baseline for comparison. Risk: Skirmish becomes a
 large task of its own (bot, lab, tests), and without buyers the beam modes and wings are tuned
 under different economics than the story; the lab must run both modes.
@@ -1202,24 +1216,16 @@ Story mode; since D-63 Skirmish takes most of the same changes too (G3).
 **Settled enough to plan?** Yes for the story mode's own tasks. The day loop (posts and upgrades,
 two classes, initiation, crew moves, veterans), the economy (free people, $300, rooms, buyers,
 favour, doom, modes and their price), the opening, the cult thread, the kidnapper, losing and the
-endings are decided. What remains: how Skirmish carries the mechanics (Q1), crew sizes of the
+endings are decided, and so is Skirmish (D-64). What remains: crew sizes of the
 Searchlight and occult towers (Q2), veterans and occultists across tower kinds (Q3), when the cast
 leave the crew (Q4), the first occult post's scene (Q5), whether the letter writer is crew (Q6)
 and how the Yith ending is unlocked (Q7). Q2-Q7 can be cut with the recommended default and
-changed later (data values or one scene each). **Q1 blocks the Skirmish, bot and balance-lab
-tasks**, since the lab and most tests run on Skirmish; story tasks that the lab must tune wait for
-it.
+changed later (data values or one scene each). Nothing here blocks cutting tasks.
 
 Most blocking first. Each line: the question in plain words, the options, the recommendation
 first.
 
-- Q1. Skirmish takes the story's mechanics without the story; how each becomes money: posts,
-  classes, crew moves and veterans as in the story; people from the base stream plus hiring for
-  gold; every room for gold from day 1; each beam mode bought once for gold; one relic shop
-  instead of the three buyers, no favour bonuses; ammo, bait and doom from day 1; waves shown as
-  today; start with $300 and 4 people; today's rules kept as a lab-only setting until the new
-  Skirmish is tuned (rec.) / the same but towers can also be bought outright / the same but no
-  lab-only old rules (re-baseline at once).
+- ~~Q1. Skirmish~~ DECIDED D-64.
 - Q2. How many people the Searchlight and the occult towers need (today they need none): occult
   towers 2 occultists, Searchlight 1 (rec.) / every tower 2 (Coast battery 3) / occult towers 1
   occultist, Searchlight 1.
