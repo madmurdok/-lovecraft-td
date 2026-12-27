@@ -5,6 +5,10 @@ extends RefCounted
 ## the same for a real enemy and a fake of the same kind on the same tick (LT-12), so a
 ## presentation script cannot tell them apart. Fields are read-only by contract.
 
+## LT-261: the least sideways change (cells) over the route from one cell behind to one cell
+## ahead that turns the figure; a hex column's half-cell zigzag stays under it.
+const FACE_MIN_DX := 0.6
+
 var id: int
 var def: EnemyDef  ## shared immutable config (name, flying, traits, base armor)
 var hp: float
@@ -55,3 +59,23 @@ func _init(e: SimEnemy = null) -> void:
 ## Simulation.enemy_position formula (along the route, not a straight lerp).
 func position(alpha: float) -> Vector2:
 	return _route.position_at(roundi(lerpf(float(prev_distance), float(distance), alpha)))
+
+
+## LT-261: the side it walks toward, -1 = left, 1 = right, read off the route (a push back does
+## not turn it). `last` is the side it was drawn with before (0 = first draw): kept while the
+## route goes up or down. On a first draw there it is the side of the next sideways stretch.
+func facing(last: int) -> int:
+	if _route == null:
+		return last if last != 0 else -1
+	var step := SimTime.UNITS_PER_CELL
+	var dx := _route.position_at(distance + step).x - _route.position_at(distance - step).x
+	if absf(dx) >= FACE_MIN_DX:
+		return 1 if dx > 0.0 else -1
+	if last != 0:
+		return last
+	var x := _route.position_at(distance).x
+	for d in range(distance + step, _route.length + step, step):
+		dx = _route.position_at(d).x - x
+		if absf(dx) >= FACE_MIN_DX:
+			return 1 if dx > 0.0 else -1
+	return -1

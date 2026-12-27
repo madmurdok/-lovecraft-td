@@ -168,6 +168,10 @@ var _gain := Color.WHITE
 ## text (_figure_text) and 3D-placed parts read; set per figure in _draw_figures.
 var _fig_k := 1.0
 var _fig_a := Vector2.ZERO
+## LT-261: the enemy figure being drawn walks right, so its card (painted facing left) is
+## mirrored about its foot; set per figure in _draw_figures from the records' facing().
+var _fig_flip := false
+var _faces: Dictionary[int, int] = {}  ## enemy id -> its side at the last draw (-1 / 1)
 ## LT-213: the building cards; a key without art draws today's marker (tests may swap it).
 var art := BuildingArt.shared()
 ## LT-154: the enemy cards, keyed by enemy def id; a kind without art draws today's circle.
@@ -675,6 +679,7 @@ func _draw_figures(s: SimSnapshot) -> void:
 	board.last_pos.clear()
 	board.last_air.clear()
 	_begin_figures()
+	var faces: Dictionary[int, int] = {}  # rebuilt, so a gone enemy's side is dropped
 	var figs: Array[Array] = []
 	for i in s.towers.size():
 		var t := s.towers[i]
@@ -683,6 +688,7 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var e := s.enemies[i]
 		var p := e.position(alpha)
 		board.last_pos[e.id] = p
+		faces[e.id] = e.facing(_faces.get(e.id, 0))
 		if e.def.flying:
 			board.last_air[e.id] = true
 		figs.append([view.depth(p), Fig.ENEMY, i, e, p])
@@ -697,6 +703,7 @@ func _draw_figures(s: SimSnapshot) -> void:
 		var w := s.town_walkers[i]
 		var p := w.position(s.tick, alpha)
 		figs.append([view.depth(p), Fig.WALKER, i, w, p])
+	_faces = faces
 	figs.sort_custom(figure_before)
 	aims.art = art  # LT-249: turn the aim layers towards this frame's drawn enemies
 	aims.update(s, board.last_pos, board.time)
@@ -723,17 +730,20 @@ func _draw_figures(s: SimSnapshot) -> void:
 			Fig.TOWER:
 				_draw_tower(f[3])
 			Fig.ENEMY:
+				_fig_flip = faces[f[3].id] > 0
 				_draw_enemy(f[3], f[4])
 			Fig.ALLY:
 				_draw_ally(f[3], f[4])
 			Fig.BARRICADE:
 				_draw_barricade(f[3])
 			Fig.WALKER:
+				_fig_flip = f[3].facing() > 0
 				_draw_walker(f[3], f[4])
 		if k != 1.0 and not own:
 			draw_set_transform(Vector2.ZERO)
 	_tint = false
 	_fig_k = 1.0
+	_fig_flip = false
 
 
 ## LT-163: whether figure entry `f` (_draw_figures) is a flyer: a flying enemy or ally.
@@ -1326,15 +1336,26 @@ func _draw_enemy_card(e: EnemyRecord, c: BuildingArt.Card, px: Vector2, body: fl
 ## alpha `mad` (alpha-over blending: the art's colours move `mad` of the way to the red), and
 ## its glow layer (modulate `glow`, _enemy_glow_color: a glow is painted in its own colour),
 ## with its foot at `foot`, at k = 1 (inside the figure transform); returns the drawn rect.
+## LT-261: with _fig_flip all three are mirrored about the foot (enemy_draw_rect).
 func _draw_enemy_card_layers(c: BuildingArt.Card, foot: Vector2, body: Color,
 		glow: Color, mad := 0.0) -> Rect2:
-	var r := card_rect(c, foot, 1.0)
+	var r := enemy_draw_rect(c, foot, _fig_flip)
 	draw_texture_rect(c.texture, r, false, body)
 	if mad > 0.0:
 		draw_texture_rect(c.silhouette(), r, false, _lit(Color(COLOR_ENEMY_MAD, mad)))
 	if c.glow != null and glow.a > 0.0:
 		draw_texture_rect(c.glow, r, false, glow)
-	return r
+	return Rect2(r.position, r.size.abs())
+
+
+## LT-261: where enemy card `c` is drawn with its foot at `foot`, at k = 1: card_rect, or with
+## `flip` its mirror image about the foot. The mirror has a negative width, which makes
+## draw_texture_rect flip the texture; its `position` is the left edge either way.
+func enemy_draw_rect(c: BuildingArt.Card, foot: Vector2, flip: bool) -> Rect2:
+	var r := card_rect(c, foot, 1.0)
+	if not flip:
+		return r
+	return Rect2(2.0 * foot.x - r.end.x, r.position.y, -r.size.x, r.size.y)
 
 
 ## LT-40: the torn-frame double's alpha at flicker dip `dip` (> 0.5): faded in over 0.5..0.7.
