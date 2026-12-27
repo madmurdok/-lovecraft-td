@@ -14,6 +14,10 @@ extends GdUnitTestSuite
 ## camera target; zoom 1 fits the map left of the overlay, so the pan tests zoom in first.
 
 const RIFLE := "rifleman"
+## LT-287: an enemy art dir with no cards, so the pick tests' cultist keeps the plain pick
+## circle round its figure anchor (every shipped kind has a card since BRU-166; the carded
+## pick, LT-154, is pinned in enemy_card_test).
+const NO_ENEMY_ART := "res://tests/fixtures/no_enemy_art"
 
 var _vp: SubViewport
 var _game: Game
@@ -236,6 +240,7 @@ func test_night_a_click_on_a_buildable_cell_with_the_crew_on_still_opens_the_pos
 
 func test_a_click_within_the_pick_radius_opens_the_monster_card_beating_the_tower_under_it() -> void:
 	await _start()
+	_game.board.entity_layer.enemy_art = BuildingArt.new(NO_ENEMY_ART)
 	var t := _build_tower()
 	_night()
 	var centre := _game.sim.state.map.grid.centre(t.cell)
@@ -254,6 +259,7 @@ func test_a_click_within_the_pick_radius_opens_the_monster_card_beating_the_towe
 
 func test_a_click_just_outside_the_pick_radius_on_the_same_tile_opens_the_tower_instead() -> void:
 	await _start()
+	_game.board.entity_layer.enemy_art = BuildingArt.new(NO_ENEMY_ART)
 	var t := _build_tower()
 	_night()
 	var at := _game.sim.state.map.grid.centre(t.cell) + Vector2(-0.4, 0)

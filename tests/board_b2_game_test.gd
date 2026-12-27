@@ -198,6 +198,9 @@ func test_the_enemy_pick_follows_the_drawn_body_anchor() -> void:
 
 func test_the_b2_enemy_reach_scales_with_the_figure_and_is_floored_on_far_rows() -> void:
 	await _start_game()
+	# LT-287: no enemy cards, so the cultist keeps the plain pick circle round its figure anchor
+	# (the carded pick, LT-154, is pinned in enemy_card_test)
+	_game.board.entity_layer.enemy_art = BuildingArt.new("res://tests/fixtures/no_enemy_art")
 	_night()
 	var board := _game.board
 	var view := board.view
