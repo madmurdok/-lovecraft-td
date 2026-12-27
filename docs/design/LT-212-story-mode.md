@@ -389,6 +389,12 @@ DECIDED in rounds 8-10 (owner's form answers; labels and text verbatim):
   The rest of G3's recommended column stands: posts then upgrade, two classes and initiation,
   every room for gold from day 1, relic ammo, bait and doom from day 1, veterans, crew moves and
   sleeping towers as in the story, start $300 and 4 ordinary people (the lab tunes it).
+- D-65 Oil flare (task-list review, 2026-12-27): "Оставить, режим переименовать (Recommended)". The
+  existing oil flare stays as is in both rulesets; the smugglers' beam mode is shown as "magnesium
+  flare".
+- D-66 Lighthouse upgrades (same review): "Без изменений (Recommended)". Beam-count upgrades stay
+  as today in both rulesets; how a mode applies to a second beam is settled in LT-266's design.
+- D-67 Task list (same review): "Утверждаю как есть (Recommended)". 22 tasks, LT-262..LT-283 (§11).
 
 From LT-211 (approved, not reopened here): rooms are bought by day for gold; people are the crew
 reserve, no wage, no losses; only the rifleman is open at the start; 20 waves; no day timer. In
@@ -1246,3 +1252,38 @@ first.
   choice open at the Yith's top favour, everyone leaves in its better version, only the professor
   in its worse (rec.) / the better version of "burn the notes" with high Yith favour / a fourth
   choice open to all who met the Yith.
+
+## 11. Implementation tasks
+
+Approved by the owner on 2026-12-27 (D-67). Each task's description and acceptance criteria are in
+the tracker; open questions Q2-Q7 are built with the defaults of §10 and can change later.
+
+| task | title |
+|---|---|
+| LT-262 | Ruleset switch (classic / story_rules) |
+| LT-263 | Two people classes, crew for every tower, base people stream |
+| LT-264 | Outposts, the only way to a tower |
+| LT-265 | Crew moves, sleeping towers, veterans |
+| LT-266 | Beam modes and dusk switching |
+| LT-267 | Core rooms and imprinted wing rooms, occult initiation |
+| LT-268 | Relic ammo, bait and doom |
+| LT-269 | Pin LT-211 rule tests to the classic ruleset |
+| LT-270 | Bot plays the new rules |
+| LT-271 | New Skirmish becomes the default game |
+| LT-272 | Lab: run both rulesets and re-baseline Skirmish |
+| LT-273 | Mode menu and the 20-night campaign shell |
+| LT-274 | Dawn autosave, act saves and retry from the last dawn |
+| LT-275 | Story scene system, scripted days and event visitors |
+| LT-276 | Comic opening (wave 0) |
+| LT-277 | Three buyers, favour, mode gifts and relic-use teaching |
+| LT-278 | Favour tiers 2-3, arrival schedule and buyer bonuses |
+| LT-279 | Hidden waves and scouting |
+| LT-280 | Letter-writer thread: assistant trips, clues, reveal |
+| LT-281 | Kidnapper enemy and wounds |
+| LT-282 | Finale and endings |
+| LT-283 | Lab: bot plays the campaign and reaches every trigger |
+
+Suggested batches: (1) foundations, game unchanged for the player: LT-262, LT-263, LT-264,
+LT-265, LT-269; (2) new Skirmish: LT-266, LT-267, LT-268, LT-270, LT-271, LT-272; (3) story core:
+LT-273, LT-274, LT-275, LT-277; (4) story content: LT-276, LT-278..LT-283 (LT-276 and LT-281 wait on
+art). Follow-up once the owner picks LT-272's numbers: remove the classic ruleset.
