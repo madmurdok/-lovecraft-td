@@ -201,6 +201,23 @@ func test_the_shipped_man_size_cards_load_with_their_contract_numbers() -> void:
 	assert_object(BuildingArt.enemies().card("deep_one").glow).is_not_null()
 
 
+func test_the_shipped_big_flying_and_boss_cards_load_with_their_contract_numbers() -> void:
+	var expected := {  # size, foot, has a glow layer
+		"hybrid": [Vector2(124, 172), Vector2(62, 170), false],
+		"night_gaunt": [Vector2(196, 164), Vector2(98, 162), true],
+		"shoggoth": [Vector2(244, 196), Vector2(122, 194), true],
+	}
+	for key: String in expected:
+		var c := BuildingArt.enemies().card(key)
+		assert_object(c).override_failure_message("no card: " + key).is_not_null()
+		assert_vector(c.size).is_equal(expected[key][0])
+		assert_vector(c.foot).is_equal(expected[key][1])
+		assert_bool(c.placeholder).is_false()
+		assert_bool(c.glow != null).is_equal(expected[key][2])
+	# LT-155 §3: the flyer's body floats above its foot, so its centre is not the canvas centre.
+	assert_float(BuildingArt.enemies().card("night_gaunt").center.y).is_less(82.0)
+
+
 func test_the_silhouette_is_white_with_the_body_alpha_and_is_built_once() -> void:
 	var c := _art.card("cultist")
 	var s := c.silhouette()

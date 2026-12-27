@@ -116,7 +116,8 @@ Rules:
 Layers:
 - `<key>.png`: body, RGBA, opaque masses, flat value steps. **Each kind has its own main
   colour**, so it is recognised on the map (owner, 2026-12-27, BRU-166): `cultist` burgundy,
-  `hybrid` ochre, `deep_one` teal, `night_gaunt` violet, `shoggoth` black with acid green.
+  `hybrid` yellow, `deep_one` teal, `night_gaunt` violet, `shoggoth` black with acid green
+  and amber eyes.
   Fine detail and dark ink outlines are allowed (the first rule, one teal palette without
   outlines, made every kind look alike).
 - `<key>-glow.png` (optional): eyes, lures, bioluminescence, **painted in their own
@@ -125,7 +126,8 @@ Layers:
   untinted, alpha `CARD_GLOW_DAY` (0.35) by day up to 1 at night, times the flicker
   fade; at night its rgb is divided by the night ambient, so it keeps its painted colour
   (BRU-159: the ambient used to dim it to a third). Style 1 of GDD §9a ("light only from
-  eyes") is this layer.
+  eyes") is this layer. A dark kind without eyes may carry its lit rim and a thin
+  outline here instead, so its whole shape reads at night (`night_gaunt`, owner, BRU-168).
 - Paths: `assets/enemies/<def id>/<def id>.png`, `-glow.png`, `sprite.json`.
 - Import: lossless, mipmaps on, filter linear with mipmaps (same `.import` as buildings).
 - Animation (walk/death cutout, GDD §9a) is out of scope: one still card per kind. The
