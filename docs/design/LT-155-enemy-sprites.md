@@ -61,7 +61,7 @@ side (canvas = box + 4). On screen = height at default zoom (31 px per cell).
 | S, man-size | `cultist`, `deep_one` | **96 x 144** (0.6 x 0.9) | 100 x 148 | (50, 146) | 19 x 28 px |
 | M, big | `hybrid` | **120 x 168** (0.75 x 1.05) | 124 x 172 | (62, 170) | 23 x 33 px |
 | F, flyer | `night_gaunt` | **192 x 120** (1.2 x 0.75), plus 40 px gap below (§3) | 196 x 164 | (98, 162) | 37 x 23 px |
-| L, boss | `shoggoth` | **240 x 192** (1.5 x 1.2) | 244 x 196 | (122, 194) | 47 x 37 px |
+| L, boss | `shoggoth` | **240 x 192** (1.5 x 1.2) | 244 x 196 (shipped: 244 x 138, foot (122, 136), LT-284) | (122, 194) | 47 x 37 px |
 
 Rules:
 - The canvas may be smaller than the max (brushwork trims); `canvas` is always the PNG's
@@ -96,6 +96,11 @@ Rules:
   which cell the flyer is over. Drawn by the game; never painted into the sprite.
 - View, light: as the board camera sees it (straight on, 35° tilt, LT-242 §2), one light
   from the left (amber rim `#ffb347` on the left only), like the buildings.
+- **Facing** (LT-261): every card is painted facing **left**. The game mirrors it about the
+  foot while its route leads right (the rim is then on the right, accepted), so `center.x`
+  must equal `anchor.x`.
+- **No empty rows above the figure** (LT-284): the HP bar sits just above the canvas top, so a
+  figure lower than its class box gets a lower canvas.
 
 ## 4. `sprite.json` and layers
 
