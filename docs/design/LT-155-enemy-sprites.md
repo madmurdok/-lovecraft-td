@@ -171,7 +171,8 @@ large card is clickable near its edges; a kind without a card keeps PICK_RADIUS.
 
 ## 6. brushwork export settings
 
-- Work in sprite mode, `lovecraft-flat`, subject `figure` (walkers, flyer) or `building`
+- Work in sprite mode, the kind's own main colour (§4, not the teal `lovecraft-flat`
+  palette), subject `figure` (walkers, flyer) or `building`
   (shoggoth: no person-size line).
 - **Scale: 320 canvas units per cell** (2 units per game px), so brushwork's unit rules
   (64-unit margin, 96-unit anchor drop, strokes) work at sizes it is tuned for. Canvas
