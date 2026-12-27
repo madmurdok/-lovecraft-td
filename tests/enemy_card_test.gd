@@ -194,7 +194,7 @@ func test_the_shipped_deep_one_card_loads_with_its_contract_numbers() -> void:
 	assert_vector(c.size).is_equal(Vector2(100, 148))
 	assert_vector(c.foot).is_equal(Vector2(50, 146))
 	assert_vector(c.center).is_equal(Vector2(50, 76))
-	assert_bool(c.placeholder).is_true()
+	assert_bool(c.placeholder).is_false()
 	assert_object(c.glow).is_not_null()
 
 
