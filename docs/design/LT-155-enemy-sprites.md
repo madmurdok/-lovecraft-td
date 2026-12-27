@@ -61,7 +61,7 @@ side (canvas = box + 4). On screen = height at default zoom (31 px per cell).
 | S, man-size | `cultist`, `deep_one` | **96 x 144** (0.6 x 0.9) | 100 x 148 | (50, 146) | 19 x 28 px |
 | M, big | `hybrid` | **120 x 168** (0.75 x 1.05) | 124 x 172 | (62, 170) | 23 x 33 px |
 | F, flyer | `night_gaunt` | **192 x 120** (1.2 x 0.75), plus 40 px gap below (§3) | 196 x 164 | (98, 162) | 37 x 23 px |
-| L, boss | `shoggoth` | **240 x 192** (1.5 x 1.2) | 244 x 196 | (122, 194) | 47 x 37 px |
+| L, boss | `shoggoth` | **240 x 192** (1.5 x 1.2) | 244 x 196 (shipped: 244 x 138, foot (122, 136), LT-284) | (122, 194) | 47 x 37 px |
 
 Rules:
 - The canvas may be smaller than the max (brushwork trims); `canvas` is always the PNG's
@@ -96,6 +96,11 @@ Rules:
   which cell the flyer is over. Drawn by the game; never painted into the sprite.
 - View, light: as the board camera sees it (straight on, 35° tilt, LT-242 §2), one light
   from the left (amber rim `#ffb347` on the left only), like the buildings.
+- **Facing** (LT-261): every card is painted facing **left**. The game mirrors it about the
+  foot while its route leads right (the rim is then on the right, accepted), so `center.x`
+  must equal `anchor.x`.
+- **No empty rows above the figure** (LT-284): the HP bar sits just above the canvas top, so a
+  figure lower than its class box gets a lower canvas.
 
 ## 4. `sprite.json` and layers
 
@@ -114,13 +119,20 @@ Rules:
 | `muzzle` | not used by enemies |
 
 Layers:
-- `<key>.png`: body, RGBA, opaque masses, `lovecraft-flat` palette (near-black teal
-  `#070d0e`-`#2e4a50`, 3-4 flat value steps, no outlines).
+- `<key>.png`: body, RGBA, opaque masses, flat value steps. **Each kind has its own main
+  colour**, so it is recognised on the map (owner, 2026-12-27, BRU-166): `cultist` burgundy,
+  `hybrid` yellow, `deep_one` teal, `night_gaunt` violet, `shoggoth` black with acid green
+  and amber eyes.
+  Fine detail and dark ink outlines are allowed (the first rule, one teal palette without
+  outlines, made every kind look alike).
 - `<key>-glow.png` (optional): eyes, lures, bioluminescence, **painted in their own
   colour** (unlike buildings: an enemy has no attack colour to tint with, and the glow
   colour is part of its identity), soft halo ≤ 8 px; same canvas. The game draws it
   untinted, alpha `CARD_GLOW_DAY` (0.35) by day up to 1 at night, times the flicker
-  fade. Style 1 of GDD §9a ("light only from eyes") is this layer.
+  fade; at night its rgb is divided by the night ambient, so it keeps its painted colour
+  (BRU-159: the ambient used to dim it to a third). Style 1 of GDD §9a ("light only from
+  eyes") is this layer. A dark kind without eyes may carry its lit rim and a thin
+  outline here instead, so its whole shape reads at night (`night_gaunt`, owner, BRU-168).
 - Paths: `assets/enemies/<def id>/<def id>.png`, `-glow.png`, `sprite.json`.
 - Import: lossless, mipmaps on, filter linear with mipmaps (same `.import` as buildings).
 - Animation (walk/death cutout, GDD §9a) is out of scope: one still card per kind. The
@@ -166,7 +178,8 @@ large card is clickable near its edges; a kind without a card keeps PICK_RADIUS.
 
 ## 6. brushwork export settings
 
-- Work in sprite mode, `lovecraft-flat`, subject `figure` (walkers, flyer) or `building`
+- Work in sprite mode, the kind's own main colour (§4, not the teal `lovecraft-flat`
+  palette), subject `figure` (walkers, flyer) or `building`
   (shoggoth: no person-size line).
 - **Scale: 320 canvas units per cell** (2 units per game px), so brushwork's unit rules
   (64-unit margin, 96-unit anchor drop, strokes) work at sizes it is tuned for. Canvas

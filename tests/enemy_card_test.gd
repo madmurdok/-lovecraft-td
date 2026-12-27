@@ -38,7 +38,8 @@ class SpyLayer:
 
 	func _draw_enemy_card_layers(c: BuildingArt.Card, foot: Vector2, body: Color,
 			glow: Color, mad := 0.0) -> Rect2:
-		layers.append({"id": _cur, "foot": foot, "body": body, "glow": glow, "mad": mad})
+		layers.append({"id": _cur, "foot": foot, "body": body, "glow": glow, "mad": mad,
+			"flip": _fig_flip})
 		order.append("L%d" % _cur)
 		return super(c, foot, body, glow, mad)
 
@@ -188,14 +189,46 @@ func test_a_kind_without_a_card_folder_has_no_card_and_no_error() -> void:
 	assert_object(BuildingArt.new(NO_ART_DIR).card("cultist")).is_null()
 
 
-func test_the_shipped_deep_one_card_loads_with_its_contract_numbers() -> void:
-	var c := BuildingArt.enemies().card("deep_one")
-	assert_object(c).is_not_null()
-	assert_vector(c.size).is_equal(Vector2(100, 148))
-	assert_vector(c.foot).is_equal(Vector2(50, 146))
-	assert_vector(c.center).is_equal(Vector2(50, 76))
-	assert_bool(c.placeholder).is_true()
-	assert_object(c.glow).is_not_null()
+func test_the_shipped_man_size_cards_load_with_their_contract_numbers() -> void:
+	for key: String in ["cultist", "deep_one"]:
+		var c := BuildingArt.enemies().card(key)
+		assert_object(c).override_failure_message("no card: " + key).is_not_null()
+		assert_vector(c.size).is_equal(Vector2(100, 148))
+		assert_vector(c.foot).is_equal(Vector2(50, 146))
+		assert_vector(c.center).is_equal(Vector2(50, 76))
+		assert_bool(c.placeholder).is_false()
+	# The cultist's face hides in the hood: no glow layer. The Deep One's eye glows.
+	assert_object(BuildingArt.enemies().card("cultist").glow).is_null()
+	assert_object(BuildingArt.enemies().card("deep_one").glow).is_not_null()
+
+
+func test_the_shipped_big_flying_and_boss_cards_load_with_their_contract_numbers() -> void:
+	var expected := {  # size, foot, has a glow layer
+		"hybrid": [Vector2(124, 172), Vector2(62, 170), false],
+		"night_gaunt": [Vector2(196, 164), Vector2(98, 162), true],
+		"shoggoth": [Vector2(244, 138), Vector2(122, 136), true],
+	}
+	for key: String in expected:
+		var c := BuildingArt.enemies().card(key)
+		assert_object(c).override_failure_message("no card: " + key).is_not_null()
+		assert_vector(c.size).is_equal(expected[key][0])
+		assert_vector(c.foot).is_equal(expected[key][1])
+		assert_bool(c.placeholder).is_false()
+		assert_bool(c.glow != null).is_equal(expected[key][2])
+	# LT-155 §3: the flyer's body floats above its foot, so its centre is not the canvas centre.
+	assert_float(BuildingArt.enemies().card("night_gaunt").center.y).is_less(82.0)
+
+
+## LT-261 / LT-284 (LT-155 §3): a mirrored card keeps its marks on the body, and the HP bar, just
+## above the canvas top, sits just above the figure.
+func test_every_shipped_card_is_centred_on_its_foot_and_has_no_empty_rows_above_the_figure() -> void:
+	for key: String in _config.enemies:
+		var c := BuildingArt.enemies().card(key)
+		if c == null:
+			continue
+		assert_float(c.center.x).override_failure_message(key + ": centre").is_equal(c.foot.x)
+		assert_int(c.texture.get_image().get_used_rect().position.y).override_failure_message(
+			key + ": empty rows above the figure").is_less_equal(4)
 
 
 func test_the_silhouette_is_white_with_the_body_alpha_and_is_built_once() -> void:
@@ -450,7 +483,7 @@ func test_the_ghost_alpha_ramps_in_over_dip_05_to_07() -> void:
 	assert_float((ls[0]["body"] as Color).a).is_equal_approx(0.35 * 0.5, 0.0001)
 
 
-func test_the_glow_is_untinted_dim_by_day_full_at_night_and_follows_the_body_alpha() -> void:
+func test_the_glow_is_dim_by_day_keeps_its_painted_colour_at_night_and_follows_the_body_alpha() -> void:
 	var cult := _enemy("cultist", 2.0)
 	_game.lighting.night = 0.0
 	var day := await _spy_board()
@@ -463,6 +496,10 @@ func test_the_glow_is_untinted_dim_by_day_full_at_night_and_follows_the_body_alp
 	var full := await _spy_board()
 	var gf: Color = full.spy.layers_of(cult)[0]["glow"]
 	assert_float(gf.a).is_equal_approx(1.0, 0.01)  # CARD_GLOW_DAY rises to 1 at full night
+	var amb := Lighting.AMBIENT_NIGHT  # the gain cancels the night ambient: painted colour stays
+	assert_float(gf.r * amb.r).is_equal_approx(1.0, 0.02)
+	assert_float(gf.g * amb.g).is_equal_approx(1.0, 0.02)
+	assert_float(gf.b * amb.b).is_equal_approx(1.0, 0.02)
 	var torn := await _spy_board(_art, 0.8)
 	var gn: Color = torn.spy.layers_of(cult)[1]["glow"]  # [0] is the ghost
 	assert_float(gn.a).is_equal_approx(gf.a * 0.2, 0.0005)  # x the body alpha (1 - dip)
@@ -492,6 +529,23 @@ func test_a_revealed_fake_is_grey_and_faint_and_takes_no_red_overlay() -> void:
 	assert_float(body.a).is_equal_approx(EntityLayer.REVEALED_ALPHA, 0.0001)
 	assert_float(body.r).is_equal_approx(base.r * EntityLayer.REVEALED_BODY.r, 0.0001)
 	assert_float(body.b).is_equal_approx(base.b * EntityLayer.REVEALED_BODY.b, 0.0001)
+
+
+func test_a_revealed_fakes_glow_gets_no_night_gain_while_a_real_enemys_does() -> void:
+	var fake := _enemy("cultist", 2.0)
+	var real := _enemy("cultist", 5.0)
+	_game.lighting.night = 1.0
+	var b := await _spy_board()
+	_game.snapshot.enemy(fake).revealed = true
+	b.spy.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var gf: Color = b.spy.layers_of(fake)[0]["glow"]
+	var gr: Color = b.spy.layers_of(real)[0]["glow"]
+	assert_float(gf.r).is_equal_approx(1.0, 0.0001)
+	assert_float(gf.g).is_equal_approx(1.0, 0.0001)
+	assert_float(gf.b).is_equal_approx(1.0, 0.0001)
+	assert_float(gr.r).is_greater(2.0)
 
 
 # --- madness: a real blend toward red --------------------------------------------------------------------------
@@ -604,3 +658,116 @@ func test_a_town_walker_of_a_kind_without_a_card_draws_no_card() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_array(b.spy.layers).is_empty()
+
+
+# --- LT-261: facing ------------------------------------------------------------------------------------------------
+
+## A record `cells` along a route through `points` (cell units), every step 1 cell long.
+func _record_on(points: PackedVector2Array, cells: float) -> EnemyRecord:
+	var route := SimRoute.new()
+	route._points = points
+	for i in points.size():
+		route._cumulative.append(i * SimTime.UNITS_PER_CELL)
+	route.length = (points.size() - 1) * SimTime.UNITS_PER_CELL
+	var e := EnemyRecord.new()
+	e._route = route
+	e.distance = roundi(cells * SimTime.UNITS_PER_CELL)
+	e.prev_distance = e.distance
+	return e
+
+
+func test_an_enemy_faces_the_side_its_route_leads_to_whatever_it_faced_before() -> void:
+	var right := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0)])
+	var left := PackedVector2Array([Vector2(3, 0), Vector2(2, 0), Vector2(1, 0), Vector2(0, 0)])
+	for at: float in [0.0, 1.5, 3.0]:  # the entry, the middle, the end
+		for last: int in [-1, 0, 1]:
+			var msg := "at %.1f, was %d" % [at, last]
+			assert_int(_record_on(right, at).facing(last)).override_failure_message(msg).is_equal(1)
+			assert_int(_record_on(left, at).facing(last)).override_failure_message(msg).is_equal(-1)
+
+
+func test_an_enemy_keeps_its_side_on_a_vertical_stretch_and_on_a_half_cell_zigzag() -> void:
+	var up := PackedVector2Array()
+	var zigzag := PackedVector2Array()
+	for i in 9:
+		up.append(Vector2(2, i))
+		zigzag.append(Vector2(2.0 + 0.5 * (i % 2), i))
+	for route: PackedVector2Array in [up, zigzag]:
+		for tenth in range(0, 81, 5):
+			for last: int in [-1, 1]:
+				assert_int(_record_on(route, tenth / 10.0).facing(last)).override_failure_message(
+					"at %.1f, was %d" % [tenth / 10.0, last]).is_equal(last)
+
+
+func test_a_first_draw_on_a_vertical_stretch_takes_the_side_of_the_next_sideways_one() -> void:
+	var pts := PackedVector2Array([Vector2(2, 0), Vector2(2, 1), Vector2(2, 2), Vector2(2, 3),
+		Vector2(3, 3), Vector2(4, 3)])
+	assert_int(_record_on(pts, 1.0).facing(0)).is_equal(1)
+	assert_int(_record_on(pts.slice(0, 4), 1.0).facing(0)).is_equal(-1)  # nowhere: as painted
+
+
+func test_a_mirrored_card_is_drawn_about_its_foot_with_a_negative_width() -> void:
+	var el: EntityLayer = _game.board.entity_layer
+	var c := BuildingArt.Card.new()
+	c.px_per_cell = 160
+	c.size = Vector2(100, 148)
+	c.foot = Vector2(30, 146)  # off the middle, so a mirror about the canvas centre is wrong
+	var foot := Vector2(400, 300)
+	var plain := el.enemy_draw_rect(c, foot, false)
+	var flipped := el.enemy_draw_rect(c, foot, true)
+	assert_that(plain).is_equal(el.card_rect(c, foot, 1.0))
+	assert_float(flipped.size.x).is_equal(-plain.size.x)
+	assert_float(flipped.size.y).is_equal(plain.size.y)
+	assert_float(flipped.position.y).is_equal(plain.position.y)
+	# the left edge is as far left of the foot as the plain right edge was right of it
+	assert_float(foot.x - flipped.position.x).is_equal_approx(plain.end.x - foot.x, 0.001)
+
+
+func test_the_drawn_side_follows_each_enemys_route_and_is_remembered_per_enemy() -> void:
+	var cult := _enemy("cultist", 2.0)
+	var shog := _enemy("shoggoth", 5.0)
+	GameFixture.sync(_game)
+	for id: int in [cult, shog]:
+		var rec := _game.snapshot.enemy(id)
+		var left := id == cult
+		rec._route = _record_on(PackedVector2Array([Vector2(6, 3), Vector2(5, 3), Vector2(4, 3)]
+			if left else [Vector2(4, 5), Vector2(5, 5), Vector2(6, 5)]), 1.0)._route
+		rec.distance = SimTime.UNITS_PER_CELL
+		rec.prev_distance = rec.distance
+	var b := SpyBoard.new(_game.board.view)
+	b.game = _game
+	_vp.add_child(b)
+	b.spy.enemy_art = _art
+	await _redraw(b)
+	assert_bool(b.spy.layers_of(cult)[0]["flip"]).is_false()
+	assert_bool(b.spy.layers_of(shog)[0]["flip"]).is_true()
+	# both now walk straight down: each keeps its own side
+	for id: int in [cult, shog]:
+		_game.snapshot.enemy(id)._route = _record_on(
+			PackedVector2Array([Vector2(5, 3), Vector2(5, 4), Vector2(5, 5)]), 1.0)._route
+	await _redraw(b)
+	assert_bool(b.spy.layers_of(cult)[0]["flip"]).is_false()
+	assert_bool(b.spy.layers_of(shog)[0]["flip"]).is_true()
+
+
+func test_a_town_walker_faces_the_end_of_its_street() -> void:
+	GameFixture.sync(_game)
+	_walker("cultist")  # west to east
+	var b := SpyBoard.new(_game.board.view)
+	b.game = _game
+	_vp.add_child(b)
+	b.spy.enemy_art = _art
+	await _redraw(b)
+	assert_bool(b.spy.layers_of(-1)[0]["flip"]).is_true()
+	var w := _game.snapshot.town_walkers[0]
+	w.points = PackedVector2Array([w.points[1], w.points[0]])
+	await _redraw(b)
+	assert_bool(b.spy.layers_of(-1)[0]["flip"]).is_false()
+
+
+func _redraw(b: SpyBoard) -> void:
+	await get_tree().process_frame
+	b.queue_redraw()
+	b.spy.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame

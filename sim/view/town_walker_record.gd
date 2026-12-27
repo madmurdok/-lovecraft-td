@@ -41,3 +41,8 @@ func position(tick: int, alpha: float) -> Vector2:
 	if points.is_empty():
 		return Vector2.ZERO
 	return points[0].lerp(points[-1], progress(tick, alpha))
+
+
+## LT-261: the side it walks toward, -1 = left, 1 = right (EnemyRecord.facing).
+func facing() -> int:
+	return 1 if not points.is_empty() and points[-1].x > points[0].x else -1
