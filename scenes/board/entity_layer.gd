@@ -1007,8 +1007,10 @@ func _glow_color(c: Color) -> Color:
 ## BRU-159: an enemy card's glow modulate: _glow_color(white), and as night falls rgb rises to
 ## 1 / the night ambient, so FigureDarkness (~0.3) leaves the glow at its painted colour.
 func _enemy_glow_color() -> Color:
-	var night := game.lighting.night if game != null and game.lighting != null else 0.0
-	var amb := Lighting.ambient(night)
+	if game == null or game.lighting == null:
+		return _glow_color(Color.WHITE)
+	var night := game.lighting.night
+	var amb := game.lighting.world_ambient()
 	var w := clampf(night, 0.0, 1.0)
 	return Color(lerpf(1.0, 1.0 / amb.r, w), lerpf(1.0, 1.0 / amb.g, w),
 		lerpf(1.0, 1.0 / amb.b, w), _glow_color(Color.WHITE).a)

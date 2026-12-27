@@ -101,6 +101,11 @@ static func ambient(p_night: float) -> Color:
 	return AMBIENT_DAY.lerp(AMBIENT_NIGHT, clampf(p_night, 0.0, 1.0))
 
 
+## `ambient` at the current `night`, for board code, which may not name this class (G17).
+func world_ambient() -> Color:
+	return ambient(night)
+
+
 func _ready() -> void:
 	var m := game.snapshot.map
 	var view := game.board.view
