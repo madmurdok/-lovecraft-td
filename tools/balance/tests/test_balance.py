@@ -751,14 +751,21 @@ class RunJobTimeoutTest(unittest.TestCase):
         return True
 
     def test_hung_job_is_killed_with_its_children_and_reported(self):
-        with mock.patch.object(balance, "JOB_TIMEOUT_BASE", 1), \
-                mock.patch.object(balance, "JOB_TIMEOUT_PER_SEED", 0):
-            t0 = time.monotonic()
-            r = balance.run_job(self.godot, self.job, 2, self._tmp.name)
-            elapsed = time.monotonic() - t0
-        self.assertEqual(r["problem"], "timeout after 1 s")
+        # Under heavy load the stand-in may not reach `echo $!` within the limit, so there is
+        # no grandchild to check (LT-288: load ~138, child.pid missing). Retry with a doubled
+        # limit until the grandchild was started; each attempt still has to time out.
+        for limit in (1, 2, 4, 8):
+            with mock.patch.object(balance, "JOB_TIMEOUT_BASE", limit), \
+                    mock.patch.object(balance, "JOB_TIMEOUT_PER_SEED", 0):
+                t0 = time.monotonic()
+                r = balance.run_job(self.godot, self.job, 2, self._tmp.name)
+                elapsed = time.monotonic() - t0
+            self.assertEqual(r["problem"], "timeout after %d s" % limit)
+            if os.path.exists(self.pidfile) and os.path.getsize(self.pidfile) > 0:
+                break
         self.assertEqual(r["runs"], [])
         self.assertLess(elapsed, 30)  # the grandchild sleeps 60 s: run_job did not wait for it
+        self.assertTrue(os.path.exists(self.pidfile), "the stand-in never started its grandchild")
         with open(self.pidfile) as f:
             child = int(f.read())
         # The grandchild (Godot's stand-in under /usr/bin/time) is gone too; an orphan is
