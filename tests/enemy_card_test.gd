@@ -194,7 +194,7 @@ func test_the_shipped_deep_one_card_loads_with_its_contract_numbers() -> void:
 	assert_vector(c.size).is_equal(Vector2(100, 148))
 	assert_vector(c.foot).is_equal(Vector2(50, 146))
 	assert_vector(c.center).is_equal(Vector2(50, 76))
-	assert_bool(c.placeholder).is_true()
+	assert_bool(c.placeholder).is_false()
 	assert_object(c.glow).is_not_null()
 
 
@@ -450,7 +450,7 @@ func test_the_ghost_alpha_ramps_in_over_dip_05_to_07() -> void:
 	assert_float((ls[0]["body"] as Color).a).is_equal_approx(0.35 * 0.5, 0.0001)
 
 
-func test_the_glow_is_untinted_dim_by_day_full_at_night_and_follows_the_body_alpha() -> void:
+func test_the_glow_is_dim_by_day_keeps_its_painted_colour_at_night_and_follows_the_body_alpha() -> void:
 	var cult := _enemy("cultist", 2.0)
 	_game.lighting.night = 0.0
 	var day := await _spy_board()
@@ -463,6 +463,10 @@ func test_the_glow_is_untinted_dim_by_day_full_at_night_and_follows_the_body_alp
 	var full := await _spy_board()
 	var gf: Color = full.spy.layers_of(cult)[0]["glow"]
 	assert_float(gf.a).is_equal_approx(1.0, 0.01)  # CARD_GLOW_DAY rises to 1 at full night
+	var amb := Lighting.AMBIENT_NIGHT  # the gain cancels the night ambient: painted colour stays
+	assert_float(gf.r * amb.r).is_equal_approx(1.0, 0.02)
+	assert_float(gf.g * amb.g).is_equal_approx(1.0, 0.02)
+	assert_float(gf.b * amb.b).is_equal_approx(1.0, 0.02)
 	var torn := await _spy_board(_art, 0.8)
 	var gn: Color = torn.spy.layers_of(cult)[1]["glow"]  # [0] is the ghost
 	assert_float(gn.a).is_equal_approx(gf.a * 0.2, 0.0005)  # x the body alpha (1 - dip)
@@ -492,6 +496,23 @@ func test_a_revealed_fake_is_grey_and_faint_and_takes_no_red_overlay() -> void:
 	assert_float(body.a).is_equal_approx(EntityLayer.REVEALED_ALPHA, 0.0001)
 	assert_float(body.r).is_equal_approx(base.r * EntityLayer.REVEALED_BODY.r, 0.0001)
 	assert_float(body.b).is_equal_approx(base.b * EntityLayer.REVEALED_BODY.b, 0.0001)
+
+
+func test_a_revealed_fakes_glow_gets_no_night_gain_while_a_real_enemys_does() -> void:
+	var fake := _enemy("cultist", 2.0)
+	var real := _enemy("cultist", 5.0)
+	_game.lighting.night = 1.0
+	var b := await _spy_board()
+	_game.snapshot.enemy(fake).revealed = true
+	b.spy.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var gf: Color = b.spy.layers_of(fake)[0]["glow"]
+	var gr: Color = b.spy.layers_of(real)[0]["glow"]
+	assert_float(gf.r).is_equal_approx(1.0, 0.0001)
+	assert_float(gf.g).is_equal_approx(1.0, 0.0001)
+	assert_float(gf.b).is_equal_approx(1.0, 0.0001)
+	assert_float(gr.r).is_greater(2.0)
 
 
 # --- madness: a real blend toward red --------------------------------------------------------------------------

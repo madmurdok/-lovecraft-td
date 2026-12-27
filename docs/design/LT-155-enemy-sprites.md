@@ -120,7 +120,9 @@ Layers:
   colour** (unlike buildings: an enemy has no attack colour to tint with, and the glow
   colour is part of its identity), soft halo ≤ 8 px; same canvas. The game draws it
   untinted, alpha `CARD_GLOW_DAY` (0.35) by day up to 1 at night, times the flicker
-  fade. Style 1 of GDD §9a ("light only from eyes") is this layer.
+  fade; at night its rgb is divided by the night ambient, so it keeps its painted colour
+  (BRU-159: the ambient used to dim it to a third). Style 1 of GDD §9a ("light only from
+  eyes") is this layer.
 - Paths: `assets/enemies/<def id>/<def id>.png`, `-glow.png`, `sprite.json`.
 - Import: lossless, mipmaps on, filter linear with mipmaps (same `.import` as buildings).
 - Animation (walk/death cutout, GDD §9a) is out of scope: one still card per kind. The

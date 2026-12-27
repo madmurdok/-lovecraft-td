@@ -994,6 +994,16 @@ func _glow_color(c: Color) -> Color:
 		lerpf(CARD_GLOW_DAY, 1.0, clampf(night, 0.0, 1.0)))
 
 
+## BRU-159: an enemy card's glow modulate: _glow_color(white), and as night falls rgb rises to
+## 1 / the night ambient, so FigureDarkness (~0.3) leaves the glow at its painted colour.
+func _enemy_glow_color() -> Color:
+	var night := game.lighting.night if game != null and game.lighting != null else 0.0
+	var amb := Lighting.ambient(night)
+	var w := clampf(night, 0.0, 1.0)
+	return Color(lerpf(1.0, 1.0 / amb.r, w), lerpf(1.0, 1.0 / amb.g, w),
+		lerpf(1.0, 1.0 / amb.b, w), _glow_color(Color.WHITE).a)
+
+
 ## LT-213: card `c` (body, then its glow layer in `glow` when it has one) with its foot at
 ## `foot`, at figure scale `k`; returns the drawn rect.
 func _draw_card(c: BuildingArt.Card, foot: Vector2, k: float, glow: Color) -> Rect2:
@@ -1297,7 +1307,8 @@ func _draw_enemy_card(e: EnemyRecord, c: BuildingArt.Card, px: Vector2, body: fl
 		look_ring: bool, color: Color, dip: float) -> void:
 	var mod := _enemy_card_modulate(e.revealed, color.a)
 	var mad := 0.0 if e.revealed else _card_madness()  # a revealed fake is grey, as the circle
-	var glow := _glow_color(Color.WHITE)
+	# a revealed fake gets no night gain: its eyes go out while a real enemy's burn
+	var glow := _glow_color(Color.WHITE) if e.revealed else _enemy_glow_color()
 	if dip > 0.5:  # the torn-frame double, as the circle's
 		var ga := _ghost_alpha(dip)
 		_draw_enemy_card_layers(c, px + Vector2(view.cells_to_px(0.15), 0),
@@ -1313,7 +1324,7 @@ func _draw_enemy_card(e: EnemyRecord, c: BuildingArt.Card, px: Vector2, body: fl
 
 ## LT-154: card `c`'s body (modulate `body`), its white silhouette in the lit madness red at
 ## alpha `mad` (alpha-over blending: the art's colours move `mad` of the way to the red), and
-## its glow layer (modulate `glow`, untinted: an enemy's glow is painted in its own colour),
+## its glow layer (modulate `glow`, _enemy_glow_color: a glow is painted in its own colour),
 ## with its foot at `foot`, at k = 1 (inside the figure transform); returns the drawn rect.
 func _draw_enemy_card_layers(c: BuildingArt.Card, foot: Vector2, body: Color,
 		glow: Color, mad := 0.0) -> Rect2:
@@ -1379,7 +1390,7 @@ func _draw_walker(w: TownWalkerRecord, p: Vector2) -> void:
 	var px := body_anchor(p)
 	var c := enemy_card(w.def)
 	if c != null:  # LT-154: its kind's card, madness tint, no marks
-		_draw_enemy_card_layers(c, px, _enemy_card_modulate(false, 1.0), _glow_color(Color.WHITE),
+		_draw_enemy_card_layers(c, px, _enemy_card_modulate(false, 1.0), _enemy_glow_color(),
 			_card_madness())
 		return
 	var look := LookCatalog.enemy_row(LookCatalog.enemy_look_of(w.def))
