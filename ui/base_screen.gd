@@ -56,6 +56,9 @@ const SELECT_W := 2  ## the outline's width
 ## A broken art file (no slot geometry): plain buttons on this grid instead (BaseArt §7).
 const FALLBACK_TOWER := Rect2(330, 470, 200, 48)  ## the ground row; floors stack upwards
 const FALLBACK_ANNEX := Vector2(96, 44)
+## §3.4: rooms beyond the painted slots (a modded rooms.json) get plain buttons in a column on
+## the sky right of the tower (free with or without the art): the first here, the rest below.
+const OVERFLOW := Rect2(652, 56, 200, 26)
 const COLOR_LOCKED := Color(0.55, 0.55, 0.6)
 const COLOR_TITLE := Color(0.85, 0.8, 0.6)
 const HINT_TEXT := "Click a room to see it, a \"+\" to list what can go there."
@@ -89,6 +92,10 @@ var _dirty := 0
 var _art_applied := false
 var _top := 0.0  ## the base y of this control (the HUD height)
 var _base_w := 0.0  ## the base viewport width
+## §3.4: what was already reported, so each is logged once: "<config instance id>|<case>"
+## (push_error, rooms beyond the painted slots) and "<art instance id>|<room id>"
+## (push_warning, a config room with no art: caption only).
+static var _reported := {}
 
 
 func _ready() -> void:
@@ -175,6 +182,11 @@ func _make_header() -> void:
 ## the art's slots on the first open (_apply_art), when the art is loaded.
 func _make_tower() -> void:
 	var n := RoomText.max_floors(ctx.config)
+	for line in BaseLayout.overflow(ctx.config):
+		var key := "%d|%s" % [ctx.config.get_instance_id(), line]
+		if not _reported.has(key):
+			_reported[key] = true
+			push_error("BaseScreen: rooms.json has %s; the extra rooms get plain buttons" % line)
 	ground_button = _button("GroundRow", Rect2(), _on_ground_pressed)
 	ground_note = _label("GroundNote", Vector2.ZERO, 0, SidePanel.COLOR_INFO)
 	ground_note.visible = false  # never locked: the effect is the tooltip and the info strip
@@ -243,6 +255,12 @@ func _apply_art() -> void:
 		art = BaseArt.shared()
 	view.art = art
 	if art.ok():
+		for id: String in art.missing_rooms(ctx.config.rooms.rooms.keys()):
+			var key := "%d|%s" % [art.get_instance_id(), id]
+			if not _reported.has(key):
+				_reported[key] = true
+				push_warning("BaseScreen: room %s has no art in %s: caption only" % [id,
+					BaseArt.LAYOUT])
 		var t: Array = art.tower()["rect"]
 		tower_rect = art.rect_to_base(Rect2(float(t[0]), float(t[1]), float(t[2]), float(t[3])),
 			_base_w, _top)
@@ -255,8 +273,7 @@ func _apply_art() -> void:
 	for i in tower_buttons.size():
 		var b := tower_buttons[i]
 		if i >= BaseLayout.TOWER.size():
-			b.visible = false  # a modded config with more floors than the painting has
-			continue
+			continue  # a modded config's extra floor: a plain overflow button (_refresh_annexes)
 		var sid := BaseLayout.TOWER[i]
 		_place(b, _slot_rect(sid))
 		_flatten(b)
@@ -492,6 +509,8 @@ func _refresh_floors(built: Dictionary) -> void:
 		if note.visible:
 			_place_caption(note, BaseLayout.TOWER[k])
 		_mark(b, floor_ids[i] != "" and floor_ids[i] == selected)
+		if k >= BaseLayout.TOWER.size():
+			b.visible = floor_ids[i] != ""  # no painted slot: shown only to select its room
 
 
 ## The names of `ids` joined as the ground row shows them.
@@ -504,7 +523,8 @@ func _names(ids: PackedStringArray) -> String:
 
 ## §4.1: from the plan, a flat Annex_<id> button (full name) on each house / sea slot with a
 ## room and AnnexPlus_land / AnnexPlus_sea on the next slot of its kind; no button on free,
-## closed or hidden slots.
+## closed or hidden slots. §3.4: a built annex the plan has no slot for (a modded config) and
+## a built floor room above the painted floors get plain buttons in the OVERFLOW column.
 func _refresh_annexes() -> void:
 	for c in annexes.get_children():
 		annexes.remove_child(c)
@@ -512,28 +532,49 @@ func _refresh_annexes() -> void:
 	for sid: String in BaseLayout.HOUSES + BaseLayout.SEA:
 		var st: Dictionary = plan[sid]
 		if st["show"] == BaseLayout.ROOM:
-			var room: RoomsConfig.Room = ctx.config.rooms.rooms[st["room"]]
-			var b := _annex_button("Annex_" + room.id, sid, room.name,
-				_on_annex_pressed.bind(room.id))
-			var effect := RoomText.effect(ctx.config, room)
-			b.tooltip_text = room.name if effect == "" else "%s: %s" % [room.name, effect]
-			_mark(b, room.id == selected)
+			_room_annex_button(ctx.config.rooms.rooms[st["room"]], _slot_rect(sid), true)
 		elif st["show"] == BaseLayout.PLUS:
-			_annex_button("AnnexPlus_" + st["filter"], sid, "+",
+			_annex_button("AnnexPlus_" + st["filter"], _slot_rect(sid), "+",
 				_on_plus_pressed.bind(st["filter"]))
+	var row := 0
+	for i in range(BaseLayout.TOWER.size() - 1, floor_buttons.size()):
+		if floor_buttons[i].visible:
+			_place(floor_buttons[i], _overflow_rect(row))
+			row += 1
+	for id: String in ctx.snapshot.rooms:
+		var room: RoomsConfig.Room = ctx.config.rooms.rooms.get(id)
+		if room != null and room.slot == RoomsConfig.SLOT_ANNEX \
+				and BaseLayout.slot_of(plan, id) == "":
+			_room_annex_button(room, _overflow_rect(row), false)
+			row += 1
 
 
-func _annex_button(node_name: String, sid: String, text: String, on_pressed: Callable
-		) -> Button:
+## Row `row` of the OVERFLOW column.
+func _overflow_rect(row: int) -> Rect2:
+	return Rect2(OVERFLOW.position + Vector2(0, row * (OVERFLOW.size.y + 4)), OVERFLOW.size)
+
+
+## The Annex_<id> button of built annex `room` at `r` (flat on a painted slot when `flat`).
+func _room_annex_button(room: RoomsConfig.Room, r: Rect2, flat: bool) -> void:
+	var b := _annex_button("Annex_" + room.id, r, room.name, _on_annex_pressed.bind(room.id),
+		flat)
+	var effect := RoomText.effect(ctx.config, room)
+	b.tooltip_text = room.name if effect == "" else "%s: %s" % [room.name, effect]
+	_mark(b, room.id == selected)
+
+
+func _annex_button(node_name: String, r: Rect2, text: String, on_pressed: Callable,
+		flat := true) -> Button:
 	var b := SidePanel.make_button(node_name, on_pressed, text)
 	b.size_flags_horizontal = Control.SIZE_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.autowrap_mode = TextServer.AUTOWRAP_OFF
 	b.clip_text = true
 	b.add_theme_font_size_override("font_size", SMALL_FONT)
-	_place(b, _slot_rect(sid))
+	_place(b, r)
 	annexes.add_child(b)
-	_flatten(b)
+	if flat:
+		_flatten(b)
 	return b
 
 

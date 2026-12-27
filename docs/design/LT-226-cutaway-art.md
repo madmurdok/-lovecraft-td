@@ -141,12 +141,16 @@ from §3.6's rules; PNG sizes from Pillow, optimize on):
   the kit.
 - **Validation:** `BaseArt.layout_error(root) -> String` (first error, "" when good; the
   `BuildingArt.meta_error` pattern): version, screen size, required fields and types, unique slot
-  ids, 6 tower slots with orders 1-6, at least one water slot, every picture path loads. A broken
+  ids, 6 tower slots with orders 1-6, at least one water slot, every slot id `BaseLayout` fills,
+  every picture path loads, and the person (per place), glow and `glow_shape` numbers the view
+  reads (a glow's item one of the room's items). A broken
   file: `push_error`, no painting (the build list, People and the buttons still work, as they do
   not need the art). A room id in the config with no `rooms` entry: its caption only, one
-  `push_warning`. More floor rows than tower slots - 1, or more land/any annexes than house slots
-  (only a modded rooms.json can do that): `push_error`, the extra rooms are not drawn (still built
-  and sold through the lists).
+  `push_warning` per process. More floor rows than tower slots - 1, more land/any annexes than
+  house slots, or more sea annexes than sea slots (only a modded rooms.json can do that): one
+  `push_error` per config and case; the extra rooms are not drawn, but each built one gets a plain
+  button (its name) in a column on the sky right of the tower, so it can still be selected and
+  sold (the build list builds them; it never sells).
 - **Export:** `export_presets.cfg:10` gets `assets/base/*.json` (PNGs export as imported resources).
 - **Reproducible pictures:** `tools/art/import_base_screen.py`, run with
   `uv run --no-project --with pillow==<version> python tools/art/import_base_screen.py [--check]`
@@ -161,7 +165,9 @@ from §3.6's rules; PNG sizes from Pillow, optimize on):
      `Godot --headless --import`, and those rewritten files are what gets committed; an existing
      one is never rewritten);
   5. `--check` does 1-3 into a temp dir and exits 1 when any byte differs from `assets/base/`, a
-     file is missing or extra, or a committed `.import` lacks the §3.2 params.
+     file is missing or extra, or a committed `.import` is not exactly the expected import
+     (importer/type, and its `[params]` lines equal to the expected set, each once; what Godot
+     writes itself, uid, imported paths and hashes, is ignored).
 - The 8 corrections of §3.6 belong to the kit, so they go into `docs/art/lighthouse-screen/export.py`
   (it emits the `rooms` section, slot kinds and orders, marks and the tower rule); the import script
   only converts.

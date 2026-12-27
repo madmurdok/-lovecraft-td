@@ -33,6 +33,15 @@ const TINT_NUMBERS: PackedStringArray = ["pad_top", "pad_bottom", "w0", "y0", "d
 const FURNITURE_NUMBERS: PackedStringArray = ["item_h", "max_gap", "wide_fill", "person_drop"]
 const SLOT_NUMBERS: PackedStringArray = ["cx", "floor", "w", "h", "wide"]
 const PERSON_SCALE_NUMBERS: PackedStringArray = ["cap", "per"]
+## The person numbers CutawayView reads for each place (on the whole picture); "h" also for a
+## room with cut items unless the place is beside_scaled.
+const PERSON_NUMBERS := {
+	"beside": ["h", "gap", "drop"],
+	"beside_scaled": ["overlap", "whole_drop"],
+	"behind": ["stack", "dx"],
+}
+const GLOW_NUMBERS: PackedStringArray = ["x", "y", "whole_x", "whole_y"]
+const GLOW_SHAPE_NUMBERS: PackedStringArray = ["rings", "half_w", "up", "down", "alpha_step"]
 
 static var _shared: BaseArt
 ## How many layouts were loaded in this process (tests pin "once, on the first open").
@@ -100,7 +109,8 @@ static func load_from(path: String) -> BaseArt:
 ## Why the parsed `screen.json` `root` is not a usable layout, or "" when it is (the
 ## BuildingArt.meta_error pattern): version, screen size, required fields and types, picture
 ## names known and their files present under `dir`, unique slot ids, six tower slots with
-## orders 1-6, at least one water slot, every room's pictures known.
+## orders 1-6, at least one water slot, every slot id BaseLayout fills, every room's pictures
+## known and the person, glow and glow_shape numbers CutawayView reads.
 static func layout_error(root: Variant, dir := DIR) -> String:
 	if not root is Dictionary:
 		return "not a JSON object"
@@ -358,6 +368,9 @@ static func _slots_error(v: Variant) -> String:
 		return "tower slots have orders %s, want 1-%d" % [tower_orders, TOWER_SLOTS]
 	if water == 0:
 		return "no water slot"
+	for id: String in BaseLayout.TOWER + BaseLayout.HOUSES + BaseLayout.SEA:
+		if not seen.has(id):
+			return "no slot %s" % id
 	return ""
 
 
@@ -383,8 +396,21 @@ static func _rooms_error(v: Variant, pics: Dictionary) -> String:
 			if not p is Dictionary or not _is_picture(p.get("picture"), pics) \
 					or not PERSON_PLACES.has(p.get("place")):
 				return "room %s: person is not {picture, place}" % id
-		if r.has("glow") and not r["glow"] is Dictionary:
-			return "room %s: glow is not an object" % id
+			var k := _has_numbers(p, PackedStringArray(PERSON_NUMBERS[p["place"]]))
+			if k == "" and r.has("items") and p["place"] != "beside_scaled":
+				k = _has_numbers(p, PackedStringArray(["h"]))
+			if k != "":
+				return "room %s: person %s is not a number" % [id, k]
+		if r.has("glow"):
+			var g: Variant = r["glow"]
+			if not g is Dictionary:
+				return "room %s: glow is not an object" % id
+			var k := _has_numbers(g, GLOW_NUMBERS)
+			if k != "":
+				return "room %s: glow %s is not a number" % [id, k]
+			if r.has("items") and not (r["items"] as Array).any(
+					func(it: Dictionary) -> bool: return it["name"] == g.get("item")):
+				return "room %s: glow item %s is not one of its items" % [id, str(g.get("item"))]
 	return ""
 
 
@@ -414,4 +440,9 @@ static func _furniture_error(v: Variant) -> String:
 		return "furniture: person_scale is not {cap, per}"
 	if not v.get("glow_shape") is Dictionary:
 		return "furniture: no glow_shape"
+	k = _has_numbers(v["glow_shape"], GLOW_SHAPE_NUMBERS)
+	if k != "":
+		return "furniture: glow_shape %s is not a number" % k
+	if not _is_numbers(v["glow_shape"].get("color"), 3):
+		return "furniture: glow_shape color is not [r, g, b]"
 	return ""

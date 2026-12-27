@@ -104,6 +104,21 @@ static func built_ins(config: GameConfig, built: Dictionary) -> PackedStringArra
 	return ids
 
 
+## §3.4: what a room table holds beyond the painted slots (only a modded rooms.json can), one
+## line per case: more floor rows than tower slots - 1, more land/any annexes than houses, more
+## sea annexes than sea slots. plan() gives those rooms no slot; BaseScreen shows them as plain
+## buttons so they stay selectable and sellable. Empty for the shipped table.
+static func overflow(config: GameConfig) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var cases := [["floor rows", RoomText.max_floors(config), TOWER.size() - 1],
+		["land/any annexes", _annex_count(config, false), HOUSES.size()],
+		["sea annexes", _annex_count(config, true), SEA.size()]]
+	for c: Array in cases:
+		if int(c[1]) > int(c[2]):
+			out.append("%d %s, the painting has %d" % [c[1], c[0], c[2]])
+	return out
+
+
 ## The slot id of room `id` in `p`, "" when it has none (not built, or no slot left for it).
 static func slot_of(p: Dictionary, id: String) -> String:
 	for sid: String in p:

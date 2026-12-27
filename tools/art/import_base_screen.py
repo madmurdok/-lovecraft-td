@@ -20,7 +20,9 @@ What it does:
    use) for a picture that has none;
    Godot adds the uid on `--headless --import`, and those rewritten files are committed;
 5. --check: steps 1-3 into a temp dir, exit 1 when a byte differs from assets/base/, a file is
-   missing or extra, or a committed `.import` is not lossless with mipmaps.
+   missing or extra, or a committed `.import` is not exactly the expected texture import: its
+   importer/type and its [params] lines (IMPORT_PARAMS, each once, nothing else) are compared;
+   what Godot writes itself (uid, imported paths and hashes, [deps]) is ignored.
 """
 import json
 import os
@@ -53,8 +55,41 @@ YARD = {"id": "yard", "kind": "yard", "order": 1, "cx": 692, "align": "c", "floo
 IMPORT_STUB = ('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\n'
                'compress/mode=0\nmipmaps/generate=true\nprocess/fix_alpha_border=true\n'
                'detect_3d/compress_to=0\n')
-IMPORT_MUST = ["compress/mode=0", "mipmaps/generate=true", "process/fix_alpha_border=true",
-               "detect_3d/compress_to=0"]
+# The whole [params] section Godot 4.7 writes from IMPORT_STUB (the stub's 4 lines plus its
+# defaults). --check wants exactly these lines, each once: an extra or repeated line (Godot's
+# ConfigFile keeps the last value of a key) could change the texture.
+IMPORT_PARAMS = [
+    "compress/mode=0", "compress/high_quality=false", "compress/lossy_quality=0.7",
+    "compress/uastc_level=0", "compress/rdo_quality_loss=0.0", "compress/hdr_compression=1",
+    "compress/normal_map=0", "compress/channel_pack=0", "mipmaps/generate=true",
+    "mipmaps/limit=-1", "roughness/mode=0", 'roughness/src_normal=""',
+    "process/channel_remap/red=0", "process/channel_remap/green=1",
+    "process/channel_remap/blue=2", "process/channel_remap/alpha=3",
+    "process/fix_alpha_border=true", "process/premult_alpha=false",
+    "process/normal_map_invert_y=false", "process/hdr_as_srgb=false",
+    "process/hdr_clamp_exposure=false", "process/size_limit=0", "detect_3d/compress_to=0"]
+IMPORT_REMAP = ['importer="texture"', 'type="CompressedTexture2D"']
+
+
+def import_problems(text):
+    """Why a committed .import is not the expected texture import ([] when it is)."""
+    section = None
+    params = []
+    remap = []
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            section = s
+        elif section == "[params]" and s:
+            params.append(s)
+        elif section == "[remap]" and s.split("=", 1)[0] in ("importer", "type"):
+            remap.append(s)
+    bad = ["lacks " + p for p in IMPORT_PARAMS if p not in params]
+    bad += ["unexpected " + p for p in params if p not in IMPORT_PARAMS]
+    bad += ["twice " + p for p in sorted(set(params)) if params.count(p) > 1]
+    if sorted(remap) != sorted(IMPORT_REMAP):
+        bad.append("importer/type is %s" % remap)
+    return bad
 
 
 def run_export(tmp):
@@ -221,8 +256,7 @@ def check(tmp, screen, pics):
             if not os.path.exists(imp):
                 bad.append("no .import: " + f)
                 continue
-            lines = open(imp).read().splitlines()
-            bad += ["%s.import lacks %s" % (f, m) for m in IMPORT_MUST if m not in lines]
+            bad += ["%s.import: %s" % (f, p) for p in import_problems(open(imp).read())]
     stray = [f for f in files_under(OUT) if f.endswith(".import") and f[:-7] not in made] \
         if os.path.isdir(OUT) else []
     bad += ["stray: " + f for f in stray]
