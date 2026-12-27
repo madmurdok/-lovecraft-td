@@ -1,0 +1,236 @@
+{
+ "observatory": {
+  "size": [
+   811,
+   564
+  ],
+  "main": "orrery",
+  "items": [
+   {
+    "name": "orrery",
+    "box": [
+     0,
+     0,
+     425,
+     558
+    ]
+   },
+   {
+    "name": "globe",
+    "box": [
+     394,
+     169,
+     702,
+     553
+    ]
+   }
+  ]
+ },
+ "watch_gallery": {
+  "size": [
+   861,
+   658
+  ],
+  "main": "binoculars",
+  "items": [
+   {
+    "name": "flags",
+    "box": [
+     2,
+     2,
+     228,
+     617
+    ]
+   },
+   {
+    "name": "binoculars",
+    "box": [
+     176,
+     5,
+     636,
+     656
+    ]
+   },
+   {
+    "name": "map",
+    "box": [
+     507,
+     294,
+     859,
+     633
+    ]
+   }
+  ]
+ },
+ "shooting_range": {
+  "size": [
+   785,
+   643
+  ],
+  "main": "target",
+  "items": [
+   {
+    "name": "target",
+    "box": [
+     2,
+     2,
+     392,
+     641
+    ]
+   },
+   {
+    "name": "rack",
+    "box": [
+     400,
+     126,
+     783,
+     629
+    ]
+   }
+  ]
+ },
+ "keeper": {
+  "size": [
+   523,
+   505
+  ],
+  "main": "bunk",
+  "items": [
+   {
+    "name": "bunk",
+    "box": [
+     0,
+     55,
+     418,
+     493
+    ]
+   },
+   {
+    "name": "stove",
+    "box": [
+     330,
+     0,
+     523,
+     505
+    ]
+   }
+  ]
+ },
+ "library": {
+  "size": [
+   744,
+   659
+  ],
+  "main": "bookcase",
+  "items": [
+   {
+    "name": "bookcase",
+    "box": [
+     0,
+     0,
+     390,
+     623
+    ]
+   },
+   {
+    "name": "pedestal",
+    "box": [
+     219,
+     212,
+     744,
+     659
+    ]
+   }
+  ]
+ },
+ "tillinghast_lab": {
+  "size": [
+   580,
+   648
+  ],
+  "main": "resonator",
+  "items": [
+   {
+    "name": "resonator",
+    "box": [
+     0,
+     0,
+     268,
+     648
+    ]
+   },
+   {
+    "name": "box",
+    "box": [
+     286,
+     264,
+     465,
+     635
+    ]
+   }
+  ]
+ },
+ "powder_store": {
+  "size": [
+   706,
+   578
+  ],
+  "main": "kegs",
+  "items": [
+   {
+    "name": "kegs",
+    "box": [
+     0,
+     0,
+     414,
+     532
+    ]
+   },
+   {
+    "name": "crate",
+    "box": [
+     289,
+     174,
+     629,
+     578
+    ]
+   }
+  ]
+ },
+ "lamp_shed": {
+  "size": [
+   916,
+   581
+  ],
+  "main": "lens",
+  "items": [
+   {
+    "name": "can",
+    "box": [
+     63,
+     389,
+     194,
+     579
+    ]
+   },
+   {
+    "name": "lens",
+    "box": [
+     94,
+     18,
+     510,
+     580
+    ]
+   },
+   {
+    "name": "shelf",
+    "box": [
+     451,
+     0,
+     851,
+     579
+    ]
+   }
+  ]
+ }
+}
