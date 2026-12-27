@@ -1,11 +1,15 @@
 # LT-212: Story mode (draft)
 
-Status: **draft, revision 3** (2026-12-27). Docs only, no implementation tasks yet. Every part is
+Status: **draft, revision 4** (2026-12-27). Docs only, no implementation tasks yet. Every part is
 marked **DECIDED** (the owner said it; quoted) or **OPEN** (options with a recommendation).
 Revision 2 folded in the owner's answers of rounds 1-2 (campaign shape, Skirmish, buyer pay, beam
-modes, imprinted wings, people); revision 3 folds in rounds 3-4 (wing timing, Darkness, imprint
+modes, imprinted wings, people); revision 3 folded in rounds 3-4 (wing timing, Darkness, imprint
 table, drawbacks, the story first mode, buyer arrivals, wave hints and scouting, squads, veterans,
-people stream) and reopens the mode-switching rules for a wider discussion (D11).
+people stream) and reopened the mode-switching rules; revision 4 folds in rounds 5-7 (a mode
+lit each dusk for a price, replacing the 5-night lock; the other modes' price; hint detail;
+veterans on the move; Nodens' night-gaunts; doom; buyer rivalry; relic uses; the cult's
+kidnapper; the reveal; endings; the assistant's capture) and the owner's crew-moves idea (people
+moved between towers by day, towers left empty sleep).
 
 Inputs:
 
@@ -97,11 +101,14 @@ DECIDED from the brainstorm picks (labels verbatim):
   but feeds a second doom counter that thickens later waves), **bait** (placed on a hex, pulls a
   front toward it) or **ammo** (spent at night as a one-shot special round). What each buyer
   gives was revised in round 2: D-12 (gold plus favour), D-14 (the first favour reward is a beam
-  mode), D-18 (later rewards are people bonuses).
+  mode), D-18 (later rewards are people bonuses). Round 6 set the doom steps (D-38), no rivalry
+  (D-39) and when bait and ammo arrive (D-40).
 - D-9 "Автор писем — глава культа": the letters were bait; the cult needs the professor. Night
   waves bend toward the room he sleeps in. By day the assistant can go into town after a letter
   clue, at a risk. The final choice is what the professor reveals; the ending is computed from the
-  choices accumulated over the campaign.
+  choices accumulated over the campaign. Round 7 changed how the hunt plays: a new kidnapper enemy
+  instead of waves bending toward his room (D-41), so his sleeping room no longer matters; and set
+  the reveal (D-42), the endings (D-43) and the trip's risk (D-44).
 
 DECIDED in round 1 (owner's form answers, labels verbatim):
 
@@ -133,16 +140,16 @@ DECIDED in round 2 (four brainstorms; labels and text verbatim):
   ("надо дать возможность менять режимы луча, чтобы одну волна - один режим, другую - другой? как
   считаешь?"); the orchestrator advised switching only among owned modes, and the owner chose the
   5-night lock. So:
-  - at each save point the player lights one owned mode; it holds for the whole 5-night act;
-  - **Darkness** is a fourth mode: the beam is off for the act, creatures move faster, occult
-    towers deal double damage. It mirrors today's beam, which helps mundane towers and weakens
-    occult ones. It is learned at the letter writer's reveal (D-22, D7);
+  - ~~at each save point the player lights one owned mode; it holds for the whole 5-night act~~
+    **superseded by D-32** ("4. Каждый вечер за плату (Recommended)"): round 4 reopened the lock
+    ("Давай правила включение режима обсудим отдельно с большими вариантами") and round 5
+    replaced "Режим на 5 ночей" with a mode picked each dusk for a price;
+  - **Darkness** is a fourth mode: the beam is off, creatures move faster, occult towers deal
+    double damage. It mirrors today's beam, which helps mundane towers and weakens occult ones.
+    It is learned at the letter writer's reveal (D-22, D7) and, since D-32, lit nightly like any
+    other mode;
   - every mode has a **drawback**: it helps one enemy type (owner's example: the flare makes
     night-gaunts faster), so no mode is always best. The drawbacks are set in D-24.
-
-  Round 4 **reopened** the lock: the owner asked to discuss the switching rules separately, with
-  wider options (quoted under "Reopened" below; variants in D11). The 5-night lock stays the
-  working assumption in this note until then.
 - D-16 Hidden wave: "давай скрытую волну, кто-то из скупщиков в качестве бонуса может дать больше
   предположений. Но нужно чтобы были альтернативные способы разведки" (round A, C19). The wave
   composition is not shown fully in advance; one buyer's bonus gives more hints; there are other
@@ -151,7 +158,8 @@ DECIDED in round 2 (four brainstorms; labels and text verbatim):
 - D-17 Rooms: "Крылья с отпечатком (Recommended)" (round B, H1). Four **core rooms** (Keeper's
   quarters, Boathouse, Lamp shed, Shooting range) are bought for gold only and do not depend on the
   mode. The other LT-211 rooms fold into three **wing rooms**; a wing takes the **imprint** of the
-  mode lit when it is built and opens a different tower pair for each mode; the buyer who granted
+  mode lit when it is built (since D-32: the mode lit for the night of its build day) and opens a
+  different tower pair for each mode; the buyer who granted
   that mode sells its imprint cheaper. Every imprint table must hold that branch's answer to flyers
   (D-13). This replaces the LT-211 room tree in story mode only; Skirmish keeps LT-211 (D-11).
 - D-18 People: "Кол-во / эффективность / без людей (Recommended), Расписание прибытия" (round C,
@@ -166,7 +174,10 @@ DECIDED in round 2 (four brainstorms; labels and text verbatim):
 - D-19 Dropped: a "dormant tower" safety net for towers left without crew. The owner asked: "А как
   может башня остаться без людей? мы ж строим с людьми?" Answer recorded: a tower is built from
   people already in the reserve, so it cannot be left unmanned unless people can be lost (B3,
-  recommended no). Not needed.
+  recommended no). Not needed. **Revived by D-45**: it was dropped only because a tower could not
+  lose its crew; since the owner's crew-moves idea the player can take people off a tower by day,
+  and the answer "Спит до возвращения людей (Recommended)" makes the empty tower sleep (no safety
+  net needed, it is the player's own choice).
 - D-20 Veterans: "Ветераны мне нравятся" (round C, C14/H7). A person who serves several nights on
   a tower becomes a veteran. The effect is set in D-30. A related owner idea, squads of people that
   can be recalled or evolved into a tower by day ("Еще надо подумать про идею когда ты строишь
@@ -176,7 +187,7 @@ DECIDED in rounds 3-4 (owner's form answers; labels and text verbatim):
 
 - D-21 Wing timing: "С 6-й ночи, навсегда (Recommended)". Wing rooms can be built only from save
   point 1 (night 6), once a mode is lit; an imprint is fixed for good. Act 1 is core rooms only
-  (D6).
+  (D6). Since D-32 the save point is only a save and the act's title card; the day-6 gate stays.
 - D-22 Darkness: "После раскрытия автора писем". Darkness is learned at the letter writer's reveal
   (E1) as the cult's secret; it cannot be lit before (D7).
 - D-23 Imprint table: "Принять, лаборатория поправит (Recommended)". The draft table is the
@@ -187,7 +198,8 @@ DECIDED in rounds 3-4 (owner's form answers; labels and text verbatim):
   with no mode (modes cost 3 relics, relics drop at random, Darkness comes only at the reveal), so
   no wing could be built. The first buyer to arrive gives its mode as a story gift in exchange for
   the wave-0 relic. Every player therefore owns one mode before night 6; the other two buyers'
-  modes still come by favour (C3, C8).
+  modes still come by favour, at 3 relics (C3, D-33). Since D-32 the gifted mode can be lit from
+  the dusk after the gift scene.
 - D-26 Buyer arrival: "По одному, первый — случайный". One buyer a day on days 3, 4 and 5, in an
   order that changes between playthroughs; the first one gives the story mode (D-25), so the first
   branch varies by run. Cost: the arrival and gift scene must be written for each of the three
@@ -199,7 +211,7 @@ DECIDED in rounds 3-4 (owner's form answers; labels and text verbatim):
   hints about its side from the first relic sold to it, and more accurately as favour grows: Nodens'
   servants the sea side only, the smugglers the land side (from the town) only, the Yith scholar
   both sides but much less reliably, with a high share of errors that falls as favour grows (D9,
-  D12). This replaces D-16's "one buyer gives more hints".
+  D12). This replaces D-16's "one buyer gives more hints". What a hint shows is set in D-34.
 - D-28 Scouting for everyone: "Прожектор (Recommended), Слухи от помощника, Признаки на поле". The
   Searchlight shows the next group on its side; the assistant's day trip can bring a rumour about
   the next night instead of a letter clue (story or tactics); signs on the board (foam, birds, fog)
@@ -212,14 +224,64 @@ DECIDED in rounds 3-4 (owner's form answers; labels and text verbatim):
   увеличить урон а можем снять одного ветерана и перевести на другую башню". A tower deals +50 %
   damage per veteran in its crew; a person becomes a veteran after 3 nights on one tower (a
   starting number for the lab). People can be moved between towers by day (implied by the owner's
-  example; the transfer rule is OPEN, B8) (B6).
+  example; the transfer rule is set in D-35 and D-45) (B6).
 - D-31 People stream: "Растёт: 1 → 2 → 3 в день (Recommended)". About 1 person per dawn in act 1,
   2 in the middle, 3 at the end, about 40 in all before smuggler rows; the lab tunes the numbers
   (B5).
 
-Reopened in round 4 (not a decision): the mode-switching rules, including the 5-night lock of D-15
-and the old question of a mode earned mid-act. The owner: "Давай правила включение режима обсудим
-отдельно с большими вариантами". Variants in D11.
+DECIDED in rounds 5-7 (owner's form answers; labels and text verbatim):
+
+- D-32 Mode switching (the topic reopened in round 4: "Давай правила включение режима обсудим
+  отдельно с большими вариантами"): "4. Каждый вечер за плату (Recommended)". At each dusk the
+  player lights any owned mode (or Darkness once learned); keeping yesterday's is free, a switch
+  costs gold (example $40, the lab tunes it). **Replaces D-15's 5-night lock** ("Режим на 5
+  ночей"); save points stay as act ends and saves only. A wing takes the imprint of the mode lit
+  for the night of its build day, so a one-day switch can buy an imprint: the switch price is also
+  an imprint price. The gifted mode can be lit from the dusk after the gift scene. Switch-price
+  details are OPEN (D13) (D11).
+- D-33 Price of the other two modes: "3 реликвии (Recommended)". The two buyers who did not give
+  the story gift each give their mode at 3 relics sold to them (C8).
+- D-34 Hint content: "Точнее с расположением, ошибки Йита скрыты (Recommended)". First sale:
+  tonight's enemy kinds on that buyer's side; more favour: counts and order; top tier: tomorrow
+  night too. The Yith's wrong lines look exactly like right ones (example: about 50 % wrong at the
+  first sale, falling to about 15 % at the top tier) (D12).
+- D-35 Veterans on the move: "Остаётся, ночи в расчёте считаются (Recommended)". A moved veteran
+  keeps the status; nights served in a squad count toward the 3 (B8).
+- D-36 All modes in one run: "Да, если хватит реликвий (Recommended)". A player may own all three
+  buyer modes in one playthrough; relics and the three wings (each imprinted once) are the limit
+  (D2).
+- D-37 Nodens' night-gaunts: "Переманивание + союзники (Recommended)". On nights the horn is lit, a
+  share of the wave's night-gaunts switches sides; Nodens' top favour adds 2-3 allied night-gaunts
+  every night, in any mode, with no crew (C4).
+- D-38 Doom: "Ступени с объявлением (Recommended)". Every ~$150 of relics sold raises doom one step
+  (at most 5); each step adds one extra enemy group to later nights and is announced ("море
+  беспокоится"); doom also feeds the ending (C6, E4).
+- D-39 Rivalry: "Без соперничества (Recommended)". Selling to one buyer costs nothing with the
+  others; scarcity of relics is the limit (C5).
+- D-40 Relic uses: "По одному в день (Recommended)". Sale from day 3, one-shot ammo from day 4,
+  bait from day 5, each taught by the buyer who arrives that day; the order is random (D-26), so
+  which buyer teaches which use varies by run (C7).
+- D-41 The cult's hunt for the professor: "Новый враг-похититель". Not waves bending toward his
+  room: a new **kidnapper** enemy (a cult abductor) appears in waves; if it reaches the lighthouse
+  it wounds the professor. What a wound does and how often kidnappers come are OPEN (E6). Needs new
+  enemy art. The professor's sleeping room no longer has a role (B4) (E2).
+- D-42 Reveal: "За 3 улики, не позже 12-го дня (Recommended)". The letter writer is unmasked when
+  the assistant has found 3 clues, at the latest on day 12; the reveal teaches Darkness (E1, D-22).
+- D-43 Endings: "3 выбора × 2 версии (Recommended)". The professor tells the truth, gives a false
+  ritual, or burns his notes; each in a better and a worse version set by doom (relics sold): up
+  to 6 epilogues. All of them only delay the Old Ones, now confirmed by the owner (E4).
+- D-44 The assistant's trip: "Плен, освобождение особой ночью (Recommended)". A trip can end in
+  capture; holding a special night frees him; he is never lost for good (E3).
+- D-45 Crew moves, the owner's own idea: "я вот подумал - а можно ж сделать менеджемент людей в
+  башнях, чтобы если мы знаем о волне с моря - можно было бы снять людей с береговых башен и
+  перевести на другую сторону? Роль людей и микроменеджемент ветеранов увеличивается". Then:
+  "Бесплатно днём (Recommended)": by day people move freely between towers of their kind; and
+  "Спит до возвращения людей (Recommended)": a tower with no crew keeps its hex and level but does
+  not fire, a partly crewed tower (1 of 2) fires weaker. So the player may build more towers than
+  people and keep some empty for the side the hints point to: gold buys towers, people are the
+  real limit. Revives D-19's dormant tower. Towers with no crew are untouched: the Searchlight and
+  the occult towers except the Summoning Circle, which has initiates (`data/crew.json`: riflemen,
+  harpooners, sappers 2 each, gunners 3, initiates 2) (B8).
 
 From LT-211 (approved, not reopened here): rooms are bought by day for gold and open towers and
 people; people are the crew reserve, no wage, no losses; only the rifleman is open at the start;
@@ -233,46 +295,49 @@ professor and the assistant flee to the lighthouse, the keeper kills a creature,
 drops. Days 1-2 teach the base: one rifle tower, then the first townsfolk on the arrival schedule
 (people come by themselves, about 1 a dawn at first and 3 by the end; gold cannot buy them). From
 day 3 one buyer arrives a day, in an order that changes each playthrough; the first one takes the
-wave-0 relic and gives its beam mode (flare, lens or horn) as a story gift, so every player owns a
-mode before night 6. Every later sale pays gold and favour; favour brings the other buyers' modes
-and people bonuses: more people (smugglers), fewer crew per tower (scholar), crewless defenders
-(Nodens). The working rule is that at each save point the player lights one owned mode for the
-next 5 nights (the switching rules are reopened for discussion, D11); Darkness joins the choice
-once the letter writer is unmasked. Wing rooms, from night 6, take the lit mode's imprint for good
-and open the towers that work with it, so the branch is the sequence of modes lit while the wings
+wave-0 relic and gives its beam mode (flare, lens or horn) as a story gift, and each buyer teaches
+one relic use (sale, then one-shot ammo, then bait). Every later sale pays gold and favour; 3
+relics to another buyer bring his mode, more favour brings people bonuses: more people
+(smugglers), fewer crew per tower (scholar), crewless defenders (Nodens). Selling also raises doom
+in announced steps, each adding an enemy group to later nights. At every dusk the player lights
+any owned mode; keeping it is free, switching costs a little gold. Darkness joins once the letter
+writer is unmasked. Wing rooms, from day 6, take the imprint of the mode lit that day for good and
+open the towers that work with it, so the branch is which modes were lit on the days the wings
 were built; every mode helps one enemy type, and every branch keeps an answer to flyers. Waves are
 only partly known: each buyer hints at its own side (Nodens the sea, the smugglers the land, the
-Yith both but often wrong), and the Searchlight, the assistant's rumours and signs on the board
-fill the gap. People placed as squads fight and can later become towers; people who serve 3 nights
-on a tower become veterans, and each makes it hit 50 % harder. Meanwhile the assistant follows the
-letters into town; the clues show that the letter writer leads the cult and wants the professor.
-The last night is the cult's full assault, and the professor's final choice, weighed by everything
-done before (doom, favour, clues), picks the ending.
+Yith both but often wrong, without saying which lines), and the Searchlight, the assistant's
+rumours and signs on the board fill the gap. People are the real limit: by day they move freely
+between towers, a tower left empty sleeps, so the player builds spare towers and mans the side the
+hints point to; people who serve 3 nights become veterans, each making his tower hit 50 % harder
+wherever he goes; squads try out a hex and can become towers. Meanwhile the assistant follows the
+letters into town, at the risk of capture and a rescue night; 3 clues (or day 12 at the latest)
+unmask the letter writer as the cult's leader, who sends kidnappers after the professor. The last
+night is the cult's full assault; the professor tells the truth, gives a false ritual or burns
+his notes, and doom picks the better or worse version: every ending only delays the Old Ones.
 
 ## 2. Story beat timeline
 
 Recommended options applied where a beat depends on an OPEN part (marked "rec."). Waves follow the
-LT-211 §5 curve (one new thing per night). Mode lighting follows the working 5-night lock (D-15,
-reopened in D11).
+LT-211 §5 curve (one new thing per night). Modes are lit each dusk for a switch price (D-32).
 
 | day / night | beat | what unlocks |
 |---|---|---|
 | night 0 | comic: arrival, failed search, flight, keeper's call, the keeper shoots the creature | relic counter, first relic |
 | day 1 | professor: "the cult grows stronger"; keeper: "we need people"; riflemen room cleared | rifleman tower; one tower affordable |
-| nights 1-5 | **act 1**: today's plain beam; core rooms only (D-21); about 1 person per dawn (D-31) | squads of free people (D-29) |
+| nights 1-5 | **act 1**: plain beam until the gift; core rooms only (D-21); about 1 person per dawn (D-31) | squads of free people (D-29); crew moves by day (D-45) |
 | night 1 | wave 1, very easy (land) | relic drops (no sale) |
 | day 2 | first townsfolk arrive, as the arrival schedule shows (D-18) | arrival schedule visible; no hiring for gold |
 | night 2 | wave 2, easy (sea front appears) | |
-| day 3 | first buyer arrives, one of the three at random (D-26); takes the wave-0 relic and gives its beam mode (D-25) | relic sale for gold + favour; that buyer's hints on its side (D-27) |
-| day 4 | second buyer arrives (D-26); assistant's first trip into town (a letter clue or a rumour, D-28) | second buyer's favour and hints; relic ammo (rec.) |
-| day 5 | third buyer arrives (D-26) | third buyer's favour and hints; relic bait (rec.); doom counter visible |
-| about days 5-8 | 3 relics to a second buyer (draft threshold, C8) | that buyer's mode owned |
-| after night 5 | **save point 1**: the player lights the gifted mode or another owned mode for nights 6-10 (no Darkness yet) | wing rooms open (D-21), imprinted by the lit mode |
-| nights 6-10 | **act 2**; about 2 people per dawn; flyers from night 9, met by the act's mode and its wings; letter clues pile up; first veterans | favour tier 2 (6 relics): first people bonus |
-| about day 10 | reveal: the letters were bait, the writer leads the cult (time set by clues, rec.) | Darkness learned (D-22); professor's room choice starts to matter (rec.) |
-| after nights 10 and 15 | **save points 2 and 3**: the player may light another owned mode or Darkness; wings built from now take its imprint | |
-| days 11-19 | **acts 3-4**: today's waves 1-10 (LT-211 §5); about 3 people per dawn in act 4; late visitors; possible rescue of the assistant | favour tier 3 (10 relics); remaining wings |
-| night 20 | finale: the cult's full assault, then the professor's choice | ending |
+| day 3 | first buyer arrives, one of the three at random (D-26); takes the wave-0 relic and gives its beam mode (D-25); teaches the sale (D-40) | relic sale for gold + favour; doom steps (D-38); that buyer's hints on its side (D-27, D-34); gifted mode lit from this dusk (D-32) |
+| day 4 | second buyer arrives (D-26), teaches one-shot ammo (D-40); assistant's first trip into town (a letter clue or a rumour, D-28; capture possible, D-44) | second buyer's favour and hints |
+| day 5 | third buyer arrives (D-26), teaches bait (D-40) | third buyer's favour and hints |
+| about days 5-8 | 3 relics to a second buyer (D-33) | that buyer's mode; daily choice between two modes |
+| after night 5 | **save point 1** (save and title card only) | wing rooms open (D-21), each imprinted by the mode lit on its build day |
+| nights 6-10 | **act 2**; about 2 people per dawn; flyers from night 9; letter clues pile up; first veterans, moved to the side the hints name | favour tier 2 (6 relics): first people bonus |
+| day 7-12 | reveal at the 3rd clue, day 12 at the latest (D-42): the letters were bait, the writer leads the cult | Darkness learned, lit from that dusk (D-22, D-32); kidnappers start (rec., E6) |
+| after nights 10 and 15 | **save points 2 and 3** (saves only) | |
+| days 11-19 | **acts 3-4**: today's waves 1-10 (LT-211 §5); about 3 people per dawn in act 4; late visitors; rescue night if the assistant was captured (D-44) | favour tier 3 (10 relics), Nodens' allied night-gaunts (D-37); remaining wings |
+| night 20 | finale: the cult's full assault, then the professor's choice | one of up to 6 epilogues (D-43) |
 
 ## 3. (a) Opening and wave 0
 
@@ -334,8 +399,8 @@ tower (LT-211 §5 targets a rifleman-only bot losing 0 of 20 seeds before wave 1
 
 ## 4. (b) People and refugees
 
-DECIDED: D-5, D-7, D-18, D-19, D-20, D-29, D-30, D-31; LT-211 §4 (no wage; no losses; free people stand as
-temporary night posts) where D-18 does not replace it.
+DECIDED: D-5, D-7, D-18, D-19 (revived by D-45), D-20, D-29, D-30, D-31, D-35, D-45; LT-211 §4 (no
+wage; no losses; free people stand as temporary night posts) where D-18 does not replace it.
 
 ### B1 DECIDED: how people arrive (D-18)
 
@@ -361,25 +426,28 @@ it stands (round C, H2 patch), so no one is wasted. Numbers are examples; the la
 checks that a branch without the smugglers can still man the towers that hold night 9. Not taken:
 a flat 1 per dawn (about 20), a flat 2 per dawn (about 40).
 
-### B6 DECIDED: what a veteran does (D-20, D-30)
+### B6 DECIDED: what a veteran does (D-20, D-30, D-35)
 
 - A person who serves **3 nights on the same tower** becomes a veteran (3 is the lab's starting
-  number). This note assumes nights served in a squad on one hex count too and carry over if the
-  squad evolves (B7); the owner has not said it, and B8 lists it for confirmation.
+  number). Nights served in a squad on one hex count too and carry over if the squad evolves (B7);
+  confirmed by D-35.
 - **Each veteran in a tower's crew adds +50 % damage**: a 2-crew tower with two veterans deals
   +100 %.
-- People can be **moved between towers by day** (implied by the owner's example). Whether a moved
-  veteran keeps the status is OPEN (B8).
+- **The status belongs to the person** (D-35): a moved veteran keeps it on any tower of his kind
+  and adds +50 % from his first night there; only a newcomer's count toward the 3 nights restarts
+  on a move. Moves are free by day (D-45, B8).
 - **Interplay with the scholar's bonus** (tier 2: upgraded towers need 1 fewer crew, D-18): a
-  2-crew tower can then run on 1 veteran (+50 %) and free a person, or keep 2 veterans (+100 %).
-  This reading takes a tower's normal crew as its maximum and the scholar's bonus as lowering the
-  minimum only; the owner's example ("оставить 2х ветеранов в башне") fits it.
+  2-crew tower can then run on 1 veteran (+50 %) at full rate and free a person, or keep 2
+  veterans (+100 %). A tower's normal crew is its maximum; the scholar's bonus lowers what counts
+  as fully manned, so on an upgraded tower 1 of 2 is no longer the weaker "partly crewed" state of
+  D-45. The owner's example ("оставить 2х ветеранов в башне") fits it.
 - Not taken: a veteran counting as 2 crew (round C, H7 patch), a veteran crewing a second kind of
-  tower; wounds and named people (rest of H7), since people are not lost (B3).
+  tower; wounds and named people (rest of H7), since people are not lost (B3); losing the status
+  or a settling-in night on a move (B8's other options).
 - Risk: +50 % per veteran snowballs the earliest towers far more than the +10 % that revision 2
-  flagged. The lab tests ×2 and ÷2 of the bonus and of the 3 nights next to the baseline (local
-  rule: double or halve first), and checks the scholar's crew bonuses plus veterans do not make the
-  late game trivial.
+  flagged, and free moves let a few veterans follow tonight's threat every day. The lab tests ×2
+  and ÷2 of the bonus and of the 3 nights next to the baseline (local rule: double or halve
+  first), and checks the scholar's crew bonuses plus veterans do not make the late game trivial.
 
 ### B7 DECIDED: squads that can be recalled or evolved into a tower (D-29)
 
@@ -391,7 +459,10 @@ that kind's tower on the same hex (riflemen -> Rifleman, harpooners -> Harpooner
 Dynamite crew, initiates -> Summoning Circle). A squad can evolve only into a tower its rooms have
 opened, so wings and imprints still decide which towers exist (D-17). Veterans in the squad carry
 over as veterans of the new tower, each adding +50 % damage from its first night (B6). For the
-player: try a position for a night at no cost, then commit gold where it worked.
+player: try a position for a night at no cost, then commit gold where it worked. Since D-45
+squads, towers and the reserve are one pool by day: people move freely between them. The
+difference: a squad costs no gold and leaves nothing behind when recalled, while an empty tower
+keeps its hex, level and gold value and only sleeps until people return.
 
 Not taken: every tower starting as a squad; only veteran squads evolving. Risk: a free fighting
 squad on every hex can replace towers; the lab keeps squad damage at today's post level, checks
@@ -399,30 +470,36 @@ squads do not hold night 9 alone (a rifle squad hits flyers weakly, so the anti-
 unchanged), and checks that squads do not farm veterans for free (veteran squads standing in
 safe spots, then evolving).
 
-### B8 OPEN: moving people between towers
+### B8 DECIDED: moving people between towers (D-35, D-45)
 
-D-30 implies that people move between towers by day. What a move does to veteran status:
+The owner's idea: knowing a wave comes from the sea, take people off the land towers and put them
+on the coast ("Роль людей и микроменеджемент ветеранов увеличивается").
 
-1. **The status belongs to the person**: a veteran keeps it on any tower of its kind; only the
-   count toward it (3 nights on one tower) restarts on a move. Matches the owner's example of
-   moving a veteran to strengthen another tower.
-2. **Kept, but no bonus on the first night** at the new tower (settling in). Moves cost something,
-   so crews are not reshuffled every day.
-3. **Lost on a move**: the bonus belongs to the post, not the person. Strongly discourages moves,
-   which goes against the owner's example.
+- **Moves are free by day** ("Бесплатно днём (Recommended)"): people move between towers of their
+  kind (riflemen to Rifleman towers, harpooners to Harpooner towers, and so on), and between
+  towers, squads and the reserve. No moves at night.
+- **An empty tower sleeps** ("Спит до возвращения людей (Recommended)"): it keeps its hex and
+  level but does not fire until people return. A **partly crewed** tower (1 of 2, or 1-2 of a
+  Coast battery's 3) fires weaker; the example is damage in proportion to the crew present, the lab
+  sets the curve. The scholar's tier-2 bonus lowers the crew that counts as full (B6).
+- **Veterans keep their status** on a move and nights in a squad count (D-35, B6).
+- **Unaffected**: towers without crew (the Searchlight; Elder Sign, Necronomicon, Resonator, Silver
+  Key Gate). The Summoning Circle has initiates and does take part.
+- **Consequence**: a player may own more towers than people and keep some empty for the side the
+  hints point to (D-27, D-34). Gold buys towers; people are the real limit. Crew moves are the
+  cheap daily answer to a side hint, the paid mode switch (D-32) the dearer one.
+- This revives D-19's dormant tower: it was dropped because a tower could not lose its crew.
 
-Also to confirm: nights in a squad on one hex count toward veteran status (assumed in B6; the
-alternative is that only tower nights count, which makes squads a pure trial position).
-
-Recommended: **1**, with squad nights counting. Simplest to show and fits the owner's example.
-Risk: veterans become a pool
-that is reshuffled every dusk toward tonight's threat (a hint-driven chore); option 2 is the
-fallback if the lab or playtests see that.
+Not taken: a gold or a night's cost per move; an empty tower that fires weakly or decays. Risks:
+daily reshuffling becomes a chore, so the day screen needs fast moves (drag a person, or "man the
+sea side" in one action); empty towers on every hex make gold matter less, so whether a tower may
+be built empty, and any limit on spare towers, is OPEN (B9); the lab checks that a player who
+never moves anyone is not far behind.
 
 ### B3 OPEN: can people be lost
 
-1. **No losses** (LT-211), except story events (the assistant captured, E3). A tower then can
-   never stand unmanned, so no safety net for unmanned towers is needed (D-19).
+1. **No losses** (LT-211), except story events (the assistant captured, D-44). A tower stands
+   empty only by the player's choice (D-45), never by a death.
 2. **Losses when the lighthouse is hit**: each creature that reaches the lighthouse kills one man
    of the reserve; people become a second life bar (run 1 C1).
 3. **Losses only on story nights** (the reveal, the finale).
@@ -430,21 +507,42 @@ fallback if the lab or playtests see that.
 Recommended: **1**. Keeps LT-211; the doom counter and the cult's hunt already add pressure. Risk:
 no emotional weight on people.
 
+### B9 OPEN: building towers ahead of crew
+
+D-45 lets towers stand empty. Can a tower be **built** empty, and is there a limit?
+
+1. **Built empty is allowed, no limit**: the player buys a tower with gold alone and mans it later
+   (the same result as building it manned and moving the crew off, with fewer clicks). Gold
+   decides how many spare towers exist.
+2. **Built only with its crew**, emptied later by a move: a tower is always seen manned once, and
+   spares need a person passing through.
+3. **Built empty allowed, but at most one empty tower per two manned**: spares exist, but the
+   board cannot fill with sleeping towers.
+
+Recommended: **1**. Simplest and matches the owner's "people are the real limit". Risk: a rich
+player builds sleeping towers on every hex and only moves people; the lab checks gold still
+competes between towers, rooms, upgrades and mode switches, and option 3 is the fallback.
+
 ### B4 OPEN: the professor's day action
 
-The assistant's trip into town is decided (D-9). The professor:
+The assistant's trip into town is decided (D-9). Picking the professor's sleeping room was the
+recommended answer only because waves were to bend toward it; D-41 replaced that with a kidnapper
+enemy, so the room no longer matters.
 
-1. **Only picks the room he sleeps in** (needed for D-9's "waves bend toward his room", E2).
-2. **Plus hypotheses (C12/H5)**: each day he offers 2 theories from the relics collected ("Deep
-   Ones fear fire"); the chosen one unlocks its counter rooms and a bonus while it is tested.
-3. **Plus letters** (run 2 C5/H8: each letter brings a group 2 days later).
+1. **No day action**: the professor is a story figure (scenes, the final choice). A wound (E6) then
+   cannot cost him a day action and needs another penalty.
+2. **Hypotheses (C12/H5)**: each day he offers 2 theories from the relics collected ("Deep Ones
+   fear fire"); the chosen one gives a counter bonus while it is tested. A wound makes him skip a
+   day.
+3. **Letters** (run 2 C5/H8: each letter brings a group 2 days later).
 
-Recommended: **1**. The buyers and the assistant already give two daily decisions. Risk: the
-professor is passive in play; option 2 is the strongest later addition.
+Recommended: **1** for v1. The days already hold the sale, the mode switch, crew moves and the
+assistant's trip. Risk: the professor is passive in play; option 2 is the strongest later addition
+and gives the kidnapper's wound a clear cost.
 
 ## 5. (c) Buyers and the relic economy
 
-DECIDED: D-4, D-6, D-8, D-12, D-14, D-18, D-25, D-26, D-27.
+DECIDED: D-4, D-6, D-8, D-12, D-14, D-18, D-25, D-26, D-27, D-33, D-34, D-37 to D-40.
 
 ### C1 DECIDED: when the three buyers arrive (D-25, D-26)
 
@@ -480,97 +578,68 @@ Favour tiers (example: 3 / 6 / 10 relics sold to one buyer):
 
 **Tier 1 depends on arrival order (D-25).** The first buyer to arrive gives its tier 1 (the mode)
 at once, for the wave-0 relic; that relic counts as its first favour, so its tiers 2 and 3 still
-sit at 6 and 10 relics. The other two buyers give their mode at a favour threshold, drafted at 3
-relics; whether that number should change now that one mode is free is OPEN (C8). On top of the
-table, **every buyer hints at its own side of the coming waves** from its first sale, more
-accurately as favour grows (D-27, D12). Which bonus sits at tier 2 and which at tier 3 is a draft;
+sit at 6 and 10 relics. The other two buyers give their mode at 3 relics (D-33, C8). On top of
+the table, **every buyer hints at its own side of the coming waves** from its first sale, more
+accurately as favour grows (D-27, D-34). Which bonus sits at tier 2 and which at tier 3 is a draft;
 the lab may swap them. Dropped from revision 1: the scholar's
 room blueprints and letter clues, the smugglers' recruits of roomless kinds and cheaper mundane
 rooms (replaced by the modes and the people bonuses). Risk: gold is the same everywhere, so the
 choice is about the tiers; the lab checks that no buyer is always best.
 
-### C4 OPEN: Nodens' night-gaunts
+### C4 DECIDED: Nodens' night-gaunts (D-37)
 
-Revision 1 asked whether Nodens' favour stops night-gaunts attacking or makes them fight for the
-player. The horn mode (D-14) and the crewless defenders (D-18) now cover most of it: the horn
-turns a share of each wave's night-gaunts into allies, and a later tier gives allied night-gaunts.
+**Horn share plus allies.** On nights the horn is lit (D-32), a share of the wave's night-gaunts
+switches sides (example 1 in 3, growing with favour); Nodens' tier 3 adds 2-3 allied night-gaunts
+every night, in any mode, with no crew (they reuse `SimAlly`). Night-gaunts keep spawning, so
+flyers stay a threat for the other branches' balance. Not taken: top favour stopping night-gaunts
+altogether (it would void the anti-air rule D-13 for Nodens players); the horn share only. Risk:
+the lab checks the allies do not make the late game trivial.
 
-1. **Horn share plus allies**: under the horn a share of each wave's night-gaunts switches sides
-   (example 1 in 3, growing with favour); tier 3 adds 2-3 allied night-gaunts every night, in any
-   mode. Night-gaunts keep spawning.
-2. **Top favour stops night-gaunts spawning at all.** The flying threat vanishes for that player.
-3. **Horn share only**, no allies at tier 3 (tier 3 is another sea sentinel).
+### C5 DECIDED: no rivalry between buyers (D-39)
 
-Recommended: **1**. Allies reuse `SimAlly`; flyers stay a threat for the other branches' balance.
-Risk: option 2 would make the anti-air rule (D-13) meaningless for Nodens players; the lab checks
-option 1 does not make the late game trivial.
+Any relic can go to any buyer and selling to one costs nothing with the others; there are too few
+relics to fill all three, so focus is the choice. Since D-27 spreading sales also buys hints on
+more sides, so focus and spread both have a price. Not taken: selling to one lowering the other
+two (H3); a pledge to one patron on day 5. Risk: a player who spreads evenly reaches no top reward;
+the UI must show the thresholds.
 
-### C5 OPEN: rivalry between buyers
+### C6 DECIDED: the doom counter (D-38)
 
-1. **No rivalry; scarcity decides.** Any relic can go to any buyer; there are too few relics to
-   fill all three, so focus is the choice.
-2. **Selling to one lowers the other two** a little (H3), so the player commits.
-3. **A pledge on day 5**: the player picks a patron; the others still buy, without favour.
+**Steps with an announcement.** Every ~$150 of relics sold raises doom one step, at most 5; each
+step adds one extra enemy group to the following nights and is announced ("море беспокоится").
+Doom also picks the better or worse version of the ending (D-43, E4). Not taken: a small % of
+enemy HP per sale; doom affecting the ending only. Risk: too soft makes selling always right, too
+hard always wrong; the lab sets the step and the group size. Open detail for the lab: which side
+the extra group comes on, and whether buyer hints show it.
 
-Recommended: **1**. Readable, no punishment, mixed builds possible. Since D-27, spreading sales
-also buys hints on more sides, so focus and spread both have a price. Risk: a player who spreads
-evenly reaches no top reward; the UI must show the thresholds.
+### C7 DECIDED: one relic use a day (D-40)
 
-### C6 OPEN: the doom counter (selling thickens later waves)
-
-1. **Thresholds**: every $X of relics sold raises doom one step; each step adds one extra enemy
-   group to the following nights, announced ("the sea is restless").
-2. **Smooth**: each sale adds a small % of enemy HP to the following waves.
-3. **Ending only**: doom changes no wave, only the finale and the ending.
-
-Recommended: **1**. Visible and felt; a step can also feed the ending (E4). Example: a step per $150
-sold, at most 5 steps. Risk: a doom that is too soft makes selling always right; too hard makes
-it always wrong. The lab sets the step.
-
-### C7 OPEN: when bait and ammo become available
-
-The owner only said relics are not sold before day 3.
-
-1. **One new verb per day**: sale day 3, ammo day 4, bait day 5, each taught by whichever buyer
-   arrives that day (the order is random, D-26, so the teaching line is written per buyer).
-2. **All three on day 3**, taught by the first buyer.
-3. **Ammo from night 1** (the keeper's old trick), sale day 3, bait day 4: relics have a use before
-   the buyers come.
-
-Recommended: **1**. Matches the "one new thing per night" curve. Risk: relics pile up unused on
+**Sale from day 3, one-shot ammo from day 4, bait from day 5**, each taught by whichever buyer
+arrives that day. The arrival order is random (D-26), so which buyer teaches which use varies by
+run, and each teaching line is written three times (once per buyer). Matches the "one new thing per
+night" curve. Not taken: all three uses on day 3; ammo from night 1. Risk: relics pile up unused on
 nights 1-2, which is what the outline describes anyway.
 
-### C8 OPEN: favour threshold for the other two modes
+### C8 DECIDED: favour threshold for the other two modes (D-33)
 
-The first mode is a gift (D-25); the other two buyers' modes come by favour. Revision 2 drafted 3
-relics for every buyer's mode, when no mode was free.
-
-1. **Keep 3 relics.** A second mode often arrives in act 1 or early act 2, so save point 1 or 2
-   offers a real choice; a third is easy too (see D2).
-2. **Raise to 5 relics.** The gifted mode carries most players through act 2; a second mode is a
-   real commitment to a second buyer.
-3. **Rising price: the second mode costs 3 relics, the third 6**, whichever buyers give them.
-   Mixing all three becomes a late, costly goal.
-
-Recommended: **1**. Simplest, and before the reveal (no Darkness yet) a player with only the gift
-has no choice at save point 1, so a cheap second mode keeps save points meaningful. Risk: with the
-gift plus two cheap modes everyone owns all three by act 3; the lab counts modes owned per act
-across seeds, and option 3 is the fallback.
+**3 relics.** The two buyers who did not give the story gift (D-25) each give their mode at 3
+relics sold to them, so a second mode often arrives in act 1 or early act 2, and since D-32 it
+gives a daily choice at once. Not taken: 5 relics; a rising price (3 for the second mode, 6 for the
+third). Risk: with the gift plus two cheap modes most players own all three by act 3 (allowed,
+D-36); the lab counts modes owned per act across seeds, and the rising price is the fallback.
 
 ## 6. (d) Branching after day 3-4
 
 DECIDED: D-7 (different room branches after day 3-4), D-13 (anti-air in every branch), D-14 (beam
-modes), D-15 (5-night lock, Darkness, drawbacks; the lock reopened, D11), D-16 (hidden wave),
-D-17 (imprinted wings), D-21 to D-25 and D-27, D-28 (round 3-4 answers below).
+modes), D-15 (Darkness, drawbacks; its 5-night lock superseded by D-32), D-16 (hidden wave),
+D-17 (imprinted wings), D-21 to D-25, D-27, D-28, D-32 to D-34, D-36 (answers below).
 
-### D1 DECIDED: what a branch is (D-14, D-15, D-17)
+### D1 DECIDED: what a branch is (D-14, D-15, D-17, D-32)
 
 - **Beam modes.** Flare (smugglers), lens (scholar), horn (Nodens), each the buyer's tier-1
   reward (the first buyer to arrive gives it as a story gift, D-25), plus Darkness from the reveal
-  (D-22). Act 1 runs on today's plain beam. Working rule: at each save point (after nights 5, 10,
-  15) the player lights one owned mode for the next 5 nights; it cannot change inside the act. The
-  owner reopened this rule for a wider discussion (D11), so the round-2 "not taken" list (switching
-  every night, the tide calendar) is back among the variants there.
+  (D-22). Act 1 runs on today's plain beam until the story gift. At each dusk the player lights
+  one owned mode; keeping it is free, a switch costs gold (D-32, D11).
 - **Rooms.** Core rooms, gold only and the same in every branch: Keeper's quarters (Rifleman,
   riflemen), Boathouse (Harpooner, harpooners), Lamp shed (Searchlight), Shooting range (Rifleman
   L3 b Gangsters). Three wing rooms take the imprint of the mode lit when they are built: **Powder
@@ -578,25 +647,22 @@ D-17 (imprinted wings), D-21 to D-25 and D-27, D-28 (round 3-4 answers below).
   laboratory, Observatory), **Ritual chamber** (Sigil room, Shrine, Ritual chamber; the Shrine's
   night luck becomes part of it in every imprint). Each wing is built once; an imprint opens a
   tower pair (D5). The buyer who granted the lit mode sells that imprint cheaper.
-- **The branch** is therefore the order of modes lit while the wings were built: a player who
-  builds the Powder store under the flare in act 2 and the Library under the lens in act 3 gets a
-  mixed set. Example: all three wings under one mode gives that mode's full set.
+- **The branch** is therefore which modes were lit on the days the wings were built: a player who
+  builds the Powder store on a flare day and the Library on a lens day gets a mixed set. Example:
+  all three wings under one mode gives that mode's full set. Since the mode can change daily, the
+  player may switch for one day only to imprint a wing; the switch price (D-32) is then the
+  imprint's extra price.
 - Not taken in round 2 (owner's list): fewer floors per branch (run 3 H4), leased rooms repossessed
   on betrayal (run 3 H7), refugee columns; the buyers-gate-story-rooms scheme of revision 1.
 
-### D2 OPEN: can one campaign own every mode
+### D2 DECIDED: one campaign can own every mode (D-36)
 
-One mode is a gift (D-25) and the other two are cheap (3 relics, C8), so owning all three is easy;
-the limits are one lit mode per act (working rule, D11) and three wings.
-
-1. **Nothing locked; acts and relics limit it**: a player may own all three modes, but only three
-   acts light a mode and each wing is imprinted once; tiers 2-3 of all buyers are out of reach
-   (relics run short, about one and a half buyers' full rewards).
-2. **At most two modes per campaign**: the third buyer stops dealing once two modes are owned.
-3. **Exactly one mode**, chosen by a pledge (C5 option 3).
-
-Recommended: **1**. The branch already comes from the order of lit modes; no extra lock is needed.
-Risk: a strong player mixes everything; acceptable.
+**Nothing locked; relics limit it.** One mode is a gift (D-25), the other two cost 3 relics each
+(D-33), so a player may own all three buyer modes plus Darkness. With daily switching (D-32) the
+limits are the switch price, the three wings (each imprinted once) and relics: tiers 2-3 of all
+three buyers stay out of reach (about one and a half buyers' full rewards). Not taken: at most two
+modes per campaign; exactly one mode by a pledge. Risk: a strong player mixes everything;
+acceptable.
 
 ### D3 OPEN: visitors after day 5
 
@@ -648,8 +714,8 @@ Lab notes (known weak spots to fix while tuning):
 - Two full sets differ by 4 towers (8 items, 6 per set, so 4 is the most possible), except flare
   and Darkness, which differ by only 2 (Silver Key Gate against Summoning Circle).
 - Necronomicon is in every set; the lab moves it if it dominates.
-- Darkness is learned only at the reveal (D-22), so its column is used only for wings built in acts
-  3-4 (or late act 2).
+- Darkness is learned only at the reveal (D-22, D-42: day 7 to day 12), so its column is used only
+  for wings built after it.
 - The lab checks each set against the night-9 wave (3 night-gaunts) and later flyer waves, and
   rearranges cells if one set loses more than 3 of 20 seeds above the others.
 
@@ -661,14 +727,14 @@ imprint is fixed for good. Every player has a mode by then (the story gift, D-25
 before wave 10, so nights 1-5 are safe. Not taken: wings under the plain beam with a weak neutral
 imprint re-imprinted once later; re-imprinting any wing for gold at any time.
 
-### D7 DECIDED: who grants Darkness, and when (D-22)
+### D7 DECIDED: who grants Darkness, and when (D-22, D-42)
 
-**Learned at the letter writer's reveal** (E1), as the cult's secret: an occult option for the
-second half. Before the reveal a save point offers only owned buyer modes, so save point 1 may
-offer one mode only (the gift) unless a second was bought (C8). The reveal's timing (E1, rec.
-clue-driven, day 7 to day 12) decides whether Darkness can first be lit at save point 2 or 3. Not
-taken: free for everyone from save point 1; a buyer's reward. Risk: the lab must still check
-Darkness is not always best for an occult build (round A, C29 kill rule).
+**Learned at the letter writer's reveal** (D-42: the assistant's 3rd clue, day 12 at the latest),
+as the cult's secret: an occult option for the second half. Since D-32 it is lit at any dusk from
+the reveal on, like any owned mode, for the same switch price; before the reveal only buyer modes
+and the plain beam can be lit. Not taken: free for everyone from save point 1; a buyer's reward.
+Risk: the lab must still check Darkness is not always best for an occult build (round A, C29 kill
+rule).
 
 ### D8 DECIDED: each mode's drawback (D-24)
 
@@ -700,8 +766,8 @@ more accurate with favour:
 - **The Yith scholar**: both sides, but much less reliable, with a high share of wrong hints that
   falls as his favour grows.
 
-What a hint shows at each favour level and how the Yith's errors work are OPEN (D12). A player who
-courts one buyer sees one side well; the Yith trades accuracy for coverage.
+What a hint shows at each favour level and how the Yith's errors look are set in D12 (D-34). A
+player who courts one buyer sees one side well; the Yith trades accuracy for coverage.
 
 **Scouting open to everyone** (D-28):
 
@@ -714,142 +780,128 @@ courts one buyer sees one side well; the Yith trades accuracy for coverage.
 
 Not taken: one buyer giving all the extra hints (revision 2's draft), spending a relic for a
 revelation. Risk: the Searchlight becomes a must-build; the lab checks a player without it is not
-blind. Hints matter most if the mode can react to them, which ties D9 to the switching discussion
-(D11).
+blind. Hints pay off through two reactions: free crew moves by day (D-45) and the paid daily mode
+switch (D-32).
 
-### D11 OPEN (reopened): when and how a mode is lit or switched
+### D11 DECIDED: when and how a mode is lit or switched (D-32)
 
-The owner: "Давай правила включение режима обсудим отдельно с большими вариантами". The 5-night
-lock of D-15 ("Режим на 5 ночей") stays the working assumption in this note, but it is open again,
-together with revision 2's question of a mode earned in the middle of an act (now: the story gift
-comes on day 3, three nights before save point 1). This is a separate discussion with the owner;
-the variants below come from brainstorm round A (ids in brackets) and are not yet put to him as a
-form. Each says what it means for the player and how it fits the hidden waves (D-16), the side
-hints (D-27) and the wings' imprint (D-17, D-21: a wing takes the mode lit on the day it is built).
+Reopened in round 4 ("Давай правила включение режима обсудим отдельно с большими вариантами"),
+answered in round 5: "4. Каждый вечер за плату (Recommended)". Replaces D-15's 5-night lock.
 
-1. **Lock per act** (A-C16, the working rule). At each save point one owned mode (or Darkness) is
-   lit for 5 nights. Player: one plan per act, read from the hints and the drawbacks. Hidden waves:
-   the mode is a bet on 5 nights the player has not seen; buyer hints (mostly about tonight) help
-   building, not the mode. Imprint: clean, one imprint per act, the branch reads as a story of
-   acts. Sub-variant: the first mode may be lit as soon as it is gifted (day 3), later ones wait
-   (revision 2's D10 option 2, A-H6 patch).
-2. **Tide calendar** (A-H6). At each save point the player sets a primary and a secondary mode; a
-   calendar shown in advance runs the primary on about 3 nights and the secondary on about 2, and
-   the player may swap the two slots once per act. Player: planned variety without daily choice.
-   Hidden waves: the calendar is known, the waves are not, so the swap is the reaction. Hints: the
-   swap is when they pay off. Imprint: needs a rule; the mode lit on the build day works, so the
-   calendar shapes the branch.
-3. **Calendar default with a paid override** (A-C15 patch). Each night the calendar or dial sets a
-   free mode; the player may override it for oil or gold. Player: a rhythm with an escape hatch.
-   Hidden waves and hints: an override is the answer to a bad hint. Imprint: the player pays to
-   override on the day a wing is built, so the branch costs gold. Kill (round A): overrides on more
-   than 70 % of nights, or never.
-4. **Daily switching for a price**. At each dusk the player picks any owned mode; keeping
-   yesterday's is free, a switch costs gold (example: $40). This is the owner's first wish ("одну
-   волна - один режим, другую - другой") with a price, close to A-C7's per-night price. Player: a
-   daily decision read from tonight's hints and signs, in a game of daily decisions. Hidden waves
-   and hints: they become the core of the choice; the side hints and the drawbacks pull against
-   each other every night. Imprint: a player can switch for one day just to imprint a wing, so the
-   switch price is also an imprint price; the branch is "which modes you own and when you built".
-5. **Per-night fuel cost** (A-C7). Any owned mode any night, but every night lit costs oil or gold
-   (cheapest for the first, gifted mode); the plain beam is free. Player: an economy question each
-   night (gold for towers or for light). Hidden waves and hints: as variant 4, plus the option to
-   save money on quiet nights the hints promise. Imprint: as variant 4. Risk: fuel that is too
-   cheap makes it variant 4 without the decision, too dear makes everyone stay on the plain beam.
-6. **Mid-night swap** (A-C17). One mode at dusk plus one live swap during the night, at a cost (a
-   few seconds of dark, or 1 lighthouse HP). Player: an active night, a reaction to what comes out
-   of the fog. Hidden waves: the swap is the direct answer to surprises, which lowers the value of
-   hints. Imprint: the dusk mode of the build day. Adds a night-time input the game does not have
-   yet.
-7. **Two-faced lamp** (A-H1). The lamp has a land face and a sea face; each gets an owned mode (or
-   Darkness) and each lit face takes 1 crew. Can combine with variant 1 or 4. Player: two modes at
-   once, one per front. Hints: fits D-27 best, since Nodens hints the sea and the smugglers the
-   land, so each face is read from its own buyer. Imprint: needs a rule (a wing's side, or the
-   face the player names). Risk: flyers need a fixed side (round A patch: about 80 % from the sea),
-   and it doubles the mode balance work.
+- **At each dusk the player lights any owned mode** (flare, lens, horn, or Darkness after the
+  reveal); keeping yesterday's is free, a switch costs gold (example $40, the lab tunes it). This
+  is the owner's first wish ("одну волна - один режим, другую - другой") with a price.
+- **Save points** (after nights 5, 10, 15) are only act ends, title cards and saves.
+- **Story gift**: the gifted mode can be lit from the dusk after the gift scene (day 3), which
+  settles revision 2's question of a mode earned mid-act: any mode can be lit from the dusk after
+  it is earned.
+- **Wings**: a wing takes the imprint of the mode lit for the night of its build day (D-17, D-21).
+  A one-day switch can buy an imprint, so the switch price is also an imprint price.
+- **Hints**: daily and per side (D-27, D-34), so tonight's mode is read from tonight's hints and
+  signs; the drawbacks (D-24) pull against the hints every night.
 
-Recommended for the discussion: **4, daily switching for a price**, tested against **1**. The
-owner first asked for a mode per wave, and since D-27 the hints are daily and per side, so a daily
-mode choice is what makes them worth having; the price keeps the branch (each wing still takes one
-imprint for good). Risk: the "plan for an act" feel of the lock is lost, the imprint becomes a
-one-day switch, and the lab must show switching is a decision (round A, C16 experiment: a bot that
-picks once per 5 nights against one that picks nightly; kill if the lock costs no losses, or the
-nightly bot switches every night). Variant 7 is the strongest addition if the owner wants more.
+Not taken (round A variants): the lock per act, a tide calendar, a calendar default with a paid
+override, a per-night fuel cost, a mid-night swap, a two-faced lamp with a mode per side (the
+strongest later addition if wanted). Risk: the "plan for an act" feel is lost, and the lab must
+show switching is a decision (round A, C16 experiment: a bot that picks once per 5 nights against
+one that picks nightly; kill if the lock costs no losses, or the nightly bot switches every night).
+Price details are OPEN (D13).
 
-### D12 OPEN: what a buyer's hint shows
+### D12 DECIDED: what a buyer's hint shows (D-34)
 
-D-27 sets who hints at what and that accuracy grows with favour. Not yet: what a hint contains and
-how the Yith's errors look.
+"Точнее с расположением, ошибки Йита скрыты (Recommended)". Detail grows with favour:
 
-1. **Detail grows with favour; Yith errors hidden.** First sale: tonight's enemy kinds on that
-   side. Tier 1-2: counts and order. Tier 3: tomorrow's night as well. The Yith gives the same
-   lines for both sides, each wrong with a chance that falls with favour (example 50 % at the
-   first sale, 30 % at tier 2, 15 % at tier 3); wrong lines are not marked. Flyers count on the
-   side they come from.
-2. **Hints are about the next act**, given at the save point, not about tonight. Fits the 5-night
-   lock (D11 variant 1) but not daily choices.
-3. **As 1, but the Yith marks his confidence** ("уверен" / "сомневаюсь"), and the doubtful lines
-   are the wrong ones more often. Less frustrating, and fewer surprises.
+- **First sale**: tonight's enemy kinds on that buyer's side.
+- **More favour** (tiers 1-2): counts and order.
+- **Top tier**: tomorrow's night as well.
+- **The Yith** gives the same lines for both sides, each wrong with a chance that falls with
+  favour (example about 50 % at the first sale, 30 % at tier 2, about 15 % at the top tier); wrong
+  lines look exactly like right ones.
+- Flyers count on the side they come from.
 
-Recommended: **1**. Daily detail suits a game of daily decisions, and hidden Yith errors keep his
-"much worse" real. Risk: flyers' side must be readable, or night-gaunts fall between Nodens and
-the smugglers; if flyers mostly come from the sea, Nodens covers air too, and the lab checks that
-is not too strong. Option 2 becomes the right one if D11 keeps the 5-night lock.
+Not taken: hints about the next act given at the save point; the Yith marking his confidence. Risk:
+flyers' side must be readable, or night-gaunts fall between Nodens and the smugglers; if flyers
+mostly come from the sea, Nodens covers air too, and the lab checks that is not too strong.
+
+### D13 OPEN: the switch price in detail
+
+D-32 sets a gold price per switch (example $40). Not yet set:
+
+1. **One flat price for every switch**, to any mode, Darkness or back to the plain beam; the first
+   lighting of a newly earned mode is free (the gift, a bought mode, Darkness at the reveal).
+   Easy to read; a new mode is tried at once.
+2. **One flat price, no free first lighting**: simplest rule; a new mode costs a switch like any
+   other.
+3. **A price that rises with each switch in the same act** (for example $20, $40, $80) and resets at
+   the save point: occasional switches are cheap, nightly flips are dear, so an act keeps some of
+   the lock's shape.
+
+Recommended: **1**. Simplest to show and rewards earning a mode. Risk: if the flat price is too low,
+players switch every night and the imprint price is trivial; option 3 is the fallback if the lab's
+nightly bot switches every night.
 
 ## 7. (e) The letter writer and the endings
 
-DECIDED: D-9.
+DECIDED: D-9, D-41 to D-44.
 
-### E1 OPEN: when the writer is revealed
+### E1 DECIDED: when the writer is revealed (D-42)
 
-1. **Clue-driven with a latest day**: the assistant's trips gather clues; 3 clues reveal him early
-   (as soon as day 7); otherwise the reveal comes on day 12.
-2. **Fixed mid-campaign** (day 10).
-3. **At the finale** only.
+**Clue-driven with a latest day**: the assistant's trips gather letter clues; the 3rd clue
+unmasks the writer as the cult's leader (as soon as day 7), otherwise the reveal comes on day 12.
+The reveal teaches Darkness (D-22), lit from that dusk (D-32). Each trip spent on a rumour (D-28)
+or lost to capture (D-44) delays it. Not taken: a fixed day 10; the finale only. Risk: an early
+reveal changes the second half's text; two variants to write.
 
-Recommended: **1**. Gives the assistant's trips a purpose. Since D-22 the reveal also teaches
-Darkness, so an early reveal (by day 10) lets Darkness be lit at save point 2, a late one only at
-save point 3; and since D-28 each trip spent on a rumour delays the reveal. Risk: early reveal
-changes the second half's text; two variants to write.
+### E2 DECIDED: how the cult hunts the professor (D-41)
 
-### E2 OPEN: how "waves bend toward the professor's room" works
+**A new kidnapper enemy** ("Новый враг-похититель"), not waves bending toward his room: a cult
+abductor appears in some waves and heads for the lighthouse; if it reaches it, the professor is
+wounded. The professor's sleeping room plays no part any more (B4). Not taken: front weight by the
+room he sleeps in; bending only on story nights. What a wound does and how often kidnappers come
+are OPEN (E6). Cost: **new enemy art** (a brushwork sprite; the art-studio sketch route is the
+owner's way for new enemies) and a new enemy in `data/enemies.json`.
 
-Rooms are inside the lighthouse; the lighthouse has a land path (west) and a sea path (east), and
-annexes have a side.
+### E3 DECIDED: the risk of the assistant's trip (D-44)
 
-1. **Front weight**: each day the player picks his room; a land annex pulls extra enemies to the
-   land front (for example +30 %), a sea annex to the sea front; a floor room inside the tower
-   draws more flyers instead. From the reveal on.
-2. **Snatchers**: a new kind of cultist in some waves heads for the lighthouse; if one reaches it,
-   the professor is wounded (loses his next day action).
-3. **Story nights only**: bending happens on the reveal night and the finale.
+**Captured, then a rescue night**: a trip can fail (example 1 in 4); the assistant is held and no
+trips happen until a special night is held to dawn, which frees him; he is never lost for good.
+Not taken: wounded for 2 days; lost for good. Risk: the rescue night is new content (its own wave
+and text).
 
-Recommended: **1**. A daily layout choice from existing systems (fronts, flyers). Risk: the player
-may always pick the safest front; the lab checks the choice varies.
+### E4 DECIDED: endings (D-43)
 
-### E3 OPEN: the risk of the assistant's trip
+**3 final choices x 2 versions by doom = up to 6 short epilogues.** The professor tells the truth
+(the cult gets the ritual, the light holds this time), gives a false ritual (the cult is broken,
+the professor marked), or burns his notes (the cult loses its prize, the town is lost). Doom
+(relics sold, D-38) picks the better or worse version: how much survives. Every ending only delays
+the Old Ones, never defeats them; owner-confirmed with this answer. Not taken: one ending per
+dominant buyer; one fixed ending. Risk: 6 epilogues to write (2-4 panels each).
 
-1. **Captured, then a rescue night**: a failed trip (for example 1 in 4) means a special night
-   where holding a front to dawn frees him; he is never lost for good.
-2. **Wounded**: he misses the next 2 days.
-3. **Lost for good**: no more trips; changes the ending.
+### E6 OPEN: the kidnapper's wound and how often it comes
 
-Recommended: **1**. A story event rather than a punishment. Risk: a rescue night is new content.
+D-41 adds the kidnapper. Two things are not set:
 
-### E4 OPEN: endings
+What a wound does:
 
-The ending is computed from accumulated choices (D-9). Brainstorm runs assumed a setting rule
-that the Old Ones are only delayed, never defeated; the owner has not said it.
+1. **Lighthouse HP plus a mark on the ending**: a kidnapper that gets through costs lighthouse HP
+   like any creature (more, for example 3) and counts as a wound; wounds weigh the ending with doom
+   (D-43). Works whatever the professor's day action is (B4).
+2. **The professor misses his next day action**: needs B4 to give him one (B4 option 2).
+3. **Three wounds and the professor is taken**: a rescue night like the assistant's (D-44); losing
+   it ends the campaign or forces the worst ending.
 
-1. **3 final choices x doom high/low = up to 6 short epilogues.** Final choices: the professor
-   reveals the truth (the cult gets the ritual, the light holds this time), reveals a false ritual
-   (the cult is broken, the professor marked), or burns his notes (the cult loses its prize, the
-   town is lost). Low or high doom changes how much survives.
-2. **One ending per dominant buyer** (Yith, smugglers, Nodens) plus a fail ending.
-3. **One fixed ending** with small text variants.
+How often kidnappers come:
 
-Recommended: **1**, with every ending a delay, never a victory over the Old Ones. Risk: 6 epilogues
-to write (2-4 panels each).
+1. **From the reveal on** (D-42, day 7-12), 1-2 kidnappers on about every second night, more with
+   doom; none before the cult shows its hand.
+2. **From night 1**, rare, the threat explained only at the reveal.
+3. **Only on story nights** (the reveal night, the rescue night, the finale).
+
+Recommended: **wound 1, frequency 1**. Uses existing systems (lighthouse HP, the ending's doom
+weight) and ties the hunt to the reveal. Risk: a kidnapper must read as different from other
+cultists at game size (art), and its side matters for the hints: if it comes from the town, the
+smugglers' hints show it; the lab checks one kidnapper per night does not make the land side the
+only one worth manning.
 
 ### E5 OPEN: who the letter writer is
 
@@ -867,10 +919,10 @@ DECIDED: D-10, D-11.
 ### F1 DECIDED: campaign shape (D-10)
 
 One 20-night campaign in 4 acts of 5 nights. Everything persists (rooms, people, relics, gold,
-favour, doom); an act ends in a title card and a save point, where the player also lights the
-next act's beam mode (D1). Uses LT-211's 20 waves as they are. A run of 2-3 hours needs saving,
-which the game does not have yet. Not taken: separate chapters with partial carryover, short
-chapters cut from the 20 waves.
+favour, doom); an act ends in a title card and a save point. Since D-32 the beam mode is picked
+each dusk, not at the save point (D11). Uses LT-211's 20 waves as they are. A run of 2-3 hours
+needs saving, which the game does not have yet. Not taken: separate chapters with partial
+carryover, short chapters cut from the 20 waves.
 
 ### F2 OPEN: what happens when the lighthouse falls
 
@@ -906,77 +958,53 @@ Story mode only; Skirmish keeps LT-211 whole (D-11).
 | Keeper's quarters built in | a riflemen room "cleared" on day 1 | A3 |
 | Relics sold from day 1 | no sale before day 3 | DECIDED D-4 |
 | 13-room unlock tree, all by gold (NQ3) | 4 core rooms by gold plus 3 wing rooms (from night 6) imprinted by the lit beam mode | DECIDED D-17, D-21, D-23 |
-| One beam that helps mundane towers | beam modes (flare, lens, horn; the first a story gift) and Darkness (from the reveal), one per 5-night act for now | DECIDED D-14, D-15, D-22, D-25; switching rules reopened, D11 |
+| One beam that helps mundane towers | beam modes (flare, lens, horn; the first a story gift, the others at 3 relics) and Darkness (from the reveal), picked each dusk, a switch costs gold | DECIDED D-14, D-15, D-22, D-25, D-32, D-33; price details D13 |
 | Arrivals at dawn, +1 per people room up to beds | fixed base stream growing 1 -> 2 -> 3 a dawn on a visible arrival schedule; smugglers add rows | DECIDED D-18, D-31 |
 | Hiring for gold while the room stands | no hiring for gold | DECIDED D-18 |
-| One person = one crew, crew per tower fixed | veterans (+50 % damage each); people move between towers by day; scholar's crew bonuses; Nodens' crewless defenders | DECIDED D-18, D-30; transfer rule B8 |
+| One person = one crew, crew per tower fixed, a tower always manned | veterans (+50 % damage each, kept on a move); people move freely between towers by day; empty towers sleep, partly crewed ones fire weaker; scholar's crew bonuses; Nodens' crewless defenders | DECIDED D-18, D-30, D-35, D-45; building empty B9 |
 | Free people stand as night posts, gone at dawn | squads that stay and can be recalled or evolved into towers | DECIDED D-29 |
-| Wave composition known before dusk | waves partly hidden; buyer hints by side, Searchlight, rumours, signs | DECIDED D-16, D-27, D-28; hint detail D12 |
-| No losses | assistant capture | E3 |
+| Wave composition known before dusk | waves partly hidden; buyer hints by side, Searchlight, rumours, signs | DECIDED D-16, D-27, D-28, D-34 |
+| Relics: sale only | sale, one-shot ammo, bait; sales raise doom in steps that add enemy groups | DECIDED D-8, D-38, D-40 |
+| Enemy roster | a new kidnapper enemy hunting the professor | DECIDED D-41; wound and frequency E6 |
+| No losses | assistant capture and a rescue night | DECIDED D-44 |
 
 ## 10. Questions for the owner
 
 Most blocking first. Each line: the question in plain words, the options, the recommendation
 first.
 
-- Q1. When and how a beam mode is lit or switched (the owner asked for a separate discussion with
-  wider options; seven variants in D11): pay a little gold to switch at any dusk, keeping the mode
-  is free (rec., tested against the current lock) / one mode per 5-night act, as now / a tide
-  calendar with a main and a second mode / a calendar default with a paid override / a gold cost
-  for every night the beam is lit / one swap during the night / separate modes on the land and the
-  sea face of the lamp.
-- Q2. How many relics a buyer needs before he gives his beam mode, now that the first buyer gives
-  his for free: 3, so a second mode often comes before night 6 or 10 (rec.) / 5, so the gifted mode
-  carries most of the first half / 3 for the second mode and 6 for the third, whoever gives them.
-- Q3. What a buyer's hint about tonight's wave says: little at first (which enemy kinds), counts
-  and order with more favour, tomorrow's night at top favour; the Yith scholar's wrong hints look
-  like the right ones (rec.) / hints describe the next 5 nights, given at the save point / as the
-  first, but the Yith says when he is unsure.
-- Q4. Moving a veteran to another tower: he stays a veteran, only the 3-night count of a newcomer
-  restarts, and nights in a squad count toward it (rec.) / he stays a veteran but gives no bonus
-  on his first night there / he loses the status.
-- Q5. Can one playthrough own all three modes: yes, but only 3 acts light a mode and each wing is
-  set once, so the mix is limited (rec.) / at most two modes / exactly one, by a pledge.
-- Q6. Nodens' night-gaunts: under the horn a share of each wave's night-gaunts switches sides,
-  and top favour adds 2-3 allied night-gaunts every night (rec.) / top favour stops night-gaunts
-  coming at all / only the horn share.
-- Q7. Selling relics strengthens the enemy: every ~$150 sold adds one extra enemy group to later
-  nights, announced (rec.) / each sale adds a little enemy health / it affects only the ending.
-- Q8. Rivalry between buyers: none, there are too few relics for all three so focus is the choice
-  (rec.) / selling to one lowers the other two / on day 5 the player pledges to one patron.
-- Q9. When relics get their other uses: sale day 3, one-shot ammo day 4, bait day 5, each taught by
-  the buyer who arrives that day (rec.) / all on day 3 / ammo from night 1, before anyone buys.
-- Q10. How "the cult hunts the professor" works at night: the player picks his room each day and
-  more enemies come at that side of the lighthouse (rec.) / a new kidnapper enemy that wounds him
-  if it gets through / only on two story nights.
-- Q11. When the letter writer is unmasked (this also teaches Darkness): as soon as the assistant
-  finds 3 clues, at latest day 12 (rec.) / always on day 10 / only at the finale.
-- Q12. Endings: 3 final choices (tell the truth, give a false ritual, burn the notes) each in a
-  better and a worse version depending on how much was sold, up to 6 epilogues, all of them only
-  delaying the Old Ones (rec.) / one ending per favoured buyer / one fixed ending.
-- Q13. What goes wrong on the assistant's trip into town: he can be captured and is freed by
-  holding a special night (rec.) / he is wounded and misses 2 days / he can be lost for good.
-- Q14. Day 1 money: just enough for one rifle tower, $90 (rec.) / today's $300 but nothing else
+- Q1. The cult's kidnapper (a new enemy that wounds the professor if it reaches the lighthouse):
+  what a wound does: costs lighthouse HP and counts against the ending (rec.) / the professor
+  misses his next day action / three wounds and he is taken, with a rescue night; and how often it
+  comes: from the reveal on, 1-2 on about every second night, more as doom grows (rec.) / from
+  night 1, rarely / only on story nights. Needs new enemy art.
+- Q2. The price of switching the beam mode at dusk: one flat price for every switch, the first
+  lighting of a newly earned mode free (rec.) / one flat price, no free first lighting / a price
+  that doubles with each switch in the same act and resets at the save point.
+- Q3. Building towers ahead of people (empty towers sleep): a tower may be bought empty with gold
+  and manned later, no limit (rec.) / a tower is always built with its crew and can be emptied
+  later / empty towers allowed, but at most one per two manned towers.
+- Q4. The professor's own daily action, now that his sleeping room no longer matters: none, he is
+  a story figure (rec.) / picking a theory each day that gives a bonus against one enemy / writing
+  letters for help.
+- Q5. Day 1 money: just enough for one rifle tower, $90 (rec.) / today's $300 but nothing else
   on sale on day 1 / $150.
-- Q15. Who mans the first tower on day 1: the professor and the assistant (rec.) / two riflemen
+- Q6. Who mans the first tower on day 1: the professor and the assistant (rec.) / two riflemen
   who fled with them / the keeper and the assistant.
-- Q16. The riflemen room: the keeper's own quarters, shown being cleared (rec.) / a separate free
+- Q7. The riflemen room: the keeper's own quarters, shown being cleared (rec.) / a separate free
   barracks / a cheap room the player builds on day 1.
-- Q17. Wave 0: comic panels, then the last seconds on the game board with the relic flying into
+- Q8. Wave 0: comic panels, then the last seconds on the game board with the relic flying into
   the counter (rec.) / comic only / a scene played entirely on the board.
-- Q18. What the Yith buyer looks like: a Miskatonic scholar whose mind the Yith took over (rec.) /
+- Q9. What the Yith buyer looks like: a Miskatonic scholar whose mind the Yith took over (rec.) /
   the Yith themselves through a time window / the Mi-Go, fungi from beyond who study relics.
-- Q19. Who the letter writer is: a member of the Marsh family, who brought the cult to Innsmouth
+- Q10. Who the letter writer is: a member of the Marsh family, who brought the cult to Innsmouth
   (rec.) / a new character such as the harbour master / a townsman the player already met on
   day 2.
-- Q20. Later visitors: a few fixed story days plus visitors triggered by what the player did
+- Q11. Later visitors: a few fixed story days plus visitors triggered by what the player did
   (rec.) / all on fixed days / all triggered.
-- Q21. Can people die: no, only the assistant's capture as a story event (rec.) / each creature
+- Q12. Can people die: no, only the assistant's capture as a story event (rec.) / each creature
   that reaches the lighthouse kills one / only on story nights.
-- Q22. The professor's own daily action: only choosing where he sleeps (rec.) / also picking a
-  theory each day that opens matching rooms / also writing letters for help.
-- Q23. Losing the lighthouse: retry from the last dawn (rec.) / from the start of the 5-night act
+- Q13. Losing the lighthouse: retry from the last dawn (rec.) / from the start of the 5-night act
   / the story goes on with a loss.
-- Q24. Does Skirmish get the story's new rules (buyers, beam modes, wings): no (rec.) / relic uses
-  and doom only / everything.
-- Q25. Extra branch ideas for v1: none (rec.) / the keeper's heir around day 10.
+- Q14. Does Skirmish get the story's new rules (buyers, beam modes, wings, crew moves): no (rec.) /
+  relic uses and doom only / everything.
