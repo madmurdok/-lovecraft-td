@@ -428,3 +428,11 @@ corrections of §3.6.
   `room.png` low-detail" no longer applies.
 - Batch: "Вынести из батча, задача в brushwork (Recommended)". Done: the brushwork task painted the
   kit; LT-226 is back in a game batch (0.38.0).
+
+### 2026-12-28 (S10)
+
+- Q4: "На скале у хижины (Recommended)" (option a): the second sea room stands on the cliff top
+  between the lean-to and the hut.
+- Q5: "Доски, подвалов не видно (Recommended)" (option a): boards without a padlock, no cellars.
+- Q6: "При наведении и внизу (Recommended)" (option a): tooltip plus the info strip.
+- The rest of the design: "Да, утверждаю (Recommended)".
