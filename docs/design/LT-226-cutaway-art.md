@@ -169,12 +169,23 @@ from §3.6's rules; PNG sizes from Pillow, optimize on):
 ### 3.5 Loading (decision 6)
 
 - `BaseArt.shared()` (static, like `BuildingArt.shared()`): parses the JSON and loads the 50
-  textures on the **first `BaseScreen.open()`**, then keeps them for the process. Never unloaded:
-  the screen opens every day, and a reload would put the hitch on every day.
-- Cost: about 18 MB of texture memory from the first open on; one decode of about 1.6 MB of lossless
-  pictures at that open. Tests that start a Game with rooms on but never open the base pay nothing.
-  The verify slice measures the first open in the web build (budget 250 ms); if it is over, the cache
-  is warmed at the end of the game start instead (one line in `Game`, no other change).
+  textures once, then keeps them for the process. Never unloaded: the screen opens every day, and a
+  reload would put the hitch on every day.
+- **When (S16, the fallback below applied):** S15 measured the first `shared()` at 281 ms on desktop
+  headless, over the 250 ms web budget. S16 timed the parts (desktop headless, load average 7-9):
+  file read 0.2-0.4 ms, JSON parse 0.4-0.8 ms, `layout_error` 2.5-4.5 ms, the 50 texture loads
+  87-113 ms (no outlier: sky 12-21 ms, the tower pair and the houses 6-10 ms each, the rest small),
+  so S15's 281 ms was the machine's load at the time. Two changes: (1) `load_from` requests every
+  picture with `ResourceLoader.load_threaded_request` first and collects them after, so the decodes
+  run on the worker pool: 51-54 ms instead of 87-100 ms on the same machine (a web build without
+  threads loads them in turn); (2) `Game` warms the cache when rooms are on, on the second
+  `process_frame` after its `_ready` (the first frame is drawn by then; not `frame_post_draw`,
+  which a headless run never emits), so the first open costs only the screen's own build (13-14 ms
+  in a 1280x720 window). `open()` still calls `shared()`, so it loads there when the warm-up has not
+  run (a test that opens at once, a freed Game).
+- Cost: about 18 MB of texture memory from the first game frame of a rooms-on run; one decode of
+  about 1.6 MB of lossless pictures then. Runs with rooms off pay nothing. The verify slice still
+  measures the warm-up frame in the web build.
 
 ### 3.6 Render check of `screen.json` (S10)
 
@@ -319,7 +330,15 @@ about the never-used slots.
 | `ui/base_screen.gd:496-497` `_mark` | amber outline style instead of `modulate` | |
 | `ui/base_screen.gd:1-13` doc comment | describe the painted screen | |
 
-Not changed: `scenes/game.gd` (145-149 create, 372-383 open/close), the sim, `data/`, `tools/balance`.
+`scenes/game.gd` (S16, §3.5 fallback): `_ready` connects `_warm_base_art` to `process_frame` when the
+base screen exists; it calls `BaseArt.shared()` on the second frame (one-shot connections, renewed once; a Game out of the tree stops). Not changed:
+its create (145-149) and open/close (372-383), the sim, `data/`, `tools/balance`.
+
+S16 deviations: the back-wall tints are textured polygons of the cut picture drawn with the room
+tint as the vertex colour (the same multiply, in `CutawayView._draw_tower`), not a child
+`TowerTint` with a multiply material, because a child draws after the tower floors' furniture and
+would tint it; the plan's state key is `show` (G16 denies a `["state"]` read in presentation); a
+broken art file places the plain buttons on a small fallback grid so the screen stays usable.
 
 Callers checked (grep; g-mesh indexes only Python here): `TOWER_X`, `TOWER_W`, `ANNEX_SIZE`,
 `annexes`, `floor_buttons`, `floor_notes`, `ground_button`, `_place_annexes`, `_refresh_annexes`,
@@ -343,8 +362,9 @@ Callers checked (grep; g-mesh indexes only Python here): `TOWER_X`, `TOWER_W`, `
    `Annex_<id>` (full name), `AnnexPlus_land` / `AnnexPlus_sea`; G4 reads `tower_rect`.
 8. `BaseArt`: the shipped `screen.json` validates; every shipped room id (and every id of
    `tests/fixtures/rooms_full.json`) has an entry; every referenced picture loads; a broken file
-   `push_error`s and the screen still builds and sells; textures load on the first open only, once
-   per process.
+   `push_error`s and the screen still builds and sells; textures load once per process: on the
+   second frame of a rooms-on Game (§3.5), or on the first open when that has not run; never in a
+   rooms-off Game.
 9. Every `assets/base/**/*.png.import` is lossless with mipmaps; `export_presets.cfg` includes
    `assets/base/*.json`.
 10. No control of the cut-away right of x 872 base, none of the right panel left of it.
@@ -352,7 +372,7 @@ Callers checked (grep; g-mesh indexes only Python here): `TOWER_X`, `TOWER_W`, `
 
 Controls (revert the code, the test must fail): build-order fill (sort by rooms.json instead), the
 sea filter (keep "any"), the button on free-later slots (give it one), the person rule (always on),
-the first-open load (load in `_ready`).
+the warm-up (load in `_ready`, or not at all with rooms off).
 
 ### 6.3 Today's functions and their new place
 

@@ -548,7 +548,8 @@ func test_base_strip_buttons_act_and_the_strip_shows_the_new_oil_and_level() -> 
 	assert_str(_screen.floors_label.text).is_equal("Floors 0 of %d used" % (3 + level + 1))
 
 
-## G3 (LT-211 §7): an annex "+" filters the list to its side; "any" rooms show on both.
+## G3 (LT-211 §7): an annex "+" filters the list to its side; "any" rooms show under the land
+## "+" only (LT-226 §4.1: the water hut takes sea rooms only, an "any" room is never drawn there).
 func test_annex_plus_filters_to_its_side_and_keeps_any_rooms() -> void:
 	await _start()
 	_game.open_base()
@@ -562,23 +563,23 @@ func test_annex_plus_filters_to_its_side_and_keeps_any_rooms() -> void:
 	_plus("sea").pressed.emit()
 	assert_str(_screen.filter).is_equal("sea")
 	assert_bool(_screen.build_rows["boathouse"].visible).is_true()
-	assert_bool(_screen.build_rows["lamp_shed"].visible).is_true()
+	assert_bool(_screen.build_rows["lamp_shed"].visible).is_false()
 	assert_bool(_screen.build_rows["shooting_range"].visible).is_false()
 
 
-## G4 (LT-211 §7): land annexes sit left of the tower, sea annexes right, "any" joins the side
-## with fewer boxes (land on a tie).
+## G4 (LT-211 §7): land annexes sit left of the tower, sea annexes right; LT-226 §4: an "any"
+## room always goes to a house (the second house slot is still left of the tower).
 func test_built_annexes_are_drawn_land_left_sea_right_and_any_balances() -> void:
 	await _start()
 	_game.open_base()
 	await _build("boathouse")
 	await _build("shooting_range")
-	var tower_left := BaseScreen.TOWER_X
-	var tower_right := BaseScreen.TOWER_X + BaseScreen.TOWER_W
+	var tower_left := _screen.tower_rect.position.x
+	var tower_right := _screen.tower_rect.end.x
 	assert_float(_annex("boathouse").position.x).is_greater_equal(tower_right)
 	assert_float(_annex("shooting_range").position.x + _annex("shooting_range").size.x) \
 		.is_less_equal(tower_left)
-	await _build("lamp_shed")  # land 1, sea 1: the tie goes to land
+	await _build("lamp_shed")  # "any": the next house slot
 	assert_float(_annex("lamp_shed").position.x + _annex("lamp_shed").size.x) \
 		.is_less_equal(tower_left)
 

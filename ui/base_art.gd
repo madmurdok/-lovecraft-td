@@ -8,7 +8,8 @@ extends RefCounted
 ## Places are screen px of the 1280x720 kit frame; picture sizes and item boxes are kit art px
 ## (3.5 per screen px). A texture is always drawn into a rect computed from those numbers, so its
 ## own pixel size (scaled on import, §3.3) never matters.
-## Loaded once per process on the first BaseScreen.open() (shared(), §3.5) and never unloaded.
+## Loaded once per process (shared(), §3.5): warmed by the Game after its first frame when rooms
+## are on, else on the first BaseScreen.open(); never unloaded.
 ## A broken file: push_error once, ok() false, no textures; the screen's lists and buttons work
 ## without the art.
 
@@ -44,7 +45,8 @@ var _textures: Dictionary[String, Texture2D] = {}
 var _slots: Dictionary[String, Dictionary] = {}
 
 
-## The one catalogue of the shipped base art, loaded on the first call (§3.5).
+## The one catalogue of the shipped base art, loaded on the first call (§3.5: the Game's warm-up
+## after its first frame, or the first BaseScreen.open() when that has not run yet).
 static func shared() -> BaseArt:
 	if _shared == null:
 		_shared = BaseArt.load_from(LAYOUT)
@@ -75,11 +77,15 @@ static func load_from(path: String) -> BaseArt:
 		art.error = layout_error(root, path.get_base_dir())
 	if art.error == "":
 		art._root = root
+		# §3.5: all requests first, then collect: the decodes run on the worker pool (about half
+		# the serial time on desktop); a build without threads loads them in turn.
+		var dir := path.get_base_dir()
 		for name: String in art._root["pictures"]:
-			var tex := load(art._path(name, path.get_base_dir())) as Texture2D
-			if tex == null:
+			ResourceLoader.load_threaded_request(art._path(name, dir), "Texture2D")
+		for name: String in art._root["pictures"]:
+			var tex := ResourceLoader.load_threaded_get(art._path(name, dir)) as Texture2D
+			if tex == null and art.error == "":
 				art.error = "picture %s does not load" % name
-				break
 			art._textures[name] = tex
 	if art.error != "":
 		push_error("BaseArt: %s: %s" % [path, art.error])
