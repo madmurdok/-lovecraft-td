@@ -114,8 +114,11 @@ Rules:
 | `muzzle` | not used by enemies |
 
 Layers:
-- `<key>.png`: body, RGBA, opaque masses, `lovecraft-flat` palette (near-black teal
-  `#070d0e`-`#2e4a50`, 3-4 flat value steps, no outlines).
+- `<key>.png`: body, RGBA, opaque masses, flat value steps. **Each kind has its own main
+  colour**, so it is recognised on the map (owner, 2026-12-27, BRU-166): `cultist` burgundy,
+  `hybrid` ochre, `deep_one` teal, `night_gaunt` violet, `shoggoth` black with acid green.
+  Fine detail and dark ink outlines are allowed (the first rule, one teal palette without
+  outlines, made every kind look alike).
 - `<key>-glow.png` (optional): eyes, lures, bioluminescence, **painted in their own
   colour** (unlike buildings: an enemy has no attack colour to tint with, and the glow
   colour is part of its identity), soft halo ≤ 8 px; same canvas. The game draws it

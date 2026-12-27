@@ -188,14 +188,17 @@ func test_a_kind_without_a_card_folder_has_no_card_and_no_error() -> void:
 	assert_object(BuildingArt.new(NO_ART_DIR).card("cultist")).is_null()
 
 
-func test_the_shipped_deep_one_card_loads_with_its_contract_numbers() -> void:
-	var c := BuildingArt.enemies().card("deep_one")
-	assert_object(c).is_not_null()
-	assert_vector(c.size).is_equal(Vector2(100, 148))
-	assert_vector(c.foot).is_equal(Vector2(50, 146))
-	assert_vector(c.center).is_equal(Vector2(50, 76))
-	assert_bool(c.placeholder).is_false()
-	assert_object(c.glow).is_not_null()
+func test_the_shipped_man_size_cards_load_with_their_contract_numbers() -> void:
+	for key: String in ["cultist", "deep_one"]:
+		var c := BuildingArt.enemies().card(key)
+		assert_object(c).override_failure_message("no card: " + key).is_not_null()
+		assert_vector(c.size).is_equal(Vector2(100, 148))
+		assert_vector(c.foot).is_equal(Vector2(50, 146))
+		assert_vector(c.center).is_equal(Vector2(50, 76))
+		assert_bool(c.placeholder).is_false()
+	# The cultist's face hides in the hood: no glow layer. The Deep One's eye glows.
+	assert_object(BuildingArt.enemies().card("cultist").glow).is_null()
+	assert_object(BuildingArt.enemies().card("deep_one").glow).is_not_null()
 
 
 func test_the_silhouette_is_white_with_the_body_alpha_and_is_built_once() -> void:
