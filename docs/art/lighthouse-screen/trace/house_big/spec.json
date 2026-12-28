@@ -1,0 +1,182 @@
+{
+ "src": "src.png",
+ "scale": 1,
+ "anchor": [
+  928,
+  928
+ ],
+ "ink": "#090d10",
+ "canvas": [
+  1856,
+  960
+ ],
+ "eps": 1.5,
+ "smooth": 0.8,
+ "materials": [
+  {
+   "name": "grey",
+   "hue": [
+    0,
+    360
+   ],
+   "sat": [
+    0,
+    0.24
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  },
+  {
+   "name": "red",
+   "hue": [
+    335,
+    12
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  },
+  {
+   "name": "brown",
+   "hue": [
+    12,
+    45
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  },
+  {
+   "name": "gold",
+   "hue": [
+    45,
+    75
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  },
+  {
+   "name": "green",
+   "hue": [
+    75,
+    150
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  },
+  {
+   "name": "teal",
+   "hue": [
+    150,
+    235
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  },
+  {
+   "name": "violet",
+   "hue": [
+    235,
+    335
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    62,
+    88,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 34
+  }
+ ],
+ "parts": [
+  {
+   "name": "body",
+   "pivot": [
+    598,
+    612
+   ],
+   "parent": null
+  }
+ ],
+ "game": {
+  "canvas": [
+   928,
+   480
+  ],
+  "scale": 0.5
+ }
+}

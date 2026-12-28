@@ -58,6 +58,7 @@ var monster_card: MonsterCard  ## LT-66 §5: monster view of side_panel (a night
 var barricade_panel: BarricadePanel  ## LT-177: barricade view of side_panel (a channel click)
 ## LT-223: the full-width base screen over the board; null with rooms off.
 var base_screen: BaseScreen
+var _warm_frames := 0  ## LT-226 §3.5: process frames seen before the base art warm-up
 var end_screen: EndScreen
 ## LT-135: what Game drives each view for. A view registers with the roles it serves, and
 ## Game calls every view of a role in registration order (see _register_views):
@@ -155,6 +156,22 @@ func _ready() -> void:
 	_apply_speed()
 	_consume_events()  # BUILD_STARTED from set_spawner
 	hud.refresh()
+	if base_screen != null:  # LT-226 §3.5: the base art loads after the first drawn frame
+		get_tree().process_frame.connect(_warm_base_art, CONNECT_ONE_SHOT)
+
+
+## LT-226 §3.5: loads the base screen's art once per process on the second process_frame (the
+## first fires before frame 1 draws, the second after it; not frame_post_draw, which a headless
+## run never emits), so the first BaseScreen.open() does not pay for it. One-shot connections,
+## renewed once; a Game that left the tree (or was freed) stops, and open() loads the art then.
+func _warm_base_art() -> void:
+	if not is_inside_tree():
+		return
+	_warm_frames += 1
+	if _warm_frames < 2:
+		get_tree().process_frame.connect(_warm_base_art, CONNECT_ONE_SHOT)
+		return
+	BaseArt.shared()
 
 
 ## LT-135: the one place that lists the views, in the order Game calls them (events, flush,
@@ -207,7 +224,6 @@ func _add_board_3d() -> void:
 	board_3d = Board3D.new(board.view, board.ground_root)
 	board_3d.scale_override = debug.board_scale
 	board_3d.map_source = func() -> MapDef: return snapshot.map if snapshot != null else null
-	board_3d.rooms_source = func() -> Dictionary: return snapshot.rooms if snapshot != null else {}
 	add_child(board_3d)
 	move_child(board_3d, board.get_index())
 	board.flood_layer.water = board_3d.water  # LT-237: level floods draw on the 3D sheet
@@ -369,11 +385,13 @@ func can_open_base() -> bool:
 
 ## LT-223 §1: closes the side panel views and shows the base screen over the board (a no-op
 ## when can_open_base() is false). The board hides with it (_on_base_visibility_changed).
+## LT-292 §4.7: the HUD's one-time "press B" line goes for good.
 func open_base(at_people := false) -> void:
 	if not can_open_base():
 		return
 	close_panels()
 	base_screen.open(at_people)
+	hud.dismiss_sell_hint()
 
 
 ## LT-223 §1: hides the base screen; the board shows again.

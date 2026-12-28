@@ -55,7 +55,7 @@ and data). Money buys towers, upgrades, lighthouse levels and the madness buyout
 | Starting money | $200, no relics |
 | Dawn wage (wave completion) | 50 + 10 × wave number |
 | Kill | one relic drop per enemy, see the tables below and §7; no money |
-| Sell relics | by day, one button, the whole stash at fixed prices |
+| Sell relics | by day, the whole stash at fixed prices: one press on a buyer on the lighthouse screen (rooms on; one buyer a day, since relics come only at night), or the HUD button (rooms off) |
 | Sell tower refund | by day only: 100% of total spent (build + upgrades) for a tower built this day (`same_day_refund_ratio`), so a layout can be re-placed freely; 70% of total spent (`sell_refund_ratio`) once it has survived a night, today's upgrades included |
 | Early night ("Light the lamp") | luck, no money (§8) |
 
@@ -234,9 +234,10 @@ LT-15, 6–10 added in LT-72).
 - Mouse: click a buildable cell → tower picker; click a tower → upgrade / branch / sell.
 - HUD: money (`Money: $240`), relics (`Relics: 12 (≈ $96)`, per-kind tooltip), lighthouse
   HP, wave counter, phase (`Day 3 — night falls in 31 s` / `Night 3 of 10` / `Dawn. All
-  nights survived`), `Light the lamp (luck ×1.6)` (day only), `Sell relics (+$96)` (day,
-  non-empty stash), `Luck ×1.6` at night while luck > 1, sanity bar with threshold marks,
-  speed toggle, pause.
+  nights survived`), `Light the lamp (luck ×1.6)` (day only), `Sell relics (+$96)` (rooms
+  off only; day, non-empty stash; with rooms on the footer's `Base: sell relics` and a one-time
+  line point to the buyers on the lighthouse screen), `Luck ×1.6` at night while luck > 1,
+  sanity bar with threshold marks, speed toggle, pause.
 - Day and night read at a glance: grey daylight with the lamp dark by day, darkness with
   the beam and tower lights at night (a short fade between them). Relic tokens pop at
   the kill and fly to the relic counter; a fake's token melts in flight.

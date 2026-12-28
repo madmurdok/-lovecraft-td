@@ -3,8 +3,9 @@ extends ConfigTestBase
 ## LT-223 S9 (docs/design/LT-223-base-screen.md §1-§3, §8; LT-211 §3.1/§7): the base screen in a
 ## running Game with the room table of tests/fixtures/rooms_full.json (not data/rooms.json,
 ## which ships since LT-256 at other prices). Expected texts and numbers come from the spec
-## and the fixture: floors_base 3 + 1 per beam level (3 beam levels -> 5 floor rows), Sigil room
-## $80, Library $100, Boathouse $60, same_day_refund_ratio 1.0. Frame-driven: run 5x.
+## and the fixture: LT-290 scheme B slots (tower floors 2-4 and the big house at L1: 9 open
+## places with the ground floor and the water hut; floor 5 and the lean-to at L2: 13), Sigil
+## room $80, Library $100, Boathouse $60, same_day_refund_ratio 1.0. Frame-driven: run 5x.
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
@@ -99,11 +100,16 @@ func _no_timer(d: Dictionary) -> void:
 
 
 func _annex(id: String) -> Button:
-	return _screen.annexes.get_node("Annex_" + id) as Button
+	return _screen.room_button(id)
 
 
-func _plus(side: String) -> Button:
-	return _screen.annexes.get_node("AnnexPlus_" + side) as Button
+func _plus(sid: String) -> Button:
+	return _screen.slot_buttons[sid]
+
+
+## Tower floor `k` (1 = the ground floor)'s slot button.
+func _floor(k: int) -> Button:
+	return _screen.slot_buttons["tower_%d" % k]
 
 
 # --- open and close ----------------------------------------------------------------------------
@@ -252,7 +258,8 @@ func test_beam_upgrade_and_oil_live_inside_the_base() -> void:
 	assert_int(_game.commands.upgrade_lighthouse()).is_equal(R.OK)
 	_game.advance(0.0)
 	assert_int(_game.snapshot.lighthouse_level).is_equal(level + 1)
-	assert_str(_screen.floors_label.text).is_equal("Floors 0 of %d used" % (3 + level + 1))
+	assert_int(level).is_equal(0)
+	assert_str(_screen.floors_label.text).is_equal("Rooms 1 of 13 places")  # LT-290: L2 opens 4
 
 
 # --- floors ------------------------------------------------------------------------------------
@@ -260,48 +267,48 @@ func test_beam_upgrade_and_oil_live_inside_the_base() -> void:
 func test_floor_rows_are_plus_while_free_and_locked_above_the_slots() -> void:
 	await _start()
 	_game.open_base()
-	assert_int(_screen.floor_buttons.size()).is_equal(5)
-	assert_str(_screen.floors_label.text).is_equal("Floors 0 of 3 used")
-	for i in 3:
-		assert_str(_screen.floor_buttons[i].text).is_equal("+")
-		assert_bool(_screen.floor_buttons[i].disabled).is_false()
-	assert_str(_screen.floor_buttons[3].text).is_equal("[4]")
-	assert_bool(_screen.floor_buttons[3].disabled).is_true()
-	assert_str(_screen.floor_notes[3].text).is_equal("locked: beam L2")
-	assert_str(_screen.floor_buttons[4].text).is_equal("[5]")
-	assert_str(_screen.floor_notes[4].text).is_equal("locked: beam L3")
+	assert_str(_screen.floors_label.text).is_equal("Rooms 1 of 9 places")  # Keeper's quarters
+	for k in range(2, 5):
+		assert_str(_floor(k).text).is_equal("+")
+		assert_bool(_floor(k).visible).is_true()
+	# LT-290 §6: a locked floor has no button, only its caption
+	assert_bool(_floor(5).visible).is_false()
+	assert_str(_screen.captions["tower_5"].text).is_equal("locked: beam L2")
+	assert_bool(_floor(6).visible).is_false()
+	assert_str(_screen.captions["tower_6"].text).is_equal("locked: beam L3")
 
 
 func test_a_built_floor_room_fills_the_lowest_row_and_the_count_follows() -> void:
 	await _start()
 	_game.open_base()
 	await _build("sigil_room")
-	assert_str(_screen.floor_buttons[0].text).is_equal("Sigil room")
-	assert_str(_screen.floor_ids[0]).is_equal("sigil_room")
-	assert_str(_screen.floor_buttons[1].text).is_equal("+")
-	assert_str(_screen.floors_label.text).is_equal("Floors 1 of 3 used")
+	assert_str(_floor(2).text).is_equal("Sigil room")
+	assert_str(_screen.plan["tower_2"]["room"]).is_equal("sigil_room")
+	assert_str(_floor(3).text).is_equal("+")
+	assert_str(_screen.floors_label.text).is_equal("Rooms 2 of 9 places")
 	assert_bool(_screen.build_rows["sigil_room"].visible).is_false()  # built: off the list
 
 
 func test_ground_row_shows_the_built_in_room_and_it_has_no_sell() -> void:
 	await _start()
 	_game.open_base()
-	assert_str(_screen.ground_button.text).is_equal("Keeper's quarters")
-	_screen.ground_button.pressed.emit()
+	assert_str(_floor(1).text).is_equal("Keeper's quarters")
+	_floor(1).pressed.emit()
 	assert_str(_screen.selected).is_equal("keepers_quarters")
 	assert_bool(_screen.sell_button.visible).is_false()
 	assert_str(_screen.info_label.text).contains("Built in")
 
 
-func test_plus_filters_the_build_list_to_floor_rooms_and_show_all_clears_it() -> void:
+func test_plus_filters_the_build_list_to_rooms_that_fit_and_show_all_clears_it() -> void:
 	await _start()
 	_game.open_base()
 	assert_bool(_screen.build_rows["boathouse"].visible).is_true()
 	assert_bool(_screen.show_all_button.visible).is_false()
-	_screen.floor_buttons[0].pressed.emit()
-	assert_str(_screen.filter).is_equal("floor")
+	_floor(2).pressed.emit()
+	assert_str(_screen.filter).is_equal("tower_2")  # LT-290: the slot of that floor
 	assert_bool(_screen.build_rows["sigil_room"].visible).is_true()
-	assert_bool(_screen.build_rows["boathouse"].visible).is_false()  # an annex
+	assert_bool(_screen.build_rows["shooting_range"].visible).is_true()  # any regular room
+	assert_bool(_screen.build_rows["boathouse"].visible).is_false()  # a sea room
 	assert_bool(_screen.show_all_button.visible).is_true()
 	_screen.show_all_button.pressed.emit()
 	assert_str(_screen.filter).is_equal("")
@@ -326,24 +333,24 @@ func test_a_free_floor_exists_while_the_gallery_waits_for_the_range() -> void:
 	await _start()
 	_game.open_base()
 	await _build("sigil_room")
-	assert_str(_screen.floor_buttons[1].text).is_equal("+")
+	assert_str(_floor(3).text).is_equal("+")
 	assert_str(_row("watch_gallery")).contains("Needs: Shooting range")
-	assert_str(_row("watch_gallery")).not_contains("No free floor")
+	assert_str(_row("watch_gallery")).not_contains("No free place")
 
 
-func test_no_free_floor_when_every_floor_is_used() -> void:
-	# acceptance screenshot 2: the floors full, the gallery greyed with "No free floor"
+func test_no_free_place_when_every_regular_place_is_used() -> void:
+	# acceptance screenshot 2 (LT-290: places, not floors): the 7 regular places of L1 full,
+	# the gallery greyed with "No free place: upgrade the beam"
 	await _start()
 	_game.open_base()
-	await _build("shooting_range")
-	await _build("sigil_room")
-	await _build("library")
-	await _build("ritual_chamber")
-	assert_str(_screen.floors_label.text).is_equal("Floors 3 of 3 used")
-	for i in 3:
-		assert_str(_screen.floor_buttons[i].text).is_not_equal("+")
+	for id in ["shooting_range", "sigil_room", "library", "ritual_chamber", "lamp_shed",
+			"shrine", "powder_store"]:
+		await _build(id)
+	assert_str(_screen.floors_label.text).is_equal("Rooms 8 of 9 places")
+	for k in range(2, 5):
+		assert_str(_floor(k).text).is_not_equal("+")
 	assert_bool(_screen.build_rows["watch_gallery"].disabled).is_true()
-	assert_str(_row("watch_gallery")).contains("No free floor")
+	assert_str(_row("watch_gallery")).contains("No free place: upgrade the beam")
 	assert_str(_row("watch_gallery")).not_contains("Needs")
 
 
@@ -358,12 +365,16 @@ func test_not_enough_gold_text() -> void:
 	assert_str(_row("shrine")).contains("Needs: Sigil room")
 
 
+## LT-290 §6: a row of the full list with several places enters place mode; a lit place builds.
 func test_clicking_a_build_row_builds_the_room_and_selects_it() -> void:
 	await _start()
 	_game.open_base()
 	var gold := _game.sim.state.gold
 	_screen.build_rows["sigil_room"].pressed.emit()
-	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_true()
+	assert_str(_screen.placing).is_equal("sigil_room")
+	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_false()
+	_floor(3).pressed.emit()
+	assert_str(_game.sim.rooms_built().get("sigil_room", "")).is_equal("tower_3")
 	assert_int(_game.sim.state.gold).is_equal(gold - 80)
 	assert_str(_screen.selected).is_equal("sigil_room")
 	assert_str(_screen.info_label.text).contains("Built today")
@@ -403,7 +414,7 @@ func test_sell_click_sells_clears_the_selection_and_frees_the_floor() -> void:
 	assert_int(_game.sim.state.gold).is_equal(gold + 80)
 	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_false()
 	assert_str(_screen.selected).is_equal("")
-	assert_str(_screen.floor_buttons[0].text).is_equal("+")
+	assert_str(_floor(2).text).is_equal("+")
 	assert_bool(_screen.sell_button.visible).is_false()
 
 
@@ -545,40 +556,47 @@ func test_base_strip_buttons_act_and_the_strip_shows_the_new_oil_and_level() -> 
 	_game.advance(0.0)
 	assert_int(_game.snapshot.lighthouse_level).is_equal(level + 1)
 	assert_str(strip.upgrade_button.text).is_not_equal(shown)
-	assert_str(_screen.floors_label.text).is_equal("Floors 0 of %d used" % (3 + level + 1))
+	assert_int(level).is_equal(0)
+	assert_str(_screen.floors_label.text).is_equal("Rooms 1 of 13 places")  # LT-290: L2 opens 4
 
 
-## G3 (LT-211 §7): an annex "+" filters the list to its side; "any" rooms show on both.
-func test_annex_plus_filters_to_its_side_and_keeps_any_rooms() -> void:
+## G3 (LT-211 §7), LT-290: a "+" outside the tower filters the list to the rooms that fit its
+## slot (the water hut: sea rooms only; a house place: every regular room), and a build from the
+## filtered list goes into that slot.
+func test_a_slot_plus_filters_to_the_rooms_that_fit_and_builds_there() -> void:
 	await _start()
 	_game.open_base()
-	_plus("land").pressed.emit()
-	assert_str(_screen.filter).is_equal("land")
-	assert_str(_screen.build_title.text).is_equal("BUILD: land rock")
-	assert_bool(_screen.build_rows["shooting_range"].visible).is_true()
-	assert_bool(_screen.build_rows["lamp_shed"].visible).is_true()  # side "any"
-	assert_bool(_screen.build_rows["boathouse"].visible).is_false()
-	assert_bool(_screen.build_rows["sigil_room"].visible).is_false()
-	_plus("sea").pressed.emit()
-	assert_str(_screen.filter).is_equal("sea")
+	_plus("hut").pressed.emit()
+	assert_str(_screen.filter).is_equal("hut")
+	assert_str(_screen.build_title.text).is_equal("BUILD in Water hut")
 	assert_bool(_screen.build_rows["boathouse"].visible).is_true()
+	assert_bool(_screen.build_rows["lamp_shed"].visible).is_false()
+	assert_bool(_screen.build_rows["sigil_room"].visible).is_false()
+	_plus("big_3").pressed.emit()
+	assert_str(_screen.filter).is_equal("big_3")
+	assert_str(_screen.build_title.text).is_equal("BUILD in Big house, upper left")
+	assert_bool(_screen.build_rows["shooting_range"].visible).is_true()
 	assert_bool(_screen.build_rows["lamp_shed"].visible).is_true()
-	assert_bool(_screen.build_rows["shooting_range"].visible).is_false()
+	assert_bool(_screen.build_rows["sigil_room"].visible).is_true()
+	assert_bool(_screen.build_rows["boathouse"].visible).is_false()
+	_screen.build_rows["lamp_shed"].pressed.emit()
+	assert_str(_game.sim.rooms_built()["lamp_shed"]).is_equal("big_3")
 
 
-## G4 (LT-211 §7): land annexes sit left of the tower, sea annexes right, "any" joins the side
-## with fewer boxes (land on a tie).
-func test_built_annexes_are_drawn_land_left_sea_right_and_any_balances() -> void:
+## G4 (LT-211 §7), LT-290: rooms outside the tower are drawn on their own slots: the big house
+## left of the tower, the water hut right of it.
+func test_rooms_outside_the_tower_are_drawn_on_their_slots() -> void:
 	await _start()
 	_game.open_base()
-	await _build("boathouse")
-	await _build("shooting_range")
-	var tower_left := BaseScreen.TOWER_X
-	var tower_right := BaseScreen.TOWER_X + BaseScreen.TOWER_W
+	await _build("boathouse")  # the water hut
+	assert_int(_game.commands.build_room("shooting_range", "big_2")).is_equal(R.OK)
+	assert_int(_game.commands.build_room("lamp_shed", "big_1")).is_equal(R.OK)
+	_game.advance(0.0)
+	var tower_left := _screen.tower_rect.position.x
+	var tower_right := _screen.tower_rect.end.x
 	assert_float(_annex("boathouse").position.x).is_greater_equal(tower_right)
 	assert_float(_annex("shooting_range").position.x + _annex("shooting_range").size.x) \
 		.is_less_equal(tower_left)
-	await _build("lamp_shed")  # land 1, sea 1: the tie goes to land
 	assert_float(_annex("lamp_shed").position.x + _annex("lamp_shed").size.x) \
 		.is_less_equal(tower_left)
 
@@ -611,3 +629,210 @@ func test_a_room_reserve_that_would_drive_mad_warns_on_its_row() -> void:
 	_game.open_base()
 	assert_str(_row("sigil_room")).contains(TowerText.MADNESS_WARNING)
 	assert_str(_row("boathouse")).not_contains(TowerText.MADNESS_WARNING)
+
+
+# --- LT-292 §4.3 Part A: tabs, the card's Sell, the strip, one click (S9 behaviours 7, 9-17) -----
+
+## LT-292 §4.3, §8.1 item 3: open() shows the Build tab, the crew button the People tab.
+func test_open_shows_the_build_tab_and_the_crew_button_the_people_tab() -> void:
+	await _start()
+	_game.open_base()
+	assert_str(_screen.tab).is_equal("build")
+	assert_bool(_screen.build_scroll.visible).is_true()
+	assert_bool(_screen.people_scroll.visible).is_false()
+	_game.close_base()
+	_game.open_crew_panel()
+	assert_str(_screen.tab).is_equal("people")
+	assert_bool(_screen.people_scroll.visible).is_true()
+	assert_bool(_screen.build_scroll.visible).is_false()
+	_game.close_base()
+	_game.open_base()  # a plain open goes back to Build
+	assert_str(_screen.tab).is_equal("build")
+
+
+func _tab_marked(t: String) -> bool:
+	return _screen.tab_buttons[t].get_theme_color("font_color") == BaseScreen.COLOR_SELECTED
+
+
+## LT-292 §4.3: a tab press swaps the list shown and the amber mark; the filter, the selection
+## and the card stay as they were.
+func test_a_tab_press_swaps_the_list_and_the_mark_and_nothing_else() -> void:
+	await _start()
+	_game.open_base()
+	_plus("hut").pressed.emit()
+	assert_str(_screen.filter).is_equal("hut")
+	var card := [_screen.info_title.text, _screen.info_label.text]
+	assert_bool(_tab_marked("build")).is_true()
+	assert_bool(_tab_marked("people")).is_false()
+	_screen.tab_buttons["people"].pressed.emit()
+	assert_bool(_screen.people_scroll.visible).is_true()
+	assert_bool(_screen.build_scroll.visible).is_false()
+	assert_bool(_screen.build_title.visible).is_false()  # the filter row belongs to Build
+	assert_bool(_screen.show_all_button.visible).is_false()
+	assert_bool(_tab_marked("people")).is_true()
+	assert_bool(_tab_marked("build")).is_false()
+	assert_str(_screen.filter).is_equal("hut")
+	assert_array([_screen.info_title.text, _screen.info_label.text]).is_equal(card)
+	assert_bool(_game.base_open()).is_true()
+	_screen.tab_buttons["build"].pressed.emit()
+	assert_bool(_screen.build_scroll.visible).is_true()
+	assert_bool(_screen.build_title.visible).is_true()
+	assert_str(_screen.build_title.text).is_equal("BUILD in Water hut")
+
+
+## LT-292 §4.3: a "+" clicked while People shows switches to Build, filtered to that place, with
+## the filter row on the list top and the rows FILTER_H lower; Show all takes the row away.
+func test_a_plus_from_the_people_tab_switches_to_build_filtered_to_that_place() -> void:
+	await _start()
+	_game.open_crew_panel()
+	assert_str(_screen.tab).is_equal("people")
+	assert_bool(_screen.build_title.visible).is_false()
+	_plus("hut").pressed.emit()
+	assert_str(_screen.tab).is_equal("build")
+	assert_bool(_screen.build_scroll.visible).is_true()
+	assert_bool(_screen.people_scroll.visible).is_false()
+	assert_str(_screen.build_title.text).is_equal("BUILD in Water hut")
+	assert_bool(_screen.build_title.visible).is_true()
+	assert_bool(_screen.show_all_button.visible).is_true()
+	assert_float(_screen.build_scroll.position.y) \
+		.is_equal(BaseScreen.LIST_Y + BaseScreen.FILTER_H)
+	_screen.show_all_button.pressed.emit()
+	assert_bool(_screen.build_title.visible).is_false()
+	assert_bool(_screen.show_all_button.visible).is_false()
+	assert_float(_screen.build_scroll.position.y).is_equal(BaseScreen.LIST_Y)
+
+
+## LT-292 §4.3: a refused Sell keeps "Sell (+$N)" and the reason on one line each, the whole
+## reason as the tooltip; an enabled Sell has no tooltip.
+func test_a_refused_sell_shows_its_reason_on_one_line_and_in_the_tooltip() -> void:
+	await _start()
+	_game.open_base()
+	await _build("sigil_room")
+	_screen.select_room("sigil_room")
+	assert_bool(_screen.sell_button.disabled).is_false()
+	assert_str(_screen.sell_button.tooltip_text).is_empty()
+	await _build("library")
+	_screen.select_room("sigil_room")
+	var b := _screen.sell_button
+	assert_bool(b.disabled).is_true()
+	assert_str(b.tooltip_text).contains("In use: Library")
+	assert_str(b.text).is_equal("Sell (+$80)\n" + b.tooltip_text)
+	assert_int(b.autowrap_mode).is_equal(TextServer.AUTOWRAP_OFF)
+
+
+## LT-292 §4.3, §8.1 item 5: the base's strip keeps one-line rows: "LIGHTHOUSE  L1" with the
+## stats beside it, the lamp and flare lines as the title's tooltip, the oil and flare on one
+## line, refusal reasons as tooltips (no second line); max level clears the tooltip. The map's
+## own lighthouse panel keeps its two-line texts and no tooltip.
+func test_the_strip_keeps_one_line_rows_and_puts_reasons_in_tooltips() -> void:
+	await _start()
+	_game.open_base()
+	var strip := _screen.lighthouse
+	var reader := _screen.ctx.reader
+	var s := _game.sim.state
+	var cover := LighthousePanel.coverage_percent(reader.beam_count(),
+		_game.sim.config.economy.beam.half_width_ratio)
+	assert_str(strip.title_label.text).is_equal("LIGHTHOUSE  L1")
+	assert_str(strip.stats_label.text).is_equal("Beams %d · Coverage %d %%" % [
+		reader.beam_count(), cover])
+	assert_str(strip.title_label.tooltip_text).contains(LighthousePanel.LAMP_LINE)
+	assert_str(strip.title_label.tooltip_text).contains("Flare:")
+	assert_str(strip.oil_label.text).is_equal("Lamp oil: %d / %d · Flare: %d oil, %s s" % [
+		s.oil, reader.oil_cap(), reader.flare_cost_oil(), TowerText.fmt(reader.flare_seconds())])
+	s.gold = 0
+	s.oil = reader.oil_cap()
+	GameFixture.sync(_game)
+	_screen.refresh()
+	for b: Button in [strip.upgrade_button, strip.oil_button]:
+		assert_bool(b.disabled).override_failure_message(b.name).is_true()
+		assert_str(b.text).override_failure_message(b.name).not_contains("\n")
+		assert_str(b.tooltip_text).override_failure_message(b.name).is_not_empty()
+	assert_str(strip.upgrade_button.tooltip_text).contains("Not enough money")
+	assert_str(strip.oil_button.tooltip_text).contains("Tank full")
+	s.lighthouse_level = 2  # max level, still no money: the old reason must go
+	GameFixture.sync(_game)
+	_screen.refresh()
+	assert_str(strip.upgrade_button.text).is_equal("Max level")
+	assert_str(strip.upgrade_button.tooltip_text).is_empty()
+	s.lighthouse_level = 0
+	GameFixture.sync(_game)
+	_game.close_base()
+	var panel := _game.lighthouse_panel
+	panel.open()
+	panel.refresh()
+	assert_str(panel.upgrade_button.text).contains("\n")
+	assert_str(panel.upgrade_button.text).contains("Not enough money")
+	assert_str(panel.upgrade_button.tooltip_text).is_empty()
+	assert_str(panel.oil_label.text).contains("\nFlare:")
+	assert_str(panel.oil_button.text).contains("\n")
+	assert_str(panel.oil_button.tooltip_text).is_empty()
+
+
+## A real left click at the centre of `c` (press and release through the viewport).
+func _click(c: Control) -> void:
+	var pos := c.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = pos
+		ev.global_position = pos
+		_vp.push_input(ev)
+	await get_tree().process_frame
+	_game.advance(0.0)
+
+
+## Puts the screen into `state` from a fresh open (beam L1, empty tank, a stash, no Boathouse).
+func _enter(state: String) -> void:
+	var s := _game.sim.state
+	if _game.sim.rooms_built().has("boathouse"):
+		assert_int(_game.commands.sell_room("boathouse")).is_equal(R.OK)
+	s.lighthouse_level = 0
+	s.oil = 0
+	s.gold = 100000
+	_game.sim._add_relics("amber", 2, "test", 0)
+	GameFixture.sync(_game)
+	_game.advance(0.0)
+	_game.close_base()
+	_game.open_base(state == "people")
+	match state:
+		"room":
+			_screen.select_room("keepers_quarters")
+		"filter":
+			_plus("hut").pressed.emit()
+		"place":
+			_screen.build_rows["sigil_room"].pressed.emit()
+			assert_str(_screen.placing).is_equal("sigil_room")
+		"buyer":  # a buyer still coming in, then new relics (a mod's day relics) relight the row
+			_screen.arrive_seconds = 10.0
+			_screen.buyer_buttons["nodens"].pressed.emit()
+			_game.advance(0.0)
+			assert_str(_screen.came).is_equal("nodens")
+			_game.sim._add_relics("amber", 2, "test", 0)
+			GameFixture.sync(_game)
+			_game.advance(0.0)
+	await get_tree().process_frame
+
+
+## LT-292 §2, §4.5 (owner: "Одно: пришёл и купил"; nothing waits for the motion): in every state
+## of the screen one real click upgrades the beam, buys oil, sells the stash to a buyer and
+## builds a room (the Build tab).
+func test_one_click_upgrades_buys_oil_sells_and_builds_in_every_state() -> void:
+	await _start()
+	for state: String in ["hint", "room", "filter", "place", "buyer", "people"]:
+		var s := _game.sim.state
+		await _enter(state)
+		await _click(_screen.lighthouse.upgrade_button)
+		assert_int(s.lighthouse_level).override_failure_message(state + ": upgrade").is_equal(1)
+		await _click(_screen.lighthouse.oil_button)
+		assert_int(s.oil).override_failure_message(state + ": oil").is_greater(0)
+		var n := _game.sim.state.command_log.size()
+		await _click(_screen.buyer_buttons["smugglers"])
+		assert_int(s.relics.get("amber", 0)).override_failure_message(state + ": sale") \
+			.is_equal(0)
+		assert_int(_game.sim.state.command_log.size()).is_equal(n + 1)
+		if state == "people":
+			continue
+		await _click(_screen.build_rows["boathouse"])
+		assert_bool(_game.sim.rooms_built().has("boathouse")) \
+			.override_failure_message(state + ": build").is_true()

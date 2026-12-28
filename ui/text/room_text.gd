@@ -4,13 +4,10 @@ extends RefCounted
 ## refused build_room / sell_room, "Needs: <room>" for a locked tower or branch, the People
 ## beds line. Presentation only; static, no nodes. Rooms come from GameConfig.rooms.
 
-## Slot tag of a build-list row: FLOOR / LAND / SEA / ANNEX ("any" side).
+## Slot tag of a build-list row (LT-290 §2.3): "SEA" for a sea room, "" for the rest (they go
+## in any regular place).
 static func slot_tag(room: RoomsConfig.Room) -> String:
-	if room.slot == RoomsConfig.SLOT_FLOOR:
-		return "FLOOR"
-	if room.slot == RoomsConfig.SLOT_BUILT_IN:
-		return "BUILT IN"
-	return "ANNEX" if room.side == RoomsConfig.SIDE_ANY else room.side.to_upper()
+	return "SEA" if room.sea else ""
 
 
 ## Player name of an `opens` target: "Harpooner" for a tower, "Rifleman L3 Marksman" for a
@@ -63,27 +60,67 @@ static func first_missing(room: RoomsConfig.Room, built: Dictionary) -> String:
 	return ""
 
 
-## Why build_room(room) is refused (§2): "Needs: Shooting range", "No free floor: upgrade the
-## beam" ("No free floor" when no beam upgrade adds one), "No free land rock", "Not enough
-## gold", "By day only"; anything else from CommandText. `level` is the lighthouse level now.
+## Why build_room(room, slot) is refused (§2; LT-290 §2.3): "Needs: Shooting range", "No free
+## place: upgrade the beam" ("No free place" when no beam upgrade opens one; "Water hut taken:
+## Boathouse" for a sea room), "Opens at beam L2", "Taken: Boathouse", "Only in the water hut",
+## "Only Boathouse or Gun yard here", "No such place", "Not enough gold", "By day only";
+## anything else from CommandText. `built` is room id -> slot id, `level` the lighthouse level
+## now, `slot` the slot asked for ("" = the first free one).
 static func build_refusal(config: GameConfig, room: RoomsConfig.Room,
-		r: SimCommand.CommandResult, built: Dictionary, level: int) -> String:
+		r: SimCommand.CommandResult, built: Dictionary, level: int, slot := "") -> String:
 	match r:
 		SimCommand.CommandResult.ROOM_NEEDS:
 			var miss := first_missing(room, built)
 			return "Needs: " + (config.rooms.rooms[miss].name if miss != "" else "another room")
 		SimCommand.CommandResult.NO_FREE_SLOT:
-			if room.slot == RoomsConfig.SLOT_FLOOR:
-				return "No free floor: upgrade the beam" if more_floors_later(config, level) \
-					else "No free floor"
-			if room.side == RoomsConfig.SIDE_ANY:
-				return "No free rock"
-			return "No free %s rock" % room.side
+			if more_places_later(config, level, room):
+				return "No free place: upgrade the beam"
+			if room.sea:
+				for sid: String in config.rooms.slots:
+					var holder := room_in(built, sid)
+					if config.rooms.slots[sid].sea and holder != "":
+						return "%s taken: %s" % [config.rooms.slots[sid].name,
+							config.rooms.rooms[holder].name]
+			return "No free place"
+		SimCommand.CommandResult.SLOT_CLOSED:
+			return "Opens at beam L%d" % opens_at(config, slot)
+		SimCommand.CommandResult.SLOT_TAKEN:
+			var holder := room_in(built, slot)
+			return "Taken: " + (config.rooms.rooms[holder].name if holder != "" else "another room")
+		SimCommand.CommandResult.WRONG_SLOT:
+			return wrong_slot(config, room)
+		SimCommand.CommandResult.NO_SUCH_SLOT:
+			return "No such place"
 		SimCommand.CommandResult.NOT_ENOUGH_GOLD:
 			return "Not enough gold"
 		SimCommand.CommandResult.NOT_BUILD_PHASE:
 			return "By day only"
 	return capitalized(CommandText.reason(r))
+
+
+## LT-290 §2.3, WRONG_SLOT: a sea room "Only in the water hut" (the sea slots' names); a regular
+## room in a sea slot "Only Boathouse or Gun yard here" (the sea rooms' names).
+static func wrong_slot(config: GameConfig, room: RoomsConfig.Room) -> String:
+	var names: PackedStringArray = []
+	if room.sea:
+		for sid: String in config.rooms.slots:
+			var sl: RoomsConfig.Slot = config.rooms.slots[sid]
+			if sl.sea:
+				names.append("the " + sl.name.left(1).to_lower() + sl.name.substr(1))
+		return "Only in " + " or ".join(names)
+	for id: String in config.rooms.rooms:
+		var other: RoomsConfig.Room = config.rooms.rooms[id]
+		if other.sea and not other.is_built_in():
+			names.append(other.name)
+	return "Only %s here" % " or ".join(names)
+
+
+## The room standing in slot `sid` by `built` (room id -> slot id), "" when none.
+static func room_in(built: Dictionary, sid: String) -> String:
+	for id: String in built:
+		if built[id] == sid:
+			return id
+	return ""
 
 
 ## Why sell_room is refused: "In use: Harpooner, Library" (ROOM_IN_USE, owner Q2), else the
@@ -94,23 +131,21 @@ static func sell_refusal(r: SimCommand.CommandResult, users: PackedStringArray) 
 	return capitalized(CommandText.reason(r))
 
 
-## Whether a beam upgrade above lighthouse level `level` adds a floor slot.
-static func more_floors_later(config: GameConfig, level: int) -> bool:
+## LT-290: whether a beam upgrade above lighthouse level `level` opens a slot that takes
+## `room` (a closed slot is always empty).
+static func more_places_later(config: GameConfig, level: int, room: RoomsConfig.Room) -> bool:
 	var top := config.economy.beam.levels.size() - 1
-	return level < top and config.rooms.floor_slots_at(top) > config.rooms.floor_slots_at(level)
+	for sid: String in config.rooms.slots:
+		if config.rooms.allows(room, sid) and not config.rooms.slot_open_at(sid, level) \
+				and config.rooms.slot_open_at(sid, top):
+			return true
+	return false
 
 
-## Floor slots at the top beam level: the cut-away's floor rows.
-static func max_floors(config: GameConfig) -> int:
-	return config.rooms.floor_slots_at(config.economy.beam.levels.size() - 1)
-
-
-## The beam level (1-based, "L3") whose upgrade opens floor row `k`; 0 when none does.
-static func floor_opens_at(config: GameConfig, k: int) -> int:
-	for level in config.economy.beam.levels.size():
-		if config.rooms.floor_slots_at(level) >= k:
-			return level + 1
-	return 0
+## LT-290: the beam level (1-based, "L3") that opens slot `sid`; 0 for an unknown slot.
+static func opens_at(config: GameConfig, sid: String) -> int:
+	var sl: RoomsConfig.Slot = config.rooms.slots.get(sid)
+	return sl.beam if sl != null else 0
 
 
 ## LT-223 §3.2-3.3: "Needs: Watch gallery" for a locked tower / branch target (its openers'

@@ -34,8 +34,9 @@ const COMMANDS: Dictionary[String, Dictionary] = {
 		"apply": &"repair_barricade", "text": ""},
 	"remove_barricade": {"args": [TYPE_INT], "can": &"can_remove_barricade",
 		"apply": &"remove_barricade", "text": ""},
-	# LT-220: rooms (RoomSystem through a Simulation forwarder)
-	"build_room": {"args": [TYPE_STRING], "can": &"can_build_room", "apply": &"build_room",
+	# LT-220: rooms (RoomSystem through a Simulation forwarder); LT-290: [room id, slot id], the
+	# slot "" = the first free one (the log always holds the slot actually used)
+	"build_room": {"args": [TYPE_STRING, TYPE_STRING], "can": &"can_build_room", "apply": &"build_room",
 		"text": ""},
 	# LT-223: same-day room sale
 	"sell_room": {"args": [TYPE_STRING], "can": &"can_sell_room", "apply": &"sell_room",

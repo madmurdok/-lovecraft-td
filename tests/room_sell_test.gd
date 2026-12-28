@@ -4,7 +4,7 @@ extends ConfigTestBase
 ## on the shipped board with the room table of tests/fixtures/rooms_full.json (the pre-LT-256
 ## prices; data/rooms.json ships its own since LT-256). Sim ticks only, no frames. Expected
 ## values come from the spec and the fixture: costs 60 / 80 / 100, the refusal order, the
-## floor-index rule.
+## sticky-slot rule (LT-290: a sale frees only its own slot).
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
@@ -54,11 +54,11 @@ func _night(sim: Simulation) -> void:
 
 # --- the sale ----------------------------------------------------------------------------------
 
-func test_same_day_sale_refunds_full_cost_frees_the_cell_and_relocks_the_tower() -> void:
+func test_same_day_sale_refunds_full_cost_frees_the_slot_and_relocks_the_tower() -> void:
 	var sim := _sim()
 	var cell := _cell(sim)
 	assert_int(sim.build_room("boathouse")).is_equal(R.OK)
-	var band_cell: Vector2i = sim.rooms_built()["boathouse"]
+	var slot: String = sim.rooms_built()["boathouse"]
 	assert_int(sim.can_build("harpooner", cell)).is_equal(R.OK)
 	var gold := sim.state.gold
 	assert_array(sim.rooms_today()).contains_exactly(["boathouse"])
@@ -69,10 +69,10 @@ func test_same_day_sale_refunds_full_cost_frees_the_cell_and_relocks_the_tower()
 	assert_int(sim.rooms_today().size()).is_equal(0)
 	assert_int(sim.can_build("harpooner", cell)).is_equal(R.LOCKED)
 	assert_int(sim.build_tower("harpooner", cell)).is_equal(R.LOCKED)
-	# the annex cell is free again: the room takes the same one on a rebuild
-	assert_vector(sim.room_slot("boathouse")).is_equal(band_cell)
+	# the slot is free again: the room takes the same one on a rebuild
+	assert_str(sim.auto_slot("boathouse")).is_equal(slot)
 	assert_int(sim.build_room("boathouse")).is_equal(R.OK)
-	assert_vector(sim.rooms_built()["boathouse"]).is_equal(band_cell)
+	assert_str(sim.rooms_built()["boathouse"]).is_equal(slot)
 
 
 func test_sale_refund_follows_the_same_day_ratio() -> void:
@@ -93,7 +93,7 @@ func test_sale_refund_follows_the_same_day_ratio() -> void:
 
 func test_sale_events_and_log_come_in_the_documented_order() -> void:
 	var sim := _sim()
-	assert_int(sim.build_room("sigil_room")).is_equal(R.OK)  # floor 1, sanity_reserve 5
+	assert_int(sim.build_room("sigil_room")).is_equal(R.OK)  # tower_2, sanity_reserve 5
 	sim.drain_events()
 	var ticks := sim.state.command_log.size()
 	assert_int(sim.issue("sell_room", ["sigil_room"])).is_equal(R.OK)
@@ -107,24 +107,24 @@ func test_sale_events_and_log_come_in_the_documented_order() -> void:
 		SimEvent.Type.SANITY_CAP_CHANGED])
 	assert_str(sold.data["room"]).is_equal("sigil_room")
 	assert_int(sold.data["refund"]).is_equal(80)
-	assert_int(sold.data["floor"]).is_equal(1)
-	assert_bool(sold.data.has("cell")).is_false()
+	assert_str(sold.data["slot"]).is_equal("tower_2")  # LT-290: the slot id, no floor / cell
+	assert_bool(sold.data.has("cell") or sold.data.has("floor")).is_false()
 	assert_int(sim.state.command_log.size()).is_equal(ticks + 1)
 	var entry: Array = sim.state.command_log.back()
 	assert_str(entry[1]).is_equal("sell_room")
 	assert_str(entry[2]).is_equal("sigil_room")
 
 
-func test_annex_sale_reports_its_cell() -> void:
+func test_sea_room_sale_reports_its_slot() -> void:
 	var sim := _sim()
-	assert_int(sim.build_room("shooting_range")).is_equal(R.OK)
-	var cell: Vector2i = sim.rooms_built()["shooting_range"]
+	assert_int(sim.build_room("boathouse")).is_equal(R.OK)
+	var slot: String = sim.rooms_built()["boathouse"]
 	sim.drain_events()
-	assert_int(sim.sell_room("shooting_range")).is_equal(R.OK)
+	assert_int(sim.sell_room("boathouse")).is_equal(R.OK)
 	var sold := _events(sim, SimEvent.Type.ROOM_SOLD)
 	assert_int(sold.size()).is_equal(1)
-	assert_vector(sold[0].data["cell"]).is_equal(cell)
-	assert_bool(sold[0].data.has("floor")).is_false()
+	assert_str(sold[0].data["slot"]).is_equal(slot)
+	assert_str(slot).is_equal("hut")
 
 
 func test_a_refused_sale_changes_nothing_and_logs_nothing() -> void:
@@ -283,33 +283,33 @@ func test_users_are_empty_for_an_unbuilt_or_unknown_room() -> void:
 	assert_int(sim.room_users("no_such_room").size()).is_equal(0)
 
 
-# --- floors ----------------------------------------------------------------------------------
+# --- slots (LT-290: sticky) -------------------------------------------------------------------
 
-func test_a_floor_index_is_never_given_twice_after_a_sale() -> void:
+func test_a_sale_frees_only_its_slot_and_the_others_keep_theirs() -> void:
 	var sim := _sim()
-	assert_int(sim.build_room("shooting_range")).is_equal(R.OK)
-	assert_int(sim.build_room("watch_gallery")).is_equal(R.OK)  # floor 1
-	assert_int(sim.build_room("sigil_room")).is_equal(R.OK)  # floor 2
+	assert_int(sim.build_room("shooting_range")).is_equal(R.OK)  # tower_2
+	assert_int(sim.build_room("watch_gallery")).is_equal(R.OK)  # tower_3
+	assert_int(sim.build_room("sigil_room")).is_equal(R.OK)  # tower_4
 	assert_int(sim.sell_room("watch_gallery")).is_equal(R.OK)
-	assert_int(sim.room_slot("library")).is_equal(1)  # the lowest free, not "count + 1" = 2
+	assert_str(sim.auto_slot("library")).is_equal("tower_3")  # the freed one, first in order
 	assert_int(sim.build_room("library")).is_equal(R.OK)
-	assert_int(sim.rooms_built()["library"]).is_equal(1)
-	assert_int(sim.rooms_built()["sigil_room"]).is_equal(2)
-	assert_int(sim.floors_used()).is_equal(2)
-	assert_int(sim.room_slot("ritual_chamber")).is_equal(3)
+	assert_str(sim.rooms_built()["library"]).is_equal("tower_3")
+	assert_str(sim.rooms_built()["shooting_range"]).is_equal("tower_2")  # nothing shifted
+	assert_str(sim.rooms_built()["sigil_room"]).is_equal("tower_4")
+	assert_str(sim.auto_slot("ritual_chamber")).is_equal("big_1")
 
 
-func test_a_sale_gives_the_floor_back_when_all_are_used() -> void:
+func test_a_sale_gives_the_place_back_when_all_are_used() -> void:
 	var sim := _sim()
-	assert_int(sim.build_room("shooting_range")).is_equal(R.OK)
-	assert_int(sim.build_room("sigil_room")).is_equal(R.OK)
-	assert_int(sim.build_room("watch_gallery")).is_equal(R.OK)
-	assert_int(sim.build_room("library")).is_equal(R.OK)
-	assert_int(sim.floors_used()).is_equal(sim.floor_slots())
+	for id: String in ["shooting_range", "sigil_room", "watch_gallery", "library", "lamp_shed",
+			"shrine", "powder_store"]:  # the 7 regular places of L1
+		assert_int(sim.build_room(id)).override_failure_message(id).is_equal(R.OK)
+	assert_int(sim.slots_open().size()).is_equal(9)  # + tower_1 (built in) and the hut
 	assert_int(sim.can_build_room("ritual_chamber")).is_equal(R.NO_FREE_SLOT)
+	var freed: String = sim.rooms_built()["library"]
 	assert_int(sim.sell_room("library")).is_equal(R.OK)
 	assert_int(sim.can_build_room("ritual_chamber")).is_equal(R.ROOM_NEEDS)  # library again
-	assert_int(sim.floors_used()).is_equal(sim.floor_slots() - 1)
+	assert_str(sim.auto_slot("ritual_chamber")).is_equal(freed)
 
 
 func test_sale_returns_the_rooms_sanity_reserve() -> void:
@@ -321,19 +321,21 @@ func test_sale_returns_the_rooms_sanity_reserve() -> void:
 	assert_float(sim.state.sanity_cap).is_equal_approx(cap, 1e-4)
 
 
-func test_floor_slots_formula() -> void:
+func test_slot_open_formula() -> void:
 	var cfg := _cfg()
-	assert_int(cfg.rooms.floor_slots_at(0)).is_equal(3)
-	assert_int(cfg.rooms.floor_slots_at(1)).is_equal(4)
-	assert_int(cfg.rooms.floor_slots_at(4)).is_equal(7)
+	assert_bool(cfg.rooms.slot_open_at("tower_4", 0)).is_true()  # no beam: L1
+	assert_bool(cfg.rooms.slot_open_at("tower_5", 0)).is_false()  # beam 2
+	assert_bool(cfg.rooms.slot_open_at("tower_5", 1)).is_true()
+	assert_bool(cfg.rooms.slot_open_at("under_1", 1)).is_false()  # beam 3
+	assert_bool(cfg.rooms.slot_open_at("under_1", 2)).is_true()
+	assert_bool(cfg.rooms.slot_open_at("no_such_slot", 2)).is_false()
 	var other := _cfg(func(root: Dictionary) -> void:
-		root["floors_base"] = 2
-		root["floors_per_beam_level"] = 3)
-	assert_int(other.rooms.floor_slots_at(0)).is_equal(2)
-	assert_int(other.rooms.floor_slots_at(2)).is_equal(8)
+		root["slots"]["under_1"]["beam"] = 2)
+	assert_bool(other.rooms.slot_open_at("under_1", 1)).is_true()
 	var sim := Simulation.new(other, SEED)
+	assert_array(Array(sim.slots_open())).not_contains(["under_1", "tower_5"])
 	sim.state.lighthouse_level = 1
-	assert_int(sim.floor_slots()).is_equal(5)
+	assert_array(Array(sim.slots_open())).contains(["under_1", "tower_5"])
 
 
 # --- config ----------------------------------------------------------------------------------

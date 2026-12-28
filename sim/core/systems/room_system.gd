@@ -7,7 +7,9 @@ extends RefCounted
 ## CrewSystem (arrivals), the sanity cap through SanitySystem. With rooms off
 ## (GameConfig.rooms_on()) nothing is locked, every kind is hireable, build_room answers
 ## UNKNOWN_ROOM and on_dawn does nothing, so a config without rooms.json behaves
-## byte-identically. Draws no RNG and takes no entity id.
+## byte-identically. Draws no RNG and takes no entity id. LT-290 (docs/design/LT-290-free-building.md
+## §2.2): every room stands in a slot of rooms.json `slots`, chosen by the player or, for slot "",
+## by auto_slot; it never moves. This file names no slot id: slots are data.
 
 var _ctx: SimContext
 var _state: SimState
@@ -17,7 +19,8 @@ var _crew: CrewSystem
 var _sanity: SanitySystem
 
 
-## Construction writes the built-in rooms into state.rooms (floor 0) and emits nothing.
+## Construction writes the built-in rooms into state.rooms (each in its `built_in` slot) and
+## emits nothing.
 func _init(ctx: SimContext, economy: EconomySystem, crew: CrewSystem,
 		sanity: SanitySystem) -> void:
 	_ctx = ctx
@@ -29,8 +32,9 @@ func _init(ctx: SimContext, economy: EconomySystem, crew: CrewSystem,
 	if not rooms_on():
 		return
 	for id: String in _config.rooms.rooms:
-		if _config.rooms.rooms[id].slot == RoomsConfig.SLOT_BUILT_IN:
-			_state.rooms[id] = 0
+		var room: RoomsConfig.Room = _config.rooms.rooms[id]
+		if room.is_built_in():
+			_state.rooms[id] = room.built_in
 
 
 func rooms_on() -> bool:
@@ -71,88 +75,46 @@ func room_def(id: String) -> RoomsConfig.Room:
 	return _config.rooms.rooms.get(id)
 
 
-## Floor slots now: floors_base + floors_per_beam_level x lighthouse level (L1 = level 0);
-## built-in rooms take none. 0 with rooms off.
-func floor_slots() -> int:
+## LT-290 §2.2: whether slot `sid` is open now (the lighthouse level reaches its beam). False
+## with rooms off or for an unknown slot.
+func slot_open(sid: String) -> bool:
+	return rooms_on() and _config.rooms.slot_open_at(sid, _state.lighthouse_level)
+
+
+## The open slots now, rooms.json order (empty with rooms off).
+func slots_open() -> PackedStringArray:
+	var out: PackedStringArray = []
 	if not rooms_on():
-		return 0
-	return _config.rooms.floor_slots_at(_state.lighthouse_level)
+		return out
+	for sid: String in _config.rooms.slots:
+		if slot_open(sid):
+			out.append(sid)
+	return out
 
 
-## Floor rooms built (built-in rooms not counted).
-func floors_used() -> int:
-	var n := 0
+## The room standing in slot `sid`, "" when it is empty (or unknown, or rooms are off).
+func slot_room(sid: String) -> String:
 	for id: String in _state.rooms:
-		if _config.rooms.rooms[id].slot == RoomsConfig.SLOT_FLOOR:
-			n += 1
-	return n
-
-
-## LT-211 §2: the band side of `cell`: "land" when its centre is west of the lighthouse
-## centre, "sea" when east, "" on the lighthouse's centre column (only `any` rooms take it).
-func band_side(cell: Vector2i) -> String:
-	var x := _state.map.grid.centre(cell).x
-	var lx := _state.map.lighthouse_centre().x
-	if x < lx:
-		return RoomsConfig.SIDE_LAND
-	if x > lx:
-		return RoomsConfig.SIDE_SEA
+		if _state.rooms[id] == sid:
+			return id
 	return ""
 
 
-## LT-211 §2 (owner, LT-220 Q1 "hex steps"): the band cell an annex of `side` would take now:
-## the free band cell of that side (any side for "any") with the fewest grid steps to any
-## lighthouse cell; ties by lower row, then lower column (band_cells is in ascending index,
-## which is row-major, so the first minimum wins). (-1, -1) when none is free (also on a
-## v1/v2 map, which has no band).
-func annex_cell(side: String) -> Vector2i:
-	var taken := {}
-	for id: String in _state.rooms:
-		var slot: Variant = _state.rooms[id]
-		if slot is Vector2i:
-			taken[slot] = true
-	var grid := _state.map.grid
-	var lights := _state.map.lighthouse_cells()
-	var best := Vector2i(-1, -1)
-	var best_steps := -1
-	for c in _state.map.band_cells():
-		if taken.has(c):
-			continue
-		if side != RoomsConfig.SIDE_ANY and band_side(c) != side:
-			continue
-		var s := -1
-		for l in lights:
-			var d := grid.steps(c, l)
-			if s < 0 or d < s:
-				s = d
-		if best_steps < 0 or s < best_steps:
-			best = c
-			best_steps = s
-	return best
+## The slot built room `id` stands in; "" when it is not built (or unknown, or rooms are off).
+func room_slot(id: String) -> String:
+	return _state.rooms.get(id, "")
 
 
-## The slot room `id` would take now: the lowest free floor index >= 1 (int; LT-223: unique
-## after a same-day sell_room) for a floor room, the annex
-## cell (Vector2i, (-1, -1) when none is free) for an annex; its slot when already built;
-## null with rooms off or an unknown id.
-func room_slot(id: String) -> Variant:
-	if _state.rooms.has(id):
-		return _state.rooms[id]
+## The slot build_room(id, "") would take now: the first slot in rooms.json order that is open,
+## empty and takes the room (sea flag); "" when none does, with rooms off or an unknown room.
+func auto_slot(id: String) -> String:
 	var room := room_def(id)
 	if room == null:
-		return null
-	if room.slot == RoomsConfig.SLOT_ANNEX:
-		return annex_cell(room.side)
-	if room.slot == RoomsConfig.SLOT_FLOOR:
-		var taken := {}
-		for r: String in _state.rooms:
-			if _config.rooms.rooms[r].slot == RoomsConfig.SLOT_FLOOR:
-				taken[_state.rooms[r]] = true
-		var i := 1
-		while taken.has(i):
-			i += 1
-		return i
-	return 0
+		return ""
+	for sid: String in _config.rooms.slots:
+		if _config.rooms.allows(room, sid) and slot_open(sid) and slot_room(sid) == "":
+			return sid
+	return ""
 
 
 ## LT-221 (LT-211 §6): the night luck call_wave sets when the day has no timer: the highest
@@ -168,17 +130,18 @@ func night_luck() -> float:
 	return luck if luck > 0.0 else 1.0
 
 
-## The built rooms, id -> slot (a copy; empty with rooms off).
+## The built rooms, id -> slot id (a copy; empty with rooms off).
 func rooms_built() -> Dictionary:
 	return _state.rooms.duplicate()
 
 
-## Whether build_room(id) would be applied now; OK or the first failing reason in this
-## order: OUTCOME_REACHED, UNKNOWN_ROOM (rooms off or no such room), ALREADY_BUILT,
-## ROOM_NEEDS, NO_FREE_SLOT (floors full; no free band cell of its side), NOT_ENOUGH_GOLD,
-## NOT_BUILD_PHASE (at night, day_only, last). The sanity cap is not checked (as for a
-## tower). Changes nothing.
-func can_build_room(id: String) -> SimCommand.CommandResult:
+## Whether build_room(id, slot) would be applied now; OK or the first failing reason in this
+## order (LT-290 §2.2): OUTCOME_REACHED, UNKNOWN_ROOM (rooms off or no such room),
+## ALREADY_BUILT, ROOM_NEEDS, then the place: for slot "" NO_FREE_SLOT when auto_slot finds
+## none; else NO_SUCH_SLOT, WRONG_SLOT (the sea flags differ), SLOT_CLOSED (beam too low),
+## SLOT_TAKEN; then NOT_ENOUGH_GOLD, NOT_BUILD_PHASE (at night, day_only, last). The sanity cap
+## is not checked (as for a tower). Changes nothing.
+func can_build_room(id: String, slot := "") -> SimCommand.CommandResult:
 	if _state.outcome != SimEnums.Outcome.NONE:
 		return SimCommand.CommandResult.OUTCOME_REACHED
 	var room := room_def(id)
@@ -189,31 +152,46 @@ func can_build_room(id: String) -> SimCommand.CommandResult:
 	for n in room.needs:
 		if not _state.rooms.has(n):
 			return SimCommand.CommandResult.ROOM_NEEDS
-	if room.slot == RoomsConfig.SLOT_FLOOR and floors_used() >= floor_slots():
-		return SimCommand.CommandResult.NO_FREE_SLOT
-	if room.slot == RoomsConfig.SLOT_ANNEX and annex_cell(room.side) == Vector2i(-1, -1):
-		return SimCommand.CommandResult.NO_FREE_SLOT
+	var place := _place_result(room, slot)
+	if place != SimCommand.CommandResult.OK:
+		return place
 	if _state.gold < room.cost:
 		return SimCommand.CommandResult.NOT_ENOUGH_GOLD
 	return _ctx.day_only()
 
 
-## Player command (LT-211 §3.1, day only): builds room `id` for its cost on room_slot(id).
-## Logs [tick, "build_room", id]; emits ROOM_BUILT (id 0) {room, floor | cell, cost}, then
+## The place part of can_build_room's order for `room` in `slot` ("" = auto_slot).
+func _place_result(room: RoomsConfig.Room, slot: String) -> SimCommand.CommandResult:
+	if slot == "":
+		if auto_slot(room.id) == "":
+			return SimCommand.CommandResult.NO_FREE_SLOT
+		return SimCommand.CommandResult.OK
+	if not _config.rooms.slots.has(slot):
+		return SimCommand.CommandResult.NO_SUCH_SLOT
+	if not _config.rooms.allows(room, slot):
+		return SimCommand.CommandResult.WRONG_SLOT
+	if not slot_open(slot):
+		return SimCommand.CommandResult.SLOT_CLOSED
+	if slot_room(slot) != "":
+		return SimCommand.CommandResult.SLOT_TAKEN
+	return SimCommand.CommandResult.OK
+
+
+## Player command (LT-211 §3.1, day only): builds room `id` for its cost in `slot` (LT-290: ""
+## = auto_slot(id)). Logs [tick, "build_room", id, <the slot used>] (the resolved slot, so a
+## replay never re-runs the auto-pick); emits ROOM_BUILT (id 0) {room, slot, cost}, then
 ## GOLD_CHANGED "room" (id 0); a sanity_reserve then lowers the cap (SANITY_CAP_CHANGED
 ## "room", a cap taken to 0 starts MADNESS). The room's opens and people apply at once.
-func build_room(id: String) -> SimCommand.CommandResult:
-	var result := can_build_room(id)
+func build_room(id: String, slot := "") -> SimCommand.CommandResult:
+	var result := can_build_room(id, slot)
 	if result != SimCommand.CommandResult.OK:
 		return result
 	var room := room_def(id)
-	var slot: Variant = room_slot(id)
-	_state.rooms[id] = slot
+	var at := slot if slot != "" else auto_slot(id)
+	_state.rooms[id] = at
 	_state.rooms_today[id] = true  # LT-223: sellable for a full refund until dawn
-	_ctx.log_command([_state.tick, "build_room", id])
-	var data := {"room": id, "cost": room.cost}
-	data["cell" if slot is Vector2i else "floor"] = slot
-	_ctx.emit(SimEvent.Type.ROOM_BUILT, 0, data)
+	_ctx.log_command([_state.tick, "build_room", id, at])
+	_ctx.emit(SimEvent.Type.ROOM_BUILT, 0, {"room": id, "slot": at, "cost": room.cost})
 	_economy.add_gold(-room.cost, "room", 0)
 	_sanity.change_room_reserve(room.sanity_reserve, "room")
 	return SimCommand.CommandResult.OK
@@ -280,8 +258,9 @@ func can_sell_room(id: String) -> SimCommand.CommandResult:
 
 
 ## Player command (LT-223 §3.1, day only): sells room `id`, built today, for
-## roundi(cost x economy.same_day_refund_ratio) (LT-169, the tower rule) and frees its slot.
-## Logs [tick, "sell_room", id]; emits ROOM_SOLD (id 0) {room, floor | cell, refund}, then
+## roundi(cost x economy.same_day_refund_ratio) (LT-169, the tower rule) and frees its slot
+## (only its own: every other room keeps its slot, LT-290 §2.2).
+## Logs [tick, "sell_room", id]; emits ROOM_SOLD (id 0) {room, slot, refund}, then
 ## GOLD_CHANGED "sell_room" (id 0); a sanity_reserve then raises the cap back
 ## (SANITY_CAP_CHANGED "sell_room"). Men already hired stay in the reserve.
 func sell_room(id: String) -> SimCommand.CommandResult:
@@ -289,14 +268,12 @@ func sell_room(id: String) -> SimCommand.CommandResult:
 	if result != SimCommand.CommandResult.OK:
 		return result
 	var room := room_def(id)
-	var slot: Variant = _state.rooms[id]
+	var slot: String = _state.rooms[id]
 	var refund := roundi(room.cost * _config.economy.same_day_refund_ratio)
 	_state.rooms.erase(id)
 	_state.rooms_today.erase(id)
 	_ctx.log_command([_state.tick, "sell_room", id])
-	var data := {"room": id, "refund": refund}
-	data["cell" if slot is Vector2i else "floor"] = slot
-	_ctx.emit(SimEvent.Type.ROOM_SOLD, 0, data)
+	_ctx.emit(SimEvent.Type.ROOM_SOLD, 0, {"room": id, "slot": slot, "refund": refund})
 	_economy.add_gold(refund, "sell_room", 0)
 	_sanity.change_room_reserve(-room.sanity_reserve, "sell_room")
 	return SimCommand.CommandResult.OK

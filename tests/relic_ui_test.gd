@@ -2,7 +2,7 @@ class_name RelicUiTest
 extends GdUnitTestSuite
 ## LT-27 §4 presentation (behaviour 16): relic tokens fly on sim ticks + the clock's alpha,
 ## land on their credit and dissolve on their vanish; the HUD shows money and the relic stash,
-## "Sell relics" works by day only; no player-facing text says "gold".
+## "Sell relics" (rooms off, LT-292 §4.8) works by day only; no player-facing text says "gold".
 
 const T := SimEvent.Type
 const R := SimCommand.CommandResult
@@ -148,7 +148,13 @@ func test_tokens_land_beside_the_relic_counter_not_on_its_digits() -> void:
 
 # --- HUD ------------------------------------------------------------------------------
 
+## LT-292 §4.8: the HUD sells only with rooms off (with rooms on the base screen's buyers do),
+## so this runs on the rooms-off OpenData profile (same relic prices as res://data).
 func test_hud_shows_money_and_the_relic_stash_and_sells_it_by_day() -> void:
+	_vp.queue_free()
+	_vp = GameFixture.make_viewport(self)
+	_game = GameFixture.make_game(_vp, OpenData.config().config, 7)
+	await get_tree().process_frame
 	var s := _game.sim.state
 	var hud := _game.hud
 	# LT-78: through the sim's stash writer, so RELICS_CHANGED marks the HUD's relic group.
@@ -179,6 +185,20 @@ func test_hud_shows_money_and_the_relic_stash_and_sells_it_by_day() -> void:
 	assert_bool(hud.sell_relics_button.disabled).is_true()
 	hud.sell_relics_button.pressed.emit()
 	assert_int(s.relics["amber"]).is_equal(3)
+
+
+## LT-292 §4.8: with rooms on (res://data) the HUD has no "Sell relics" button: the buyers on
+## the base screen sell; the relic counter's tooltip points there.
+func test_with_rooms_on_the_hud_has_no_sell_button() -> void:
+	var hud := _game.hud
+	assert_object(hud.base_button).is_not_null()
+	assert_object(hud.sell_relics_button).is_null()
+	assert_object(hud.find_child("SellRelicsButton", true, false)).is_null()
+	_game.sim._add_relics("amber", 1, "test", 0)
+	GameFixture.sync(_game)
+	_game.advance(0.0)
+	assert_object(hud.sell_relics_button).is_null()
+	assert_str(hud.relics_label.tooltip_text).ends_with("\nSold to buyers at the lighthouse (B)")
 
 
 func test_no_player_facing_text_says_gold() -> void:

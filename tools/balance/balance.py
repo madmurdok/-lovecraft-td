@@ -481,6 +481,7 @@ def rooms_table(variants, strategies, results):
         lines.append(f"| {v['name']} | rooms built | {built:.1f} |")
         lines.append(f"| {v['name']} | room gold | {_mean_key(rs, 'room_gold')} |")
         lines.append(f"| {v['name']} | locked waits | {_mean_key(rs, 'locked_waits')} |")
+        lines.append(f"| {v['name']} | slot beams | {_mean_key(rs, 'slot_beams')} |")
         lines.append(f"| {v['name']} | gold left | {_mean_key(rs, 'gold')} |")
         lines.append(f"| {v['name']} | wave reached | {wave_reached_cell(rs)} |")
         keys = sorted({k for r in rs if isinstance(r.get("unlocks_used"), dict)

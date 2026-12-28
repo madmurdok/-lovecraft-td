@@ -1,0 +1,195 @@
+{
+ "src": "src.png",
+ "scale": 1,
+ "anchor": [
+  128,
+  224
+ ],
+ "ink": "#090d10",
+ "canvas": [
+  256,
+  256
+ ],
+ "eps": 0.6,
+ "smooth": 0.6,
+ "materials": [
+  {
+   "name": "grey",
+   "hue": [
+    0,
+    360
+   ],
+   "sat": [
+    0,
+    0.24
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  },
+  {
+   "name": "red",
+   "hue": [
+    335,
+    12
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  },
+  {
+   "name": "brown",
+   "hue": [
+    12,
+    45
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  },
+  {
+   "name": "gold",
+   "hue": [
+    45,
+    75
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  },
+  {
+   "name": "green",
+   "hue": [
+    75,
+    150
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  },
+  {
+   "name": "teal",
+   "hue": [
+    150,
+    235
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  },
+  {
+   "name": "violet",
+   "hue": [
+    235,
+    335
+   ],
+   "sat": [
+    0,
+    1
+   ],
+   "min_v": 26,
+   "levels": [
+    26,
+    42,
+    62,
+    88,
+    120,
+    160,
+    205
+   ],
+   "color": null,
+   "min_area": 8
+  }
+ ],
+ "parts": [
+  {
+   "name": "body",
+   "pivot": [
+    65,
+    133
+   ],
+   "parent": null
+  }
+ ],
+ "game": {
+  "canvas": [
+   128,
+   128
+  ],
+  "scale": 0.5
+ }
+}

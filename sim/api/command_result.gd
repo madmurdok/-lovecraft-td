@@ -47,7 +47,8 @@ enum CommandResult {
 	UNKNOWN_ROOM,  ## build_room: rooms are off, or no such room id (LT-220)
 	ALREADY_BUILT,  ## build_room: the room stands already (built-in rooms always) (LT-220)
 	ROOM_NEEDS,  ## build_room: a room it needs is not built yet (LT-220)
-	NO_FREE_SLOT,  ## build_room: every floor slot is taken, or no free band cell of its side (LT-220)
+	## build_room with slot "": no open, empty slot takes the room (LT-220; LT-290 §2.2)
+	NO_FREE_SLOT,
 	## build / upgrade: no built room opens the tower or the L3 branch (LT-220). Checked right
 	## after UNKNOWN_TOWER / before BAD_BRANCH, an exception to "first in enum order", so a
 	## poor player is not told "not enough gold" for a locked tower.
@@ -58,4 +59,8 @@ enum CommandResult {
 	NOT_BUILT,  ## sell_room: the room is not built (LT-223)
 	ROOM_PERMANENT,  ## sell_room: built before today's dawn, or a built-in room (LT-223)
 	ROOM_IN_USE,  ## sell_room: a built room needs it, or a standing tower needs what it opens (LT-223)
+	NO_SUCH_SLOT,  ## build_room: no slot of rooms.json has that id (LT-290)
+	WRONG_SLOT,  ## build_room: the slot takes only sea rooms and this one is not, or the reverse (LT-290)
+	SLOT_CLOSED,  ## build_room: the slot opens at a higher beam level (LT-290)
+	SLOT_TAKEN,  ## build_room: another room stands in the slot (LT-290)
 }

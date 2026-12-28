@@ -51,6 +51,10 @@ const TEXT := {
 	SimCommand.CommandResult.NOT_BUILT: "not built",
 	SimCommand.CommandResult.ROOM_PERMANENT: "permanent after dawn",
 	SimCommand.CommandResult.ROOM_IN_USE: "in use",
+	SimCommand.CommandResult.NO_SUCH_SLOT: "no such place",
+	SimCommand.CommandResult.WRONG_SLOT: "does not fit this place",
+	SimCommand.CommandResult.SLOT_CLOSED: "place not open yet",
+	SimCommand.CommandResult.SLOT_TAKEN: "place taken",
 }
 
 ## LT-107: per-command overrides of TEXT, {CommandTable.COMMANDS[cmd].text: {CommandResult: text}}.

@@ -436,6 +436,14 @@ static func _check_crew(r: ConfigReader, c: GameConfig) -> void:
 ## room (a tower no room opens could never be built), and, only when crew is on (§4c of the
 ## LT-220 edit map), every `people.kind` is a crew kind. Reports into `r`.
 static func _check_rooms(r: ConfigReader, c: GameConfig) -> void:
+	# LT-290 §2.1: a slot opens at a beam level the lighthouse has (1..number of levels)
+	if c.economy != null and c.economy.beam != null:
+		var top := c.economy.beam.levels.size()
+		for sid: String in c.rooms.slots:
+			if c.rooms.slots[sid].beam > top:
+				r.error(ConfigReader.join(ConfigReader.join("slots", sid), "beam"),
+					"beam L%d does not exist (the lighthouse has %d beam levels)"
+					% [c.rooms.slots[sid].beam, top])
 	var opened := {}
 	for id: String in c.rooms.rooms:
 		var room: RoomsConfig.Room = c.rooms.rooms[id]

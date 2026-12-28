@@ -123,9 +123,9 @@ func remove_barricade(id: int) -> SimCommand.CommandResult:
 	return issue("remove_barricade", [id])
 
 
-## LT-223: build room `id` on its slot (by day).
-func build_room(id: String) -> SimCommand.CommandResult:
-	return issue("build_room", [id])
+## LT-223: build room `id` (by day); LT-290: in slot `slot`, "" = the first free one.
+func build_room(id: String, slot := "") -> SimCommand.CommandResult:
+	return issue("build_room", [id, slot])
 
 
 ## LT-223: sell room `id`, built today, for its refund (by day).

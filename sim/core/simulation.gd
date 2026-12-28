@@ -865,17 +865,28 @@ func room_locked(target: String) -> bool:
 	return _rooms.locked(target)
 
 
-func can_build_room(id: String) -> SimCommand.CommandResult:
-	return _rooms.can_build_room(id)
+## LT-290: `slot` a rooms.json slot id, "" = the first free one (RoomSystem.auto_slot).
+func can_build_room(id: String, slot := "") -> SimCommand.CommandResult:
+	return _rooms.can_build_room(id, slot)
 
 
-func build_room(id: String) -> SimCommand.CommandResult:
-	return _rooms.build_room(id)
+func build_room(id: String, slot := "") -> SimCommand.CommandResult:
+	return _rooms.build_room(id, slot)
 
 
-## The slot room `id` takes (or would take now): floor index int or annex cell Vector2i.
-func room_slot(id: String) -> Variant:
+## The slot id built room `id` stands in, "" when not built (LT-290).
+func room_slot(id: String) -> String:
 	return _rooms.room_slot(id)
+
+
+## LT-290: the slot build_room(id, "") would take now, "" when none.
+func auto_slot(id: String) -> String:
+	return _rooms.auto_slot(id)
+
+
+## LT-290: the open slot ids now, rooms.json order.
+func slots_open() -> PackedStringArray:
+	return _rooms.slots_open()
 
 
 func rooms_built() -> Dictionary:
@@ -906,14 +917,6 @@ func room_users(id: String) -> PackedStringArray:
 
 func rooms_today() -> PackedStringArray:
 	return _rooms.rooms_today()
-
-
-func floor_slots() -> int:
-	return _rooms.floor_slots()
-
-
-func floors_used() -> int:
-	return _rooms.floors_used()
 
 
 # --- LT-176: barricades (BarricadeSystem forwarders) --------------------------------------
@@ -1128,6 +1131,7 @@ func snapshot(prev: SimSnapshot = null, movers := true) -> SimSnapshot:
 		snap.add_barricade(b, state.map.grid.centre(b.cell))
 	snap.barricade_cap = _barricades.cap()
 	snap.rooms = state.rooms.duplicate()  # LT-220
+	snap.slots_open = _rooms.slots_open()  # LT-290
 	if state.phase == SimEnums.Phase.BUILD:
 		snap.flood_forecast = flood_preview()
 	snap.flood_cells = state.flood_cells

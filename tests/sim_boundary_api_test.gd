@@ -330,23 +330,26 @@ func _barricades_on(sim: Simulation) -> void:
 
 ## LT-220: rooms on for a test sim (the wsim config has no rooms.json): a built-in "hall"
 ## that opens every tower and brings riflemen (so hire still applies), already in
-## state.rooms, a floor room "study" (cost 10) that build_room can apply, and a floor room
-## "den" built today that sell_room can apply (LT-223).
+## state.rooms, a room "study" (cost 10) that build_room can apply, and a room "den" built
+## today that sell_room can apply (LT-223); LT-290: three regular slots "s0".."s2".
 func _rooms_on(sim: Simulation) -> void:
 	var opens: Array = []
 	for id: String in sim.config.towers:
 		opens.append(RoomsConfig.tower_target(id))
-	var root := {"rooms": {
-		"hall": {"name": "Hall", "slot": "built_in", "cost": 0, "opens": opens,
+	var root := {"slots": {
+		"s0": {"name": "Slot 0", "group": "g"}, "s1": {"name": "Slot 1", "group": "g"},
+		"s2": {"name": "Slot 2", "group": "g"}},
+		"rooms": {
+		"hall": {"name": "Hall", "built_in": "s0", "cost": 0, "opens": opens,
 			"people": {"kind": RIFLE, "arrive": 1, "beds": 4}},
-		"study": {"name": "Study", "slot": "floor", "cost": 10},
-		"den": {"name": "Den", "slot": "floor", "cost": 10}}}
+		"study": {"name": "Study", "cost": 10},
+		"den": {"name": "Den", "cost": 10}}}
 	var r := ConfigReader.new("rooms.json")
 	sim.config.rooms = RoomsConfig.parse(r, root)
 	assert_array(r.errors).is_empty()
 	assert_bool(sim.config.rooms_on()).is_true()
-	sim.state.rooms["hall"] = 0  # what RoomSystem's constructor writes for a built-in room
-	sim.state.rooms["den"] = 1  # LT-223: built today (what build_room writes), so sellable
+	sim.state.rooms["hall"] = "s0"  # what RoomSystem's constructor writes for a built-in room
+	sim.state.rooms["den"] = "s1"  # LT-223: built today (what build_room writes), so sellable
 	sim.state.rooms_today["den"] = true
 
 
@@ -517,7 +520,8 @@ func test_unknown_command_is_a_distinct_result() -> void:
 	assert_int(R2.RIFT_SITE).is_equal(R2.FULL_HP + 1)  # LT-192 appended one
 	assert_int(R2.UNKNOWN_ROOM).is_equal(R2.RIFT_SITE + 1)  # LT-220 appended six
 	assert_int(R2.NOT_BUILT).is_equal(R2.NO_HIRE + 1)  # LT-223 appended three
-	assert_int(R2.ROOM_IN_USE).is_equal(R2.size() - 1)
+	assert_int(R2.NO_SUCH_SLOT).is_equal(R2.ROOM_IN_USE + 1)  # LT-290 appended four
+	assert_int(R2.SLOT_TAKEN).is_equal(R2.size() - 1)
 	assert_int(R2.NO_CREW).is_equal(R2.OIL_FULL + 1)
 	assert_int(R2.OK).is_equal(0)
 
@@ -551,7 +555,8 @@ const BAD_ENTRIES := {
 		[0, "repair_barricade", 1, 2]],
 	"remove_barricade": [[0, "remove_barricade"], [0, "remove_barricade", 1.0],
 		[0, "remove_barricade", null]],
-	"build_room": [[0, "build_room"], [0, "build_room", 1], [0, "build_room", "study", 1]],
+	"build_room": [[0, "build_room"], [0, "build_room", "study"], [0, "build_room", 1, ""],
+		[0, "build_room", "study", 1], [0, "build_room", "study", "", ""]],
 	"sell_room": [[0, "sell_room"], [0, "sell_room", 1], [0, "sell_room", "study", 1]],
 }
 
@@ -769,7 +774,7 @@ func _calls(tid: int, bid := -1) -> Array:
 		["build_barricade", [Vector2i(3, 0)]], ["build_barricade", [BARRICADE]],
 		["repair_barricade", [bid]], ["repair_barricade", [9999]],
 		["remove_barricade", [bid]], ["remove_barricade", [9999]],
-		["build_room", ["study"]], ["build_room", ["no_such_room"]],
+		["build_room", ["study", ""]], ["build_room", ["no_such_room", ""]],
 		["sell_room", ["den"]], ["sell_room", ["no_such_room"]]]
 
 
@@ -920,10 +925,10 @@ func test_issue_equals_the_direct_call_for_every_command() -> void:
 	_issued_same_as_direct(p, "remove_barricade", [bid], func(s: Simulation) -> int:
 		return s.remove_barricade(bid))  # gone on both
 	# LT-220: build a room (OK, then ALREADY_BUILT).
-	_issued_same_as_direct(p, "build_room", ["study"], func(s: Simulation) -> int:
-		return s.build_room("study"))
-	_issued_same_as_direct(p, "build_room", ["study"], func(s: Simulation) -> int:
-		return s.build_room("study"))  # built on both
+	_issued_same_as_direct(p, "build_room", ["study", "s2"], func(s: Simulation) -> int:
+		return s.build_room("study", "s2"))
+	_issued_same_as_direct(p, "build_room", ["study", "s2"], func(s: Simulation) -> int:
+		return s.build_room("study", "s2"))  # built on both
 	# LT-223: sell it the same day (OK, then NOT_BUILT).
 	_issued_same_as_direct(p, "sell_room", ["study"], func(s: Simulation) -> int:
 		return s.sell_room("study"))

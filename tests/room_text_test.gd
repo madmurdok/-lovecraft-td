@@ -37,24 +37,23 @@ func test_needs_names_the_first_missing_room() -> void:
 		.is_equal("Needs: Library")
 
 
-func test_no_free_floor_says_to_upgrade_the_beam_only_while_a_floor_is_still_to_come() -> void:
+func test_no_free_place_says_to_upgrade_the_beam_only_while_a_place_is_still_to_come() -> void:
 	var gallery := _room("watch_gallery")
 	assert_str(RoomText.build_refusal(_config, gallery, R.NO_FREE_SLOT, {}, 0)) \
-		.is_equal("No free floor: upgrade the beam")
+		.is_equal("No free place: upgrade the beam")
 	assert_str(RoomText.build_refusal(_config, gallery, R.NO_FREE_SLOT, {}, 1)) \
-		.is_equal("No free floor: upgrade the beam")
+		.is_equal("No free place: upgrade the beam")
 	var top := _config.economy.beam.levels.size() - 1
 	assert_str(RoomText.build_refusal(_config, gallery, R.NO_FREE_SLOT, {}, top)) \
-		.is_equal("No free floor")
+		.is_equal("No free place")
 
 
-func test_no_free_rock_names_the_side() -> void:
-	assert_str(RoomText.build_refusal(_config, _room("shooting_range"), R.NO_FREE_SLOT, {}, 0)) \
-		.is_equal("No free land rock")
-	assert_str(RoomText.build_refusal(_config, _room("boathouse"), R.NO_FREE_SLOT, {}, 0)) \
-		.is_equal("No free sea rock")
-	assert_str(RoomText.build_refusal(_config, _room("lamp_shed"), R.NO_FREE_SLOT, {}, 0)) \
-		.is_equal("No free rock")
+func test_no_free_place_for_a_sea_room_names_the_room_in_the_hut() -> void:
+	# LT-290 §2.3: the one sea slot opens at L1, so no beam upgrade helps
+	assert_str(RoomText.build_refusal(_config, _room("gun_yard"), R.NO_FREE_SLOT,
+		{"boathouse": "hut"}, 0)).is_equal("Water hut taken: Boathouse")
+	assert_str(RoomText.build_refusal(_config, _room("gun_yard"), R.NO_FREE_SLOT, {}, 0)) \
+		.is_equal("No free place")
 
 
 func test_gold_and_day_refusals() -> void:
@@ -82,13 +81,15 @@ func test_locked_tower_and_branch_say_which_room_opens_them() -> void:
 	assert_str(RoomText.needs_for_target(_config, "tower:no_such")).is_equal("")
 
 
-func test_locked_floor_rows_name_the_beam_level_that_opens_them() -> void:
-	# floors_base 3 + 1 per beam level: floor 4 opens with L2, floor 5 with L3
-	assert_int(RoomText.max_floors(_config)).is_equal(5)
-	assert_int(RoomText.floor_opens_at(_config, 3)).is_equal(1)
-	assert_int(RoomText.floor_opens_at(_config, 4)).is_equal(2)
-	assert_int(RoomText.floor_opens_at(_config, 5)).is_equal(3)
-	assert_int(RoomText.floor_opens_at(_config, 6)).is_equal(0)
+func test_closed_places_name_the_beam_level_that_opens_them() -> void:
+	# LT-290 scheme B: tower floor 4 at L1, floor 5 and the lean-to with L2, the cellars with L3
+	assert_int(RoomText.opens_at(_config, "tower_4")).is_equal(1)
+	assert_int(RoomText.opens_at(_config, "tower_5")).is_equal(2)
+	assert_int(RoomText.opens_at(_config, "lean_attic")).is_equal(2)
+	assert_int(RoomText.opens_at(_config, "under_3")).is_equal(3)
+	assert_int(RoomText.opens_at(_config, "no_such_slot")).is_equal(0)
+	assert_str(RoomText.build_refusal(_config, _room("library"), R.SLOT_CLOSED, {}, 0,
+		"tower_6")).is_equal("Opens at beam L3")
 
 
 func test_people_line_sums_the_beds_of_the_built_rooms_of_a_kind() -> void:

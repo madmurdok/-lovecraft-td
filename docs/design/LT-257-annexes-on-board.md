@@ -1,3 +1,5 @@
+Superseded: see LT-291, annex cards removed
+
 # LT-257: built annexes on the board next to the lighthouse (design, slice S1)
 
 Specs read: LT-217 §7 and §9.2 (annexes on band cells belong to "the LT-211 batch"), LT-226 §3

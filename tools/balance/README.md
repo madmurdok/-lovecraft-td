@@ -229,9 +229,10 @@ Shipped examples reproduce LT-30 S13 arms: `baseline` (A), `beam_off` (B), `flar
 
 - Rooms table (LT-216, only when RUN lines carry `rooms`): a row per room built, `k/N dM` =
   runs that built it of N, median day M; then means per run: `rooms built`, `room gold`,
-  `locked waits`, `gold left`, `wave reached`, and one row per `unlocks_used` key
+  `locked waits`, `slot beams` (LT-290: beam levels bought because no place was free),
+  `gold left`, `wave reached`, and one row per `unlocks_used` key
   (`tower:<id>`, `branch:<t>.<b>`). RUN keys: `rooms`, `room_gold`, `arrivals`, `unlocks_used`,
-  `locked_waits`, `rooms_unreachable`.
+  `locked_waits`, `slot_beams`, `rooms_unreachable`.
 
 ```
 | variant | mundane | occult | ... | met | s/run | user/real |
