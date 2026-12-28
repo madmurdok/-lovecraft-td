@@ -1,0 +1,236 @@
+{
+  "enabled": true,
+  "slots": {
+    "tower_1": {
+      "name": "Ground floor",
+      "group": "tower"
+    },
+    "tower_2": {
+      "name": "Tower floor 2",
+      "group": "tower"
+    },
+    "tower_3": {
+      "name": "Tower floor 3",
+      "group": "tower"
+    },
+    "tower_4": {
+      "name": "Tower floor 4",
+      "group": "tower"
+    },
+    "tower_5": {
+      "name": "Tower floor 5",
+      "group": "tower",
+      "beam": 2
+    },
+    "tower_6": {
+      "name": "Tower floor 6",
+      "group": "tower",
+      "beam": 3
+    },
+    "big_1": {
+      "name": "Big house, lower left",
+      "group": "big_house"
+    },
+    "big_2": {
+      "name": "Big house, lower right",
+      "group": "big_house"
+    },
+    "big_3": {
+      "name": "Big house, upper left",
+      "group": "big_house",
+      "beam": 2
+    },
+    "big_4": {
+      "name": "Big house, upper right",
+      "group": "big_house",
+      "beam": 2
+    },
+    "lean_1": {
+      "name": "Lean-to, ground floor",
+      "group": "lean_to",
+      "beam": 3
+    },
+    "lean_2": {
+      "name": "Lean-to, upper floor",
+      "group": "lean_to",
+      "beam": 3
+    },
+    "lean_attic": {
+      "name": "Lean-to attic",
+      "group": "lean_to",
+      "beam": 3
+    },
+    "under_1": {
+      "name": "Cellar under the tower",
+      "group": "cellars",
+      "beam": 3
+    },
+    "under_2": {
+      "name": "Middle cellar",
+      "group": "cellars",
+      "beam": 3
+    },
+    "under_3": {
+      "name": "West cellar",
+      "group": "cellars",
+      "beam": 3
+    },
+    "hut": {
+      "name": "Water hut",
+      "group": "water_hut",
+      "sea": true
+    }
+  },
+  "rooms": {
+    "keepers_quarters": {
+      "name": "Keeper's quarters",
+      "built_in": "tower_1",
+      "cost": 0,
+      "opens": [
+        "tower:rifleman"
+      ],
+      "people": {
+        "kind": "rifleman",
+        "arrive": 1,
+        "beds": 4
+      }
+    },
+    "boathouse": {
+      "name": "Boathouse",
+      "sea": true,
+      "cost": 20,
+      "opens": [
+        "tower:harpooner"
+      ],
+      "people": {
+        "kind": "harpooner",
+        "arrive": 1,
+        "beds": 4
+      }
+    },
+    "shooting_range": {
+      "name": "Shooting range",
+      "cost": 30,
+      "opens": [
+        "branch:rifleman.b"
+      ]
+    },
+    "lamp_shed": {
+      "name": "Lamp shed",
+      "cost": 20,
+      "opens": [
+        "tower:searchlight"
+      ]
+    },
+    "sigil_room": {
+      "name": "Sigil room",
+      "cost": 30,
+      "sanity_reserve": 5,
+      "opens": [
+        "tower:elder_sign"
+      ],
+      "story": true
+    },
+    "shrine": {
+      "name": "Shrine",
+      "cost": 40,
+      "night_luck": 1.8,
+      "needs": [
+        "sigil_room"
+      ],
+      "story": true
+    },
+    "powder_store": {
+      "name": "Powder store",
+      "cost": 40,
+      "needs": [
+        "shooting_range"
+      ],
+      "opens": [
+        "tower:dynamite_crew"
+      ],
+      "people": {
+        "kind": "dynamite_crew",
+        "arrive": 1,
+        "beds": 4
+      }
+    },
+    "watch_gallery": {
+      "name": "Watch gallery",
+      "cost": 40,
+      "needs": [
+        "shooting_range"
+      ],
+      "opens": [
+        "branch:rifleman.a"
+      ]
+    },
+    "library": {
+      "name": "Library",
+      "cost": 40,
+      "needs": [
+        "sigil_room"
+      ],
+      "opens": [
+        "tower:necronomicon_reader"
+      ],
+      "story": true
+    },
+    "ritual_chamber": {
+      "name": "Ritual chamber",
+      "cost": 50,
+      "sanity_reserve": 10,
+      "needs": [
+        "library"
+      ],
+      "opens": [
+        "tower:summoning_circle"
+      ],
+      "people": {
+        "kind": "summoning_circle",
+        "arrive": 1,
+        "beds": 4
+      },
+      "story": true
+    },
+    "gun_yard": {
+      "name": "Gun yard",
+      "sea": true,
+      "cost": 50,
+      "needs": [
+        "powder_store"
+      ],
+      "opens": [
+        "tower:coast_battery"
+      ],
+      "people": {
+        "kind": "coast_battery",
+        "arrive": 1,
+        "beds": 3
+      }
+    },
+    "tillinghast_lab": {
+      "name": "Tillinghast's laboratory",
+      "cost": 50,
+      "needs": [
+        "library",
+        "lamp_shed"
+      ],
+      "opens": [
+        "tower:resonator"
+      ],
+      "story": true
+    },
+    "observatory": {
+      "name": "Observatory",
+      "cost": 60,
+      "needs": [
+        "library"
+      ],
+      "opens": [
+        "tower:silver_key"
+      ],
+      "story": true
+    }
+  }
+}
