@@ -294,7 +294,7 @@ for L2 to get Marksman); (c) tower floors only, anywhere, no moving.
   `tests/rooms_core_test.gd` and `tests/sim_boundary_api_test.gd`.
 - **Tests that will break, and why:** `rooms_core` (floor index / band cell asserts,
   `annex_cell`), `room_sell` (event `floor`/`cell` keys, `floors_used`), `room_pin` (pin is
-  gone or a sim rule), `shipped_rooms` (slot/side fields), `sim_boundary_api` (`build_room`
+  gone; slice 1 renamed it `room_rows_test.gd`, keeping the row and old-key checks), `shipped_rooms` (slot/side fields), `sim_boundary_api` (`build_room`
   args, inline rooms), `ui_context` (`build_room` signature), `base_layout`, `base_screen`,
   `base_cutaway`, `painted_lighthouse` (plan signature, yard, hidden cellars, info strip place),
   `base_art` (yard slot, cellar pictures), `bot_rooms` (NO_FREE_SLOT generalised),
@@ -328,7 +328,7 @@ the screen's interaction waits for slice 2.
 | `ui/text/command_text.gd:48-53` | 4 texts |
 | `ui/text/room_text.gd:8, 66-111` | refusals §2.3, `opens_at`, `more_places_later`; drop floor helpers |
 | `ui/base_layout.gd` (whole) | `plan(config, built, slots_open)`; drop TOWER/HOUSES/SEA/UNDER fill lists, `floor_rows`, `_plan_annexes` |
-| `ui/base_screen.gd:438-440, 476, 596-623, 725` | minimal: floors label, plan call, filter by slot, `build_room(id, "")` until slice 2 |
+| `ui/base_screen.gd:438-440, 476, 596-623, 725` | minimal: floors label, plan call, filter by slot, `build_room(id, filter)` (the "+" slot, "" when unfiltered) until slice 2 |
 | `tools/bot/bot_strategies.gd:715-735` | `issue("build_room", [room, ""])`; NO_FREE_SLOT on any regular room -> beam; `slot_beams` |
 | `tools/bot_runs.gd:108-113, 415-423` | RUN key `slot_beams` |
 | `tools/balance/balance.py:480-482`, `tools/balance/tests/test_rooms.py` | table row |

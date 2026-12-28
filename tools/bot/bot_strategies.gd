@@ -34,8 +34,10 @@ var dams_built := 0
 ## LT-216 §1 (rooms on only): days the purchases ended saving for a room or its beam level
 ## (a RUN key), the targets ("tower:<id>", "branch:<t>.<b>", "room:<id>" for the Shrine) the
 ## bot found unreachable (target -> true; a RUN key), and the day locked_waits last counted.
-## Reset per run like barricades_skip.
+## Reset per run like barricades_skip. LT-290 §7: slot_beams, the beam levels bought because no
+## place was free for a regular room (a RUN key).
 var locked_waits := 0
+var slot_beams := 0
 var unreachable := {}
 var _waited_day := -1
 ## LT-216 §8 (F1): the day a build found no cell while own_first held; own_first is false for
@@ -706,10 +708,11 @@ func _first_unbuilt(id: String, built: Dictionary, seen: Dictionary) -> String:
 ## LT-216 §1: one step toward `room` (for `target`, marked unreachable on SKIP). Returns
 ## ROOM_BLOCKED when the room's sanity_reserve fails the row's cap guard (nothing issued);
 ## else issues build_room when can_build_room is OK -> ROOM_BOUGHT; NOT_ENOUGH_GOLD ->
-## ROOM_SAVE; NO_FREE_SLOT on a floor room -> the next beam level (lighthouse flag on, a
-## level left): accepted -> ROOM_BOUGHT, refused for gold -> ROOM_SAVE, else ROOM_SKIP;
-## NO_FREE_SLOT on an annex, any other refusal or room "" -> ROOM_SKIP. ROOM_SAVE adds 1 to
-## locked_waits once per day.
+## ROOM_SAVE; NO_FREE_SLOT on a regular room (LT-290: any non-sea room) -> the next beam level
+## (lighthouse flag on, a level left): accepted -> ROOM_BOUGHT (slot_beams + 1), refused for
+## gold -> ROOM_SAVE, else ROOM_SKIP; NO_FREE_SLOT on a sea room (the water hut is taken), any
+## other refusal or room "" -> ROOM_SKIP. ROOM_SAVE adds 1 to locked_waits once per day. The
+## slot is always "" (LT-290 §7: the data-order auto-pick, the same in every strategy).
 func try_room(sim: SimDriver, strat: String, room: String, target: String) -> int:
 	if room == "":
 		return _skip(target)
@@ -718,15 +721,16 @@ func try_room(sim: SimDriver, strat: String, room: String, target: String) -> in
 		return ROOM_BLOCKED
 	var res := sim.can_build_room(room)
 	if res == SimCommand.CommandResult.OK:
-		res = sim.issue("build_room", [room])
+		res = sim.issue("build_room", [room, ""])
 		if res == SimCommand.CommandResult.OK:
 			return ROOM_BOUGHT
 	if res == SimCommand.CommandResult.NOT_ENOUGH_GOLD:
 		return _save(sim)
-	if res == SimCommand.CommandResult.NO_FREE_SLOT and def.slot == RoomsConfig.SLOT_FLOOR \
+	if res == SimCommand.CommandResult.NO_FREE_SLOT and not def.sea \
 			and lighthouse and sim.lighthouse_upgrade_cost() > 0:
 		var beam := sim.issue("upgrade_lighthouse", [])
 		if beam == SimCommand.CommandResult.OK:
+			slot_beams += 1
 			return ROOM_BOUGHT
 		if beam == SimCommand.CommandResult.NOT_ENOUGH_GOLD:
 			return _save(sim)

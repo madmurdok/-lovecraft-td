@@ -136,8 +136,8 @@ func base_open() -> bool:
 	return game.base_open()
 
 
-func build_room(id: String) -> SimCommand.CommandResult:
-	return game.commands.build_room(id)
+func build_room(id: String, slot: String) -> SimCommand.CommandResult:
+	return game.commands.build_room(id, slot)
 
 
 func sell_room(id: String) -> SimCommand.CommandResult:

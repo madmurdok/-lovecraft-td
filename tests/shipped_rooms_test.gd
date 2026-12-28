@@ -80,7 +80,7 @@ func test_shipped_room_prices_match_the_table_and_sum_to_470() -> void:
 
 func test_shipped_keepers_quarters_is_built_in_and_free() -> void:
 	var room: RoomsConfig.Room = _real().rooms.rooms["keepers_quarters"]
-	assert_str(room.slot).is_equal(RoomsConfig.SLOT_BUILT_IN)
+	assert_str(room.built_in).is_equal("tower_1")  # LT-290: its slot, the ground floor
 	assert_int(room.cost).is_equal(0)
 
 
@@ -89,15 +89,6 @@ func test_shipped_crew_has_the_initiates_row_without_a_post() -> void:
 	assert_bool(k.posts).is_false()
 	assert_int(k.per_tower).is_equal(2)
 	assert_int(k.hire).is_equal(30)
-
-
-# --- 3. the pin in the shipped data ------------------------------------------------------------
-
-func test_shipped_watch_gallery_is_pinned_top_and_nothing_else_is() -> void:
-	var rooms := _real().rooms.rooms
-	for id: String in rooms:
-		var want := RoomsConfig.PIN_TOP if id == "watch_gallery" else ""
-		assert_str((rooms[id] as RoomsConfig.Room).pin).override_failure_message(id).is_equal(want)
 
 
 # --- 2. a Game on the shipped data -------------------------------------------------------------
@@ -144,10 +135,9 @@ func test_light_the_lamp_with_no_shrine_starts_a_night_at_luck_1() -> void:
 	assert_float(_game.sim.state.night_luck).is_equal(1.0)
 
 
-func test_each_annex_side_of_the_shipped_map_has_a_free_cell_at_the_start() -> void:
+func test_each_kind_of_room_has_a_free_place_at_the_start() -> void:
 	await _start()
-	# the sea annex (Boathouse), the land annex (Shooting range) and the "any" annex (Lamp shed)
-	for id in ["boathouse", "shooting_range", "lamp_shed"]:
-		var cell: Variant = _game.sim.room_slot(id)
-		assert_bool(cell is Vector2i and cell != Vector2i(-1, -1)).override_failure_message(
-			id + " has no free band cell").is_true()
+	# LT-290: a sea room (Boathouse) and regular rooms (Shooting range, Lamp shed, Sigil room)
+	for id in ["boathouse", "shooting_range", "lamp_shed", "sigil_room"]:
+		assert_str(_game.sim.auto_slot(id)).override_failure_message(
+			id + " has no free place").is_not_empty()

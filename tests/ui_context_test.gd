@@ -37,8 +37,9 @@ const READER_QUERIES_LT247: Array[String] = ["flood_preview_if_barricade"]
 const READER_QUERIES_LT220: Array[String] = ["rooms_on", "room_locked", "can_build_room",
 	"room_slot", "rooms_built", "can_hire_kind", "would_drive_mad_room"]
 ## LT-223: the base screen's room queries.
-const READER_QUERIES_LT223: Array[String] = ["can_sell_room", "room_users", "rooms_today",
-	"floor_slots", "floors_used"]
+const READER_QUERIES_LT223: Array[String] = ["can_sell_room", "room_users", "rooms_today"]
+## LT-290: the slot queries (floor_slots / floors_used went with the floor rule).
+const READER_QUERIES_LT290: Array[String] = ["auto_slot", "slots_open"]
 
 var _vp: SubViewport
 var _game: Game
@@ -161,6 +162,7 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	want.append_array(READER_QUERIES_LT247)
 	want.append_array(READER_QUERIES_LT220)
 	want.append_array(READER_QUERIES_LT223)
+	want.append_array(READER_QUERIES_LT290)
 	want.append("_init")
 	want.append("@config_getter")  # the `config` property getter
 	names.sort()
@@ -176,7 +178,8 @@ func test_sim_reader_method_list_is_the_pinned_queries() -> void:
 	assert_int(READER_QUERIES_LT204.size()).is_equal(1)
 	assert_int(READER_QUERIES_LT247.size()).is_equal(1)
 	assert_int(READER_QUERIES_LT220.size()).is_equal(7)
-	assert_int(READER_QUERIES_LT223.size()).is_equal(5)
+	assert_int(READER_QUERIES_LT223.size()).is_equal(3)
+	assert_int(READER_QUERIES_LT290.size()).is_equal(2)
 
 
 ## Each body is the one-line forward `return _ask.call(&"<same name>", [<its own parameters>])`

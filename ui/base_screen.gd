@@ -2,14 +2,14 @@ class_name BaseScreen
 extends Control
 ## LT-223 (LT-211 §7), LT-226 (docs/design/LT-226-cutaway-art.md §4-§6): the base screen, a
 ## full-width view over the board below the HUD bar, built only with rooms on. Left (x 0-872
-## base), the painted cut-away (CutawayView, the BaseArt kit) of a BaseLayout plan: Keeper's
-## quarters on the tower's ground floor, floor rooms in tower floors 2-6 (a `pin: top` room on
-## the highest open floor, LT-256), "+" per free floor, padlock and "locked: beam L<n>" above
-## floor_slots(); land and "any" annexes in the two houses in build order, the first sea annex
-## in the water hut and a second one on the cliff spot (owner Q4 a); one "+" per annex kind;
-## unused house rooms boarded (Q5 a). Flat buttons on the slots keep today's node names and
-## texts; captions are labels on dark bands; a floor's effect is its tooltip and the info strip
-## (Q6 a). On plates over the painting: the header (Back, BASE, floors), the lighthouse strip
+## base), the painted cut-away (CutawayView, the BaseArt kit) of a BaseLayout plan: every room
+## in the slot the sim put it in (LT-290: rooms.json `slots`, snapshot.rooms room id -> slot id),
+## "+" on each open empty slot some unbuilt room fits (it filters the build list to that slot,
+## and a build from the filtered list goes there), padlock and "locked: beam L<n>" on closed
+## tower floors, boards on closed house places. Flat buttons on the slots keep today's node
+## names; captions are labels on dark bands; a floor's effect is its tooltip and the info strip
+## (Q6 a). LT-290 §9 slice 1 keeps this screen's shape; slice 2a gives it one flat button per
+## slot, the place mode and the info plate. On plates over the painting: the header (Back, BASE, floors), the lighthouse strip
 ## (beam level + upgrade, lamp oil + buy: the lighthouse panel's copy, owner Q1); at the bottom
 ## the info strip of the selected room with Sell. Right, the build list (one row per room not
 ## built, rooms.json order, refused rows greyed with the reason; "+" filters it, "Show all"
@@ -62,7 +62,6 @@ const OVERFLOW := Rect2(652, 56, 200, 26)
 const COLOR_LOCKED := Color(0.55, 0.55, 0.6)
 const COLOR_TITLE := Color(0.85, 0.8, 0.6)
 const HINT_TEXT := "Click a room to see it, a \"+\" to list what can go there."
-const FILTER_FLOOR := RoomsConfig.SLOT_FLOOR
 
 var ctx: UiContext  ## set by the Game before the screen enters the tree
 var floors_label: Label
@@ -84,7 +83,7 @@ var build_title: Label
 var show_all_button: Button
 var build_rows: Dictionary[String, Button] = {}  ## room id -> its build-list row
 var people: CrewPanel  ## LT-223 §2: the crew panel's copy, with beds lines
-var filter := ""  ## "" all, FILTER_FLOOR, or an annex side (land / sea)
+var filter := ""  ## "" all, else a slot id: the list shows the rooms that fit it (LT-290)
 var selected := ""  ## the room whose info strip shows, "" none
 var at_people := false  ## opened by the crew button (the People section is the entry)
 var refresh_count := 0  ## LT-78 §8 B1: rebuilds so far (refresh and flush)
@@ -181,12 +180,12 @@ func _make_header() -> void:
 ## The tower's flat buttons and notes, the annex container and one caption per slot; placed on
 ## the art's slots on the first open (_apply_art), when the art is loaded.
 func _make_tower() -> void:
-	var n := RoomText.max_floors(ctx.config)
+	var n := BaseLayout.TOWER.size() - 1  # LT-290: one button per painted tower floor above 0
 	for line in BaseLayout.overflow(ctx.config):
 		var key := "%d|%s" % [ctx.config.get_instance_id(), line]
 		if not _reported.has(key):
 			_reported[key] = true
-			push_error("BaseScreen: rooms.json has %s; the extra rooms get plain buttons" % line)
+			push_error("BaseScreen: rooms.json has %s; a room there gets a plain button" % line)
 	ground_button = _button("GroundRow", Rect2(), _on_ground_pressed)
 	ground_note = _label("GroundNote", Vector2.ZERO, 0, SidePanel.COLOR_INFO)
 	ground_note.visible = false  # never locked: the effect is the tooltip and the info strip
@@ -205,7 +204,7 @@ func _make_tower() -> void:
 	holder.name = "Captions"
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(holder)
-	for sid: String in BaseLayout.TOWER + BaseLayout.HOUSES + BaseLayout.SEA:
+	for sid: String in BaseLayout.PAINTED:
 		var l := Label.new()
 		l.name = "Caption_" + sid
 		_caption_style(l)
@@ -272,8 +271,6 @@ func _apply_art() -> void:
 	tower_buttons.append_array(floor_buttons)
 	for i in tower_buttons.size():
 		var b := tower_buttons[i]
-		if i >= BaseLayout.TOWER.size():
-			continue  # a modded config's extra floor: a plain overflow button (_refresh_annexes)
 		var sid := BaseLayout.TOWER[i]
 		_place(b, _slot_rect(sid))
 		_flatten(b)
@@ -281,9 +278,6 @@ func _apply_art() -> void:
 			var note := floor_notes[i - 1]
 			_caption_style(note)
 			note.add_theme_color_override("font_color", COLOR_LOCKED)
-	for i in floor_notes.size():
-		if i + 1 >= BaseLayout.TOWER.size():
-			floor_notes[i].visible = false
 
 
 ## Slot `sid`'s rect in base px (this control's frame); the fallback grid without the art.
@@ -295,12 +289,9 @@ func _slot_rect(sid: String) -> Rect2:
 		return Rect2(FALLBACK_TOWER.position - Vector2(0, i * FALLBACK_TOWER.size.y),
 			FALLBACK_TOWER.size - Vector2(0, 4))
 	var bottom := size.y - INFO_H - FALLBACK_ANNEX.y - 8
-	i = BaseLayout.HOUSES.find(sid)
-	if i >= 0:
-		return Rect2(Vector2(8 + (i % 3) * (FALLBACK_ANNEX.x + 6),
-			bottom - (i / 3) * (FALLBACK_ANNEX.y + 6)), FALLBACK_ANNEX)
-	i = BaseLayout.SEA.find(sid)
-	return Rect2(Vector2(560 + maxi(i, 0) * (FALLBACK_ANNEX.x + 6), bottom), FALLBACK_ANNEX)
+	i = maxi(BaseLayout.PAINTED.find(sid) - BaseLayout.TOWER.size(), 0)  # the other places
+	return Rect2(Vector2(8 + (i % 3) * (FALLBACK_ANNEX.x + 6),
+		bottom - (i / 3) * (FALLBACK_ANNEX.y + 6)), FALLBACK_ANNEX)
 
 
 func _place(b: Control, r: Rect2) -> void:
@@ -356,7 +347,7 @@ func _make_build_list() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	for id: String in ctx.config.rooms.rooms:
-		if ctx.config.rooms.rooms[id].slot == RoomsConfig.SLOT_BUILT_IN:
+		if ctx.config.rooms.rooms[id].is_built_in():
 			continue
 		var b := SidePanel.make_button("Build_" + id, _on_build_pressed.bind(id))
 		b.add_theme_font_size_override("font_size", SMALL_FONT + 1)
@@ -435,9 +426,9 @@ func _rebuild(mask: int) -> void:
 	var built := ctx.snapshot.rooms
 	if selected != "" and not built.has(selected):
 		selected = ""
-	floors_label.text = "Floors %d of %d used" % [ctx.reader.floors_used(),
-		ctx.reader.floor_slots()]
-	plan = BaseLayout.plan(ctx.config, built, ctx.reader.floor_slots(), _side_has_room)
+	# LT-290 §6: standing rooms (built-in and sea included) of the open places
+	floors_label.text = "Rooms %d of %d places" % [built.size(), ctx.snapshot.slots_open.size()]
+	plan = BaseLayout.plan(ctx.config, built, ctx.snapshot.slots_open)
 	view.set_plan(plan, _people_on(built))
 	_refresh_floors(built)
 	_refresh_annexes()
@@ -471,13 +462,10 @@ func _people_on(built: Dictionary) -> Dictionary:
 
 # --- fields ------------------------------------------------------------------------------
 
-func _refresh_floors(built: Dictionary) -> void:
+func _refresh_floors(_built: Dictionary) -> void:
 	var rooms := ctx.config.rooms.rooms
-	var slots := ctx.reader.floor_slots()
-	var rows := BaseLayout.floor_rows(ctx.config, built, slots)
-	var ground_ids := BaseLayout.built_ins(ctx.config, built)
-	var ground := "" if ground_ids.is_empty() else ground_ids[0]
-	ground_button.text = _names(ground_ids)
+	var ground: String = plan[BaseLayout.TOWER[0]]["room"]
+	ground_button.text = "" if ground == "" else rooms[ground].name
 	ground_button.set_meta("room", ground)
 	ground_note.text = "" if ground == "" else RoomText.effect(ctx.config, rooms[ground])
 	ground_button.tooltip_text = ground_note.text
@@ -486,65 +474,55 @@ func _refresh_floors(built: Dictionary) -> void:
 		var k := i + 1
 		var b := floor_buttons[i]
 		var note := floor_notes[i]
-		floor_ids[i] = ""
+		var st: Dictionary = plan[BaseLayout.TOWER[k]]
+		floor_ids[i] = st["room"]
 		b.disabled = false
-		if i < rows.size() and rows[i] != "":
-			var id := rows[i]
-			floor_ids[i] = id
-			b.text = rooms[id].name
-			note.text = RoomText.effect(ctx.config, rooms[id])
-		elif k <= slots:
-			b.text = "+"
-			note.text = "empty floor"
-		else:
-			b.text = "[%d]" % k
-			b.disabled = true
-			var at := RoomText.floor_opens_at(ctx.config, k)
-			note.text = "locked: beam L%d" % at if at > 0 else "locked"
+		match st["show"]:
+			BaseLayout.ROOM:
+				b.text = rooms[st["room"]].name
+				note.text = RoomText.effect(ctx.config, rooms[st["room"]])
+			BaseLayout.PLUS:
+				b.text = "+"
+				note.text = "empty floor"
+			BaseLayout.FREE:
+				b.text = ""
+				b.disabled = true
+				note.text = ""
+			_:  # LOCKED / CLOSED
+				b.text = "[%d]" % k
+				b.disabled = true
+				var at: int = st["opens_at"]
+				note.text = "locked: beam L%d" % at if at > 0 else "locked"
 		note.add_theme_color_override("font_color",
 			COLOR_LOCKED if b.disabled else SidePanel.COLOR_INFO)
 		b.tooltip_text = note.text if floor_ids[i] != "" or b.disabled else ""
 		# Q6 a: the locked level stays as the caption under the padlock; effects are tooltips
-		note.visible = b.disabled and k < BaseLayout.TOWER.size() and art.ok()
+		note.visible = b.disabled and note.text != "" and art.ok()
 		if note.visible:
 			_place_caption(note, BaseLayout.TOWER[k])
 		_mark(b, floor_ids[i] != "" and floor_ids[i] == selected)
-		if k >= BaseLayout.TOWER.size():
-			b.visible = floor_ids[i] != ""  # no painted slot: shown only to select its room
 
 
-## The names of `ids` joined as the ground row shows them.
-func _names(ids: PackedStringArray) -> String:
-	var names: PackedStringArray = []
-	for id in ids:
-		names.append(ctx.config.rooms.rooms[id].name)
-	return " · ".join(names)
-
-
-## §4.1: from the plan, a flat Annex_<id> button (full name) on each house / sea slot with a
-## room and AnnexPlus_land / AnnexPlus_sea on the next slot of its kind; no button on free,
-## closed or hidden slots. §3.4: a built annex the plan has no slot for (a modded config) and
-## a built floor room above the painted floors get plain buttons in the OVERFLOW column.
+## §4.1: from the plan, a flat Annex_<id> button (full name) on each place outside the tower
+## with a room and Plus_<slot id> on each PLUS place (LT-290); no button on free or closed
+## places. §3.4: a built room in a slot the painting has no place for (a modded config) gets a
+## plain button in the OVERFLOW column.
 func _refresh_annexes() -> void:
 	for c in annexes.get_children():
 		annexes.remove_child(c)
 		c.queue_free()
-	for sid: String in BaseLayout.HOUSES + BaseLayout.SEA:
+	for sid: String in BaseLayout.PAINTED:
+		if BaseLayout.TOWER.has(sid):
+			continue
 		var st: Dictionary = plan[sid]
 		if st["show"] == BaseLayout.ROOM:
 			_room_annex_button(ctx.config.rooms.rooms[st["room"]], _slot_rect(sid), true)
 		elif st["show"] == BaseLayout.PLUS:
-			_annex_button("AnnexPlus_" + st["filter"], _slot_rect(sid), "+",
-				_on_plus_pressed.bind(st["filter"]))
+			_annex_button("Plus_" + sid, _slot_rect(sid), "+", _on_plus_pressed.bind(sid))
 	var row := 0
-	for i in range(BaseLayout.TOWER.size() - 1, floor_buttons.size()):
-		if floor_buttons[i].visible:
-			_place(floor_buttons[i], _overflow_rect(row))
-			row += 1
 	for id: String in ctx.snapshot.rooms:
 		var room: RoomsConfig.Room = ctx.config.rooms.rooms.get(id)
-		if room != null and room.slot == RoomsConfig.SLOT_ANNEX \
-				and BaseLayout.slot_of(plan, id) == "":
+		if room != null and BaseLayout.slot_of(plan, id) == "":
 			_room_annex_button(room, _overflow_rect(row), false)
 			row += 1
 
@@ -586,46 +564,19 @@ func _refresh_captions() -> void:
 		l.visible = art.ok() and not st.is_empty() and st["show"] == BaseLayout.ROOM
 		if not l.visible:
 			continue
-		l.text = _names(st["rooms"]) if sid == BaseLayout.TOWER[0] \
-			else ctx.config.rooms.rooms[st["room"]].name
+		l.text = ctx.config.rooms.rooms[st["room"]].name
 		_place_caption(l, sid)
 
 
-## Whether an unbuilt annex room for the `side` slots has a free cell now: "land" = land and
-## "any" rooms (the houses), "sea" = sea rooms only (the hut, §4.1).
-func _side_has_room(side: String) -> bool:
-	var rooms := ctx.config.rooms.rooms
-	for id: String in rooms:
-		var room: RoomsConfig.Room = rooms[id]
-		if room.slot != RoomsConfig.SLOT_ANNEX or ctx.snapshot.rooms.has(id):
-			continue
-		if not _for_side(room, side):
-			continue
-		var cell: Variant = ctx.reader.room_slot(id)
-		if cell is Vector2i and cell != UiContext.NO_CELL:
-			return true
-	return false
-
-
+## LT-290: the list shows every room, or with a slot filter the rooms that fit that slot by
+## the sea flag.
 func _matches_filter(room: RoomsConfig.Room) -> bool:
-	if filter == "":
-		return true
-	if filter == FILTER_FLOOR:
-		return room.slot == RoomsConfig.SLOT_FLOOR
-	return room.slot == RoomsConfig.SLOT_ANNEX and _for_side(room, filter)
-
-
-## §4.1: the houses take land and "any" rooms, the sea slots sea rooms only.
-static func _for_side(room: RoomsConfig.Room, side: String) -> bool:
-	if side == RoomsConfig.SIDE_SEA:
-		return room.side == RoomsConfig.SIDE_SEA
-	return room.side == side or room.side == RoomsConfig.SIDE_ANY
+	return filter == "" or ctx.config.rooms.allows(room, filter)
 
 
 func _refresh_build_list(built: Dictionary) -> void:
 	var level := ctx.snapshot.lighthouse_level
-	build_title.text = "BUILD" if filter == "" else "BUILD: " + (
-		"floor" if filter == FILTER_FLOOR else filter + " rock")
+	build_title.text = "BUILD" if filter == "" else "BUILD in " + _slot_name(filter)
 	show_all_button.visible = filter != ""
 	for id: String in build_rows:
 		var room: RoomsConfig.Room = ctx.config.rooms.rooms[id]
@@ -633,16 +584,22 @@ func _refresh_build_list(built: Dictionary) -> void:
 		b.visible = not built.has(id) and _matches_filter(room)
 		if not b.visible:
 			continue
-		var r := ctx.reader.can_build_room(id)
+		var r := ctx.reader.can_build_room(id, filter)
 		b.disabled = r != SimCommand.CommandResult.OK
-		var head := "%s  %s  %s" % [room.name, TowerText.money(room.cost),
-			RoomText.slot_tag(room)]
+		var head := ("%s  %s  %s" % [room.name, TowerText.money(room.cost),
+			RoomText.slot_tag(room)]).strip_edges()
 		var line := RoomText.effect(ctx.config, room)
 		if b.disabled:
-			line = RoomText.build_refusal(ctx.config, room, r, built, level)
+			line = RoomText.build_refusal(ctx.config, room, r, built, level, filter)
 		elif ctx.reader.would_drive_mad_room(id):
 			line += TowerText.MADNESS_WARNING
 		b.text = head + "\n   " + line
+
+
+## The display name of slot `sid` (rooms.json), the id when rooms.json has no such slot.
+func _slot_name(sid: String) -> String:
+	var sl: RoomsConfig.Slot = ctx.config.rooms.slots.get(sid)
+	return sl.name if sl != null else sid
 
 
 func _refresh_info(built: Dictionary) -> void:
@@ -651,7 +608,7 @@ func _refresh_info(built: Dictionary) -> void:
 		sell_button.visible = false
 		return
 	var room: RoomsConfig.Room = ctx.config.rooms.rooms[selected]
-	var built_in := room.slot == RoomsConfig.SLOT_BUILT_IN
+	var built_in := room.is_built_in()
 	var today := ctx.reader.rooms_today().has(selected)
 	var effect := RoomText.effect(ctx.config, room)
 	info_label.text = "%s: %s. %s" % [room.name, effect if effect != "" else "no effect",
@@ -699,8 +656,8 @@ func _on_floor_pressed(k: int) -> void:
 	var id := floor_ids[k - 1]
 	if id != "":
 		select_room(id)
-	else:
-		filter = FILTER_FLOOR
+	elif plan.get(BaseLayout.TOWER[k], {}).get("show", "") == BaseLayout.PLUS:
+		filter = BaseLayout.TOWER[k]  # LT-290: the list shows what fits this floor
 		selected = ""
 		refresh()
 
@@ -715,14 +672,15 @@ func _on_annex_pressed(id: String) -> void:
 	select_room(id)
 
 
-func _on_plus_pressed(side: String) -> void:
-	filter = side
+func _on_plus_pressed(sid: String) -> void:
+	filter = sid
 	selected = ""
 	refresh()
 
 
+## LT-290: builds in the filtered slot, or ("" = no filter) in the first free one the sim picks.
 func _on_build_pressed(id: String) -> void:
-	if ctx.build_room(id) == SimCommand.CommandResult.OK:
+	if ctx.build_room(id, filter) == SimCommand.CommandResult.OK:
 		selected = id
 		filter = ""
 		refresh()

@@ -158,7 +158,8 @@ func test_layout_error_rejects_a_bad_glow_point_or_glow_shape() -> void:
 
 func test_layout_error_rejects_a_slot_list_the_plan_cannot_use() -> void:
 	_assert_rejects([
-		["no slot yard", func(d: Dictionary) -> void: _slot(d, "yard")["id"] = "cliff"],
+		# LT-290: the cellars are painted places now; the cliff `yard` is no longer required
+		["no slot under_2", func(d: Dictionary) -> void: _slot(d, "under_2")["id"] = "cliff"],
 		["no slot lean_attic", func(d: Dictionary) -> void:
 			(d["slots"] as Array).erase(_slot(d, "lean_attic"))],
 		["big_1: id twice", func(d: Dictionary) -> void: _slot(d, "big_2")["id"] = "big_1"],

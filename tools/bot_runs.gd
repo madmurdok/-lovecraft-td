@@ -110,7 +110,8 @@ extends SceneTree
 ## wave_index + 1 when the buying act ran; built-in rooms left out), "room_gold" ($ paid for
 ## rooms), "arrivals" (crew kind -> men arrived at dawn), "unlocks_used" ("tower:<id>" ->
 ## builds, "branch:<t>.<b>" -> L3 upgrades, only targets some room opens), "locked_waits" (days
-## the purchases ended saving for a room or its beam level) and "rooms_unreachable" (sorted
+## the purchases ended saving for a room or its beam level), "slot_beams" (LT-290: beam levels
+## bought because no place was free for a regular room) and "rooms_unreachable" (sorted
 ## targets the bot gave up on).
 
 ## LT-86: the harness (this file: CLI args, seed loop, RUN lines) plays the strategies of
@@ -268,6 +269,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 	_policy().dam_cells = {}
 	_policy().dams_built = 0
 	_policy().locked_waits = 0
+	_policy().slot_beams = 0
 	_policy().unreachable = {}
 	_policy()._waited_day = -1
 	_policy()._own_no_cell_day = -1
@@ -420,6 +422,7 @@ func _play(strat: String, run_seed: int) -> Dictionary:
 		run["arrivals"] = arrivals
 		run["unlocks_used"] = unlocks_used
 		run["locked_waits"] = _policy().locked_waits
+		run["slot_beams"] = _policy().slot_beams
 		run["rooms_unreachable"] = unreachable
 	if _upgrades:
 		run["upgrades"] = upgrades

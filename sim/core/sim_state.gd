@@ -82,11 +82,11 @@ var rift_counts: Array[Dictionary] = []
 var rift_phase := SimEnums.RiftPhase.NONE
 var rift_phase_tick := 0  ## the tick the current rift phase began
 var rift_phase_ticks := 0  ## OPEN: the spawn window in ticks
-## LT-220 (LT-211 §1-§2): the built rooms, room id -> its slot: the floor index (int; 0 = a
-## built-in room, the ground floor; floor rooms 1, 2, ... in build order) or the annex band
-## cell (Vector2i). Built-in rooms are here from the start. Empty when rooms are off. Written
-## only by RoomSystem.
-var rooms: Dictionary[String, Variant] = {}
+## LT-220 (LT-211 §1-§2), LT-290 §2.2: the built rooms in build order, room id -> the id of
+## the slot it stands in (rooms.json `slots`; sticky: a room never moves). Built-in rooms are
+## here from the start, in their `built_in` slot. Empty when rooms are off. Written only by
+## RoomSystem.
+var rooms: Dictionary[String, String] = {}
 ## LT-223 (LT-211 §3.1): the rooms built this day, room id -> true; sell_room refunds only
 ## these. Cleared at dawn. Written only by RoomSystem.
 var rooms_today: Dictionary[String, bool] = {}

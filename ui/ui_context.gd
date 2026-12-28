@@ -64,7 +64,8 @@ const NO_CELL := Vector2i(-1, -1)
 @abstract func build_barricade(cell: Vector2i) -> SimCommand.CommandResult  ## LT-177
 @abstract func repair_barricade(id: int) -> SimCommand.CommandResult  ## LT-177
 @abstract func remove_barricade(id: int) -> SimCommand.CommandResult  ## LT-177
-@abstract func build_room(id: String) -> SimCommand.CommandResult  ## LT-223
+## LT-223; LT-290: `slot` a rooms.json slot id, "" = the first free slot that takes the room
+@abstract func build_room(id: String, slot: String) -> SimCommand.CommandResult
 @abstract func sell_room(id: String) -> SimCommand.CommandResult  ## LT-223
 
 

@@ -4,15 +4,15 @@ extends ConfigTestBase
 ## §6): the rooms core on the shipped board (spit_01) with the full room table of
 ## tests/fixtures/rooms_full.json (every rooms-on sim here builds its config from that fixture,
 ## not from data/rooms.json, which ships since LT-256 at other prices). Expected values come
-## from the spec and the fixture, and the annex cell is checked against an independent
-## recomputation of the owner's rule.
+## from the spec and the fixture. LT-290: rooms stand in the fixture's `slots` (scheme B: tower
+## floors 2-4 and the big house at L1, floor 5 and the lean-to at L2, floor 6 and the cellars
+## at L3, the water hut for one sea room); slot "" takes the first free one in file order.
 
 const R := SimCommand.CommandResult
 const FIXTURE := "res://tests/fixtures/rooms_full.json"
 ## LT-222: the shipped crew.json plus the Initiates row the fixture's Ritual chamber needs.
 const CREW_FIXTURE := "res://tests/fixtures/crew_rooms.json"
 const SEED := 7
-const BOATHOUSE_CELL := Vector2i(26, 6)  # edit-map §6: text (29,6), axial (26,6) on spit_01
 
 
 ## A config dir: the shipped data + the crew fixture (the shipped crew.json without rooms) +
@@ -57,33 +57,9 @@ func _events(sim: Simulation, type: SimEvent.Type) -> Array[SimEvent]:
 	return out
 
 
-## Independent oracle of the owner's rule: free band cell of `side` ("any" = all) with the
-## fewest steps to any lighthouse cell, ties lower row then lower column.
-func _oracle(sim: Simulation, side: String, taken: Array) -> Vector2i:
-	var m := sim.state.map
-	var best := Vector2i(-1, -1)
-	var best_key := []
-	for c in m.band_cells():
-		if taken.has(c):
-			continue
-		var x := m.grid.centre(c).x
-		var lx := m.lighthouse_centre().x
-		var cell_side := "land" if x < lx else ("sea" if x > lx else "")
-		if side != "any" and cell_side != side:
-			continue
-		var steps := 1000
-		for l in m.lighthouse_cells():
-			steps = mini(steps, m.grid.steps(c, l))
-		var key := [steps, c.y, c.x]
-		if best_key.is_empty() or key < best_key:
-			best_key = key
-			best = c
-	return best
-
-
 # --- exit scenario -------------------------------------------------------------------------
 
-func test_harpooner_locked_until_boathouse_then_built_on_nearest_sea_cell() -> void:
+func test_harpooner_locked_until_boathouse_then_built_in_the_water_hut() -> void:
 	var sim := _sim()
 	var cell := _cells(sim)[0]
 	assert_int(sim.can_build("harpooner", cell)).is_equal(R.LOCKED)
@@ -91,12 +67,13 @@ func test_harpooner_locked_until_boathouse_then_built_on_nearest_sea_cell() -> v
 	assert_int(sim.state.towers.size()).is_equal(0)
 	assert_int(sim.can_hire("harpooner")).is_equal(R.NO_HIRE)
 	assert_int(sim.can_build("rifleman", cell)).is_equal(R.OK)  # built-in Keeper's quarters
-	assert_vector(sim.room_slot("boathouse")).is_equal(BOATHOUSE_CELL)
+	assert_str(sim.room_slot("boathouse")).is_empty()  # LT-290: "" until built
+	assert_str(sim.auto_slot("boathouse")).is_equal("hut")  # the one sea slot
 	var gold := sim.state.gold
 	assert_int(sim.build_room("boathouse")).is_equal(R.OK)
 	assert_int(sim.state.gold).is_equal(gold - 60)
-	assert_vector(sim.rooms_built()["boathouse"]).is_equal(BOATHOUSE_CELL)
-	assert_vector(sim.room_slot("boathouse")).is_equal(BOATHOUSE_CELL)
+	assert_str(sim.rooms_built()["boathouse"]).is_equal("hut")
+	assert_str(sim.room_slot("boathouse")).is_equal("hut")
 	assert_int(sim.can_build("harpooner", cell)).is_equal(R.OK)
 	assert_int(sim.build_tower("harpooner", cell)).is_equal(R.OK)
 	assert_int(sim.state.towers.size()).is_equal(1)
@@ -104,14 +81,18 @@ func test_harpooner_locked_until_boathouse_then_built_on_nearest_sea_cell() -> v
 	assert_int(built.size()).is_equal(1)
 	assert_str(built[0].data["room"]).is_equal("boathouse")
 	assert_int(built[0].data["cost"]).is_equal(60)
-	assert_vector(built[0].data["cell"]).is_equal(BOATHOUSE_CELL)
+	assert_str(built[0].data["slot"]).is_equal("hut")
+	assert_bool(built[0].data.has("cell") or built[0].data.has("floor")).is_false()
 
 
 func test_build_room_through_the_command_table() -> void:
 	var sim := _sim()
-	assert_int(sim.issue("build_room", ["boathouse"])).is_equal(R.OK)
+	assert_int(sim.issue("build_room", ["boathouse", ""])).is_equal(R.OK)
 	assert_bool(sim.rooms_built().has("boathouse")).is_true()
-	assert_int(sim.issue("build_room", ["boathouse"])).is_equal(R.ALREADY_BUILT)
+	assert_int(sim.issue("build_room", ["boathouse", ""])).is_equal(R.ALREADY_BUILT)
+	# LT-290: the log holds the slot actually used, not the "" asked for
+	var log := sim.state.command_log.filter(func(c: Array) -> bool: return c[1] == "build_room")
+	assert_array(log).is_equal([[log[0][0], "build_room", "boathouse", "hut"]])
 
 
 # --- LOCKED order ----------------------------------------------------------------------------
@@ -192,61 +173,35 @@ func test_unhireable_kind_builds_only_from_the_reserve_at_frame_price() -> void:
 	assert_int(sim.crew_reserve().get("harpooner", 0)).is_equal(0)
 
 
-# --- annex cells -----------------------------------------------------------------------------
+# --- slots (LT-290) -------------------------------------------------------------------------
 
-func test_annex_takes_the_nearest_free_cell_of_its_side_by_the_tie_rule() -> void:
+func test_slot_empty_string_takes_the_first_open_free_slot_in_file_order() -> void:
 	var sim := _sim()
-	var m := sim.state.map
-	var taken: Array = []
-	var seen := {}
-	# order obeys the needs chain; sides: boathouse sea, shooting_range land, lamp_shed any
-	for step: Array in [["boathouse", "sea"], ["shooting_range", "land"], ["lamp_shed", "any"],
-			["powder_store", "land"], ["gun_yard", "sea"], ["shrine", "land"]]:
+	# order obeys the needs chain; a sea room skips the regular slots, a regular one the hut
+	for step: Array in [["boathouse", "hut"], ["shooting_range", "tower_2"],
+			["lamp_shed", "tower_3"], ["sigil_room", "tower_4"], ["shrine", "big_1"],
+			["powder_store", "big_2"]]:
 		var id: String = step[0]
-		if id == "shrine":
-			assert_int(sim.build_room("sigil_room")).is_equal(R.OK)
-		var want := _oracle(sim, step[1], taken)
-		assert_vector(sim.room_slot(id)).override_failure_message(id).is_equal(want)
+		assert_str(sim.auto_slot(id)).override_failure_message(id).is_equal(step[1])
 		assert_int(sim.build_room(id)).override_failure_message(id).is_equal(R.OK)
-		var cell: Vector2i = sim.rooms_built()[id]
-		assert_vector(cell).override_failure_message(id).is_equal(want)
-		assert_bool(m.band_cells().has(cell)).is_true()
-		assert_bool(seen.has(cell)).override_failure_message("cell reused: %s" % id).is_false()
-		seen[cell] = true
-		taken.append(cell)
-		var lx := m.lighthouse_centre().x
-		if step[1] == "sea":
-			assert_float(m.grid.centre(cell).x).is_greater(lx)
-		elif step[1] == "land":
-			assert_float(m.grid.centre(cell).x).is_less(lx)
-	assert_vector(sim.rooms_built()["boathouse"]).is_equal(BOATHOUSE_CELL)
+		assert_str(sim.rooms_built()[id]).override_failure_message(id).is_equal(step[1])
+	assert_str(sim.rooms_built()["keepers_quarters"]).is_equal("tower_1")  # built in, untouched
 
 
-func test_annex_has_no_free_cell_once_its_side_is_full() -> void:
-	var sim := _sim(func(root: Dictionary) -> void:
-		for i in 40:
-			root["rooms"]["sea_%d" % i] = {"name": "Sea %d" % i, "slot": "annex",
-				"side": "sea", "cost": 1})
-	var m := sim.state.map
-	var sea := 0
-	for c in m.band_cells():
-		if m.grid.centre(c).x > m.lighthouse_centre().x:
-			sea += 1
-	assert_int(sea).is_greater(0)
-	var cells := {}
-	for i in sea:
-		assert_int(sim.build_room("sea_%d" % i)).is_equal(R.OK)
-		cells[sim.rooms_built()["sea_%d" % i]] = true
-	assert_int(cells.size()).is_equal(sea)
-	assert_int(sim.can_build_room("sea_%d" % sea)).is_equal(R.NO_FREE_SLOT)
-	assert_int(sim.build_room("sea_%d" % sea)).is_equal(R.NO_FREE_SLOT)
-	assert_vector(sim.room_slot("sea_%d" % sea)).is_equal(Vector2i(-1, -1))
+func test_sea_room_has_no_free_slot_once_the_hut_is_taken() -> void:
+	var sim := _sim()
+	for id: String in ["boathouse", "shooting_range", "powder_store"]:
+		assert_int(sim.build_room(id)).override_failure_message(id).is_equal(R.OK)
+	assert_int(sim.can_build_room("gun_yard")).is_equal(R.NO_FREE_SLOT)
+	assert_int(sim.build_room("gun_yard")).is_equal(R.NO_FREE_SLOT)
+	assert_str(sim.auto_slot("gun_yard")).is_empty()
 	# gold stays: a refused build changes nothing
 	var gold := sim.state.gold
-	sim.build_room("sea_%d" % sea)
+	sim.build_room("gun_yard")
 	assert_int(sim.state.gold).is_equal(gold)
-	# the land side is untouched by a full sea side
-	assert_int(sim.can_build_room("shooting_range")).is_equal(R.OK)
+	assert_bool(sim.rooms_built().has("gun_yard")).is_false()
+	# the regular places are untouched by a taken hut
+	assert_int(sim.can_build_room("lamp_shed")).is_equal(R.OK)
 
 
 # --- build_room refusal order ----------------------------------------------------------------
@@ -267,32 +222,31 @@ func test_build_room_refusal_order() -> void:
 	assert_int(sim.can_build_room("boathouse")).is_equal(R.ALREADY_BUILT)
 
 
-# --- floors ----------------------------------------------------------------------------------
+# --- places run out and grow with the beam (LT-290 scheme B) --------------------------------
 
-func test_floor_slots_run_out_and_grow_with_the_beam_level() -> void:
+func test_regular_places_run_out_and_grow_with_the_beam_level() -> void:
 	var sim := _sim()
-	assert_int(sim.rooms_built()["keepers_quarters"]).is_equal(0)  # built-in: floor 0, no slot
-	assert_int(sim.room_slot("sigil_room")).is_equal(1)
-	assert_int(sim.build_room("sigil_room")).is_equal(R.OK)
-	assert_int(sim.build_room("shooting_range")).is_equal(R.OK)  # an annex takes no floor
-	assert_int(sim.room_slot("library")).is_equal(2)
-	assert_int(sim.build_room("library")).is_equal(R.OK)
-	assert_int(sim.room_slot("watch_gallery")).is_equal(3)
-	assert_int(sim.build_room("watch_gallery")).is_equal(R.OK)
-	assert_int(sim.rooms_built()["watch_gallery"]).is_equal(3)
-	# three floors used of floors_base 3 at lighthouse level 0
+	assert_str(sim.rooms_built()["keepers_quarters"]).is_equal("tower_1")  # built in
+	# 7 regular places at L1: tower floors 2-4, then the big house
+	for step: Array in [["sigil_room", "tower_2"], ["shooting_range", "tower_3"],
+			["library", "tower_4"], ["watch_gallery", "big_1"], ["lamp_shed", "big_2"],
+			["shrine", "big_3"], ["powder_store", "big_4"]]:
+		assert_int(sim.build_room(step[0])).override_failure_message(step[0]).is_equal(R.OK)
+		assert_str(sim.rooms_built()[step[0]]).override_failure_message(step[0]) \
+			.is_equal(step[1])
 	sim.state.gold = 0
 	assert_int(sim.can_build_room("ritual_chamber")).is_equal(R.NO_FREE_SLOT)  # before gold
 	sim.state.gold = 100000
 	assert_int(sim.build_room("ritual_chamber")).is_equal(R.NO_FREE_SLOT)
 	assert_bool(sim.rooms_built().has("ritual_chamber")).is_false()
-	sim.state.lighthouse_level = 1  # +floors_per_beam_level
-	assert_int(sim.room_slot("ritual_chamber")).is_equal(4)
+	sim.state.lighthouse_level = 1  # beam L2 opens tower floor 5 and the lean-to
+	assert_str(sim.auto_slot("ritual_chamber")).is_equal("tower_5")
 	assert_int(sim.build_room("ritual_chamber")).is_equal(R.OK)
-	assert_int(sim.rooms_built()["ritual_chamber"]).is_equal(4)
-	assert_int(sim.can_build_room("tillinghast_lab")).is_equal(R.ROOM_NEEDS)  # lamp_shed first
-	assert_int(sim.build_room("lamp_shed")).is_equal(R.OK)
-	assert_int(sim.can_build_room("tillinghast_lab")).is_equal(R.NO_FREE_SLOT)
+	assert_str(sim.rooms_built()["ritual_chamber"]).is_equal("tower_5")
+	assert_int(sim.build_room("tillinghast_lab")).is_equal(R.OK)
+	assert_str(sim.rooms_built()["tillinghast_lab"]).is_equal("lean_1")
+	assert_array(Array(sim.slots_open())).contains(["tower_5", "lean_1", "lean_2", "lean_attic"])
+	assert_array(Array(sim.slots_open())).not_contains(["tower_6", "under_1"])
 
 
 # --- dawn arrivals ---------------------------------------------------------------------------

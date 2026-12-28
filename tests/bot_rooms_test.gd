@@ -3,8 +3,8 @@ extends SimTestBase
 ## LT-216 (docs/design/LT-216-bot-lab-rooms.md §1, §3, §6 behaviours 1-12, §8): the bot buys
 ## lighthouse rooms by rule R. Config = the shipped data + the room fixtures
 ## (tests/fixtures/rooms_full.json, crew_rooms.json), starting gold 300 as the lab's rooms_v1.
-## Cost numbers are read from the config, never typed in. Room chains, costs and floors of the
-## fixture: floors_base 3; sigil_room 80 -> library 100 -> ritual_chamber 150 / observatory 180;
+## Cost numbers are read from the config, never typed in. Room chains, costs and places of the
+## fixture: 7 regular places at beam L1 (LT-290 scheme B), one water hut; sigil_room 80 -> library 100 -> ritual_chamber 150 / observatory 180;
 ## tillinghast_lab needs library + lamp_shed; shrine 120 needs sigil_room.
 
 const BOT_PATH := "res://tools/bot_runs.gd"
@@ -19,7 +19,7 @@ const HARP := "harpooner"
 const SIGN := "elder_sign"
 const CIRCLE := "summoning_circle"
 const ROOM_KEYS := ["rooms", "room_gold", "arrivals", "unlocks_used", "locked_waits",
-	"rooms_unreachable"]
+	"rooms_unreachable", "slot_beams"]
 ## One bot wave's worth of ticks: a day and a night or so.
 const CAP := 6 * 60 * 30
 
@@ -37,12 +37,19 @@ func after_test() -> void:
 # --- helpers -----------------------------------------------------------------------------------
 
 ## The shipped data (its map has rock-band cells for annexes) with the room fixtures (rooms on),
-## starting gold `gold`, the beam table cut to `beam_levels` levels when > 0.
+## starting gold `gold`, the beam table cut to `beam_levels` levels when > 0 (LT-290: and the
+## rooms' slots that open above it dropped, as a config must).
 func _cfg(rooms := true, gold := 300, beam_levels := -1) -> GameConfig:
 	var dir := make_dir()
 	if rooms:
 		write_file(dir, "crew.json", FileAccess.get_file_as_string(CREW_FILE))
 		write_file(dir, "rooms.json", FileAccess.get_file_as_string(ROOMS_FILE))
+		if beam_levels > 0:
+			edit(dir, "rooms.json", func(root: Dictionary) -> void:
+				var slots: Dictionary = root["slots"]
+				for sid: String in slots.keys():
+					if int(slots[sid].get("beam", 1)) > beam_levels:
+						slots.erase(sid))
 	edit(dir, "economy.json", func(root: Dictionary) -> void:
 		root["starting_gold"] = gold
 		if beam_levels > 0:
@@ -287,13 +294,15 @@ func test_try_room_buys_an_affordable_room() -> void:
 	assert_int(st.locked_waits).is_equal(0)
 
 
-## Fill the three floors (sigil, library, ritual chamber) and a lamp shed annex.
+## Fill the 7 regular places of beam L1 (LT-290; tillinghast_lab's needs among them).
 func _full_floors(sim: Simulation) -> void:
-	for room in ["sigil_room", "library", "ritual_chamber", "lamp_shed"]:
+	for room in ["sigil_room", "library", "ritual_chamber", "lamp_shed", "shooting_range",
+			"shrine", "powder_store"]:
 		assert_int(sim.build_room(room)).override_failure_message(room).is_equal(R.OK)
 
 
-## Floors full: the next beam level is bought before the floor room (the room next call).
+## Places full: the next beam level is bought before the room (the room next call); LT-290:
+## any regular room, and slot_beams counts the level.
 func test_full_floors_buy_the_beam_level_before_the_floor_room() -> void:
 	var cfg := _cfg()
 	var sim := _day(cfg, 100000)
@@ -305,6 +314,7 @@ func test_full_floors_buy_the_beam_level_before_the_floor_room() -> void:
 	assert_int(st.try_room(d, "r", "tillinghast_lab", "tower:resonator")) \
 		.is_equal(Strategies.ROOM_BOUGHT)
 	assert_int(sim.state.lighthouse_level).is_equal(level + 1)
+	assert_int(st.slot_beams).is_equal(1)
 	assert_bool(_drv(sim).rooms_built().has("tillinghast_lab")).is_false()
 	assert_int(st.try_room(d, "r", "tillinghast_lab", "tower:resonator")) \
 		.is_equal(Strategies.ROOM_BOUGHT)

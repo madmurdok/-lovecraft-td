@@ -29,7 +29,7 @@ def load_json(path):
 
 def bought_rooms(doc):
     """Room id -> cost of every room a variant may reprice: all but the built-in ones."""
-    return {k: r["cost"] for k, r in doc["rooms"].items() if r["slot"] != "built_in"}
+    return {k: r["cost"] for k, r in doc["rooms"].items() if "built_in" not in r}  # LT-290
 
 
 # --- 14: files may add rooms.json ----------------------------------------------------------
@@ -290,13 +290,14 @@ class RoomsTableTest(unittest.TestCase):
         self.assertEqual(self.row(lines, "v", "boathouse"), "1/1 d2")
 
     def test_means_per_run_and_unlock_rows(self):
-        runs_ = [run({"boathouse": 1}, room_gold=60, locked_waits=2, gold=10, waves_survived=3,
+        runs_ = [run({"boathouse": 1}, room_gold=60, locked_waits=2, slot_beams=1, gold=10, waves_survived=3,
                      unlocks_used={"tower:harpooner": 2, "branch:rifleman.a": 1}),
-                 run({"boathouse": 2}, room_gold=100, locked_waits=0, gold=30, waves_survived=5,
+                 run({"boathouse": 2}, room_gold=100, locked_waits=0, slot_beams=0, gold=30, waves_survived=5,
                      unlocks_used={"tower:harpooner": 1})]
         lines = self.table({"v": {"a": runs_}})
         self.assertEqual(self.row(lines, "v", "room gold"), "80.0")
         self.assertEqual(self.row(lines, "v", "locked waits"), "1.0")
+        self.assertEqual(self.row(lines, "v", "slot beams"), "0.5")  # LT-290
         self.assertEqual(self.row(lines, "v", "gold left"), "20.0")
         self.assertEqual(self.row(lines, "v", "tower:harpooner"), "1.5")
         self.assertEqual(self.row(lines, "v", "branch:rifleman.a"), "0.5")  # 1 over 2 runs

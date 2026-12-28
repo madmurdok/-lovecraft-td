@@ -109,7 +109,7 @@ static func load_from(path: String) -> BaseArt:
 ## Why the parsed `screen.json` `root` is not a usable layout, or "" when it is (the
 ## BuildingArt.meta_error pattern): version, screen size, required fields and types, picture
 ## names known and their files present under `dir`, unique slot ids, six tower slots with
-## orders 1-6, at least one water slot, every slot id BaseLayout fills, every room's pictures
+## orders 1-6, at least one water slot, every slot id of BaseLayout.PAINTED, every room's pictures
 ## known and the person, glow and glow_shape numbers CutawayView reads.
 static func layout_error(root: Variant, dir := DIR) -> String:
 	if not root is Dictionary:
@@ -368,7 +368,7 @@ static func _slots_error(v: Variant) -> String:
 		return "tower slots have orders %s, want 1-%d" % [tower_orders, TOWER_SLOTS]
 	if water == 0:
 		return "no water slot"
-	for id: String in BaseLayout.TOWER + BaseLayout.HOUSES + BaseLayout.SEA:
+	for id: String in BaseLayout.PAINTED:
 		if not seen.has(id):
 			return "no slot %s" % id
 	return ""
