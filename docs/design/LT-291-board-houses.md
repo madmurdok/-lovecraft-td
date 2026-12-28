@@ -1,5 +1,17 @@
 # LT-291: the three houses on the battle board (design, S1 2026-12-28)
 
+## Outcome (2026-12-28): declined
+
+The owner looked at the mock pictures and declined the three board houses. Verbatim:
+"Оставь как есть сейчас, миниатюра норм, а морской домик вообще не вписывается на карту";
+"не перерисовываем"; "пусть горят окна оригинальных  домиков"; on clicks: "Выбирает маяк (Recommended)".
+
+What stays exactly as it is: today's lighthouse picture with its two side buildings, their lit
+windows at night, and the click that selects the lighthouse. No BoardHouses, no new art.
+What goes: only the dead annex card code that LT-290 left behind (§2.9: BandAnnexes, its test and
+fixtures, `BuildingArt.rooms()`, `Board3D.annexes` / `rooms_source`). The rest of this note is
+the record of the rejected design.
+
 Owner decision before this note: "Те же три дома (Recommended)": the board shows the same three
 houses as the lighthouse screen (big house, lean-to, water hut) beside the lighthouse.
 Read at 12e38d9 (release-0.38.0 with LT-226 and LT-290). Inputs: `LT-290-free-building.md` §2,

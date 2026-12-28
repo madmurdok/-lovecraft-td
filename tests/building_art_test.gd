@@ -457,13 +457,13 @@ func test_white_is_opaque_white_and_dot_is_a_disc_of_the_same_atlas() -> void:
 	assert_bool(d.get_pixel(mid, mid) == Color.WHITE).is_true()
 
 
-func test_the_default_catalogue_packs_and_enemies_and_rooms_do_not() -> void:
+func test_the_default_catalogue_packs_and_enemies_do_not() -> void:
 	var c := _art.card("rifleman")
 	assert_bool(_art.pack).is_true()
 	assert_object(c.atlas).is_not_null()
 	assert_object(c.white).is_not_null()
 	assert_object(c.dot).is_not_null()
-	for lone in [BuildingArt.enemies(), BuildingArt.rooms()]:
+	for lone in [BuildingArt.enemies()]:
 		assert_bool(lone.pack).is_false()
 	var plain := BuildingArt.new(DIR, false)
 	var q := plain.card("rifleman")
