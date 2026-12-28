@@ -331,7 +331,9 @@ func test_the_info_plate_names_the_place_of_a_built_in_and_a_bought_room() -> vo
 func test_with_nothing_chosen_the_info_plate_shows_the_hint() -> void:
 	await _start()
 	assert_str(_screen.info_title.text).is_equal("")
-	assert_str(_screen.info_label.text).is_equal(BaseScreen.HINT_TEXT)
+	# LT-292 §3 L2: the hint, then the open places
+	assert_str(_screen.info_label.text).starts_with(BaseScreen.HINT_TEXT + "\n")
+	assert_str(_screen.info_label.text).contains("Places open now: 9 of 17")
 
 
 # --- closed groups (§6, behaviours 33-34) ----------------------------------------------------

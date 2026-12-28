@@ -24,9 +24,14 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 	SimEvent.Type.OUTCOME: _PH,
 }
 
+const LAMP_LINE := "The lamp is lit at night only."
+const COLOR_TITLE := Color(0.85, 0.8, 0.6)  ## the base screen's titles (BaseScreen.COLOR_TITLE)
+
 var ctx: UiContext  ## LT-136: set by SidePanel before the panel enters the tree
 ## LT-223 (owner Q1): the base screen's copy (its lighthouse strip): no Cancel button; the
-## base screen shows it and calls refresh() instead of open().
+## base screen shows it and calls refresh() instead of open(). LT-292 §4.3: compact, every line
+## one line (title and stats in one row, refusal reasons and the lamp and flare lines as
+## tooltips), so the strip's height never changes.
 var embedded := false
 var title_label: Label
 var stats_label: Label
@@ -40,17 +45,46 @@ var _dirty := 0  ## groups marked by on_event since the last flush
 func _ready() -> void:
 	visible = false
 	title_label = SidePanel.make_label("Title")
-	add_child(title_label)
 	stats_label = SidePanel.make_label("Stats", SidePanel.COLOR_INFO)
-	add_child(stats_label)
 	upgrade_button = SidePanel.make_button("UpgradeButton", ctx.upgrade_lighthouse)
-	add_child(upgrade_button)
 	oil_label = SidePanel.make_label("OilLabel", SidePanel.COLOR_INFO)
-	add_child(oil_label)
 	oil_button = SidePanel.make_button("BuyOilButton", ctx.buy_flare_oil)
+	if embedded:
+		_make_compact()
+		return
+	add_child(title_label)
+	add_child(stats_label)
+	add_child(upgrade_button)
+	add_child(oil_label)
 	add_child(oil_button)
-	if not embedded:
-		add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
+	add_child(SidePanel.make_button("CancelButton", close, "Cancel"))
+
+
+## LT-292 §4.3: the strip's rows: "LIGHTHOUSE  L1" with the stats right, the upgrade, the oil
+## line, buy oil; no text wraps (a long one ends in "...").
+func _make_compact() -> void:
+	var head := HBoxContainer.new()
+	head.name = "Head"
+	add_child(head)
+	title_label.add_theme_color_override("font_color", COLOR_TITLE)
+	title_label.mouse_filter = Control.MOUSE_FILTER_PASS  # its tooltip holds the lamp line
+	# the title keeps its width (short, fixed words); the stats take the rest, cut if need be
+	title_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stats_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	stats_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(title_label)
+	head.add_child(stats_label)
+	oil_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	oil_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	for b: Button in [upgrade_button, oil_button]:
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.clip_text = true
+	add_child(upgrade_button)
+	add_child(oil_label)
+	add_child(oil_button)
 
 
 func open() -> void:
@@ -118,9 +152,30 @@ func _rebuild(mask: int) -> void:
 func _refresh_head() -> void:
 	var reader := ctx.reader
 	var beams := reader.beam_count()
+	var cover := coverage_percent(beams, reader.config.economy.beam.half_width_ratio)
+	if embedded:  # LT-292 §4.3: one row; the lamp and flare lines as the title's tooltip
+		title_label.text = "LIGHTHOUSE  L%d" % (ctx.snapshot.lighthouse_level + 1)
+		stats_label.text = "Beams %d · Coverage %d %%" % [beams, cover]
+		title_label.tooltip_text = LAMP_LINE
+		if reader.config.economy.oil != null and reader.config.economy.flare != null:
+			title_label.tooltip_text += "\n" + _flare_line(reader)
+		return
 	title_label.text = "Lighthouse  L%d" % (ctx.snapshot.lighthouse_level + 1)
-	stats_label.text = "Beams: %d\nCoverage: %d %%\nThe lamp is lit at night only." % [
-		beams, coverage_percent(beams, reader.config.economy.beam.half_width_ratio)]
+	stats_label.text = "Beams: %d\nCoverage: %d %%\n%s" % [beams, cover, LAMP_LINE]
+
+
+## The flare line of the full panel ("Flare: 12 oil, whole map, 5 s; fired at night.").
+static func _flare_line(reader: SimReader) -> String:
+	return "Flare: %d oil, whole map, %s s; fired at night." % [reader.flare_cost_oil(),
+		TowerText.fmt(reader.flare_seconds())]
+
+
+## A refusal reason: a second line of the full panel's button; the strip's button keeps one
+## line and shows it as its tooltip (LT-292 §4.3).
+func _set_reason(b: Button, reason: String) -> void:
+	b.tooltip_text = reason if embedded else ""
+	if reason != "" and not embedded:
+		b.text += "\n" + reason
 
 
 func _refresh_upgrade() -> void:
@@ -131,6 +186,7 @@ func _refresh_upgrade() -> void:
 	var up := reader.can_upgrade_lighthouse()
 	if cost == 0:
 		upgrade_button.text = "Max level"
+		upgrade_button.tooltip_text = ""
 	else:
 		var next_beams: int = eco.beam.levels[level + 1].beams
 		var next_flare := ""
@@ -138,8 +194,7 @@ func _refresh_upgrade() -> void:
 			next_flare = ", flare %s s" % TowerText.fmt(eco.flare.seconds[level + 1])
 		upgrade_button.text = "Upgrade: %d beams%s (%s)" % [next_beams, next_flare,
 			TowerText.money(cost)]
-		if CommandText.panel_reason(up) != "":
-			upgrade_button.text += "\n" + CommandText.panel_reason(up)
+		_set_reason(upgrade_button, CommandText.panel_reason(up))
 	upgrade_button.disabled = up != SimCommand.CommandResult.OK
 
 
@@ -152,13 +207,15 @@ func _refresh_oil() -> void:
 	if not has_oil:
 		return
 	oil_label.text = "Lamp oil: %d / %d" % [ctx.snapshot.oil, reader.oil_cap()]
-	if eco.flare != null:
-		oil_label.text += "\nFlare: %d oil, whole map, %s s; fired at night." % [
-			reader.flare_cost_oil(), TowerText.fmt(reader.flare_seconds())]
+	if eco.flare != null and embedded:  # LT-292 §4.3: the short flare text on the same line
+		oil_label.text += " · Flare: %d oil, %s s" % [reader.flare_cost_oil(),
+			TowerText.fmt(reader.flare_seconds())]
+	elif eco.flare != null:
+		oil_label.text += "\n" + _flare_line(reader)
 	var buy := reader.can_buy_oil()
 	oil_button.text = buy_oil_text(reader)
-	if buy != SimCommand.CommandResult.OK and CommandText.panel_reason(buy) != "":
-		oil_button.text += "\n" + CommandText.panel_reason(buy)
+	_set_reason(oil_button, CommandText.panel_reason(buy) \
+		if buy != SimCommand.CommandResult.OK else "")
 	oil_button.disabled = buy != SimCommand.CommandResult.OK
 
 

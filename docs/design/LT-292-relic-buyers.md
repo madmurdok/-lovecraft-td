@@ -104,6 +104,7 @@ below, line numbers hold). Sources: `ui/hud.gd`, `ui/base_screen.gd`, `ui/lighth
 | Buyers per day | "В день приходит один (Recommended)" | The buyer who bought is the one who came; the others are grey until new relics. Replaces "any number a day". |
 | Hint | "Надпись и разовое сообщение" | Footer "Base: sell relics", counter tooltip, and a one-time line under the relic counter. |
 | The rest | "Да, утверждаю (Recommended)" | 0.7 s arrival that nothing waits for; buyers leave when the screen closes; grey buttons with no relics; same prices; the whole stash at once. |
+| Right column layout | "1: маяк сверху и вкладки (Recommended)" | L2 (§3): pinned lighthouse strip, fixed info card, buyers row, BUILD / PEOPLE tabs. |
 | Earlier, given | one rule for all three buyers | Same price, command and availability from day 1; favour, gifts, arrival days are LT-277. |
 
 ## 3. Right column layouts
@@ -444,7 +445,6 @@ so no 5x repeat. The import script's `--check` runs once in verify.
 
 ## 10. Open for the owner
 
-- **Layout of the right column**: L2 recommended (§3, mocks L2-a/b/c); L1 and L3 have one mock
-  each.
-- Small additions L2 brings, shown in the mocks: a Cancel button in place mode, "BASE" gone from
-  the painting, the lighthouse lamp line and long flare text moved to a tooltip.
+Closed: the owner chose L2 (§2, "1: маяк сверху и вкладки (Recommended)"), with its Cancel
+button in place mode, "BASE" gone from the painting and the lamp and long flare lines in the
+title's tooltip.

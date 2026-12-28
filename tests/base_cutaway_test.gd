@@ -247,13 +247,13 @@ func test_no_cut_away_control_reaches_into_the_right_panel_and_none_of_it_crosse
 			"observatory", "watch_gallery", "boathouse"]:
 		_build(id)
 	_screen.select_room("boathouse")
-	var left: Array[Control] = [_screen.lighthouse, _screen.sell_button, _screen.info_label,
-		_screen.info_title, _screen.floors_label]
+	# LT-292 §4.3: only the Back plate stays on the painting; strip, card and tabs moved right
+	var left: Array[Control] = []
 	left.append_array(_screen.slot_buttons.values())
 	left.append_array(_screen.captions.values())
 	for c in _screen.overflow_box.get_children():
 		left.append(c as Control)
-	for n in ["HeaderPlate", "LighthousePlate", "InfoPlate", "BackButton", "Title"]:
+	for n in ["HeaderPlate", "BackButton"]:
 		left.append(_screen.get_node(n) as Control)
 	var seen := 0
 	for c in left:
@@ -263,9 +263,16 @@ func test_no_cut_away_control_reaches_into_the_right_panel_and_none_of_it_crosse
 		assert_float(_x1(c)).override_failure_message("%s ends at x %.1f" % [c.name, _x1(c)]) \
 			.is_less_equal(BaseScreen.LEFT_W)
 	assert_int(seen).is_greater(20)
-	for n in ["BuildTitle", "ShowAllButton", "BuildScroll", "PeopleTitle", "PeopleScroll"]:
-		var c := _screen.get_node(n) as Control
-		assert_float(_x0(c)).override_failure_message("%s starts at x %.1f" % [n, _x0(c)]) \
+	# LT-292 §4.3: the Back plate ends left of the messenger's wing tip (kit x 166, 156 base)
+	assert_float(_x1(_screen.get_node("HeaderPlate") as Control)).is_less_equal(156.0)
+	var right: Array[Control] = [_screen.lighthouse, _screen.info_plate, _screen.info_title,
+		_screen.info_label, _screen.sell_button, _screen.cancel_button, _screen.floors_label,
+		_screen.build_scroll, _screen.people_scroll]
+	right.append_array(_screen.tab_buttons.values())
+	for n in ["BuildTitle", "ShowAllButton"]:
+		right.append(_screen.get_node(n) as Control)
+	for c in right:
+		assert_float(_x0(c)).override_failure_message("%s starts at x %.1f" % [c.name, _x0(c)]) \
 			.is_greater_equal(BaseScreen.LEFT_W)
 
 

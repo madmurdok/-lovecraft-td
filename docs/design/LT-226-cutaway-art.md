@@ -287,6 +287,10 @@ about the never-used slots.
 
 ## 5. The screen at 1280x720 (decision 3, updated)
 
+> LT-292 (`docs/design/LT-292-relic-buyers.md` §3 L2, §4.3) moved the header's BASE and floors
+> text, the beam/oil strip and the info plate off the painting into the right column; only the
+> "< Back to map" plate (x 0-134 base) stays on it. The plate positions below are history.
+
 - **Frame:** the kit frame (1280x720 screen px) maps to the base 1200x675 by x 0.9375 and is moved
   8 screen px down so the lantern spire clears the HUD: `base_local = (kit_x, kit_y + 8) x 0.9375 -
   (0, HUD_H)`. The factor is computed (`viewport_width / screen[0]`), not written in code.
