@@ -1,0 +1,33 @@
+{
+  "description": "LT-290 loose end: every slot opens at beam L1 (scheme A), prices as shipped",
+  "patch": {
+    "rooms.json": {
+      "slots": {
+        "tower_5": {
+          "beam": 1
+        },
+        "tower_6": {
+          "beam": 1
+        },
+        "lean_1": {
+          "beam": 1
+        },
+        "lean_2": {
+          "beam": 1
+        },
+        "lean_attic": {
+          "beam": 1
+        },
+        "under_1": {
+          "beam": 1
+        },
+        "under_2": {
+          "beam": 1
+        },
+        "under_3": {
+          "beam": 1
+        }
+      }
+    }
+  }
+}
