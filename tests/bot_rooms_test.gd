@@ -360,6 +360,28 @@ func test_full_floors_with_no_beam_level_left_skip() -> void:
 	assert_bool(st.unreachable.has("tower:resonator")).is_true()
 
 
+## LT-290 §7: no free place for a sea room means the water hut is taken; a beam level opens no
+## sea place, so the bot skips (no level bought, slot_beams stays 0, the target unreachable).
+func test_a_sea_room_with_the_hut_taken_skips_and_buys_no_beam_level() -> void:
+	var cfg := _cfg()
+	var sim := _day(cfg, 100000)
+	for room in ["boathouse", "shooting_range", "powder_store"]:
+		assert_int(sim.build_room(room)).override_failure_message(room).is_equal(R.OK)
+	assert_int(sim.can_build_room("gun_yard")).is_equal(R.NO_FREE_SLOT)
+	var level := sim.state.lighthouse_level
+	var gold := sim.state.gold
+	var st := _strat(cfg, _table([_row([RIFLE])]), true, true)
+	assert_int(_drv(sim).lighthouse_upgrade_cost()).is_greater(0)  # a level is there to buy
+	assert_int(st.try_room(_drv(sim), "r", "gun_yard", "tower:coast_battery")) \
+		.is_equal(Strategies.ROOM_SKIP)
+	assert_int(sim.state.lighthouse_level).is_equal(level)
+	assert_int(sim.state.gold).is_equal(gold)
+	assert_int(st.slot_beams).is_equal(0)
+	assert_int(st.locked_waits).is_equal(0)
+	assert_bool(st.unreachable.has("tower:coast_battery")).is_true()
+	assert_bool(_drv(sim).rooms_built().has("gun_yard")).is_false()
+
+
 ## act: a skipped (unreachable) item is passed over, the day still ends (loop guard), and the
 ## next item of the order is built.
 func test_act_passes_over_an_unreachable_item_and_ends_the_day() -> void:
