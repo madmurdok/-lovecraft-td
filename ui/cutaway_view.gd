@@ -8,7 +8,10 @@ extends Control
 ## glow) and the marks (LT-290: one padlock per closed group, on the slot its caption sits on).
 ## Draws in kit screen px under one transform (§5 frame); no text (captions are BaseScreen
 ## labels), no input (mouse ignore), nothing read from the sim (G16): BaseScreen hands it the
-## plan, which rooms show their person and where the group padlocks go.
+## plan, which rooms show their person and where the group padlocks go. LT-292 §4.5: the relic
+## buyer who came (BaseScreen.set_buyer) and its arrival progress: scenery "buyer <id>" is drawn
+## only for that buyer, moved, scaled and faded by the progress (RelicBuyers.ROSTER `enter`);
+## "no buyer <id>" is drawn unless that buyer is there, fading out while it comes.
 
 ## Segments per glow ring (the ellipses are drawn as quad strips).
 const GLOW_SEGMENTS := 32
@@ -20,6 +23,8 @@ var locks: Dictionary = {}  ## LT-290 §6: closed slot id -> its group's caption
 var base_width := 1200.0  ## the base viewport width (frame scale = base_width / kit width)
 var top := 0.0  ## the base y of this control's origin (the HUD height)
 var draws := 0  ## _draw() runs so far (tests: one redraw per set_plan)
+var buyer := ""  ## LT-292 §4.5: the relic buyer shown, "" none
+var buyer_p := 0.0  ## its arrival progress, 0 (not in) .. 1 (in place), already eased
 
 
 func _init() -> void:
@@ -35,6 +40,53 @@ func set_plan(p_plan: Dictionary, p_people_on: Dictionary, p_locks := {}) -> voi
 	people_on = p_people_on
 	locks = p_locks
 	queue_redraw()
+
+
+## LT-292 §4.5: shows buyer `id` at arrival progress `p` (0..1) on the next frame.
+func set_buyer(id: String, p: float) -> void:
+	buyer = id
+	buyer_p = clampf(p, 0.0, 1.0)
+	queue_redraw()
+
+
+## LT-292 §4.6: no buyer shown (the screen closed or reopened).
+func clear_buyers() -> void:
+	set_buyer("", 0.0)
+
+
+## LT-292 §4.5: the scenery picture names drawn now, in draw order ("buyer <id>" pictures while
+## that buyer is shown, "no buyer <id>" ones while it is not fully in); [] with no usable art.
+func scenery_shown() -> Array[String]:
+	var out: Array[String] = []
+	if art == null or not art.ok():
+		return out
+	for q: Dictionary in art.scenery():
+		if _buyer_alpha(q["when"]) > 0.0:
+			out.append(q["name"])
+	return out
+
+
+## The alpha a scenery `when` is drawn at now: 1 for every non-buyer entry; a "buyer <id>" entry
+## its buyer's progress (0 when another or none is shown); a "no buyer <id>" entry 1 - that.
+func _buyer_alpha(when: String) -> float:
+	if when.begins_with("buyer "):
+		return buyer_p if when.trim_prefix("buyer ") == buyer else 0.0
+	if when.begins_with("no buyer "):
+		return 1.0 - buyer_p if when.trim_prefix("no buyer ") == buyer else 1.0
+	return 1.0
+
+
+## LT-292 §4.5: where a "buyer <id>" picture of `r` stands at progress buyer_p: slid in from the
+## roster's `from` offset (lifted by `arc` mid-way), or grown about `centre` from GROW_FROM.
+func _buyer_rect(r: Rect2, centre: Vector2) -> Rect2:
+	var enter: Dictionary = RelicBuyers.of(buyer).get("enter", {})
+	var p := buyer_p
+	if enter.get("grow", false):
+		var k := lerpf(RelicBuyers.GROW_FROM, 1.0, p)
+		return Rect2(centre + (r.position - centre) * k, r.size * k)
+	var from: Vector2 = enter.get("from", Vector2.ZERO)
+	var off := from * (1.0 - p) + Vector2(0.0, -float(enter.get("arc", 0.0)) * sin(PI * p))
+	return Rect2(r.position + off, r.size)
 
 
 func _draw() -> void:
@@ -56,15 +108,26 @@ func _draw() -> void:
 		if not hosted.has(host):
 			hosted[host] = []
 		hosted[host].append(sid)
+	var centre := Vector2.ZERO  # LT-292 §4.5: a growing buyer grows about its first picture's
+	for q: Dictionary in scenery:
+		if q["when"] == "buyer " + buyer:
+			centre = _rect(q["rect"]).get_center()
+			break
 	for i in scenery.size():
 		var q: Dictionary = scenery[i]
-		match q["when"]:
+		var w: String = q["when"]
+		match w:
 			"closed floors":
 				_draw_tower()
 			"open floors":
 				pass  # part of the tower composite
-			_:  # "always"; "yith not called" (Yith is never called today, LT-292)
-				_put(art.texture(q["name"]), _rect(q["rect"]))
+			_:  # "always", "buyer <id>", "no buyer <id>" (LT-292)
+				var a := _buyer_alpha(w)
+				var r := _rect(q["rect"])
+				if w.begins_with("buyer "):
+					r = _buyer_rect(r, centre)
+				if a > 0.0:
+					_put(art.texture(q["name"]), r, a)
 		for sid: String in hosted.get(i, []):
 			_draw_slot(sid)
 	for sid in late:
@@ -78,7 +141,8 @@ func _host(scenery: Array, p: Vector2) -> int:
 	var host := -1
 	for i in scenery.size():
 		var q: Dictionary = scenery[i]
-		if q["when"] == "open floors" or not _rect(q["rect"]).has_point(p):
+		if q["when"] == "open floors" or not _rect(q["rect"]).has_point(p) \
+				or "buyer " in q["when"]:  # LT-292: a buyer picture comes and goes
 			continue
 		host = i
 	return host
@@ -317,9 +381,9 @@ func _ellipse(g: Dictionary, p: Vector2, r: int, a: float) -> Vector2:
 	return p + Vector2(cos(a) * r * float(g["half_w"]), -dy * r * ry)
 
 
-func _put(tex: Texture2D, r: Rect2) -> void:
+func _put(tex: Texture2D, r: Rect2, alpha := 1.0) -> void:
 	if tex != null and r.size.x > 0.0 and r.size.y > 0.0:
-		draw_texture_rect(tex, r, false)
+		draw_texture_rect(tex, r, false, Color(1, 1, 1, alpha))
 
 
 static func _rect(a: Array) -> Rect2:

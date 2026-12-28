@@ -225,3 +225,42 @@ func test_the_web_export_ships_the_layout_json() -> void:
 	var filters: Array = Array(str(cfg.get_value("preset.0", "include_filter", "")).split(",")) \
 		.map(func(s: String) -> String: return s.strip_edges())
 	assert_array(filters).contains(["assets/base/*.json"])
+
+
+# --- LT-292 §4.11: the buyers' pictures (S9 behaviour 30) ---------------------------------------
+
+static func _set_when(d: Dictionary, name: String, when: String) -> void:
+	for q: Dictionary in d["scenery"]:
+		if q["name"] == name:
+			q["when"] = when
+
+
+## A scenery `when` is "always", "closed floors", "open floors", "buyer <id>" or "no buyer <id>";
+## the kit's own wording ("yith called") is the import script's to rewrite, not the game's.
+func test_layout_error_rejects_a_scenery_when_the_cut_away_does_not_know() -> void:
+	_assert_rejects([
+		["unknown when", func(d: Dictionary) -> void: _set_when(d, "yith", "yith called")],
+		["unknown when", func(d: Dictionary) -> void: _set_when(d, "rift_crack", "yith not called")],
+		["unknown when", func(d: Dictionary) -> void: _set_when(d, "smugglers", "smugglers called")],
+		["unknown when", func(d: Dictionary) -> void: _set_when(d, "sky", "")],
+	])
+	assert_str(_err(func(d: Dictionary) -> void: _set_when(d, "sky", "no buyer smugglers"))) \
+		.is_empty()
+
+
+## Every "buyer <id>" / "no buyer <id>" of the shipped layout names a RelicBuyers id, and every
+## buyer has at least one picture of its own.
+func test_every_buyer_picture_names_a_roster_buyer_and_every_buyer_has_one() -> void:
+	var ids := RelicBuyers.ids()
+	assert_array(Array(ids)).is_equal(["smugglers", "yith", "nodens"])
+	var has := {}
+	for q: Dictionary in _layout["scenery"]:
+		var w: String = q["when"]
+		if not "buyer " in w:
+			continue
+		var id := w.trim_prefix("no ").trim_prefix("buyer ")
+		assert_bool(ids.has(id)).override_failure_message("%s: %s" % [q["name"], w]).is_true()
+		if w.begins_with("buyer "):
+			has[id] = true
+	for id: String in ids:
+		assert_bool(has.has(id)).override_failure_message("no picture for " + id).is_true()

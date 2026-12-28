@@ -10,13 +10,19 @@ extends Control
 ## each closed group of places (lean-to, cellars) shows boards, one padlock and one caption
 ## ("Lean-to: beam L2"). Two ways to build: "+" then a row of the filtered list ("BUILD in
 ## <place>"), or a row of the full list then a place: place mode lights the places that take the
-## room and dims the rest, one valid place builds at once. On plates over the painting: the
-## header (Back, BASE, "Rooms N of M places"), the lighthouse strip (beam level + upgrade, lamp
-## oil + buy, owner Q1) and the info plate in the sky right of the tower (the selected room with
-## Sell, the filtered place, or place mode's prompt). Right, the build list (one row per room
-## not built, rooms.json order, refused rows greyed with the reason; "Show all" clears the
-## filter) over People (the crew panel's copy with the beds lines). Esc leaves place mode, then
-## clears the filter, then closes. Every action goes through the UiContext commands; opening and
+## room and dims the rest, one valid place builds at once. On the painting only the Back plate
+## (x 0-134); everything else lives in the right column (LT-292 §3 L2, x 872-1200), top to
+## bottom: the pinned lighthouse strip (LighthousePanel embedded: beam level + upgrade, lamp oil
+## + buy, owner Q1), the fixed-height info card (place mode's prompt with Cancel, the selected
+## room with Sell, the filtered place, or the hint), the SELL RELICS row (LT-292 §4.4: three
+## buyers of RelicBuyers.ROSTER; one press sells the whole stash and that buyer comes in on the
+## painting for ARRIVE_S, nothing waiting for it; grey with no relics, so one buyer a day; the
+## buyer leaves when the screen closes), then the BUILD / PEOPLE tabs with "Rooms N of M
+## places" over one list rect: the build list (one row per room not built, rooms.json
+## order, refused rows greyed with the reason; with a filter a "BUILD in <place>" row with "Show
+## all" on top) or People (the crew panel's copy with the beds lines). No block changes height
+## with the state or the mouse.
+## Esc leaves place mode (or Cancel), then clears the filter, then closes. Every action goes through the UiContext commands; opening and
 ## closing are view actions (Game.open_base / close_base). LT-78: one field group, rebuilt on
 ## flush when an event marked it; a hidden screen drops the marks (open syncs it). The art loads
 ## once per process (BaseArt.shared(), §3.5); a broken art file leaves plain buttons in a
@@ -38,20 +44,31 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 	SimEvent.Type.LIGHTHOUSE_UPGRADED: G_ALL,
 	SimEvent.Type.OIL_CHANGED: G_ALL,
 	SimEvent.Type.OUTCOME: G_ALL,
+	SimEvent.Type.RELICS_CHANGED: G_ALL,  # LT-292: the buyers row
 }
 const FONT_SIZE := 14
 const SMALL_FONT := 12
 const LEFT_W := 872.0  ## the cut-away's width (930 screen px, §5); build list and People right
 const HEADER_H := 32.0
-const HEADER_PLATE_W := 319.0  ## §5: the header plate, x 0-340 screen px (wider for long text)
-const FLOORS_X := 192.0  ## §5: FloorsLabel at x 205 screen px
-const BUILD_H := 360.0  ## the build list's height (People below it)
-const STRIP_W := 300.0  ## the lighthouse strip, top left of the cut-away
-const PLATE_PAD := 4.0  ## the lighthouse plate's margin round the strip
-## LT-290 §6: the info plate in kit screen px: the sky right of the tower, below the rift, above
-## the hut roof. A taller text grows it upwards (only sky there).
-const INFO_KIT := Rect2(690, 336, 235, 110)
+## LT-292 §4.3: the Back button's plate, x 0-134 base (143 screen px; the messenger's wing tip
+## starts at 167), the only thing over the painting.
+const BACK_PLATE_W := 134.0
+## LT-292 §3 L2: the right column's fixed blocks (base px from the screen's top), 2 px dividers
+## between them: the lighthouse strip, the info card, the buyers row, the tab row, then the list
+## to the bottom.
+const STRIP_H := 112.0
+const CARD_H := 108.0
+const BUYERS_H := 62.0  ## LT-292 §3 L2: "SELL RELICS" + note, then the three buyer buttons
+const TABS_H := 32.0
+const CARD_Y := STRIP_H + 2.0
+const BUYERS_Y := CARD_Y + CARD_H + 2.0
+const TABS_Y := BUYERS_Y + BUYERS_H + 2.0
+const LIST_Y := TABS_Y + TABS_H + 2.0
+const TAB_W := 72.0
+const FILTER_H := 32.0  ## the "BUILD in <place>" + Show all row at the list top (filter only)
 const INFO_PAD := 8.0
+const COL_PAD := 8.0  ## the right column's inner margin
+const BUTTON_H := 28.0
 const CAPTION_FONT := 12  ## §5: captions, 12 base px
 const COLOR_CAPTION_BG := Color8(12, 20, 22)  ## §5: the kit's caption band colour
 const COLOR_CAPTION := Color(0.92, 0.93, 0.9)
@@ -69,6 +86,9 @@ const FALLBACK_ANNEX := Vector2(96, 44)
 const OVERFLOW := Rect2(652, 56, 200, 26)
 const COLOR_LOCKED := Color(0.62, 0.62, 0.66)
 const COLOR_TITLE := Color(0.85, 0.8, 0.6)
+const ARRIVE_S := 0.7  ## LT-292 §4.5: a buyer's arrival, ease-out; nothing waits for it
+const NO_RELICS_TEXT := "no relics to sell"
+const NO_BUYERS_TEXT := "No buyers come yet."
 const HINT_TEXT := "Click a room to see it, a \"+\" to list what can go there."
 ## LT-290 §6: the caption name of a closed group of places (rooms.json slot `group`); another
 ## group shows its id with spaces.
@@ -86,19 +106,34 @@ var captions: Dictionary[String, Label] = {}  ## slot id -> its caption
 var slot_buttons: Dictionary[String, Button] = {}  ## painted slot id -> its flat button
 var dims: Control  ## place mode: a dark rect over each painted place that cannot take the room
 var overflow_box: Control  ## rebuilt on each refresh: plain buttons of unpainted slots (§3.4)
-var info_plate: ColorRect
+var info_plate: ColorRect  ## LT-292 §4.3: the info card's background (fixed rect)
 var info_title: Label
 var info_label: Label
 var sell_button: Button
+var cancel_button: Button  ## LT-292 §4.3: place mode only, Esc's first step
+var tab := "build"  ## LT-292 §4.3: the list shown, "build" or "people"
+var tab_buttons: Dictionary[String, Button] = {}  ## "build" / "people" -> its tab
+var build_scroll: ScrollContainer
+var people_scroll: ScrollContainer
+var _tab_box: StyleBoxFlat  ## the active tab's box: the button box with an amber border
 var build_title: Label
 var show_all_button: Button
 var build_rows: Dictionary[String, Button] = {}  ## room id -> its build-list row
 var people: CrewPanel  ## LT-223 §2: the crew panel's copy, with beds lines
+var buyers_note: Label  ## LT-292 §4.4: "7 relics for $96" / "<name> paid $96" / none to sell
+var buyer_buttons: Dictionary[String, Button] = {}  ## buyer id -> its button (roster order)
+var came := ""  ## LT-292 §4.4: the buyer who bought on this visit, "" none
+var paid := 0  ## what `came` paid
+var arrive_seconds := ARRIVE_S  ## LT-292 §4.5: the arrival's length; 0 puts the buyer at once
+## LT-292 §4.10 (LT-277 hook): buyer id -> whether that buyer comes now; false hides its button.
+var buyer_arrived: Callable = func(_id: String) -> bool: return true
+var _tween: Tween  ## the running arrival, null when none
+var _came_box: StyleBoxFlat  ## the buyer who came: the disabled box with an amber border
 var filter := ""  ## "" all, else a slot id: the list shows the rooms that fit it (LT-290)
-var selected := ""  ## the room whose info plate shows, "" none
+var selected := ""  ## the room the info card shows, "" none
 var placing := ""  ## LT-290 §6 place mode: the room waiting for a place, "" none
 var places: PackedStringArray = []  ## place mode: the slots that take `placing` now
-var at_people := false  ## opened by the crew button (the People section is the entry)
+var at_people := false  ## opened by the crew button (the People tab is the entry)
 var refresh_count := 0  ## LT-78 §8 B1: rebuilds so far (refresh and flush)
 var _dirty := 0
 var _art_applied := false
@@ -132,6 +167,7 @@ func _ready() -> void:
 	_make_slots()
 	_make_header()
 	_make_info()
+	_make_buyers()
 	_make_build_list()
 	_make_people()
 
@@ -169,26 +205,27 @@ func _button(node_name: String, r: Rect2, on_pressed: Callable, text := "") -> B
 	return b
 
 
+## LT-292 §4.3: the Back plate on the painting; the lighthouse strip pinned at the top of the
+## right column (embedded: its compact one-line layout, no Cancel).
 func _make_header() -> void:
-	_rect("HeaderPlate", Rect2(0, 0, HEADER_PLATE_W, HEADER_H), COLOR_PLATE)
-	_button("BackButton", Rect2(8, 2, 120, 28), close, "< Back to map")
-	var title := _label("Title", Vector2(144, 6), 44, COLOR_TITLE)
-	title.text = "BASE"
-	floors_label = _label("FloorsLabel", Vector2(FLOORS_X, 6), HEADER_PLATE_W - FLOORS_X,
-		SidePanel.COLOR_INFO)
-	floors_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_rect("LighthousePlate", Rect2(12 - PLATE_PAD, HEADER_H + 8 - PLATE_PAD,
-		STRIP_W + 2 * PLATE_PAD, 0), COLOR_PLATE)
+	_rect("HeaderPlate", Rect2(0, 0, BACK_PLATE_W, HEADER_H), COLOR_PLATE)
+	_button("BackButton", Rect2(8, 2, BACK_PLATE_W - 14, BUTTON_H), close, "< Back to map")
+	_rect("Divider", Rect2(LEFT_W, 0, 2, size.y), UiStyle.COLOR_BORDER)
 	lighthouse = LighthousePanel.new()
 	lighthouse.name = "Lighthouse"
 	lighthouse.ctx = ctx
 	lighthouse.embedded = true
-	lighthouse.position = Vector2(12, HEADER_H + 8)
-	lighthouse.custom_minimum_size = Vector2(STRIP_W, 0)
-	lighthouse.size = Vector2(STRIP_W, 0)
+	lighthouse.position = Vector2(LEFT_W + COL_PAD, 4)
+	lighthouse.custom_minimum_size = Vector2(_col_w(), 0)
+	lighthouse.size = Vector2(_col_w(), 0)
 	add_child(lighthouse)
 	lighthouse.visible = true
-	lighthouse.resized.connect(_fit_lighthouse_plate)
+	_rect("StripDivider", Rect2(LEFT_W, STRIP_H, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
+
+
+## The inner width of the right column (312 base px).
+func _col_w() -> float:
+	return size.x - LEFT_W - 2 * COL_PAD
 
 
 ## LT-290 §6: the place-mode dims, one flat button per painted slot, the overflow column and one
@@ -332,46 +369,104 @@ func _outline(color: Color, width: int) -> StyleBox:
 	return o
 
 
-## LT-290 §6: the info plate in the sky right of the tower: a title, a wrapping text and Sell,
-## laid out by _layout_info (its height follows the text).
+## LT-292 §4.3: the info card under the strip: a title, a wrapping text and Sell or Cancel
+## anchored to its bottom, laid out by _layout_info (its rect never changes).
 func _make_info() -> void:
-	info_plate = _rect("InfoPlate", Rect2(), COLOR_PLATE)
-	var w := _info_rect().size.x - 2 * INFO_PAD
-	info_title = _label("InfoTitle", Vector2(INFO_PAD, INFO_PAD), w, COLOR_TITLE, info_plate)
+	info_plate = _rect("InfoPlate", Rect2(LEFT_W + 2, CARD_Y, size.x - LEFT_W - 2, CARD_H),
+		UiStyle.COLOR_BG)
+	var w := info_plate.size.x - 2 * INFO_PAD
+	info_title = _label("InfoTitle", Vector2(INFO_PAD, 4), w, COLOR_TITLE, info_plate)
 	info_title.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+	info_title.max_lines_visible = 2
+	info_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info_label = _label("InfoLabel", Vector2(INFO_PAD, 0), w, Color.WHITE, info_plate)
 	info_label.add_theme_font_size_override("font_size", SMALL_FONT)
-	sell_button = SidePanel.make_button("SellButton", _on_sell_pressed)
-	sell_button.size_flags_horizontal = Control.SIZE_FILL
-	sell_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sell_button.add_theme_font_size_override("font_size", SMALL_FONT)
-	info_plate.add_child(sell_button)
+	info_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sell_button = _card_button("SellButton", _on_sell_pressed)
+	cancel_button = _card_button("CancelButton", _on_cancel_pressed, "Cancel")
+	_rect("CardDivider", Rect2(LEFT_W, BUYERS_Y - 2, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
 
 
-## INFO_KIT in base px (the kit frame applies without the art too: it is only a scale).
-func _info_rect() -> Rect2:
-	var s := _base_w / float(BaseArt.SCREEN.x)
-	return Rect2((INFO_KIT.position + Vector2(0, BaseArt.FRAME_SHIFT_Y)) * s - Vector2(0, _top),
-		INFO_KIT.size * s)
+## LT-292 §3 L2, §4.4: the SELL RELICS row under the card: the title, the note right, then one
+## button per buyer side by side (the short name; the full name and its line as the tooltip).
+func _make_buyers() -> void:
+	var x := LEFT_W + COL_PAD
+	var title := _label("BuyersTitle", Vector2(x, BUYERS_Y + 6), 110, COLOR_TITLE)
+	title.text = "SELL RELICS"
+	title.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	buyers_note = _label("BuyersNote", Vector2(x + 110, BUYERS_Y + 6), _col_w() - 110,
+		SidePanel.COLOR_INFO)
+	buyers_note.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+	buyers_note.autowrap_mode = TextServer.AUTOWRAP_OFF
+	buyers_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	buyers_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	buyers_note.clip_text = true
+	_came_box = (theme.get_stylebox("disabled", "Button") as StyleBoxFlat).duplicate()
+	_came_box.border_color = COLOR_SELECTED
+	_came_box.set_border_width_all(2)
+	var gap := 6.0
+	var n := RelicBuyers.ROSTER.size()
+	var bw := floorf((_col_w() - gap * (n - 1)) / n)
+	var bx := x
+	for b: Dictionary in RelicBuyers.ROSTER:
+		var id: String = b["id"]
+		var btn := _button("Buyer_" + id, Rect2(bx, BUYERS_Y + 28, bw, BUTTON_H),
+			_on_buyer_pressed.bind(id), b["short"])
+		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+		btn.clip_text = true
+		btn.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+		btn.tooltip_text = "%s. %s" % [b["name"], b["line"]]
+		buyer_buttons[id] = btn
+		bx += bw + gap
+	_rect("BuyersDivider", Rect2(LEFT_W, TABS_Y - 2, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
 
 
+## A card button: one line per text line, never wrapped (a long reason ends in "...", the
+## full text is the tooltip).
+func _card_button(node_name: String, on_pressed: Callable, text := "") -> Button:
+	var b := SidePanel.make_button(node_name, on_pressed, text)
+	b.size_flags_horizontal = Control.SIZE_FILL
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.clip_text = true
+	b.add_theme_font_size_override("font_size", SMALL_FONT)
+	b.visible = false
+	info_plate.add_child(b)
+	return b
+
+
+## LT-292 §4.3: the tab row (BUILD, PEOPLE, "Rooms N of M places" right), then the build list on
+## the list rect, a filter row on its top shown only with a filter.
 func _make_build_list() -> void:
-	_rect("Divider", Rect2(LEFT_W, 0, 2, size.y), UiStyle.COLOR_BORDER)
-	build_title = _label("BuildTitle", Vector2(LEFT_W + 12, 6), 240, COLOR_TITLE)
+	_tab_box = (theme.get_stylebox("normal", "Button") as StyleBoxFlat).duplicate()
+	_tab_box.border_color = COLOR_SELECTED
+	var x := LEFT_W + COL_PAD
+	var tx := x
+	for t: String in ["build", "people"]:
+		var b := _button("Tab_" + t, Rect2(tx, TABS_Y + 2, TAB_W, BUTTON_H),
+			_on_tab_pressed.bind(t), t.to_upper())
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		tab_buttons[t] = b
+		tx += TAB_W + 6
+	floors_label = _label("FloorsLabel", Vector2(tx, TABS_Y + 7), size.x - COL_PAD - tx,
+		SidePanel.COLOR_INFO)
+	floors_label.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+	floors_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	floors_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	floors_label.clip_text = true
+	build_title = _label("BuildTitle", Vector2(x + 4, LIST_Y + 6), _col_w() - 104, COLOR_TITLE)
 	build_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	build_title.clip_text = true
-	show_all_button = _button("ShowAllButton", Rect2(size.x - 100, 2, 92, 28), show_all,
-		"Show all")
-	var scroll := ScrollContainer.new()
-	scroll.name = "BuildScroll"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.position = Vector2(LEFT_W + 8, HEADER_H + 2)
-	scroll.size = Vector2(size.x - LEFT_W - 16, BUILD_H - HEADER_H - 4)
-	add_child(scroll)
+	show_all_button = _button("ShowAllButton", Rect2(size.x - COL_PAD - 92, LIST_Y + 2, 92,
+		BUTTON_H), show_all, "Show all")
+	build_scroll = _scroll("BuildScroll")
 	var list := VBoxContainer.new()
 	list.name = "BuildList"
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	build_scroll.add_child(list)
 	for id: String in ctx.config.rooms.rooms:
 		if ctx.config.rooms.rooms[id].is_built_in():
 			continue
@@ -381,43 +476,67 @@ func _make_build_list() -> void:
 		build_rows[id] = b
 
 
-func _make_people() -> void:
-	_rect("PeopleDivider", Rect2(LEFT_W, BUILD_H, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
-	var title := _label("PeopleTitle", Vector2(LEFT_W + 12, BUILD_H + 6), 200, COLOR_TITLE)
-	title.text = "PEOPLE"
+## A list scroll on the list rect (the active tab's; _refresh_tabs shows one).
+func _scroll(node_name: String) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
-	scroll.name = "PeopleScroll"
+	scroll.name = node_name
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.position = Vector2(LEFT_W + 8, BUILD_H + 30)
-	scroll.size = Vector2(size.x - LEFT_W - 16, size.y - BUILD_H - 34)
+	scroll.position = Vector2(LEFT_W + COL_PAD, LIST_Y)
+	scroll.size = Vector2(_col_w(), size.y - LIST_Y - 4)
 	add_child(scroll)
+	return scroll
+
+
+## LT-292 §4.3: People on the list rect (the tab names it).
+func _make_people() -> void:
+	people_scroll = _scroll("PeopleScroll")
 	people = CrewPanel.new()
 	people.name = "People"
 	people.ctx = ctx
 	people.in_base = true
 	people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(people)
+	people_scroll.add_child(people)
 	people.visible = true
-	people.title_label.visible = false  # the section title is PeopleTitle
+	people.title_label.visible = false  # the tab names the list
 
 
 # --- open, close, events -----------------------------------------------------------------
 
 ## §1: shows the screen (the Game checks day, rooms on and no outcome), filter, selection and
-## place mode cleared, every field synced.
+## place mode cleared, every field synced; the Build tab, or People when the crew button opened
+## it (LT-292 §4.3).
 func open(p_at_people := false) -> void:
 	at_people = p_at_people
+	tab = "people" if at_people else "build"
 	filter = ""
 	selected = ""
 	placing = ""
+	_dismiss_buyer()
 	visible = true
 	refresh()
 
 
-## Back, B, dusk and the outcome: place mode ends with the screen.
+## Back, B, dusk and the outcome: place mode ends with the screen and the buyer leaves
+## (LT-292 §4.6; the sale already happened).
 func close() -> void:
 	placing = ""
+	_dismiss_buyer()
 	visible = false
+
+
+func _exit_tree() -> void:
+	_dismiss_buyer()
+
+
+## LT-292 §4.6: the arrival stops and no buyer shows (no departure motion).
+func _dismiss_buyer() -> void:
+	if _tween != null:
+		_tween.kill()
+		_tween = null
+	came = ""
+	paid = 0
+	if view != null:
+		view.clear_buyers()
 
 
 ## LT-78 §1: full sync (open, tests).
@@ -464,7 +583,6 @@ func _rebuild(mask: int) -> void:
 	var built := ctx.snapshot.rooms
 	# LT-290 §6: standing rooms (built-in and sea included) of the open places
 	floors_label.text = "Rooms %d of %d places" % [built.size(), ctx.snapshot.slots_open.size()]
-	_fit_header_plate()
 	plan = BaseLayout.plan(ctx.config, built, ctx.snapshot.slots_open)
 	_settle(built)
 	var groups := _closed_groups()
@@ -474,6 +592,8 @@ func _rebuild(mask: int) -> void:
 	_refresh_captions(groups)
 	_refresh_build_list(built)
 	_refresh_info(built)
+	_refresh_buyers()
+	_refresh_tabs()
 	lighthouse.refresh()
 	people.refresh()
 
@@ -513,20 +633,6 @@ func _shown_plan() -> Dictionary:
 			st["show"] = BaseLayout.FREE
 		out[sid] = st
 	return out
-
-
-## §5: the header plate covers the floors text however long it is.
-func _fit_header_plate() -> void:
-	floors_label.reset_size()
-	var plate := get_node("HeaderPlate") as ColorRect
-	plate.size.x = maxf(HEADER_PLATE_W, FLOORS_X + floors_label.size.x + 8.0)
-
-
-## §5: the lighthouse plate follows the strip's laid-out height (its wrapping labels know their
-## height only after a layout pass, so this runs on the strip's `resized`).
-func _fit_lighthouse_plate() -> void:
-	var plate := get_node("LighthousePlate") as ColorRect
-	plate.size.y = lighthouse.size.y + 2 * PLATE_PAD
 
 
 ## §4.1: room id -> true when the room brings people and its kind has anyone (reserve + on
@@ -690,7 +796,10 @@ func _matches_filter(room: RoomsConfig.Room) -> bool:
 func _refresh_build_list(built: Dictionary) -> void:
 	var level := ctx.snapshot.lighthouse_level
 	build_title.text = "BUILD" if filter == "" else "BUILD in " + _slot_name(filter)
-	show_all_button.visible = filter != ""
+	# LT-292 §4.3: the filter row only with a filter; the rows start below it then
+	var top := LIST_Y + (FILTER_H if filter != "" else 0.0)
+	build_scroll.position.y = top
+	build_scroll.size.y = size.y - top - 4
 	for id: String in build_rows:
 		var room: RoomsConfig.Room = ctx.config.rooms.rooms[id]
 		var b := build_rows[id]
@@ -716,10 +825,12 @@ func _slot_name(sid: String) -> String:
 	return sl.name if sl != null else sid
 
 
-## LT-290 §6: the info plate shows place mode's prompt, else the selected room (effect, Built
-## in / Built today / Permanent, Sell), else the filtered place, else the hint.
+## LT-290 §6, LT-292 §4.3: the info card shows place mode's prompt (with Cancel), else the
+## selected room (effect, Built in / Built today / Permanent, Sell), else the filtered place,
+## else the hint and the open places.
 func _refresh_info(built: Dictionary) -> void:
 	sell_button.visible = false
+	cancel_button.visible = placing != ""
 	if placing != "":
 		var room: RoomsConfig.Room = ctx.config.rooms.rooms[placing]
 		info_title.text = "Choose a place for %s (%s)" % [room.name, TowerText.money(room.cost)]
@@ -730,11 +841,11 @@ func _refresh_info(built: Dictionary) -> void:
 		_refresh_room_info(built)
 	elif filter != "":
 		info_title.text = _slot_name(filter)
-		info_label.text = "Empty place. Pick a room on the right, or Esc to cancel.\n%s" \
+		info_label.text = "Empty place. Pick a room below, or Esc to cancel.\n%s" \
 			% _places_text()
 	else:
 		info_title.text = ""
-		info_label.text = HINT_TEXT
+		info_label.text = HINT_TEXT + "\n" + _places_text()
 	_layout_info()
 
 
@@ -755,8 +866,12 @@ func _refresh_room_info(built: Dictionary) -> void:
 	# Same rule as RoomSystem.sell_room: roundi(cost x economy.same_day_refund_ratio).
 	var refund := roundi(room.cost * ctx.config.economy.same_day_refund_ratio)
 	sell_button.text = "Sell (+%s)" % TowerText.money(refund)
+	sell_button.tooltip_text = ""
 	if sell_button.disabled:
-		sell_button.text += "\n" + RoomText.sell_refusal(r, ctx.reader.room_users(selected))
+		# LT-292 §4.3: the reason on one line (cut with "..."), the whole of it as the tooltip
+		var reason := RoomText.sell_refusal(r, ctx.reader.room_users(selected))
+		sell_button.text += "\n" + reason
+		sell_button.tooltip_text = reason
 
 
 ## "Places open now: 9 of 17", and what the next beam level opens.
@@ -774,30 +889,35 @@ func _places_text() -> String:
 	return text
 
 
-## The plate's height follows its text (title, wrapped text, Sell); it keeps INFO_KIT's bottom
-## and grows upwards past INFO_KIT's height.
+## LT-292 §4.3: the card keeps its rect; the title (two lines at most) and the text go from the
+## top, Sell or Cancel sits on the card's bottom, and the text shows only the lines that fit
+## above it (the last one cut with "...").
 func _layout_info() -> void:
-	var r := _info_rect()
-	var w := r.size.x - 2 * INFO_PAD
-	var y := INFO_PAD
+	var w := info_plate.size.x - 2 * INFO_PAD
+	var bottom := CARD_H - 4.0
+	for b: Button in [sell_button, cancel_button]:
+		if not b.visible:
+			continue
+		b.custom_minimum_size = Vector2(w, 0)
+		b.size = Vector2(w, 0)
+		var h := maxf(BUTTON_H, b.get_minimum_size().y)
+		b.size = Vector2(w, h)
+		b.position = Vector2(INFO_PAD, CARD_H - 4.0 - h)
+		bottom = b.position.y - 2.0
+	var y := 4.0
 	info_title.visible = info_title.text != ""
+	info_label.max_lines_visible = -1
 	for l: Label in [info_title, info_label]:
 		if not l.visible:
 			continue
 		l.size = Vector2(w, 0)
+		if l == info_label:
+			var step := l.get_line_height() + l.get_theme_constant("line_spacing")
+			l.max_lines_visible = maxi(1, floori((bottom - y + l.get_theme_constant(
+				"line_spacing")) / step))
 		l.size = Vector2(w, l.get_minimum_size().y)
 		l.position = Vector2(INFO_PAD, y)
 		y += l.size.y + 2.0
-	if sell_button.visible:
-		sell_button.custom_minimum_size = Vector2(w, 0)
-		sell_button.size = Vector2(w, 0)
-		var h := maxf(28.0, sell_button.get_minimum_size().y)
-		sell_button.size = Vector2(w, h)
-		sell_button.position = Vector2(INFO_PAD, y + 4.0)
-		y += h + 4.0
-	var h := maxf(r.size.y, y + INFO_PAD)
-	info_plate.position = Vector2(r.position.x, r.end.y - h)
-	info_plate.size = Vector2(r.size.x, h)
 
 
 ## §5: a 2 px amber outline round a selected slot (a modulate would tint the painting); a
@@ -822,7 +942,7 @@ func show_all() -> void:
 	refresh()
 
 
-## Selects room `id` (the plate shows it); the filter and place mode end.
+## Selects room `id` (the info card shows it); the filter and place mode end.
 func select_room(id: String) -> void:
 	selected = id
 	filter = ""
@@ -844,6 +964,7 @@ func _on_slot_pressed(sid: String) -> void:
 		BaseLayout.PLUS:
 			filter = sid
 			selected = ""
+			tab = "build"  # LT-292 §4.3: the filtered list is the Build tab
 			refresh()
 
 
@@ -872,6 +993,105 @@ func _build_in(id: String, sid: String) -> void:
 	refresh()
 
 
+## LT-292 §4.4, §4.10: the note (the stash's worth, who paid, or nothing to sell), each button
+## enabled iff the sim would sell now, hidden when the LT-277 hook says that buyer has not come,
+## the buyer who came outlined in amber.
+func _refresh_buyers() -> void:
+	var can := ctx.reader.can_sell_relics() == SimCommand.CommandResult.OK
+	var any := false
+	for id: String in buyer_buttons:
+		var b := buyer_buttons[id]
+		b.visible = buyer_arrived.call(id)
+		any = any or b.visible
+		b.disabled = not can
+		if id == came:
+			b.add_theme_stylebox_override("disabled", _came_box)
+			b.add_theme_color_override("font_disabled_color", Color.WHITE)
+		else:
+			b.remove_theme_stylebox_override("disabled")
+			b.remove_theme_color_override("font_disabled_color")
+	var amber := false
+	if not any:
+		buyers_note.text = NO_BUYERS_TEXT
+	else:
+		if came != "" and not can:
+			buyers_note.text = "%s paid %s" % [RelicBuyers.of(came)["name"], TowerText.money(paid)]
+			amber = true
+		elif can:
+			var n := 0
+			for k: String in ctx.snapshot.relics:
+				n += int(ctx.snapshot.relics[k])
+			buyers_note.text = "%d relic%s for %s" % [n, "" if n == 1 else "s",
+				TowerText.money(ctx.reader.relics_value())]
+		else:
+			buyers_note.text = NO_RELICS_TEXT
+	buyers_note.add_theme_color_override("font_color",
+		COLOR_SELECTED if amber else SidePanel.COLOR_INFO)
+
+
+## LT-292 §4.4: one press sells the whole stash at today's prices; on a sale buyer `id` comes in
+## (the sale is done first: gold and stash update at once, the motion only shows it). A refusal
+## (night, nothing to sell, the outcome) only refreshes.
+func _on_buyer_pressed(id: String) -> void:
+	var value := ctx.reader.relics_value()
+	if ctx.sell_relics() != SimCommand.CommandResult.OK:
+		refresh()
+		return
+	came = id
+	paid = value
+	_arrive(id)
+	refresh()
+
+
+## LT-292 §4.5: buyer `id` comes in over arrive_seconds (ease-out; 0: at once). The tween runs
+## while the game is paused, as the screen does; close() and _exit_tree() kill it.
+func _arrive(id: String) -> void:
+	if _tween != null:
+		_tween.kill()
+		_tween = null
+	if arrive_seconds <= 0.0:
+		view.set_buyer(id, 1.0)
+		return
+	view.set_buyer(id, 0.0)
+	_tween = create_tween()
+	_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_tween.tween_method(func(p: float) -> void: view.set_buyer(id, p), 0.0, 1.0,
+		arrive_seconds).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_tween.finished.connect(func() -> void: _tween = null)
+
+
 func _on_sell_pressed() -> void:
 	if selected != "":
 		ctx.sell_room(selected)
+
+
+## LT-292 §4.3: Cancel in the card: Esc's first step (place mode ends; filter and screen stay).
+func _on_cancel_pressed() -> void:
+	placing = ""
+	refresh()
+
+
+## LT-292 §4.3: a tab shows its list; nothing else changes.
+func _on_tab_pressed(t: String) -> void:
+	tab = t
+	_refresh_tabs()
+
+
+## LT-292 §4.3: the active tab's list and filter row shown, the active tab marked.
+func _refresh_tabs() -> void:
+	var on_build := tab == "build"
+	build_scroll.visible = on_build
+	people_scroll.visible = not on_build
+	build_title.visible = on_build and filter != ""
+	show_all_button.visible = on_build and filter != ""
+	for t: String in tab_buttons:
+		var b := tab_buttons[t]
+		var on := t == tab
+		for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			if on:
+				b.add_theme_stylebox_override(st, _tab_box)
+			else:
+				b.remove_theme_stylebox_override(st)
+		for c: String in ["font_color", "font_hover_color", "font_pressed_color",
+				"font_hover_pressed_color"]:
+			b.add_theme_color_override(c, COLOR_SELECTED if on else UiStyle.COLOR_TEXT_DISABLED)

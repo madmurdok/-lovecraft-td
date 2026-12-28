@@ -294,7 +294,18 @@ static func _scenery_error(v: Variant, pics: Dictionary) -> String:
 			return "scenery: %s is not a known picture" % str(q)
 		if not _is_numbers(q.get("rect"), 4) or not q.get("when") is String:
 			return "scenery %s: no rect [x, y, w, h] or when" % q["name"]
+		if not _when_ok(q["when"]):
+			return "scenery %s: unknown when \"%s\"" % [q["name"], q["when"]]
 	return ""
+
+
+## LT-292 §4.11: a scenery `when` the cut-away knows: "always", the tower's "closed floors" /
+## "open floors", or a buyer's "buyer <id>" / "no buyer <id>" (ui/relic_buyers.gd ids).
+static func _when_ok(when: String) -> bool:
+	if when in ["always", "closed floors", "open floors"]:
+		return true
+	var re := RegEx.create_from_string("^(no )?buyer [a-z_]+$")
+	return re.search(when) != null
 
 
 static func _tower_error(v: Variant, pics: Dictionary) -> String:
