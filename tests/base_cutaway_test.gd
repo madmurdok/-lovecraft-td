@@ -344,3 +344,171 @@ func test_a_room_without_art_warns_once_per_art_and_shows_its_caption() -> void:
 	GameFixture.sync(second)
 	second.base_screen.art = art
 	await assert_error(func() -> void: second.open_base()).is_success()
+
+
+# --- LT-292 §4.3 Part A: the right column holds still (S9 behaviours 3, 4, 12, 18) --------------
+
+## The info card's local rect of child `c`.
+static func _in_card(c: Control) -> Rect2:
+	return Rect2(c.position, c.size)
+
+
+## LT-292 §4.3, §8.1 item 2: the card keeps one rect for the hint, a selected room with a refused
+## Sell, a filtered place and place mode with the madness warning; its title, text and visible
+## buttons sit inside it, and the text ends above the button (only the lines that fit show).
+func test_the_info_card_keeps_its_rect_in_every_state_and_holds_its_text_and_buttons() -> void:
+	await _start()
+	_game.sim.state.sanity_cap = 5.0  # the Sigil room reserves 5: place mode warns of madness
+	GameFixture.sync(_game)
+	_game.open_base()
+	var states := {}
+	var check := func(state: String) -> void:
+		var plate := _screen.info_plate
+		states[state] = plate.get_global_rect()
+		var inside := Rect2(Vector2.ZERO, plate.size)
+		var shown: Array[Control] = []
+		for c: Control in [_screen.info_title, _screen.info_label, _screen.sell_button,
+				_screen.cancel_button]:
+			if c.visible:
+				shown.append(c)
+				assert_bool(inside.encloses(_in_card(c))).override_failure_message(
+					"%s: %s %s outside the card %s" % [state, c.name, _in_card(c), inside]) \
+					.is_true()
+		for b: Button in [_screen.sell_button, _screen.cancel_button]:
+			if b.visible:
+				var text_end := _screen.info_label.position.y + _screen.info_label.size.y
+				assert_float(text_end).override_failure_message("%s: the text runs under %s"
+					% [state, b.name]).is_less_equal(b.position.y)
+		assert_int(shown.size()).override_failure_message(state).is_greater_equal(1)
+	check.call("hint")
+	_screen.build_rows["sigil_room"].pressed.emit()  # several places: place mode
+	assert_str(_screen.placing).is_equal("sigil_room")
+	assert_str(_screen.info_label.text).contains(TowerText.MADNESS_WARNING.strip_edges())
+	assert_bool(_screen.cancel_button.visible).is_true()
+	check.call("place mode")
+	_screen.placing = ""
+	_screen.slot_buttons["big_3"].pressed.emit()
+	assert_str(_screen.filter).is_equal("big_3")
+	check.call("filter")
+	_screen.show_all()
+	_game.sim.state.sanity_cap = 100.0
+	GameFixture.sync(_game)
+	_build("sigil_room")
+	_build("library")  # needs the Sigil room: its Sell is refused
+	_screen.select_room("sigil_room")
+	assert_bool(_screen.sell_button.visible and _screen.sell_button.disabled).is_true()
+	check.call("refused sell")
+	for s: String in states:
+		assert_that(states[s]).override_failure_message("%s: %s, hint %s" % [s, states[s],
+			states["hint"]]).is_equal(states["hint"])
+
+
+## The global rects of the right column's blocks; the build list's top counted without the
+## filter row (§4.3: the rows start FILTER_H lower while a filter shows).
+func _blocks() -> Dictionary:
+	var out := {}
+	var strip := _screen.lighthouse
+	for c: Control in [strip, strip.title_label, strip.stats_label, strip.upgrade_button,
+			strip.oil_label, strip.oil_button, _screen.info_plate, _screen.buyers_note,
+			_screen.floors_label, _screen.people_scroll]:
+		out[String(c.name)] = c.get_global_rect()
+	out["BuyersTitle"] = (_screen.get_node("BuyersTitle") as Control).get_global_rect()
+	for id: String in _screen.buyer_buttons:
+		out["Buyer_" + id] = _screen.buyer_buttons[id].get_global_rect()
+	for t: String in _screen.tab_buttons:
+		out["Tab_" + t] = _screen.tab_buttons[t].get_global_rect()
+	var r := _screen.build_scroll.get_global_rect()
+	r.position.y -= BaseScreen.FILTER_H if _screen.filter != "" else 0.0
+	r.size.y += BaseScreen.FILTER_H if _screen.filter != "" else 0.0
+	out["BuildScroll"] = r
+	return out
+
+
+func _hover(c: Control) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = c.get_global_rect().get_center()
+	ev.global_position = ev.position
+	_vp.push_input(ev)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+## LT-292 §3 L2, §4.3 (owner: "всё справа"): no block of the right column moves or changes size
+## across the screen's states (refusals, a refused Sell, a filter, place mode, a buyer who came,
+## max level, the People tab) or while the mouse rests on a button of the column.
+func test_no_block_of_the_right_column_moves_across_states_and_hover() -> void:
+	await _start()
+	var s := _game.sim.state
+	s.sanity_cap = 5.0
+	GameFixture.sync(_game)
+	_screen.arrive_seconds = 0.0
+	_game.open_base()
+	await get_tree().process_frame
+	var want := _blocks()
+	var seen: Array[String] = []
+	var same := func(state: String) -> void:
+		seen.append(state)
+		var got := _blocks()
+		for k: String in want:
+			assert_that(got[k]).override_failure_message("%s: %s is %s, was %s" % [state, k,
+				got[k], want[k]]).is_equal(want[k])
+	# refusals in the strip: no money for the beam, a full tank
+	s.gold = 0
+	s.oil = _game.sim.oil_cap()
+	GameFixture.sync(_game)
+	_screen.refresh()
+	await get_tree().process_frame
+	assert_str(_screen.lighthouse.upgrade_button.tooltip_text).is_not_empty()
+	assert_str(_screen.lighthouse.oil_button.tooltip_text).is_not_empty()
+	same.call("strip refusals")
+	s.gold = 100000
+	s.oil = 0
+	GameFixture.sync(_game)
+	_screen.refresh()
+	_screen.build_rows["sigil_room"].pressed.emit()
+	await get_tree().process_frame
+	assert_str(_screen.placing).is_equal("sigil_room")
+	same.call("place mode, madness")
+	_screen.placing = ""
+	_screen.slot_buttons["big_3"].pressed.emit()
+	await get_tree().process_frame
+	assert_float(_screen.build_scroll.position.y).is_equal(BaseScreen.LIST_Y + BaseScreen.FILTER_H)
+	same.call("filter")
+	_screen.show_all()
+	_game.sim._add_relics("amber", 3, "test", 0)
+	GameFixture.sync(_game)
+	_game.advance(0.0)
+	await get_tree().process_frame
+	same.call("stash")
+	_screen.buyer_buttons["yith"].pressed.emit()
+	_game.advance(0.0)
+	await get_tree().process_frame
+	assert_str(_screen.came).is_equal("yith")
+	same.call("a buyer came")
+	s.lighthouse_level = 2
+	GameFixture.sync(_game)
+	_screen.refresh()
+	await get_tree().process_frame
+	assert_str(_screen.lighthouse.upgrade_button.text).is_equal("Max level")
+	same.call("max level")
+	s.lighthouse_level = 0
+	s.sanity_cap = 100.0
+	GameFixture.sync(_game)
+	_build("sigil_room")
+	_build("library")
+	_screen.select_room("sigil_room")
+	await get_tree().process_frame
+	assert_bool(_screen.sell_button.disabled).is_true()
+	same.call("refused sell")
+	_screen.tab_buttons["people"].pressed.emit()
+	await get_tree().process_frame
+	assert_bool(_screen.people_scroll.visible).is_true()
+	same.call("people tab")
+	for c: Control in [_screen.lighthouse.upgrade_button, _screen.lighthouse.oil_button,
+			_screen.buyer_buttons["smugglers"], _screen.tab_buttons["build"], _screen.sell_button,
+			_screen.lighthouse.title_label]:
+		await _hover(c)
+		assert_object(_vp.gui_get_hovered_control()).override_failure_message(
+			"no hover on %s" % c.name).is_same(c)
+		same.call("hover " + c.name)
+	assert_int(seen.size()).is_equal(14)

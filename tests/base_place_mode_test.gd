@@ -309,6 +309,7 @@ func test_the_info_plate_of_a_filtered_place_counts_the_open_places_and_the_next
 	await _start()
 	_screen.slot_buttons["big_3"].pressed.emit()
 	assert_str(_screen.info_title.text).is_equal("Big house, upper left")
+	assert_str(_screen.info_label.text).contains("Pick a room below")  # LT-292 §4.3: the list
 	assert_str(_screen.info_label.text).contains("Places open now: 9 of 17")
 	assert_str(_screen.info_label.text).contains("Beam L2: +4 places")
 	assert_bool(_screen.sell_button.visible).is_false()
@@ -361,3 +362,28 @@ func test_each_closed_group_has_one_caption_with_its_beam_and_one_padlock() -> v
 	assert_array(caps.values()).not_contains(["Lean-to: beam L2"])
 	assert_array(_screen.view.locks.keys()).is_equal([cellars[0]])
 	assert_str(caps.get(cellars[0], "")).is_equal("Cellars: beam L3")
+
+
+# --- LT-292 §4.3: Cancel in the card (S9 behaviour 8) ---------------------------------------
+
+## Cancel shows only in place mode; a press ends place mode (Esc's first step), the filter and
+## the open screen stay.
+func test_cancel_shows_only_in_place_mode_and_ends_it_keeping_the_filter_and_the_screen() -> void:
+	await _start()
+	assert_bool(_screen.cancel_button.visible).is_false()
+	_screen.slot_buttons["big_3"].pressed.emit()
+	assert_bool(_screen.cancel_button.visible).is_false()  # a filter alone: no Cancel
+	_screen.placing = "sigil_room"
+	_screen.refresh()
+	assert_str(_screen.placing).is_equal("sigil_room")
+	assert_bool(_screen.cancel_button.visible).is_true()
+	assert_str(_screen.cancel_button.text).is_equal("Cancel")
+	_screen.cancel_button.pressed.emit()
+	assert_str(_screen.placing).is_equal("")
+	assert_array(_dimmed()).is_empty()
+	assert_str(_screen.filter).is_equal("big_3")
+	assert_bool(_game.base_open()).is_true()
+	assert_bool(_screen.cancel_button.visible).is_false()
+	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_false()
+	_screen.select_room("keepers_quarters")
+	assert_bool(_screen.cancel_button.visible).is_false()

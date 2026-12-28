@@ -102,6 +102,34 @@ func test_hud_groups_fit_1280x720_by_day_without_overlaps() -> void:
 	_assert_bar_fits(BAR_NAMES)
 
 
+## LT-292 §4.7, §4.8: with rooms on the bar has no "Sell relics" button, and the footer's
+## "Base: sell relics" (a stash by day) stays inside the footer, clear of its neighbours.
+func test_the_footer_fits_base_sell_relics_and_the_bar_has_no_sell_button() -> void:
+	await _start_game()
+	var hud := _game.hud
+	assert_object(hud.sell_relics_button).is_null()
+	assert_object(hud.find_child("SellRelicsButton", true, false)).is_null()
+	_game.sim._add_relics("amber", 2, "test", 0)
+	GameFixture.sync(_game)
+	_game.advance(0.0)
+	await get_tree().process_frame
+	assert_str(hud.base_button.text).is_equal("Base: sell relics")
+	var footer := hud.footer
+	var r := hud.base_button.get_global_rect()
+	assert_bool(footer.get_global_rect().encloses(r)).override_failure_message("%s in %s" % [
+		r, footer.get_global_rect()]).is_true()
+	assert_float(r.size.x).is_greater_equal(hud.base_button.get_combined_minimum_size().x - 0.5)
+	for c in footer.get_children():
+		var ctl := c as Control
+		if ctl == null or ctl == hud.base_button or not ctl.visible:
+			continue
+		assert_bool(ctl.get_global_rect().intersects(r)).override_failure_message(
+			"%s %s overlaps %s" % [ctl.name, ctl.get_global_rect(), r]).is_false()
+	for c: Control in [hud.fps_label]:
+		assert_bool(c.get_global_rect().intersects(r)).override_failure_message(c.name) \
+			.is_false()
+
+
 ## The widest bar: madness with the buyout button and a night luck label shown.
 func test_hud_groups_fit_1280x720_with_buyout_and_luck_shown() -> void:
 	_config.sanity.madness.exit_rule = "buyout"

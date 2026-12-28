@@ -187,6 +187,20 @@ func test_hud_shows_money_and_the_relic_stash_and_sells_it_by_day() -> void:
 	assert_int(s.relics["amber"]).is_equal(3)
 
 
+## LT-292 §4.8: with rooms on (res://data) the HUD has no "Sell relics" button: the buyers on
+## the base screen sell; the relic counter's tooltip points there.
+func test_with_rooms_on_the_hud_has_no_sell_button() -> void:
+	var hud := _game.hud
+	assert_object(hud.base_button).is_not_null()
+	assert_object(hud.sell_relics_button).is_null()
+	assert_object(hud.find_child("SellRelicsButton", true, false)).is_null()
+	_game.sim._add_relics("amber", 1, "test", 0)
+	GameFixture.sync(_game)
+	_game.advance(0.0)
+	assert_object(hud.sell_relics_button).is_null()
+	assert_str(hud.relics_label.tooltip_text).ends_with("\nSold to buyers at the lighthouse (B)")
+
+
 func test_no_player_facing_text_says_gold() -> void:
 	var cell := Vector2i(-1, -1)
 	var m := _game.sim.state.map
