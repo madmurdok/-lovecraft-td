@@ -22,7 +22,7 @@ const TOWER_SLOTS := 6
 const FRAME_SHIFT_Y := 8.0
 ## slot_rect(): the caption band below a slot's floor line, screen px (label point = floor + 4).
 const CAPTION_BAND := 12.0
-const SLOT_KINDS: PackedStringArray = ["tower", "house", "water", "under", "yard"]
+const SLOT_KINDS: PackedStringArray = ["tower", "house", "water", "under"]
 const ALIGNS: PackedStringArray = ["c", "r"]
 const HEIGHT_RULES: PackedStringArray = ["slot", "cap", "fixed"]
 const PERSON_PLACES: PackedStringArray = ["beside", "beside_scaled", "behind"]
@@ -184,7 +184,7 @@ func mark(kind: String) -> String:
 
 
 ## Slot `id`'s entry (id, kind, order, cx, align, floor, w, h, wide, label, plus, lock, boards;
-## the `yard` slot also has outside_kit), or {} when unknown.
+## boards), or {} when unknown.
 func slot(id: String) -> Dictionary:
 	return _slots.get(id, {})
 
