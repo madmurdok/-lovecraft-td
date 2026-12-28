@@ -138,13 +138,19 @@ func _parse_slots(r: ConfigReader, root: Dictionary) -> void:
 ## LT-290 §2.1: a built-in room names an existing regular slot open at beam L1, one room per
 ## slot; a sea room needs some sea slot, a regular room some regular slot.
 func _check_places(r: ConfigReader) -> void:
+	if slots.is_empty():
+		return  # _parse_slots already said so; one error per room would bury it
+	var built_in_slots := {}
+	for id: String in rooms:
+		if rooms[id].is_built_in():
+			built_in_slots[rooms[id].built_in] = true
 	var held := {}  ## slot id -> the built-in room id standing there
 	var has_sea := false
-	var has_regular := false
+	var has_regular := false  ## a regular slot no built-in room holds for good
 	for sid: String in slots:
 		if slots[sid].sea:
 			has_sea = true
-		else:
+		elif not built_in_slots.has(sid):
 			has_regular = true
 	for id: String in rooms:
 		var room: Room = rooms[id]
@@ -169,7 +175,7 @@ func _check_places(r: ConfigReader) -> void:
 		elif room.sea and not has_sea:
 			r.error(ConfigReader.join(path, "sea"), "no slot takes sea rooms")
 		elif not room.sea and not has_regular:
-			r.error(path, "no slot takes regular rooms")
+			r.error(path, "no free slot takes regular rooms")
 
 
 static func _parse_room(r: ConfigReader, id: String, o: Dictionary, path: String) -> Room:
