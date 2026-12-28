@@ -8,7 +8,8 @@ extends GdUnitTestSuite
 
 const BASE := Vector2i(1200, 675)
 const WINDOW := Vector2i(1280, 720)
-const BAR_NAMES := ["GoldLabel", "RelicsLabel", "SellRelicsButton", "PhaseLabel", "HpLabel",
+## LT-292 §4.8: no "Sell relics" button with rooms on (res://data): the buyers sell.
+const BAR_NAMES := ["GoldLabel", "RelicsLabel", "PhaseLabel", "HpLabel",
 	"CallWaveButton", "SpeedButton", "PauseButton", "SanityBar"]
 ## Mirrors SanityBar._draw: the label's baseline sits at half height + 5, 14 px text.
 const LABEL_BASELINE_BELOW_MIDDLE := 5.0

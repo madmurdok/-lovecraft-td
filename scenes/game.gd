@@ -386,11 +386,13 @@ func can_open_base() -> bool:
 
 ## LT-223 §1: closes the side panel views and shows the base screen over the board (a no-op
 ## when can_open_base() is false). The board hides with it (_on_base_visibility_changed).
+## LT-292 §4.7: the HUD's one-time "press B" line goes for good.
 func open_base(at_people := false) -> void:
 	if not can_open_base():
 		return
 	close_panels()
 	base_screen.open(at_people)
+	hud.dismiss_sell_hint()
 
 
 ## LT-223 §1: hides the base screen; the board shows again.

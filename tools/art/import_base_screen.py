@@ -40,11 +40,11 @@ DENSITY = 2.0  # pictures px per screen px of the 1280x720 kit frame (§3.3)
 DENSITY_OF = {"sky": 1.25}
 SCENERY = ["sky", "sea", "cliff", "grotto", "house_big", "house_lean", "hut", "hut_ripples",
            "rift_crack", "tower", "tower_cut", "underground_a", "underground_b",
-           "underground_ladder"]
+           "underground_ladder", "smugglers", "rift", "rift_ledge", "yith", "nodens_envoy"]
 MARKS = ["plus", "lock", "boards"]
-# Not imported now; each comes with its task (§3.1).
-LATER = {"smugglers": "LT-292", "rift": "LT-292", "rift_ledge": "LT-292", "yith": "LT-292",
-         "nodens_envoy": "LT-292"}
+# LT-292 §4.11: the kit's `when` of a buyer picture -> the game's (ui/relic_buyers.gd ids).
+WHEN = {"smugglers called": "buyer smugglers", "yith called": "buyer yith",
+        "yith not called": "no buyer yith", "messenger called": "buyer nodens"}
 IMPORT_STUB = ('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\n'
                'compress/mode=0\nmipmaps/generate=true\nprocess/fix_alpha_border=true\n'
                'detect_3d/compress_to=0\n')
@@ -108,9 +108,8 @@ def build(exp):
 
     scenery = []
     for q in sj["scenery"]:
-        if q["name"] in LATER:
-            continue
         assert q["name"] in SCENERY, q["name"]
+        q = dict(q, when=WHEN.get(q["when"], q["when"]))
         x, y, w, h = q["rect"]
         W, H = size[q["name"]]
         need(q["name"], q["name"], max(w / W, h / H))

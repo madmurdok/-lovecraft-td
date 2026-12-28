@@ -2,8 +2,10 @@ class_name Hud
 extends Control
 ## Top HUD bar (LT-7, GDD §8-§9): money, the relic stash and its value (LT-27), lighthouse
 ## HP, the day/night phase with its number (+ day timer; it replaced the wave counter), "Light the lamp" with the luck it would
-## set, "Sell relics" (by day), the night's luck, x1/x2 speed, pause, the sanity bar (LT-14)
-## and, with madness exit_rule "buyout", the buyout button while in madness.
+## set, "Sell relics" (by day; rooms off only: with rooms on relics go to the buyers on the base
+## screen, LT-292 §4.7-§4.8, cued by the footer's "Base: sell relics" and a one-time line), the
+## night's luck, x1/x2 speed, pause, the sanity bar (LT-14) and, with madness exit_rule
+## "buyout", the buyout button while in madness.
 ## LT-23 Q10: in madness a line under the sanity bar names the enemy buff (from config).
 ## LT-78: texts are rebuilt per field group from the rule queries, only when a sim event
 ## marks the group (REFRESH_ON, flush), a timer shown in it ticks (on_stepped) or the speed
@@ -20,7 +22,14 @@ var phase_label: Label
 ## no arrow, so the widest bar (buyout + night luck) still fits the 1200 px base width.
 var front_button: Button
 var call_wave_button: Button  ## "Light the lamp (luck ×1.62)": ends the day early
-var sell_relics_button: Button  ## LT-27 §1.4: sells the whole stash, by day only
+## LT-27 §1.4: sells the whole stash, by day only; LT-292 §4.8: built only with rooms off (null
+## with rooms on: the buyers on the base screen sell).
+var sell_relics_button: Button
+## LT-292 §4.7: the one-time line under the purse, "Buyers come to the lighthouse: press B";
+## rooms on only (null with rooms off).
+var sell_hint: Label
+## LT-292 §4.7: the one-time line was shown in this game process (no settings or save file).
+static var sell_hint_seen := false
 var crew_button: Button  ## LT-32 §4: "Crew: 6" (reserve total) in the footer, opens the crew view; crew on only
 ## LT-223 §1: "Base" in the footer right of the crew button, opens the base screen; rooms on
 ## only, disabled by night.
@@ -64,7 +73,8 @@ const BASE_X := 200.0  ## LT-223: the base button's left edge, right of the crew
 const RELIC_SLOT := 22.0  ## LT-28: left inset; relic tokens land in it, beside the counter
 ## LT-78 §1: field groups (bits of _dirty).
 const G_PURSE := 1  ## gold
-const G_RELICS := 2  ## relic count, value and tooltip; "Sell relics"
+const G_RELICS := 2  ## relic count, value and tooltip; "Sell relics" (rooms off), the base cues
+const SELL_HINT_TEXT := "Buyers come to the lighthouse: press B"
 const G_HP := 4  ## lighthouse HP
 const G_PHASE := 8  ## phase line, "Light the lamp", night luck (+ the day timer)
 const G_SPEED := 16  ## x1/x2 and pause (Game.speed_changed, not a sim event)
@@ -157,7 +167,8 @@ func _ready() -> void:
 	gold_label = _label(purse, "GoldLabel")
 	relics_label = _label(purse, "RelicsLabel")
 	relics_label.mouse_filter = Control.MOUSE_FILTER_PASS  # for the per-kind tooltip
-	sell_relics_button = _button(bar, "SellRelicsButton", ctx.sell_relics)
+	if base_button == null:  # LT-292 §4.8: with rooms on the base screen's buyers sell
+		sell_relics_button = _button(bar, "SellRelicsButton", ctx.sell_relics)
 	_gap(bar, "GapLeft")
 	var status := _column(bar, "Status")
 	phase_label = _label(status, "PhaseLabel")
@@ -232,6 +243,25 @@ func _ready() -> void:
 	sea_label.position = Vector2(RELIC_SLOT,
 		board_rect().position.y + (22.0 if frame_label != null else 2.0))  # under the frame stats
 	add_child(sea_label)
+	if base_button != null:  # LT-292 §4.7: the one-time line, on a plate under the purse
+		sell_hint = Label.new()
+		sell_hint.name = "SellHint"
+		sell_hint.text = SELL_HINT_TEXT
+		sell_hint.visible = false
+		sell_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sell_hint.add_theme_color_override("font_color", COLOR_LUCK)
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = Color(0.06, 0.06, 0.08, 0.88)
+		plate.border_color = COLOR_LUCK
+		plate.set_border_width_all(1)
+		plate.content_margin_left = 8
+		plate.content_margin_right = 8
+		plate.content_margin_top = 2
+		plate.content_margin_bottom = 3
+		sell_hint.add_theme_stylebox_override("normal", plate)
+		add_child(sell_hint)
+		sell_hint.size = sell_hint.get_minimum_size()
+		_place_sell_hint()
 	# LT-78 Q3: the wall-clock readouts on a Timer instead of every frame.
 	readout_timer = Timer.new()
 	readout_timer.name = "ReadoutTimer"
@@ -246,7 +276,8 @@ func _ready() -> void:
 		for c: CanvasItem in [gold_label, relics_label, hp_label, phase_label,
 				luck_label, call_wave_button, sell_relics_button, speed_button, pause_button,
 				sanity_bar, buyout_button, front_button]:
-			c.material = jitter
+			if c != null:  # sell_relics_button: rooms off only
+				c.material = jitter
 
 
 ## LT-78 §1: full sync of every group from the sim (the HUD's initial sync in Game._ready;
@@ -315,8 +346,15 @@ func _refresh_relics() -> void:
 	refresh_count += 1
 	relics_label.text = relics_text(ctx.reader, ctx.snapshot)
 	relics_label.tooltip_text = relics_tooltip(ctx.reader, ctx.snapshot)
-	sell_relics_button.text = "Sell relics (+%s)" % TowerText.money(ctx.reader.relics_value())
-	sell_relics_button.disabled = ctx.reader.can_sell_relics() != SimCommand.CommandResult.OK
+	if sell_relics_button != null:
+		sell_relics_button.text = "Sell relics (+%s)" % TowerText.money(
+			ctx.reader.relics_value())
+		sell_relics_button.disabled = ctx.reader.can_sell_relics() \
+			!= SimCommand.CommandResult.OK
+	if base_button != null:  # LT-292 §4.7: the cues follow the stash and the phase
+		relics_label.tooltip_text += "\nSold to buyers at the lighthouse (B)"
+		_refresh_base()
+		_refresh_sell_hint()
 
 
 ## LT-32 §4: "Crew: 6" and one tooltip line per crew kind.
@@ -326,12 +364,50 @@ func _refresh_crew() -> void:
 	crew_button.tooltip_text = crew_tooltip(ctx.reader, ctx.snapshot)
 
 
-## LT-223 §1: the base screen opens by day only (and not after the outcome).
+## LT-223 §1: the base screen opens by day only (and not after the outcome). LT-292 §4.7: "Base:
+## sell relics" while the stash can be sold there.
 func _refresh_base() -> void:
 	var s := ctx.snapshot
 	base_button.disabled = s.phase == SimEnums.Phase.WAVE or s.outcome != SimEnums.Outcome.NONE
-	base_button.tooltip_text = "Rooms, people and the lighthouse (B)" if not base_button.disabled \
-		else "By day only"
+	var sell := ctx.reader.can_sell_relics() == SimCommand.CommandResult.OK
+	base_button.text = "Base: sell relics" if sell else "Base"
+	base_button.tooltip_text = "By day only" if base_button.disabled \
+		else "Buyers for your relics come to the lighthouse (B)" if sell \
+		else "Rooms, people and the lighthouse (B)"
+
+
+## LT-292 §4.7: the one-time line shows the first time, in this game process, that the stash
+## can be sold by day (rooms on, no outcome); showing it marks it seen. It hides at dusk, at the
+## outcome, when the stash empties and when the base screen opens; it never comes back.
+func _refresh_sell_hint() -> void:
+	if sell_hint == null:
+		return
+	if ctx.reader.can_sell_relics() != SimCommand.CommandResult.OK:
+		if sell_hint.visible:
+			dismiss_sell_hint()
+		return
+	if sell_hint.visible or sell_hint_seen:
+		return
+	sell_hint_seen = true
+	sell_hint.visible = true
+	_place_sell_hint()
+
+
+## LT-292 §4.7: hides the one-time line for good (Game.open_base; a no-op with rooms off).
+func dismiss_sell_hint() -> void:
+	if sell_hint == null:
+		return
+	sell_hint_seen = true
+	sell_hint.visible = false
+	_place_sell_hint()
+
+
+## The one-time line just below the HUD bar (under the frame stats); the flood line moves under
+## it while it shows, so the two never overlap.
+func _place_sell_hint() -> void:
+	var y := board_rect().position.y + (22.0 if frame_label != null else 2.0)
+	sell_hint.position = Vector2(RELIC_SLOT, y)
+	sea_label.position.y = y + (sell_hint.size.y + 4.0 if sell_hint.visible else 0.0)
 
 
 func _refresh_hp() -> void:

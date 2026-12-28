@@ -39,13 +39,25 @@
    74,
    96
   ],
+  "nodens_envoy": [
+   991,
+   642
+  ],
   "plus": [
    83,
    83
   ],
+  "rift": [
+   1541,
+   995
+  ],
   "rift_crack": [
    414,
    736
+  ],
+  "rift_ledge": [
+   1076,
+   302
   ],
   "rooms/boathouse/person": [
    318,
@@ -199,6 +211,10 @@
    1860,
    1292
   ],
+  "smugglers": [
+   928,
+   601
+  ],
   "tower": [
    615,
    1911
@@ -218,6 +234,10 @@
   "underground_ladder": [
    535,
    279
+  ],
+  "yith": [
+   602,
+   852
   ]
  },
  "scenery": [
@@ -260,6 +280,16 @@
     102
    ],
    "when": "always"
+  },
+  {
+   "name": "smugglers",
+   "rect": [
+    620,
+    631.3,
+    86.0,
+    55.7
+   ],
+   "when": "buyer smugglers"
   },
   {
    "name": "house_big",
@@ -309,7 +339,37 @@
     118.29,
     210.29
    ],
-   "when": "yith not called"
+   "when": "no buyer yith"
+  },
+  {
+   "name": "rift",
+   "rect": [
+    385.43,
+    42.0,
+    440.29,
+    284.29
+   ],
+   "when": "buyer yith"
+  },
+  {
+   "name": "rift_ledge",
+   "rect": [
+    496.29,
+    158.57,
+    307.43,
+    86.29
+   ],
+   "when": "buyer yith"
+  },
+  {
+   "name": "yith",
+   "rect": [
+    600.43,
+    74.0,
+    79.14,
+    112.0
+   ],
+   "when": "buyer yith"
   },
   {
    "name": "tower",
@@ -360,6 +420,16 @@
     80.57
    ],
    "when": "always"
+  },
+  {
+   "name": "nodens_envoy",
+   "rect": [
+    166,
+    72.0,
+    180.6,
+    117.0
+   ],
+   "when": "buyer nodens"
   }
  ],
  "tower": {

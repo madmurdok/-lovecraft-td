@@ -14,8 +14,11 @@ extends Control
 ## (x 0-134); everything else lives in the right column (LT-292 §3 L2, x 872-1200), top to
 ## bottom: the pinned lighthouse strip (LighthousePanel embedded: beam level + upgrade, lamp oil
 ## + buy, owner Q1), the fixed-height info card (place mode's prompt with Cancel, the selected
-## room with Sell, the filtered place, or the hint), then the BUILD / PEOPLE tabs with "Rooms N
-## of M places" over one list rect: the build list (one row per room not built, rooms.json
+## room with Sell, the filtered place, or the hint), the SELL RELICS row (LT-292 §4.4: three
+## buyers of RelicBuyers.ROSTER; one press sells the whole stash and that buyer comes in on the
+## painting for ARRIVE_S, nothing waiting for it; grey with no relics, so one buyer a day; the
+## buyer leaves when the screen closes), then the BUILD / PEOPLE tabs with "Rooms N of M
+## places" over one list rect: the build list (one row per room not built, rooms.json
 ## order, refused rows greyed with the reason; with a filter a "BUILD in <place>" row with "Show
 ## all" on top) or People (the crew panel's copy with the beds lines). No block changes height
 ## with the state or the mouse.
@@ -41,6 +44,7 @@ const REFRESH_ON: Dictionary[SimEvent.Type, int] = {
 	SimEvent.Type.LIGHTHOUSE_UPGRADED: G_ALL,
 	SimEvent.Type.OIL_CHANGED: G_ALL,
 	SimEvent.Type.OUTCOME: G_ALL,
+	SimEvent.Type.RELICS_CHANGED: G_ALL,  # LT-292: the buyers row
 }
 const FONT_SIZE := 14
 const SMALL_FONT := 12
@@ -50,12 +54,15 @@ const HEADER_H := 32.0
 ## starts at 167), the only thing over the painting.
 const BACK_PLATE_W := 134.0
 ## LT-292 §3 L2: the right column's fixed blocks (base px from the screen's top), 2 px dividers
-## between them: the lighthouse strip, the info card, the tab row, then the list to the bottom.
+## between them: the lighthouse strip, the info card, the buyers row, the tab row, then the list
+## to the bottom.
 const STRIP_H := 112.0
 const CARD_H := 108.0
+const BUYERS_H := 62.0  ## LT-292 §3 L2: "SELL RELICS" + note, then the three buyer buttons
 const TABS_H := 32.0
 const CARD_Y := STRIP_H + 2.0
-const TABS_Y := CARD_Y + CARD_H + 2.0
+const BUYERS_Y := CARD_Y + CARD_H + 2.0
+const TABS_Y := BUYERS_Y + BUYERS_H + 2.0
 const LIST_Y := TABS_Y + TABS_H + 2.0
 const TAB_W := 72.0
 const FILTER_H := 32.0  ## the "BUILD in <place>" + Show all row at the list top (filter only)
@@ -79,6 +86,9 @@ const FALLBACK_ANNEX := Vector2(96, 44)
 const OVERFLOW := Rect2(652, 56, 200, 26)
 const COLOR_LOCKED := Color(0.62, 0.62, 0.66)
 const COLOR_TITLE := Color(0.85, 0.8, 0.6)
+const ARRIVE_S := 0.7  ## LT-292 §4.5: a buyer's arrival, ease-out; nothing waits for it
+const NO_RELICS_TEXT := "no relics to sell"
+const NO_BUYERS_TEXT := "No buyers come yet."
 const HINT_TEXT := "Click a room to see it, a \"+\" to list what can go there."
 ## LT-290 §6: the caption name of a closed group of places (rooms.json slot `group`); another
 ## group shows its id with spaces.
@@ -110,6 +120,15 @@ var build_title: Label
 var show_all_button: Button
 var build_rows: Dictionary[String, Button] = {}  ## room id -> its build-list row
 var people: CrewPanel  ## LT-223 §2: the crew panel's copy, with beds lines
+var buyers_note: Label  ## LT-292 §4.4: "7 relics for $96" / "<name> paid $96" / none to sell
+var buyer_buttons: Dictionary[String, Button] = {}  ## buyer id -> its button (roster order)
+var came := ""  ## LT-292 §4.4: the buyer who bought on this visit, "" none
+var paid := 0  ## what `came` paid
+var arrive_seconds := ARRIVE_S  ## LT-292 §4.5: the arrival's length; 0 puts the buyer at once
+## LT-292 §4.10 (LT-277 hook): buyer id -> whether that buyer comes now; false hides its button.
+var buyer_arrived: Callable = func(_id: String) -> bool: return true
+var _tween: Tween  ## the running arrival, null when none
+var _came_box: StyleBoxFlat  ## the buyer who came: the disabled box with an amber border
 var filter := ""  ## "" all, else a slot id: the list shows the rooms that fit it (LT-290)
 var selected := ""  ## the room the info card shows, "" none
 var placing := ""  ## LT-290 §6 place mode: the room waiting for a place, "" none
@@ -148,6 +167,7 @@ func _ready() -> void:
 	_make_slots()
 	_make_header()
 	_make_info()
+	_make_buyers()
 	_make_build_list()
 	_make_people()
 
@@ -364,7 +384,43 @@ func _make_info() -> void:
 	info_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sell_button = _card_button("SellButton", _on_sell_pressed)
 	cancel_button = _card_button("CancelButton", _on_cancel_pressed, "Cancel")
-	_rect("CardDivider", Rect2(LEFT_W, TABS_Y - 2, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
+	_rect("CardDivider", Rect2(LEFT_W, BUYERS_Y - 2, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
+
+
+## LT-292 §3 L2, §4.4: the SELL RELICS row under the card: the title, the note right, then one
+## button per buyer side by side (the short name; the full name and its line as the tooltip).
+func _make_buyers() -> void:
+	var x := LEFT_W + COL_PAD
+	var title := _label("BuyersTitle", Vector2(x, BUYERS_Y + 6), 110, COLOR_TITLE)
+	title.text = "SELL RELICS"
+	title.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	buyers_note = _label("BuyersNote", Vector2(x + 110, BUYERS_Y + 6), _col_w() - 110,
+		SidePanel.COLOR_INFO)
+	buyers_note.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+	buyers_note.autowrap_mode = TextServer.AUTOWRAP_OFF
+	buyers_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	buyers_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	buyers_note.clip_text = true
+	_came_box = (theme.get_stylebox("disabled", "Button") as StyleBoxFlat).duplicate()
+	_came_box.border_color = COLOR_SELECTED
+	_came_box.set_border_width_all(2)
+	var gap := 6.0
+	var n := RelicBuyers.ROSTER.size()
+	var bw := floorf((_col_w() - gap * (n - 1)) / n)
+	var bx := x
+	for b: Dictionary in RelicBuyers.ROSTER:
+		var id: String = b["id"]
+		var btn := _button("Buyer_" + id, Rect2(bx, BUYERS_Y + 28, bw, BUTTON_H),
+			_on_buyer_pressed.bind(id), b["short"])
+		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+		btn.clip_text = true
+		btn.add_theme_font_size_override("font_size", SMALL_FONT + 1)
+		btn.tooltip_text = "%s. %s" % [b["name"], b["line"]]
+		buyer_buttons[id] = btn
+		bx += bw + gap
+	_rect("BuyersDivider", Rect2(LEFT_W, TABS_Y - 2, size.x - LEFT_W, 2), UiStyle.COLOR_BORDER)
 
 
 ## A card button: one line per text line, never wrapped (a long reason ends in "...", the
@@ -455,14 +511,32 @@ func open(p_at_people := false) -> void:
 	filter = ""
 	selected = ""
 	placing = ""
+	_dismiss_buyer()
 	visible = true
 	refresh()
 
 
-## Back, B, dusk and the outcome: place mode ends with the screen.
+## Back, B, dusk and the outcome: place mode ends with the screen and the buyer leaves
+## (LT-292 §4.6; the sale already happened).
 func close() -> void:
 	placing = ""
+	_dismiss_buyer()
 	visible = false
+
+
+func _exit_tree() -> void:
+	_dismiss_buyer()
+
+
+## LT-292 §4.6: the arrival stops and no buyer shows (no departure motion).
+func _dismiss_buyer() -> void:
+	if _tween != null:
+		_tween.kill()
+		_tween = null
+	came = ""
+	paid = 0
+	if view != null:
+		view.clear_buyers()
 
 
 ## LT-78 §1: full sync (open, tests).
@@ -518,6 +592,7 @@ func _rebuild(mask: int) -> void:
 	_refresh_captions(groups)
 	_refresh_build_list(built)
 	_refresh_info(built)
+	_refresh_buyers()
 	_refresh_tabs()
 	lighthouse.refresh()
 	people.refresh()
@@ -916,6 +991,73 @@ func _build_in(id: String, sid: String) -> void:
 		filter = ""
 		placing = ""
 	refresh()
+
+
+## LT-292 §4.4, §4.10: the note (the stash's worth, who paid, or nothing to sell), each button
+## enabled iff the sim would sell now, hidden when the LT-277 hook says that buyer has not come,
+## the buyer who came outlined in amber.
+func _refresh_buyers() -> void:
+	var can := ctx.reader.can_sell_relics() == SimCommand.CommandResult.OK
+	var any := false
+	for id: String in buyer_buttons:
+		var b := buyer_buttons[id]
+		b.visible = buyer_arrived.call(id)
+		any = any or b.visible
+		b.disabled = not can
+		if id == came:
+			b.add_theme_stylebox_override("disabled", _came_box)
+			b.add_theme_color_override("font_disabled_color", Color.WHITE)
+		else:
+			b.remove_theme_stylebox_override("disabled")
+			b.remove_theme_color_override("font_disabled_color")
+	var amber := false
+	if not any:
+		buyers_note.text = NO_BUYERS_TEXT
+	else:
+		if came != "" and not can:
+			buyers_note.text = "%s paid %s" % [RelicBuyers.of(came)["name"], TowerText.money(paid)]
+			amber = true
+		elif can:
+			var n := 0
+			for k: String in ctx.snapshot.relics:
+				n += int(ctx.snapshot.relics[k])
+			buyers_note.text = "%d relic%s for %s" % [n, "" if n == 1 else "s",
+				TowerText.money(ctx.reader.relics_value())]
+		else:
+			buyers_note.text = NO_RELICS_TEXT
+	buyers_note.add_theme_color_override("font_color",
+		COLOR_SELECTED if amber else SidePanel.COLOR_INFO)
+
+
+## LT-292 §4.4: one press sells the whole stash at today's prices; on a sale buyer `id` comes in
+## (the sale is done first: gold and stash update at once, the motion only shows it). A refusal
+## (night, nothing to sell, the outcome) only refreshes.
+func _on_buyer_pressed(id: String) -> void:
+	var value := ctx.reader.relics_value()
+	if ctx.sell_relics() != SimCommand.CommandResult.OK:
+		refresh()
+		return
+	came = id
+	paid = value
+	_arrive(id)
+	refresh()
+
+
+## LT-292 §4.5: buyer `id` comes in over arrive_seconds (ease-out; 0: at once). The tween runs
+## while the game is paused, as the screen does; close() and _exit_tree() kill it.
+func _arrive(id: String) -> void:
+	if _tween != null:
+		_tween.kill()
+		_tween = null
+	if arrive_seconds <= 0.0:
+		view.set_buyer(id, 1.0)
+		return
+	view.set_buyer(id, 0.0)
+	_tween = create_tween()
+	_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_tween.tween_method(func(p: float) -> void: view.set_buyer(id, p), 0.0, 1.0,
+		arrive_seconds).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_tween.finished.connect(func() -> void: _tween = null)
 
 
 func _on_sell_pressed() -> void:

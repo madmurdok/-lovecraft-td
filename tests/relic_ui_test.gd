@@ -2,7 +2,7 @@ class_name RelicUiTest
 extends GdUnitTestSuite
 ## LT-27 §4 presentation (behaviour 16): relic tokens fly on sim ticks + the clock's alpha,
 ## land on their credit and dissolve on their vanish; the HUD shows money and the relic stash,
-## "Sell relics" works by day only; no player-facing text says "gold".
+## "Sell relics" (rooms off, LT-292 §4.8) works by day only; no player-facing text says "gold".
 
 const T := SimEvent.Type
 const R := SimCommand.CommandResult
@@ -148,7 +148,13 @@ func test_tokens_land_beside_the_relic_counter_not_on_its_digits() -> void:
 
 # --- HUD ------------------------------------------------------------------------------
 
+## LT-292 §4.8: the HUD sells only with rooms off (with rooms on the base screen's buyers do),
+## so this runs on the rooms-off OpenData profile (same relic prices as res://data).
 func test_hud_shows_money_and_the_relic_stash_and_sells_it_by_day() -> void:
+	_vp.queue_free()
+	_vp = GameFixture.make_viewport(self)
+	_game = GameFixture.make_game(_vp, OpenData.config().config, 7)
+	await get_tree().process_frame
 	var s := _game.sim.state
 	var hud := _game.hud
 	# LT-78: through the sim's stash writer, so RELICS_CHANGED marks the HUD's relic group.
