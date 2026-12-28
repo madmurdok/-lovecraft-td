@@ -458,3 +458,11 @@ tower gives its crew +1 bed.
 - **B. Yes, one small bonus per building**, designed and measured in a later task. Benefit: the
   choice of place means something; risk: a balance round and screen text for each bonus; the
   "any room in any place" freedom then has a best answer players will look up.
+
+## 14. Owner decisions (2026-12-28)
+
+- Q1: "Дома открывает луч (Recommended)" (scheme B, the beam values of §2.1).
+- Q2: "Нет, выбор окончательный (Recommended)" (option A: same-day undo only).
+- Q3: "Нет, как все комнаты (Recommended)" (option A: the pin goes, field and picture rule).
+- Q4 and the rest of the design: "Да, без бонусов мест (Recommended)" (option A).
+- The mock leaves out the beam/oil strip; it stays at the top left as in LT-226 §5.
