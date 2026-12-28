@@ -59,12 +59,19 @@ func _build(id: String) -> void:
 	_game.advance(0.0)
 
 
+## The names of the slot buttons shown (LT-290 §6: one per painted slot) and the overflow ones.
 func _annex_names() -> Array:
-	return _screen.annexes.get_children().map(func(c: Node) -> String: return String(c.name))
+	var out := []
+	for b: Button in _screen.slot_buttons.values():
+		if b.visible:
+			out.append(String(b.name))
+	for c in _screen.overflow_box.get_children():
+		out.append(String(c.name))
+	return out
 
 
 func _annex(id: String) -> Button:
-	return _screen.annexes.get_node("Annex_" + id) as Button
+	return _screen.room_button(id)
 
 
 static func _copy(d: Dictionary, from: String, id: String, name: String) -> void:
@@ -89,16 +96,16 @@ static func _overflowing(d: Dictionary) -> void:
 func test_annex_buttons_stand_only_on_built_rooms_and_open_places_that_fit() -> void:
 	await _start()
 	_game.open_base()
-	# LT-290 at L1: the big house and the water hut are open; the lean-to and cellars closed
-	assert_array(_annex_names()).contains_exactly_in_any_order(
-		["Plus_big_1", "Plus_big_2", "Plus_big_3", "Plus_big_4", "Plus_hut"])
+	# LT-290 at L1: the big house, the water hut and tower floors 1-4 are open; the lean-to,
+	# the cellars and floors 5-6 closed (no button)
+	var tower := ["Slot_tower_1", "Slot_tower_2", "Slot_tower_3", "Slot_tower_4"]
+	assert_array(_annex_names()).contains_exactly_in_any_order(tower +
+		["Slot_big_1", "Slot_big_2", "Slot_big_3", "Slot_big_4", "Slot_hut"])
 	assert_int(_game.commands.build_room("shooting_range", "big_1")).is_equal(R.OK)
 	_game.advance(0.0)
-	assert_array(_annex_names()).contains_exactly_in_any_order(
-		["Annex_shooting_range", "Plus_big_2", "Plus_big_3", "Plus_big_4", "Plus_hut"])
-	_build("boathouse")  # the hut taken: no "+" on it
-	assert_array(_annex_names()).contains_exactly_in_any_order(
-		["Annex_shooting_range", "Annex_boathouse", "Plus_big_2", "Plus_big_3", "Plus_big_4"])
+	assert_str(_screen.slot_buttons["big_1"].text).is_equal("Shooting range")
+	_build("boathouse")  # the hut taken: its button selects the room
+	assert_str(_screen.slot_buttons["hut"].text).is_equal("Boathouse")
 
 
 # --- 6. the person rule ------------------------------------------------------------------------
@@ -122,18 +129,17 @@ func test_the_tower_and_annex_nodes_keep_their_names_and_texts_over_the_painting
 	_game.open_base()
 	assert_int(_game.commands.build_room("shooting_range", "big_1")).is_equal(R.OK)
 	_game.advance(0.0)
-	assert_object(_screen.get_node("GroundRow")).is_same(_screen.ground_button)
-	for k in range(1, 6):
-		assert_object(_screen.get_node("Floor%d" % k)).is_same(_screen.floor_buttons[k - 1])
-		assert_object(_screen.get_node("FloorNote%d" % k)).is_same(_screen.floor_notes[k - 1])
-	assert_bool(_screen.floor_buttons[0].has_meta("flat")).is_true()  # drawn by the painting
-	assert_str(_screen.floor_buttons[0].text).is_equal("+")
-	assert_bool(_screen.floor_notes[0].visible).is_false()  # an open floor: no note
-	assert_bool(_screen.floor_notes[3].visible).is_true()  # locked: "locked: beam L2" caption
+	for sid: String in BaseLayout.PAINTED:
+		assert_object(_screen.get_node("Slots/Slot_" + sid)).is_same(_screen.slot_buttons[sid])
+	var floor2 := _screen.slot_buttons["tower_2"]
+	assert_bool(floor2.has_meta("flat")).is_true()  # drawn by the painting
+	assert_str(floor2.text).is_equal("+")
+	assert_bool(_screen.captions["tower_2"].visible).is_false()  # an open floor: no caption
+	assert_bool(_screen.captions["tower_5"].visible).is_true()  # "locked: beam L2"
 	var range_button := _annex("shooting_range")
 	assert_str(range_button.text).is_equal("Shooting range")  # the full name
 	assert_str(range_button.tooltip_text).starts_with("Shooting range")
-	assert_str((_screen.annexes.get_node("Plus_big_2") as Button).text).is_equal("+")
+	assert_str(_screen.slot_buttons["big_2"].text).is_equal("+")
 	var cap := _screen.get_node("Captions/Caption_tower_1") as Label
 	assert_bool(cap.visible).is_true()
 	assert_str(cap.text).is_equal("Keeper's quarters")
@@ -157,7 +163,7 @@ func test_a_broken_art_still_builds_selects_and_sells_on_plain_buttons() -> void
 	var b := _annex("boathouse")
 	assert_object(b).is_not_null()
 	assert_bool(b.has_meta("flat")).is_false()
-	assert_bool(_screen.floor_buttons[0].has_meta("flat")).is_false()
+	assert_bool(_screen.slot_buttons["tower_2"].has_meta("flat")).is_false()
 	_screen.selected = ""
 	b.pressed.emit()
 	assert_str(_screen.selected).is_equal("boathouse")
@@ -241,14 +247,13 @@ func test_no_cut_away_control_reaches_into_the_right_panel_and_none_of_it_crosse
 			"observatory", "watch_gallery", "boathouse"]:
 		_build(id)
 	_screen.select_room("boathouse")
-	var left: Array[Control] = [_screen.ground_button, _screen.lighthouse, _screen.sell_button,
-		_screen.info_label, _screen.floors_label]
-	left.append_array(_screen.floor_buttons)
-	left.append_array(_screen.floor_notes)
+	var left: Array[Control] = [_screen.lighthouse, _screen.sell_button, _screen.info_label,
+		_screen.info_title, _screen.floors_label]
+	left.append_array(_screen.slot_buttons.values())
 	left.append_array(_screen.captions.values())
-	for c in _screen.annexes.get_children():
+	for c in _screen.overflow_box.get_children():
 		left.append(c as Control)
-	for n in ["HeaderPlate", "LighthousePlate", "InfoStrip", "BackButton", "Title"]:
+	for n in ["HeaderPlate", "LighthousePlate", "InfoPlate", "BackButton", "Title"]:
 		left.append(_screen.get_node(n) as Control)
 	var seen := 0
 	for c in left:
@@ -309,7 +314,7 @@ func test_overflow_rooms_get_plain_buttons_in_one_column_and_can_be_sold() -> vo
 	_screen.sell_button.pressed.emit()
 	_game.advance(0.0)
 	assert_bool(_game.snapshot.rooms.has("attic")).is_false()
-	assert_bool(_screen.annexes.has_node("Annex_attic")).is_false()
+	assert_bool(_screen.overflow_box.has_node("Room_attic")).is_false()
 
 
 func test_a_room_without_art_warns_once_per_art_and_shows_its_caption() -> void:

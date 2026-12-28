@@ -2,12 +2,13 @@ class_name CutawayView
 extends Control
 ## LT-226 (docs/design/LT-226-cutaway-art.md §3.6, §4.1, §5): the painted cut-away of the base
 ## screen. Draws a BaseLayout plan by slot id with the BaseArt kit: scenery in screen.json order,
-## each slot right after the scenery picture it stands in (outside-kit slots last), the tower
-## composite (closed picture, cut picture from the top open floor down, back-wall tints per
-## room, seam band), furniture per room (cut items or the whole picture, the person, the glow)
-## and the marks. Draws in kit screen px under one transform (§5 frame); no text (captions are
-## BaseScreen labels), no input (mouse ignore), nothing read from the sim (G16): BaseScreen
-## hands it the plan and which rooms show their person.
+## each slot right after the scenery picture it stands in (a slot no picture holds: last), the
+## tower composite (closed picture, cut picture from the top open floor down, back-wall tints
+## per room, seam band), furniture per room (cut items or the whole picture, the person, the
+## glow) and the marks (LT-290: one padlock per closed group, on the slot its caption sits on).
+## Draws in kit screen px under one transform (§5 frame); no text (captions are BaseScreen
+## labels), no input (mouse ignore), nothing read from the sim (G16): BaseScreen hands it the
+## plan, which rooms show their person and where the group padlocks go.
 
 ## Segments per glow ring (the ellipses are drawn as quad strips).
 const GLOW_SEGMENTS := 32
@@ -15,6 +16,7 @@ const GLOW_SEGMENTS := 32
 var art: BaseArt
 var plan: Dictionary = {}  ## BaseLayout.plan(): slot id -> state
 var people_on: Dictionary = {}  ## room id -> true when its person shows (§4.1)
+var locks: Dictionary = {}  ## LT-290 §6: closed slot id -> its group's caption: draws a padlock
 var base_width := 1200.0  ## the base viewport width (frame scale = base_width / kit width)
 var top := 0.0  ## the base y of this control's origin (the HUD height)
 var draws := 0  ## _draw() runs so far (tests: one redraw per set_plan)
@@ -26,10 +28,12 @@ func _init() -> void:
 	clip_contents = true
 
 
-## Shows `p_plan` with the persons of `p_people_on` (room id -> bool) on the next frame.
-func set_plan(p_plan: Dictionary, p_people_on: Dictionary) -> void:
+## Shows `p_plan` with the persons of `p_people_on` (room id -> bool) and a padlock on each
+## closed slot of `p_locks` (slot id -> anything) on the next frame.
+func set_plan(p_plan: Dictionary, p_people_on: Dictionary, p_locks := {}) -> void:
 	plan = p_plan
 	people_on = p_people_on
+	locks = p_locks
 	queue_redraw()
 
 
@@ -43,12 +47,12 @@ func _draw() -> void:
 	var hosted := {}  ## scenery index -> slot ids drawn right after it
 	var late: Array[String] = []
 	for sid: String in art.slot_ids():
-		if not plan.has(sid) or plan[sid]["show"] == BaseLayout.HIDDEN:
-			continue
-		if art.slot(sid).get("outside_kit", false):
-			late.append(sid)
+		if not plan.has(sid):
 			continue
 		var host := _host(scenery, art.slot_rect(sid).get_center())
+		if host < 0:
+			late.append(sid)
+			continue
 		if not hosted.has(host):
 			hosted[host] = []
 		hosted[host].append(sid)
@@ -91,7 +95,9 @@ func _draw_slot(sid: String) -> void:
 		BaseLayout.LOCKED:
 			_mark("lock", sl.get("lock"))
 		BaseLayout.CLOSED:
-			_mark("boards", sl.get("boards"))  # houses only: tower slots have no boards
+			_mark("boards", sl.get("boards"))  # houses and cellars: tower slots have none
+			if locks.has(sid):
+				_mark("lock", sl.get("lock"))
 
 
 func _mark(kind: String, r: Variant) -> void:

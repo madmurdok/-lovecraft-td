@@ -100,11 +100,16 @@ func _no_timer(d: Dictionary) -> void:
 
 
 func _annex(id: String) -> Button:
-	return _screen.annexes.get_node("Annex_" + id) as Button
+	return _screen.room_button(id)
 
 
 func _plus(sid: String) -> Button:
-	return _screen.annexes.get_node("Plus_" + sid) as Button
+	return _screen.slot_buttons[sid]
+
+
+## Tower floor `k` (1 = the ground floor)'s slot button.
+func _floor(k: int) -> Button:
+	return _screen.slot_buttons["tower_%d" % k]
 
 
 # --- open and close ----------------------------------------------------------------------------
@@ -262,25 +267,24 @@ func test_beam_upgrade_and_oil_live_inside_the_base() -> void:
 func test_floor_rows_are_plus_while_free_and_locked_above_the_slots() -> void:
 	await _start()
 	_game.open_base()
-	assert_int(_screen.floor_buttons.size()).is_equal(5)
 	assert_str(_screen.floors_label.text).is_equal("Rooms 1 of 9 places")  # Keeper's quarters
-	for i in 3:
-		assert_str(_screen.floor_buttons[i].text).is_equal("+")
-		assert_bool(_screen.floor_buttons[i].disabled).is_false()
-	assert_str(_screen.floor_buttons[3].text).is_equal("[4]")
-	assert_bool(_screen.floor_buttons[3].disabled).is_true()
-	assert_str(_screen.floor_notes[3].text).is_equal("locked: beam L2")
-	assert_str(_screen.floor_buttons[4].text).is_equal("[5]")
-	assert_str(_screen.floor_notes[4].text).is_equal("locked: beam L3")
+	for k in range(2, 5):
+		assert_str(_floor(k).text).is_equal("+")
+		assert_bool(_floor(k).visible).is_true()
+	# LT-290 §6: a locked floor has no button, only its caption
+	assert_bool(_floor(5).visible).is_false()
+	assert_str(_screen.captions["tower_5"].text).is_equal("locked: beam L2")
+	assert_bool(_floor(6).visible).is_false()
+	assert_str(_screen.captions["tower_6"].text).is_equal("locked: beam L3")
 
 
 func test_a_built_floor_room_fills_the_lowest_row_and_the_count_follows() -> void:
 	await _start()
 	_game.open_base()
 	await _build("sigil_room")
-	assert_str(_screen.floor_buttons[0].text).is_equal("Sigil room")
-	assert_str(_screen.floor_ids[0]).is_equal("sigil_room")
-	assert_str(_screen.floor_buttons[1].text).is_equal("+")
+	assert_str(_floor(2).text).is_equal("Sigil room")
+	assert_str(_screen.plan["tower_2"]["room"]).is_equal("sigil_room")
+	assert_str(_floor(3).text).is_equal("+")
 	assert_str(_screen.floors_label.text).is_equal("Rooms 2 of 9 places")
 	assert_bool(_screen.build_rows["sigil_room"].visible).is_false()  # built: off the list
 
@@ -288,8 +292,8 @@ func test_a_built_floor_room_fills_the_lowest_row_and_the_count_follows() -> voi
 func test_ground_row_shows_the_built_in_room_and_it_has_no_sell() -> void:
 	await _start()
 	_game.open_base()
-	assert_str(_screen.ground_button.text).is_equal("Keeper's quarters")
-	_screen.ground_button.pressed.emit()
+	assert_str(_floor(1).text).is_equal("Keeper's quarters")
+	_floor(1).pressed.emit()
 	assert_str(_screen.selected).is_equal("keepers_quarters")
 	assert_bool(_screen.sell_button.visible).is_false()
 	assert_str(_screen.info_label.text).contains("Built in")
@@ -300,7 +304,7 @@ func test_plus_filters_the_build_list_to_rooms_that_fit_and_show_all_clears_it()
 	_game.open_base()
 	assert_bool(_screen.build_rows["boathouse"].visible).is_true()
 	assert_bool(_screen.show_all_button.visible).is_false()
-	_screen.floor_buttons[0].pressed.emit()
+	_floor(2).pressed.emit()
 	assert_str(_screen.filter).is_equal("tower_2")  # LT-290: the slot of that floor
 	assert_bool(_screen.build_rows["sigil_room"].visible).is_true()
 	assert_bool(_screen.build_rows["shooting_range"].visible).is_true()  # any regular room
@@ -329,7 +333,7 @@ func test_a_free_floor_exists_while_the_gallery_waits_for_the_range() -> void:
 	await _start()
 	_game.open_base()
 	await _build("sigil_room")
-	assert_str(_screen.floor_buttons[1].text).is_equal("+")
+	assert_str(_floor(3).text).is_equal("+")
 	assert_str(_row("watch_gallery")).contains("Needs: Shooting range")
 	assert_str(_row("watch_gallery")).not_contains("No free place")
 
@@ -343,8 +347,8 @@ func test_no_free_place_when_every_regular_place_is_used() -> void:
 			"shrine", "powder_store"]:
 		await _build(id)
 	assert_str(_screen.floors_label.text).is_equal("Rooms 8 of 9 places")
-	for i in 3:
-		assert_str(_screen.floor_buttons[i].text).is_not_equal("+")
+	for k in range(2, 5):
+		assert_str(_floor(k).text).is_not_equal("+")
 	assert_bool(_screen.build_rows["watch_gallery"].disabled).is_true()
 	assert_str(_row("watch_gallery")).contains("No free place: upgrade the beam")
 	assert_str(_row("watch_gallery")).not_contains("Needs")
@@ -361,12 +365,16 @@ func test_not_enough_gold_text() -> void:
 	assert_str(_row("shrine")).contains("Needs: Sigil room")
 
 
+## LT-290 §6: a row of the full list with several places enters place mode; a lit place builds.
 func test_clicking_a_build_row_builds_the_room_and_selects_it() -> void:
 	await _start()
 	_game.open_base()
 	var gold := _game.sim.state.gold
 	_screen.build_rows["sigil_room"].pressed.emit()
-	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_true()
+	assert_str(_screen.placing).is_equal("sigil_room")
+	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_false()
+	_floor(3).pressed.emit()
+	assert_str(_game.sim.rooms_built().get("sigil_room", "")).is_equal("tower_3")
 	assert_int(_game.sim.state.gold).is_equal(gold - 80)
 	assert_str(_screen.selected).is_equal("sigil_room")
 	assert_str(_screen.info_label.text).contains("Built today")
@@ -406,7 +414,7 @@ func test_sell_click_sells_clears_the_selection_and_frees_the_floor() -> void:
 	assert_int(_game.sim.state.gold).is_equal(gold + 80)
 	assert_bool(_game.sim.rooms_built().has("sigil_room")).is_false()
 	assert_str(_screen.selected).is_equal("")
-	assert_str(_screen.floor_buttons[0].text).is_equal("+")
+	assert_str(_floor(2).text).is_equal("+")
 	assert_bool(_screen.sell_button.visible).is_false()
 
 

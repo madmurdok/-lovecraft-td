@@ -13,9 +13,6 @@ const FREE := "free"  ## open, empty, nothing left that fits: an empty room, no 
 const LOCKED := "locked"  ## a closed tower floor: closed wall, padlock, "locked: beam L<n>"
 const CLOSED := "closed"  ## a closed house or cellar place (boards), or a painted place
                           ## rooms.json does not list (then opens_at is 0)
-## LT-290: plan() no longer returns it (every painted place is drawn); CutawayView's check goes
-## with the screen slice (LT-290 §9 slice 2a).
-const HIDDEN := "hidden"
 
 ## The painted tower's slot ids, bottom-up: the tower is one composite picture whose open
 ## floors the plan decides (assets/base/screen.json orders 1-6). Not a fill order: the sim

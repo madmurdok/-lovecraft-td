@@ -59,7 +59,7 @@ func _build(id: String) -> void:
 func _rows(n: int) -> PackedStringArray:
 	var out: PackedStringArray = []
 	for i in n:
-		out.append(_screen.floor_buttons[i].text)
+		out.append(_screen.slot_buttons["tower_%d" % (i + 2)].text)
 	return out
 
 
@@ -103,7 +103,7 @@ func test_clicking_a_room_row_selects_its_room() -> void:
 	await _start(Callable())
 	await _build("shooting_range")
 	await _build("watch_gallery")
-	_screen.floor_buttons[1].pressed.emit()
+	_screen.slot_buttons["tower_3"].pressed.emit()
 	assert_str(_screen.selected).is_equal("watch_gallery")
 
 
