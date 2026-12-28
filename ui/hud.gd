@@ -393,11 +393,11 @@ func _refresh_sell_hint() -> void:
 	_place_sell_hint()
 
 
-## LT-292 §4.7: hides the one-time line for good (Game.open_base; a no-op with rooms off).
+## LT-292 §4.7: hides the one-time line (Game.open_base; a no-op with rooms off). Only showing it
+## marks it seen, so opening the base before the first relics does not use it up.
 func dismiss_sell_hint() -> void:
 	if sell_hint == null:
 		return
-	sell_hint_seen = true
 	sell_hint.visible = false
 	_place_sell_hint()
 

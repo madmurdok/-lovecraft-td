@@ -241,6 +241,8 @@ the buttons: the screen opens by day only and the sim refuses at night.
     not yet seen. Showing it marks it seen.
   - Hidden at dusk (WAVE_STARTED), at the outcome, when the stash empties (a sale), and when the
     base screen opens (`Game.open_base` calls `hud.dismiss_sell_hint()`). Never shown again.
+  - Only showing the line marks it seen: opening the base before the first relics (day 1, to
+    build) does not use it up.
   - "Seen" lives in the session: `static var sell_hint_seen` on `Hud`, once per game process.
     Reason: the game has no settings or save file; adding one for one flag is a new system, and
     a per-run flag would repeat the line every run. Cost: it shows again after the game is
