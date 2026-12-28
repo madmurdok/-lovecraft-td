@@ -14,8 +14,7 @@ What it does:
    up, where drawn is the largest size it is drawn at on the 1280x720 kit frame and density is 2
    picture px per screen px (the sky 1.25), LANCZOS on premultiplied alpha, PNG with optimize;
 3. renames the kit's room ids to game ids and writes assets/base/screen.json (export/screen.json
-   plus room_items.json, picture sizes in kit art px, one extra slot outside the kit's 17: `yard`,
-   owner decision LT-226 Q4);
+   plus room_items.json, picture sizes in kit art px);
 4. writes a `.import` sidecar (lossless, mipmaps, fix alpha border, never VRAM-compressed on a 3D
    use) for a picture that has none;
    Godot adds the uid on `--headless --import`, and those rewritten files are committed;
@@ -40,18 +39,12 @@ VERSION = 1
 DENSITY = 2.0  # pictures px per screen px of the 1280x720 kit frame (§3.3)
 DENSITY_OF = {"sky": 1.25}
 SCENERY = ["sky", "sea", "cliff", "grotto", "house_big", "house_lean", "hut", "hut_ripples",
-           "rift_crack", "tower", "tower_cut"]
+           "rift_crack", "tower", "tower_cut", "underground_a", "underground_b",
+           "underground_ladder"]
 MARKS = ["plus", "lock", "boards"]
 # Not imported now; each comes with its task (§3.1).
 LATER = {"smugglers": "LT-292", "rift": "LT-292", "rift_ledge": "LT-292", "yith": "LT-292",
-         "nodens_envoy": "LT-292", "underground_a": "LT-290", "underground_b": "LT-290",
-         "underground_ladder": "LT-290"}
-# LT-226 Q4 (owner, 2026-12-28, "На скале у хижины"): the second sea room stands in the open on
-# the cliff between the lean-to and the hut. Not one of the kit's 17 slots; it goes when one sea
-# room at a time becomes the rule (LT-290 / LT-292).
-YARD = {"id": "yard", "kind": "yard", "order": 1, "cx": 692, "align": "c", "floor": 584,
-        "w": 70, "h": 55, "wide": 0, "label": [692, 590], "lock": None, "boards": None,
-        "outside_kit": True}
+         "nodens_envoy": "LT-292"}
 IMPORT_STUB = ('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\n'
                'compress/mode=0\nmipmaps/generate=true\nprocess/fix_alpha_border=true\n'
                'detect_3d/compress_to=0\n')
@@ -99,10 +92,6 @@ def run_export(tmp):
     return os.path.join(kit, "export")
 
 
-def plus_rect(x, y, size):
-    return [round(x - 13, 2), round(y - 13, 2), round(size[0] / 3.5, 2), round(size[1] / 3.5, 2)]
-
-
 def build(exp):
     """-> (screen.json dict, {game picture name: (export file, kit size, scale)})."""
     sj = json.load(open(os.path.join(exp, "screen.json")))
@@ -130,9 +119,6 @@ def build(exp):
     slots = [dict(s) for s in sj["slots"]]
     for s in slots:
         s.pop("only", None)  # kind "water" says it
-    yard = dict(YARD)
-    yard["plus"] = plus_rect(YARD["cx"], YARD["floor"] - 28, size["plus"])
-    slots.append(yard)
     for s in slots:
         for m in MARKS:
             r = s.get(m)

@@ -56,6 +56,24 @@ func test_every_room_of_the_shipped_and_the_fixture_table_has_an_entry() -> void
 	assert_array(art.missing_rooms(["no_such_room"])).contains_exactly(["no_such_room"])
 
 
+## LT-290 §2.2, §10 item 18: every slot id of the shipped and the fixture rooms.json has its
+## geometry in assets/base/screen.json (a box with a size), so no shipped place falls back to
+## an overflow button.
+func test_every_slot_of_the_shipped_and_the_fixture_table_has_geometry() -> void:
+	var art := BaseArt.shared()
+	assert_bool(art.ok()).override_failure_message(art.error).is_true()
+	for path: String in ["res://data/rooms.json", "res://tests/fixtures/rooms_full.json"]:
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var slots: Dictionary = d["slots"]
+		assert_bool(slots.is_empty()).override_failure_message(path).is_false()
+		for sid: String in slots:
+			assert_bool(art.slot(sid).is_empty()).override_failure_message(
+				"%s: slot %s has no entry in screen.json" % [path, sid]).is_false()
+			var r := art.slot_rect(sid)
+			assert_bool(r.size.x > 0.0 and r.size.y > 0.0).override_failure_message(
+				"%s: slot %s has an empty box %s" % [path, sid, r]).is_true()
+
+
 func test_every_named_picture_loads_as_a_texture() -> void:
 	var art := BaseArt.shared()
 	var pics: Dictionary = _layout["pictures"]
@@ -158,7 +176,8 @@ func test_layout_error_rejects_a_bad_glow_point_or_glow_shape() -> void:
 
 func test_layout_error_rejects_a_slot_list_the_plan_cannot_use() -> void:
 	_assert_rejects([
-		["no slot yard", func(d: Dictionary) -> void: _slot(d, "yard")["id"] = "cliff"],
+		# LT-290: the cellars are painted places now; the cliff `yard` is no longer required
+		["no slot under_2", func(d: Dictionary) -> void: _slot(d, "under_2")["id"] = "cliff"],
 		["no slot lean_attic", func(d: Dictionary) -> void:
 			(d["slots"] as Array).erase(_slot(d, "lean_attic"))],
 		["big_1: id twice", func(d: Dictionary) -> void: _slot(d, "big_2")["id"] = "big_1"],

@@ -59,11 +59,11 @@ enum Type {SPAWNED, LEAKED, DIED, OUTCOME, TOWER_BUILT, TOWER_SOLD, GOLD_CHANGED
 		RIFT_OPENED,
 		## LT-192, id 0: {wave, cut: bool} when the rifts close; cut = the dawn came first
 		RIFT_CLOSED,
-		## LT-220, id 0: {room, floor: int, cost} for a floor room, {room, cell: Vector2i, cost}
-		## for an annex, when build_room places a room
+		## LT-220, id 0: {room, slot: String (LT-290: the rooms.json slot id), cost} when
+		## build_room places a room
 		ROOM_BUILT,
-		## LT-223, id 0: {room, floor: int | cell: Vector2i, refund} when sell_room removes a
-		## room built today
+		## LT-223, id 0: {room, slot: String (LT-290), refund} when sell_room removes a room
+		## built today
 		ROOM_SOLD}
 
 var type: Type

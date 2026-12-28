@@ -206,6 +206,18 @@
   "tower_cut": [
    615,
    1911
+  ],
+  "underground_a": [
+   530,
+   278
+  ],
+  "underground_b": [
+   536,
+   282
+  ],
+  "underground_ladder": [
+   535,
+   279
   ]
  },
  "scenery": [
@@ -318,6 +330,36 @@
     546.0
    ],
    "when": "open floors"
+  },
+  {
+   "name": "underground_ladder",
+   "rect": [
+    352.0,
+    600.43,
+    152.86,
+    79.71
+   ],
+   "when": "always"
+  },
+  {
+   "name": "underground_a",
+   "rect": [
+    192.29,
+    600.43,
+    151.43,
+    79.43
+   ],
+   "when": "always"
+  },
+  {
+   "name": "underground_b",
+   "rect": [
+    30.86,
+    599.57,
+    153.14,
+    80.57
+   ],
+   "when": "always"
   }
  ],
  "tower": {
@@ -877,30 +919,6 @@
     608.0,
     126.0,
     59.71
-   ]
-  },
-  {
-   "id": "yard",
-   "kind": "yard",
-   "order": 1,
-   "cx": 692,
-   "align": "c",
-   "floor": 584,
-   "w": 70,
-   "h": 55,
-   "wide": 0,
-   "label": [
-    692,
-    590
-   ],
-   "lock": null,
-   "boards": null,
-   "outside_kit": true,
-   "plus": [
-    679,
-    543,
-    23.71,
-    23.71
    ]
   }
  ],

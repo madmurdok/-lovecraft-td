@@ -22,7 +22,7 @@ const TOWER_SLOTS := 6
 const FRAME_SHIFT_Y := 8.0
 ## slot_rect(): the caption band below a slot's floor line, screen px (label point = floor + 4).
 const CAPTION_BAND := 12.0
-const SLOT_KINDS: PackedStringArray = ["tower", "house", "water", "under", "yard"]
+const SLOT_KINDS: PackedStringArray = ["tower", "house", "water", "under"]
 const ALIGNS: PackedStringArray = ["c", "r"]
 const HEIGHT_RULES: PackedStringArray = ["slot", "cap", "fixed"]
 const PERSON_PLACES: PackedStringArray = ["beside", "beside_scaled", "behind"]
@@ -109,7 +109,7 @@ static func load_from(path: String) -> BaseArt:
 ## Why the parsed `screen.json` `root` is not a usable layout, or "" when it is (the
 ## BuildingArt.meta_error pattern): version, screen size, required fields and types, picture
 ## names known and their files present under `dir`, unique slot ids, six tower slots with
-## orders 1-6, at least one water slot, every slot id BaseLayout fills, every room's pictures
+## orders 1-6, at least one water slot, every slot id of BaseLayout.PAINTED, every room's pictures
 ## known and the person, glow and glow_shape numbers CutawayView reads.
 static func layout_error(root: Variant, dir := DIR) -> String:
 	if not root is Dictionary:
@@ -184,7 +184,7 @@ func mark(kind: String) -> String:
 
 
 ## Slot `id`'s entry (id, kind, order, cx, align, floor, w, h, wide, label, plus, lock, boards;
-## the `yard` slot also has outside_kit), or {} when unknown.
+## boards), or {} when unknown.
 func slot(id: String) -> Dictionary:
 	return _slots.get(id, {})
 
@@ -368,7 +368,7 @@ static func _slots_error(v: Variant) -> String:
 		return "tower slots have orders %s, want 1-%d" % [tower_orders, TOWER_SLOTS]
 	if water == 0:
 		return "no water slot"
-	for id: String in BaseLayout.TOWER + BaseLayout.HOUSES + BaseLayout.SEA:
+	for id: String in BaseLayout.PAINTED:
 		if not seen.has(id):
 			return "no slot %s" % id
 	return ""

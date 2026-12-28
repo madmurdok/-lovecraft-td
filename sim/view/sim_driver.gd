@@ -179,8 +179,8 @@ func room_locked(target: String) -> bool:
 	return _reader.room_locked(target)
 
 
-func can_build_room(id: String) -> SimCommand.CommandResult:
-	return _reader.can_build_room(id)
+func can_build_room(id: String, slot := "") -> SimCommand.CommandResult:
+	return _reader.can_build_room(id, slot)
 
 
 func rooms_built() -> Dictionary:

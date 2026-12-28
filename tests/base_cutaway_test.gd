@@ -59,12 +59,19 @@ func _build(id: String) -> void:
 	_game.advance(0.0)
 
 
+## The names of the slot buttons shown (LT-290 §6: one per painted slot) and the overflow ones.
 func _annex_names() -> Array:
-	return _screen.annexes.get_children().map(func(c: Node) -> String: return String(c.name))
+	var out := []
+	for b: Button in _screen.slot_buttons.values():
+		if b.visible:
+			out.append(String(b.name))
+	for c in _screen.overflow_box.get_children():
+		out.append(String(c.name))
+	return out
 
 
 func _annex(id: String) -> Button:
-	return _screen.annexes.get_node("Annex_" + id) as Button
+	return _screen.room_button(id)
 
 
 static func _copy(d: Dictionary, from: String, id: String, name: String) -> void:
@@ -75,31 +82,30 @@ static func _copy(d: Dictionary, from: String, id: String, name: String) -> void
 	d["rooms"][id] = r
 
 
-## Six floor rows (one more than the painted tower floors), a sixth floor room and a third sea
-## annex: what only a modded rooms.json can hold.
+## LT-290: two slots the painting has no place for (a regular shed, a sea dock) and a room for
+## each: what only a modded rooms.json can hold.
 static func _overflowing(d: Dictionary) -> void:
-	d["floors_base"] = 6
-	d["floors_per_beam_level"] = 0
+	d["slots"]["shed_1"] = {"name": "Shed", "group": "shed"}
+	d["slots"]["dock"] = {"name": "Dock", "group": "dock", "sea": true}
 	_copy(d, "sigil_room", "attic", "Attic")
 	_copy(d, "boathouse", "skiff", "Skiff")
 
 
 # --- 5. buttons only on room and "+" slots -----------------------------------------------------
 
-func test_annex_buttons_stand_only_on_built_rooms_and_the_next_plus_of_each_list() -> void:
+func test_annex_buttons_stand_only_on_built_rooms_and_open_places_that_fit() -> void:
 	await _start()
 	_game.open_base()
-	assert_array(_annex_names()).contains_exactly_in_any_order(
-		["AnnexPlus_land", "AnnexPlus_sea"])
-	_build("shooting_range")
-	assert_array(_annex_names()).contains_exactly_in_any_order(
-		["Annex_shooting_range", "AnnexPlus_land", "AnnexPlus_sea"])
-	for id in ["lamp_shed", "powder_store", "sigil_room", "shrine", "library", "observatory"]:
-		_build(id)  # every land/any annex of the table: no land "+" is left
-	_build("boathouse")
-	assert_array(_annex_names()).contains_exactly_in_any_order(
-		["Annex_shooting_range", "Annex_lamp_shed", "Annex_powder_store", "Annex_shrine",
-		"Annex_observatory", "Annex_boathouse", "AnnexPlus_sea"])
+	# LT-290 at L1: the big house, the water hut and tower floors 1-4 are open; the lean-to,
+	# the cellars and floors 5-6 closed (no button)
+	var tower := ["Slot_tower_1", "Slot_tower_2", "Slot_tower_3", "Slot_tower_4"]
+	assert_array(_annex_names()).contains_exactly_in_any_order(tower +
+		["Slot_big_1", "Slot_big_2", "Slot_big_3", "Slot_big_4", "Slot_hut"])
+	assert_int(_game.commands.build_room("shooting_range", "big_1")).is_equal(R.OK)
+	_game.advance(0.0)
+	assert_str(_screen.slot_buttons["big_1"].text).is_equal("Shooting range")
+	_build("boathouse")  # the hut taken: its button selects the room
+	assert_str(_screen.slot_buttons["hut"].text).is_equal("Boathouse")
 
 
 # --- 6. the person rule ------------------------------------------------------------------------
@@ -121,19 +127,19 @@ func test_a_room_person_shows_only_while_its_people_kind_has_anyone() -> void:
 func test_the_tower_and_annex_nodes_keep_their_names_and_texts_over_the_painting() -> void:
 	await _start()
 	_game.open_base()
-	_build("shooting_range")
-	assert_object(_screen.get_node("GroundRow")).is_same(_screen.ground_button)
-	for k in range(1, 6):
-		assert_object(_screen.get_node("Floor%d" % k)).is_same(_screen.floor_buttons[k - 1])
-		assert_object(_screen.get_node("FloorNote%d" % k)).is_same(_screen.floor_notes[k - 1])
-	assert_bool(_screen.floor_buttons[0].has_meta("flat")).is_true()  # drawn by the painting
-	assert_str(_screen.floor_buttons[0].text).is_equal("+")
-	assert_bool(_screen.floor_notes[0].visible).is_false()  # an open floor: no note
-	assert_bool(_screen.floor_notes[3].visible).is_true()  # locked: "locked: beam L2" caption
+	assert_int(_game.commands.build_room("shooting_range", "big_1")).is_equal(R.OK)
+	_game.advance(0.0)
+	for sid: String in BaseLayout.PAINTED:
+		assert_object(_screen.get_node("Slots/Slot_" + sid)).is_same(_screen.slot_buttons[sid])
+	var floor2 := _screen.slot_buttons["tower_2"]
+	assert_bool(floor2.has_meta("flat")).is_true()  # drawn by the painting
+	assert_str(floor2.text).is_equal("+")
+	assert_bool(_screen.captions["tower_2"].visible).is_false()  # an open floor: no caption
+	assert_bool(_screen.captions["tower_5"].visible).is_true()  # "locked: beam L2"
 	var range_button := _annex("shooting_range")
 	assert_str(range_button.text).is_equal("Shooting range")  # the full name
 	assert_str(range_button.tooltip_text).starts_with("Shooting range")
-	assert_str((_screen.annexes.get_node("AnnexPlus_land") as Button).text).is_equal("+")
+	assert_str(_screen.slot_buttons["big_2"].text).is_equal("+")
 	var cap := _screen.get_node("Captions/Caption_tower_1") as Label
 	assert_bool(cap.visible).is_true()
 	assert_str(cap.text).is_equal("Keeper's quarters")
@@ -157,7 +163,7 @@ func test_a_broken_art_still_builds_selects_and_sells_on_plain_buttons() -> void
 	var b := _annex("boathouse")
 	assert_object(b).is_not_null()
 	assert_bool(b.has_meta("flat")).is_false()
-	assert_bool(_screen.floor_buttons[0].has_meta("flat")).is_false()
+	assert_bool(_screen.slot_buttons["tower_2"].has_meta("flat")).is_false()
 	_screen.selected = ""
 	b.pressed.emit()
 	assert_str(_screen.selected).is_equal("boathouse")
@@ -236,18 +242,18 @@ func _x1(c: Control) -> float:
 func test_no_cut_away_control_reaches_into_the_right_panel_and_none_of_it_crosses_back() -> void:
 	await _start()
 	_game.open_base()
+	assert_int(_game.commands.upgrade_lighthouse()).is_equal(R.OK)  # LT-290: 11 regular places
 	for id in ["shooting_range", "lamp_shed", "powder_store", "sigil_room", "shrine", "library",
-			"observatory", "watch_gallery", "boathouse", "gun_yard"]:
+			"observatory", "watch_gallery", "boathouse"]:
 		_build(id)
-	_screen.select_room("gun_yard")
-	var left: Array[Control] = [_screen.ground_button, _screen.lighthouse, _screen.sell_button,
-		_screen.info_label, _screen.floors_label]
-	left.append_array(_screen.floor_buttons)
-	left.append_array(_screen.floor_notes)
+	_screen.select_room("boathouse")
+	var left: Array[Control] = [_screen.lighthouse, _screen.sell_button, _screen.info_label,
+		_screen.info_title, _screen.floors_label]
+	left.append_array(_screen.slot_buttons.values())
 	left.append_array(_screen.captions.values())
-	for c in _screen.annexes.get_children():
+	for c in _screen.overflow_box.get_children():
 		left.append(c as Control)
-	for n in ["HeaderPlate", "LighthousePlate", "InfoStrip", "BackButton", "Title"]:
+	for n in ["HeaderPlate", "LighthousePlate", "InfoPlate", "BackButton", "Title"]:
 		left.append(_screen.get_node(n) as Control)
 	var seen := 0
 	for c in left:
@@ -267,14 +273,13 @@ func test_no_cut_away_control_reaches_into_the_right_panel_and_none_of_it_crosse
 
 func test_each_overflow_case_logs_one_error_per_config() -> void:
 	var cfg := _config(func(d: Dictionary) -> void:
-		d["floors_base"] = 6
-		d["floors_per_beam_level"] = 0)
+		d["slots"]["shed_1"] = {"name": "Shed", "group": "shed"})
 	_vp = GameFixture.make_viewport(self)
 	var r := {}
 	await assert_error(func() -> void:
 		r["game"] = GameFixture.make_game(_vp, cfg, SEED, PackedStringArray())) \
-		.is_push_error("BaseScreen: rooms.json has 6 floor rows, the painting has 5; "
-			+ "the extra rooms get plain buttons")
+		.is_push_error("BaseScreen: rooms.json has slot shed_1, which the painting has no place "
+			+ "for; a room there gets a plain button")
 	_game = r["game"]
 	await get_tree().process_frame
 	GameFixture.sync(_game)
@@ -288,33 +293,28 @@ func test_each_overflow_case_logs_one_error_per_config() -> void:
 func test_overflow_rooms_get_plain_buttons_in_one_column_and_can_be_sold() -> void:
 	await _start(_config(_overflowing))
 	_game.open_base()
-	for id in ["sigil_room", "library", "ritual_chamber", "shooting_range", "watch_gallery",
-			"lamp_shed", "tillinghast_lab"]:
-		_build(id)
-	var row6 := _screen.floor_buttons[5]
-	assert_bool(row6.visible).is_false()  # an empty row above the painted floors: no button
-	_build("attic")
-	assert_str(_screen.floor_ids[5]).is_equal("attic")
-	assert_bool(row6.visible).is_true()
-	assert_bool(row6.has_meta("flat")).is_false()
-	assert_vector(row6.position).is_equal(BaseScreen.OVERFLOW.position)
-	for id in ["boathouse", "skiff", "powder_store", "gun_yard"]:
-		_build(id)
-	var gun := _annex("gun_yard")  # the third sea annex: no sea slot left
-	assert_bool(gun.has_meta("flat")).is_false()
-	assert_float(gun.position.x).is_equal(BaseScreen.OVERFLOW.position.x)
-	assert_float(gun.position.y).is_greater(row6.position.y + row6.size.y - 1)
-	gun.pressed.emit()
-	assert_str(_screen.selected).is_equal("gun_yard")
+	assert_int(_game.commands.build_room("attic", "shed_1")).is_equal(R.OK)
+	_game.advance(0.0)
+	var attic := _annex("attic")  # a slot the painting has no place for
+	assert_bool(attic.has_meta("flat")).is_false()
+	assert_vector(attic.position).is_equal(BaseScreen.OVERFLOW.position)
+	assert_int(_game.commands.build_room("skiff", "dock")).is_equal(R.OK)
+	_game.advance(0.0)
+	var skiff := _annex("skiff")
+	assert_bool(skiff.has_meta("flat")).is_false()
+	assert_float(skiff.position.x).is_equal(BaseScreen.OVERFLOW.position.x)
+	assert_float(skiff.position.y).is_greater(attic.position.y)  # the next row of the column
+	skiff.pressed.emit()
+	assert_str(_screen.selected).is_equal("skiff")
 	_screen.sell_button.pressed.emit()
 	_game.advance(0.0)
-	assert_bool(_game.snapshot.rooms.has("gun_yard")).is_false()
-	row6.pressed.emit()
+	assert_bool(_game.snapshot.rooms.has("skiff")).is_false()
+	_annex("attic").pressed.emit()
 	assert_str(_screen.selected).is_equal("attic")
 	_screen.sell_button.pressed.emit()
 	_game.advance(0.0)
 	assert_bool(_game.snapshot.rooms.has("attic")).is_false()
-	assert_bool(row6.visible).is_false()
+	assert_bool(_screen.overflow_box.has_node("Room_attic")).is_false()
 
 
 func test_a_room_without_art_warns_once_per_art_and_shows_its_caption() -> void:
@@ -324,7 +324,10 @@ func test_a_room_without_art_warns_once_per_art_and_shows_its_caption() -> void:
 	_screen.art = art
 	await assert_error(func() -> void: _game.open_base()) \
 		.is_push_warning("BaseScreen: room attic has no art in %s: caption only" % BaseArt.LAYOUT)
-	_build("attic")
+	# LT-290: an explicit slot; an edited fixture's slots come back key-sorted (JSON.stringify),
+	# so "" would pick big_1 here
+	assert_int(_game.commands.build_room("attic", "tower_2")).is_equal(R.OK)
+	_game.advance(0.0)
 	var cap := _screen.get_node("Captions/Caption_tower_2") as Label
 	assert_bool(cap.visible).is_true()
 	assert_str(cap.text).is_equal("Attic")

@@ -32,9 +32,12 @@ var oil := 0
 var flare_ticks_left := 0
 var flare_cooldown_ticks := 0
 var barricade_cap := 0  ## LT-176: live barricades allowed now (0 when barricades are off)
-## LT-220: the built rooms, room id -> floor index (int) or annex cell (Vector2i); a copy.
-## Empty when rooms are off.
+## LT-220: the built rooms, room id -> slot id (LT-290: a rooms.json `slots` id), build order;
+## a copy. Empty when rooms are off.
 var rooms: Dictionary = {}
+## LT-290: the slot ids open now (the beam reaches them), rooms.json order. Empty when rooms
+## are off.
+var slots_open: PackedStringArray = []
 ## LT-179: the flood. flood_forecast: BUILD only, the next wave's flood set (the faint
 ## outline), else empty. flood_cells / flood_bands: the current wave's frozen set in take order
 ## and its band per cell (shared with SimState, never mutated). flood_progress 0..1: how much of

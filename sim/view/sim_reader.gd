@@ -154,12 +154,20 @@ func room_locked(target: String) -> bool:
 	return _ask.call(&"room_locked", [target])
 
 
-func can_build_room(id: String) -> SimCommand.CommandResult:
-	return _ask.call(&"can_build_room", [id])
+func can_build_room(id: String, slot := "") -> SimCommand.CommandResult:
+	return _ask.call(&"can_build_room", [id, slot])
 
 
-func room_slot(id: String) -> Variant:
+func room_slot(id: String) -> String:
 	return _ask.call(&"room_slot", [id])
+
+
+func auto_slot(id: String) -> String:
+	return _ask.call(&"auto_slot", [id])
+
+
+func slots_open() -> PackedStringArray:
+	return _ask.call(&"slots_open", [])
 
 
 func rooms_built() -> Dictionary:
@@ -185,14 +193,6 @@ func room_users(id: String) -> PackedStringArray:
 
 func rooms_today() -> PackedStringArray:
 	return _ask.call(&"rooms_today", [])
-
-
-func floor_slots() -> int:
-	return _ask.call(&"floor_slots", [])
-
-
-func floors_used() -> int:
-	return _ask.call(&"floors_used", [])
 
 
 # Build
